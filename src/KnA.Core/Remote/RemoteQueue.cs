@@ -41,11 +41,17 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     public event Action? QueueChanged;
     /// <summary>Something the person should know (a refused operation, a lost connection, a result back home).</summary>
     public event Action<string, bool>? Notice;
+    /// <summary>For a system notification (title, text, warning): results home, results the server deleted unclaimed.</summary>
+    public event Action<string, string, bool>? Notify;
 
     public KnaClient Client => _client;
     public ServerInfo? Server { get; private set; }
     public Tools.FfmpegCapabilities? Capabilities { get; private set; }
     public bool Connected { get; private set; }
+    /// <summary>The account is one of the server's administrators (it may change the server's settings, e.g. the outbox).</summary>
+    public bool IsAdmin { get; private set; }
+    /// <summary>The account's outbox on the server as last read (policy and waiting results; Settings → KnA server).</summary>
+    public OutboxView? Outbox { get; private set; }
     public bool IsRunning { get; private set; }
     public bool IsPaused { get; private set; }
     /// <summary>The server is encoding another account's file.</summary>
@@ -71,7 +77,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     public async Task ConnectAsync(CancellationToken ct = default)
     {
         Server = await _client.VersionAsync(ct);
-        await _client.SignInAsync(ct);
+        IsAdmin = (await _client.SignInAsync(ct)).IsAdmin;
         await SyncAsync(ct);
         Connected = true;
         _listener = Task.Run(ListenLoopAsync);
@@ -98,11 +104,38 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         foreach (var id in gone) JobRemoved?.Invoke(id);
         foreach (var dto in st.Jobs) Apply(dto);
         ApplyQueue(st.Queue, st.Jobs.Select(j => j.Id).ToList());
-        // Jobs sent from here that the server no longer has (removed in the web page): forgotten.
-        lock (_lock)
-            foreach (var id in _tracked.Where(t => t.Value.Server == _server && !seen.Contains(t.Key)).Select(t => t.Key).ToList())
-                _tracked.Remove(id);
+        // Jobs sent from here that the server no longer has (removed in the web page, or deleted by the outbox after
+        // waiting too long): forgotten — the second kind said plainly, never a result that silently doesn't come.
+        List<(Guid Id, Tracked T)> lost;
+        lock (_lock) lost = _tracked.Where(t => t.Value.Server == _server && !seen.Contains(t.Key)).Select(t => (t.Key, t.Value)).ToList();
+        await RefreshOutboxAsync(ct);
+        var told = new List<Guid>();
+        foreach (var (id, t) in lost)
+        {
+            if (Outbox?.Expired.FirstOrDefault(e => e.Id == id) is { } e && t.LocalResult is null)
+            {
+                var text = L.T("The result of {0} was deleted on the server before it could come back: {1}. Encode it again.", Path.GetFileName(t.LocalSource), e.Text());
+                Notice?.Invoke(text, true);
+                Notify?.Invoke(L.T("A result was not kept"), text, true);
+                told.Add(id);
+            }
+            lock (_lock) _tracked.Remove(id);
+        }
         Save();
+        if (told.Count > 0)
+        {
+            try { await _client.AcknowledgeOutboxAsync(told, ct); }
+            catch (Exception ex) when (ex is RemoteException or HttpRequestException or IOException) { }
+        }
+    }
+
+    /// <summary>Reads the account's outbox again (an older server without one: nothing).</summary>
+    public async Task<OutboxView?> RefreshOutboxAsync(CancellationToken ct = default)
+    {
+        try { Outbox = await _client.OutboxAsync(ct); }
+        catch (RemoteException ex) when (ex.Status == System.Net.HttpStatusCode.NotFound) { Outbox = null; }
+        catch (Exception ex) when (ex is RemoteException or HttpRequestException or IOException or JsonException) { }
+        return Outbox;
     }
 
     private bool IsServerJob(QueueJob j) => !_home.Contains(j.Id) && !_pending.Any(p => p.LocalId == j.Id);
@@ -297,7 +330,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                 JobChanged?.Invoke(job);
                 if (await Paths.LocateAsync(p.LocalSource, _life.Token) is { } serverPath)
                 {
-                    var ids = await _client.AddServerPathsAsync([serverPath], p.Settings, _life.Token);
+                    var ids = await _client.AddServerPathsAsync([serverPath], p.Settings, _life.Token, forClient: true);
                     Sent(p, job, ids.FirstOrDefault() is var g && g != Guid.Empty ? g : null, inPlace: true);
                     if (ids.Count > 0 && Jobs.All(j => j.Id != ids[0])) await SyncAsync(_life.Token);
                     return;
@@ -384,8 +417,10 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
             await _client.CollectedAsync(id, _life.Token);
             lock (_lock) _tracked.Remove(id);
             Save();
-            Notice?.Invoke(inShare is not null ? L.T("{0} is done, in the shared folder: {1}", Path.GetFileName(t.LocalSource), local)
-                : L.T("{0} is back on this computer: {1}", Path.GetFileName(t.LocalSource), local), false);
+            var done = inShare is not null ? L.T("{0} is done, in the shared folder: {1}", Path.GetFileName(t.LocalSource), local)
+                : L.T("{0} is back on this computer: {1}", Path.GetFileName(t.LocalSource), local);
+            Notice?.Invoke(done, false);
+            Notify?.Invoke(L.T("The result is home"), done, false);
         }
         catch (OperationCanceledException) when (_life.IsCancellationRequested) { }
         catch (Exception ex) when (ex is RemoteException or IOException or HttpRequestException or UnauthorizedAccessException or InvalidDataException)

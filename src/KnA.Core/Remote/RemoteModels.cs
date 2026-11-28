@@ -16,6 +16,8 @@ public sealed record RemoteServerSettings
     public bool Remember { get; init; } = true;
     /// <summary>SHA-256 of a self-signed HTTPS certificate accepted once (pinned).</summary>
     public string? PinnedCertificate { get; init; }
+    /// <summary>A system notification when results are home (or were deleted on the server before coming back).</summary>
+    public bool Notifications { get; init; } = true;
 }
 
 /// <summary>A folder of the server (its own files: browse and queue them without uploading).</summary>
@@ -85,3 +87,4 @@ public sealed record RemoteSettingsPart
 {
     public Tools.FfmpegCapabilities? Capabilities { get; init; }
 }
+

@@ -16,11 +16,11 @@ the server's queue in the main window, uploads and results back home (also after
 OCR, AI assistant, presets, wizard and the server's own files through the server; files of a shared NAS folder used in
 place. Still to do, in this order:
 
-- **Outbox** time / quota in Settings, shown in the web UI too; a notification when results are home.
 - **Streaming and segment-by-segment** modes for servers with little space, chosen by KnA (keeping the PC awake,
   bandwidth measured).
 - **Linux keyring without secret-tool**: talk to the Secret Service over D-Bus directly (the package must not need a
-  system tool); Windows Credential Manager and macOS Keychain to be checked on real machines (point 5).
+  system tool); the same D-Bus connection for the desktop notifications (now gdbus / notify-send); Windows Credential
+  Manager and macOS Keychain to be checked on real machines (point 5).
 
 The original request, for reference:
 
@@ -121,6 +121,12 @@ suitable backgrounds, desktop and web, next to the current light/dark themes. Mi
 the user provides or that may be redistributed; nothing scraped.
 
 ## Done (details in CHANGELOG)
+
+- Desktop app on a KnA server, fourth part: the outbox (`Outbox`, `/api/outbox`, `QueueJob.ForClient`) kept for
+  `OutboxDays` and up to `OutboxQuotaGb` per account, in the web UI (Settings → Outbox, account dialog, job chip) and
+  the desktop app's Settings → KnA server; results deleted unclaimed told at the next connection; system notification
+  when results are home (`DesktopNotifications`). Job ids / finish times kept across a server restart. The Windows
+  toast and the macOS notification to be checked on real machines (point 5).
 
 - File manager (asked before the rest of point 2): web `explorer.js` and desktop `FileExplorerWindow` on
   `IFileSystem` (`LocalFileSystem` with the system's trash, `RemoteFileSystem`), `FileOperations` (background copy /

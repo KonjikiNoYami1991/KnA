@@ -1,5 +1,6 @@
 // Sign-in, first start (create the administrator), own password and the administrators' account list.
 import { $, esc, state, t, api, post, toast, guard, fillSelect } from "./core.js";
+import { renderOutbox } from "./outbox.js";
 
 // ---------------------------------------------------------------- sign in / first start
 /** The signed-in user; when nobody is, shows the sign-in (or "create the administrator") screen and waits. */
@@ -63,6 +64,9 @@ export function initUserUi(user) {
     $("#btn-change-pw").hidden = !!user.sso;
     $("#user-login").value = user.name;
     for (const id of ["#user-pw-old", "#user-pw-new", "#user-pw-new2"]) $(id).value = "";
+    // Results of the user's desktop apps waiting here (shown when there are any).
+    $("#user-outbox-box").hidden = true;
+    renderOutbox($("#user-outbox"), user.isAdmin).then(o => $("#user-outbox-box").hidden = !o.items.length && !o.expired.length).catch(() => { });
     $("#dlg-user").showModal();
   };
 }

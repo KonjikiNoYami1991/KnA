@@ -6,6 +6,7 @@ import { openFiles, pickFiles } from "./files.js";
 import { openExplorer, setUploadDir } from "./explorer.js";
 import { openAssistant, openAiSetup } from "./ai.js";
 import { signIn, initUserUi, loadAccounts } from "./accounts.js";
+import { renderOutbox } from "./outbox.js";
 
 // ---------------------------------------------------------------- theme
 function applyTheme(theme) {
@@ -196,6 +197,10 @@ function jobHtml(j) {
   if (p.usesSubtitleMode && !j.edit.tracks) chips.push(`<span class="chip">${esc(label(state.options.subtitleModes, s.subtitles))}</span>`);
   if (s.chunks?.enabled && p.encodesVideo) chips.push(`<span class="chip hw">${esc(t("Chunked ×{0}", s.chunks.workers))}</span>`);
   if (j.isEdited) chips.push(`<span class="chip bit">✎ ${esc(t("edited"))}</span>`);
+  // A desktop app's result waiting here until that app takes it home.
+  if (j.forClient && (j.status === "Done" || j.status === "Warning"))
+    chips.push(`<span class="chip hw" title="${esc(t("Its desktop app takes it home at its next connection"))}">⇩ ${esc(j.outboxUntil
+      ? t("for the desktop app, until {0}", new Date(j.outboxUntil).toLocaleDateString()) : t("for the desktop app"))}</span>`);
   if (j.edit.trimStart != null || j.edit.trimEnd != null) chips.push(`<span class="chip">✂ ${fmtTime(j.edit.trimStart ?? 0)}–${j.edit.trimEnd != null ? fmtTime(j.edit.trimEnd) : t("end")}</span>`);
 
   const running = j.status === "Running" || j.status === "Paused";
@@ -356,6 +361,7 @@ $("#s-tabs").onclick = e => {
   $$("#dlg-settings [data-pane]").forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
   if (b.dataset.tab === "updates") loadComponents();
   if (b.dataset.tab === "accounts") loadAccounts().catch(e => toast(e.message, "err"));
+  if (b.dataset.tab === "outbox") renderOutbox($("#s-outbox-list"), true).catch(e => toast(e.message, "err"));
 };
 function renderToolsBox(info) {
   const tl = state.tools;
@@ -380,6 +386,8 @@ $("#btn-settings").onclick = guard(async () => {
   $("#s-post-note").textContent = state.powerActionsAllowed ? "" : t("Power actions are disabled on this server (KNA_ALLOW_POWER_ACTIONS).");
   $("#s-stall").value = s.stallTimeoutMinutes;
   $("#s-keeplogs").value = s.keepLogs;
+  $("#s-outbox-days").value = s.outboxDays ?? 14;
+  $("#s-outbox-quota").value = s.outboxQuotaGb ?? 0;
   $("#s-vaapi").value = s.vaapiDevice ?? "";
   fillSelect($("#s-hwdecode"), [{ value: "Auto", label: t("With GPU encoders (recommended)") }, { value: "Always", label: t("Always (also CPU encoders and previews)") }, { value: "Off", label: t("Off") }], s.hardwareDecoding ?? "Auto");
   $("#s-resumable").checked = s.resumableEncoding !== false;
@@ -514,6 +522,7 @@ $("#btn-save-settings").onclick = guard(async () => {
     outputDirectory: $("#s-output").value.trim(), outputNameTemplate: $("#s-template").value.trim(), workLocation: $("#s-work").value,
     priority: $("#s-priority").value, postAction: $("#s-post").value,
     stallTimeoutMinutes: Number($("#s-stall").value) || 10, keepLogs: Number($("#s-keeplogs").value) || 300,
+    outboxDays: Math.max(0, Number($("#s-outbox-days").value) || 0), outboxQuotaGb: Math.max(0, Number($("#s-outbox-quota").value) || 0),
     vaapiDevice: $("#s-vaapi").value.trim(),
     hardwareDecoding: $("#s-hwdecode").value, resumableEncoding: $("#s-resumable").checked, vapourSynthForEncodes: $("#s-vsencodes").checked,
     folderExtensions: $$("#s-ext input:checked").map(i => i.value),

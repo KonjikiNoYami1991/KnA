@@ -396,9 +396,11 @@ public sealed partial class MainViewModel : ObservableObject
         var paths = new ServerPaths(client, Queue.Store.DataDirectory);
         var remote = new RemoteQueue(client, Queue.Store.DataDirectory, paths);
         var editor = new RemoteEditorEngine(client, Path.Combine(Queue.Store.DataDirectory, "remote-cache"), paths);
+        // Before connecting: the first sync already reports results deleted unclaimed and brings finished ones home.
+        remote.Notice += (text, _) => Dispatcher.UIThread.Post(() => { RemoteNotice = text; UpdateQueueStatus(); UpdateEngineLabel(); RefreshHardware(); });
+        remote.Notify += (title, text, _) => { if (Queue.Settings.Remote.Notifications) Platform.DesktopNotifications.Show(title, text); };
         try { await remote.ConnectAsync(ct); await editor.RefreshAsync(ct); }
         catch { await remote.DisposeAsync(); throw; }
-        remote.Notice += (text, _) => Dispatcher.UIThread.Post(() => { RemoteNotice = text; UpdateQueueStatus(); UpdateEngineLabel(); RefreshHardware(); });
         await DisconnectAsync(keepSetting: true);
         Detach(Queue);
         Remote = remote;
