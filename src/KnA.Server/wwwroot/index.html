@@ -259,6 +259,7 @@
       <button type="button" data-tab="advanced" data-i18n>Advanced</button>
       <button type="button" data-tab="updates" data-i18n>Updates &amp; components</button>
       <button type="button" data-tab="accounts" id="s-tab-accounts" data-i18n>Accounts</button>
+      <button type="button" data-tab="outbox" data-i18n>Outbox</button>
     </nav>
     <div class="dialog-body">
       <section data-pane="general">
@@ -366,6 +367,16 @@
           <div id="comp-list" class="comp-list"><span class="muted small" data-i18n>Loading…</span></div>
         </div>
       </section>
+      <section data-pane="outbox" hidden>
+        <p class="muted small" data-i18n>The desktop app can encode on this server: its files are uploaded, and the results wait here until the app takes them home (also after its computer was switched off), then they are deleted. Results that wait too long, or beyond the quota, are deleted and the app says so.</p>
+        <div class="grid2">
+          <label class="field"><span data-i18n>Keep results for (days)</span><input type="number" min="0" max="3650" id="s-outbox-days">
+            <small class="muted" data-i18n>0 = until they are collected.</small></label>
+          <label class="field"><span data-i18n>Outbox per account (GB)</span><input type="number" min="0" max="1000000" id="s-outbox-quota">
+            <small class="muted" data-i18n>0 = no limit. Beyond it the oldest results are deleted first; the newest always stays.</small></label>
+        </div>
+        <div id="s-outbox-list"></div>
+      </section>
       <section data-pane="accounts" hidden>
         <p class="muted small" data-i18n>Each person signs in with their own account. Administrators manage the server and the accounts; users encode inside the folders they are given. Changes here are saved at once.</p>
         <div id="acc-list" class="acc-list"></div>
@@ -417,6 +428,10 @@
         <label class="field"><span data-i18n>Repeat the password</span><input id="user-pw-new2" type="password" autocomplete="new-password"></label>
       </div>
       <small class="muted" data-i18n>Your other devices are signed out when the password changes.</small>
+      </div>
+      <div id="user-outbox-box" hidden>
+        <h3 data-i18n>Results waiting for the desktop app</h3>
+        <div id="user-outbox"></div>
       </div>
     </div>
     <footer class="dialog-foot">

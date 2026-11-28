@@ -18,9 +18,15 @@ public sealed record JobDto(
     /// <summary>The account that queued the job (shown to administrators, who see everybody's jobs).</summary>
     public Guid? Owner { get; init; }
     public string? OwnerName { get; init; }
+    /// <summary>Queued by a desktop app, which collects the result (see <see cref="QueueJob.ForClient"/>).</summary>
+    public bool ForClient { get; init; }
+    /// <summary>A finished result waiting in the outbox: when it is deleted if its desktop app has not collected it.</summary>
+    public DateTimeOffset? OutboxUntil { get; init; }
 
     /// <summary>Account names by id (set by the server at start).</summary>
     public static Func<Guid, string?> OwnerNames { get; set; } = _ => null;
+    /// <summary>The outbox's deadline of a job (set by the server at start).</summary>
+    public static Func<QueueJob, DateTimeOffset?> OutboxDeadline { get; set; } = _ => null;
 
     public static JobDto From(QueueJob j) => new(
         j.Id, j.FileName, j.Folder, j.SourcePath, j.Settings, j.Edit, j.Settings.Label, j.Status, j.Stage, j.Message,
@@ -31,7 +37,7 @@ public sealed record JobDto(
         j.HdrSummary, j.Issues,
         j.Edit.Tracks is not null || j.Edit.IsTrimmed || j.Edit.ExternalFiles.Count > 0 || j.Edit.Chapters is not null,
         j.Progress is not null, j.StageIndeterminate, j.StagePercent is { } sp ? Math.Round(sp, 1) : null)
-    { Owner = j.Owner, OwnerName = j.Owner is { } o ? OwnerNames(o) : null };
+    { Owner = j.Owner, OwnerName = j.Owner is { } o ? OwnerNames(o) : null, ForClient = j.ForClient, OutboxUntil = OutboxDeadline(j) };
 }
 
 /// <param name="OtherAccount">The file being encoded belongs to another account (a user's view).</param>
@@ -188,7 +194,7 @@ public sealed record AnalysisDto(IReadOnlyList<TrackPlan> Tracks, bool TracksAre
     };
 }
 
-public sealed record AddJobsRequest(List<string> Paths, JobSettings Settings, List<string>? Extensions);
+public sealed record AddJobsRequest(List<string> Paths, JobSettings Settings, List<string>? Extensions, bool ForClient = false);
 public sealed record IdsRequest(List<Guid> Ids);
 public sealed record UpdateJobsRequest(List<Guid> Ids, JobSettings Settings);
 public sealed record ParameterOptionsRequest(string Tool, JobSettings Settings);
@@ -215,7 +221,8 @@ public sealed record SettingsUpdate(
     List<string>? CustomFfmpegBuilds = null, Dictionary<string, string>? ToolPaths = null, string? FfmpegChannel = null,
     bool? DiscAllTitles = null, int? DiscMinMinutes = null, KnA.Core.Ai.AiSettings? Ai = null,
     HardwareDecoding? HardwareDecoding = null, bool? ResumableEncoding = null, string? AfterJobCommand = null, string? AfterQueueCommand = null,
-    KnA.Core.Queue.WorkLocation? WorkLocation = null, bool? AutoInstallUpdates = null, bool? VapourSynthForEncodes = null);
+    KnA.Core.Queue.WorkLocation? WorkLocation = null, bool? AutoInstallUpdates = null, bool? VapourSynthForEncodes = null,
+    int? OutboxDays = null, int? OutboxQuotaGb = null);
 
 public sealed record PathsRequest(List<string> Paths);
 public sealed record RenameRequest(string Path, string Name);
@@ -224,7 +231,7 @@ public sealed record TrashIdsRequest(List<string>? Ids);
 public sealed record NewFolderRequest(string Parent, string Name);
 public sealed record LocateRequest(List<string>? Segments, long Size, string Hash, List<string>? Candidates);
 public sealed record UploadCreate(string Name, long Size, string? Folder);
-public sealed record UploadComplete(bool Enqueue, JobSettings? Settings, string? Preset, Guid? AttachTo, string? AttachToSource = null);
+public sealed record UploadComplete(bool Enqueue, JobSettings? Settings, string? Preset, Guid? AttachTo, string? AttachToSource = null, bool ForClient = false);
 public sealed record DropRequest(List<string> Paths, Guid? TargetJob, JobSettings? Settings);
 public sealed record FolderRequest(string Path);
 public sealed record AiSuggestRequest(string Prompt, JobSettings Settings, Guid? JobId);

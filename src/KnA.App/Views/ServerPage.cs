@@ -26,6 +26,8 @@ public sealed class ServerPage : StackPanel
     private readonly TextBlock _warning = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DarkOrange };
     private readonly StackPanel _found = new() { Spacing = 6 };
     private readonly Button _connect;
+    private readonly StackPanel _outbox = new() { Spacing = 8 };
+    private readonly Border _outboxCard;
 
     public ServerPage(MainViewModel vm, Window owner)
     {
@@ -44,6 +46,8 @@ public sealed class ServerPage : StackPanel
 
         Children.Add(Ui.Muted(L.T("A powerful PC or a homelab server runs kna-server; this computer keeps the same program, and the work (encodes, GPU, components) happens there. Files of this computer are uploaded by themselves, and the results come back by themselves into the output folder — also after this computer was switched off.")));
         Children.Add(Ui.Card(new StackPanel { Spacing = 10, Children = { _now, _local } }));
+        _outboxCard = Ui.Card(_outbox);
+        Children.Add(_outboxCard);
 
         var search = Ui.Button(L.T("Search the local network"), SearchAsync);
         var form = new StackPanel
@@ -83,6 +87,52 @@ public sealed class ServerPage : StackPanel
               + (r.Connected ? "" : " " + L.T("Not reachable at the moment: retrying by itself."))
             : L.T("Now: on this computer.");
         _local.IsVisible = _vm.Remote is not null;
+        _ = ShowOutboxAsync();
+    }
+
+    /// <summary>The account's outbox on the server: how long and how much it keeps, what waits; administrators change it.</summary>
+    private async Task ShowOutboxAsync()
+    {
+        _outboxCard.IsVisible = _vm.Remote is not null;
+        if (_vm.Remote is not { } r) return;
+        _outbox.Children.Clear();
+        _outbox.Children.Add(Ui.H2(L.T("Results waiting on the server")));
+        var notify = Ui.Check(L.T("System notification when results are home"), _vm.Queue.Settings.Remote.Notifications, v =>
+        {
+            _vm.Queue.Settings.Remote = _vm.Queue.Settings.Remote with { Notifications = v };
+            _vm.Queue.SaveSettings();
+        });
+        var box = r.Connected ? await r.RefreshOutboxAsync() : r.Outbox;
+        if (_vm.Remote != r) return;
+        if (box is null)
+        {
+            _outbox.Children.Add(Ui.Muted(r.Connected ? L.T("This server keeps results until this computer takes them (an older KnA: no outbox settings).") : L.T("Not reachable at the moment: retrying by itself.")));
+            _outbox.Children.Add(notify);
+            return;
+        }
+        _outbox.Children.Add(Ui.Muted(box.Describe() + " " + L.T("They come back by themselves at the next connection; after that the server deletes them.")));
+        foreach (var i in box.Items)
+            _outbox.Children.Add(Ui.Muted("• " + i.Name + (i.Uploaded ? $" · {i.Bytes / (double)(1L << 30):0.##} GB" : " · " + L.T("in a shared folder"))
+                + (i.Until is { } u ? " · " + L.T("kept until {0}", u.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)) : "")
+                + (i.OwnerName is { } o && o != r.Client.User ? $" · {o}" : "")));
+        if (r.IsAdmin)
+        {
+            int days = box.Days, quota = box.QuotaGb;
+            var status = Ui.Muted("");
+            _outbox.Children.Add(Ui.Columns(
+                Ui.Field("Keep results for (days)", Ui.Number(days, 0, 3650, 1, v => days = (int)v, "0"), L.T("0 = until they are collected.")),
+                Ui.Field("Outbox per account (GB)", Ui.Number(quota, 0, 1_000_000, 10, v => quota = (int)v, "0"), L.T("0 = no limit. Beyond it the oldest results are deleted first; the newest always stays."))));
+            _outbox.Children.Add(Ui.Row(8, Ui.Button(L.T("Save on the server"), async () =>
+            {
+                try
+                {
+                    await r.Client.SetOutboxPolicyAsync(days, quota);
+                    await ShowOutboxAsync();
+                }
+                catch (Exception ex) when (ex is RemoteException or HttpRequestException or IOException) { status.Text = "✕ " + ex.Message; }
+            }), status));
+        }
+        _outbox.Children.Add(notify);
     }
 
     private void ShowWarning()

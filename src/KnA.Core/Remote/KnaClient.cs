@@ -216,10 +216,13 @@ public sealed class KnaClient : IDisposable
 
     // ------------------------------------------------------------------ queue
 
-    /// <summary>Queues files the server can reach itself (its own folders); returns the new jobs.</summary>
-    public async Task<IReadOnlyList<Guid>> AddServerPathsAsync(IEnumerable<string> paths, JobSettings settings, CancellationToken ct = default)
+    /// <summary>
+    /// Queues files the server can reach itself (its own folders); returns the new jobs. <paramref name="forClient"/>:
+    /// this app collects the results (a file of this computer found in a shared folder), so they wait in the outbox.
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> AddServerPathsAsync(IEnumerable<string> paths, JobSettings settings, CancellationToken ct = default, bool forClient = false)
     {
-        var r = await PostAsync("api/jobs", new { paths = paths.ToList(), settings }, ct);
+        var r = await PostAsync("api/jobs", new { paths = paths.ToList(), settings, forClient }, ct);
         return Ids(r);
     }
 
@@ -283,6 +286,17 @@ public sealed class KnaClient : IDisposable
     /// <summary>The result is home: the server forgets the job and deletes the files it kept for this client.</summary>
     public Task CollectedAsync(Guid id, CancellationToken ct = default) => PostAsync($"api/jobs/{id}/collected", null, ct);
 
+    /// <summary>The account's outbox: the results waiting for their desktop app, the policy, what was deleted unclaimed.</summary>
+    public Task<Queue.OutboxView> OutboxAsync(CancellationToken ct = default) => GetAsync<Queue.OutboxView>("api/outbox", ct);
+
+    /// <summary>The person has been told about these deleted results.</summary>
+    public Task AcknowledgeOutboxAsync(IEnumerable<Guid> ids, CancellationToken ct = default) =>
+        PostAsync("api/outbox/acknowledge", new { ids = ids.ToList() }, ct);
+
+    /// <summary>Administrators: how long results wait (days, 0 = no limit) and the quota per account (GB, 0 = none).</summary>
+    public Task SetOutboxPolicyAsync(int days, int quotaGb, CancellationToken ct = default) =>
+        PostAsync("api/settings", new { outboxDays = days, outboxQuotaGb = quotaGb }, ct, HttpMethod.Put);
+
     // ------------------------------------------------------------------ uploads
 
     /// <summary>
@@ -292,7 +306,7 @@ public sealed class KnaClient : IDisposable
     public async Task<Guid?> UploadAsync(string localPath, JobSettings settings, Action<string> uploadStarted, string? uploadId,
         IProgress<long>? progress = null, CancellationToken ct = default)
     {
-        var done = await UploadCoreAsync(localPath, new { enqueue = true, settings }, uploadStarted, uploadId, progress, ct);
+        var done = await UploadCoreAsync(localPath, new { enqueue = true, settings, forClient = true }, uploadStarted, uploadId, progress, ct);
         return Ids(done).FirstOrDefault() is var id && id != Guid.Empty ? id : null;
     }
 

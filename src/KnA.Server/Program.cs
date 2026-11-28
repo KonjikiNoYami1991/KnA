@@ -96,6 +96,16 @@ var watch = app.Services.GetRequiredService<WatchFolderService>();
 watch.StatusChanged += st => hub.ToAdmins("watch", st);
 watch.JobsQueued += jobs => hub.ToAdmins("toast", new { text = L.T("Watch folder: {0} file(s) queued", jobs.Count) });
 var log = app.Logger;
+// Results waiting for the desktop apps in client mode: kept for a set time / up to a quota (Settings → Outbox).
+var outbox = new Outbox(queue, uploads.DefaultFolder, browser.IsWritable, line => log.LogInformation("{Line}", line));
+JobDto.OutboxDeadline = outbox.Deadline;
+var swept = new System.Collections.Concurrent.ConcurrentDictionary<Guid, bool>();
+// A new result may push its account over the quota: the oldest go at once, not at the next periodic sweep.
+queue.JobChanged += j =>
+{
+    if (Outbox.Waiting(j) && swept.TryAdd(j.Id, true)) _ = Task.Run(() => outbox.Sweep());
+};
+queue.JobRemoved += id => swept.TryRemove(id, out _);
 
 AppDomain.CurrentDomain.UnhandledException += (_, e) =>
     log.LogCritical("Crash log: {Path}", queue.Store.WriteCrashLog((Exception)e.ExceptionObject, "server"));
@@ -421,7 +431,7 @@ app.MapPost("/api/uploads/{id}/complete", async (string id, UploadComplete req, 
     {
         var settings = req.Preset is { Length: > 0 } pn && PresetOf(user, pn) is { } preset
             ? preset.Settings with { PresetName = preset.Name } : req.Settings ?? DefaultsFor(user);
-        var jobs = queue.AddPaths([path], settings, null, null, user.OwnerId);
+        var jobs = queue.AddPaths([path], settings, null, null, user.OwnerId, req.ForClient);
         return Results.Ok(new { path, added = jobs.Count, jobs = jobs.Select(j => j.Id) });
     }
     return Results.Ok(new { path, added });
@@ -523,7 +533,7 @@ app.MapPost("/api/jobs", (AddJobsRequest req, HttpContext ctx) =>
     var denied = req.Paths.Where(p => !B(ctx).IsAllowed(p)).ToList();
     if (denied.Count > 0) return Results.Problem(L.T("Outside the allowed media roots: {0}", denied[0]), statusCode: 403);
     if (DenyAdvanced(ctx, req.Settings, paths: req.Paths) is { } noAdvanced) return noAdvanced;
-    var added = queue.AddPaths(req.Paths, req.Settings ?? new JobSettings(), req.Extensions, null, ctx.CurrentUser().OwnerId);
+    var added = queue.AddPaths(req.Paths, req.Settings ?? new JobSettings(), req.Extensions, null, ctx.CurrentUser().OwnerId, req.ForClient);
     return Results.Ok(new { added = added.Count, jobs = added.Select(j => j.Id) });
 });
 app.MapPost("/api/jobs/remove", (IdsRequest req, HttpContext ctx) => { queue.Remove(OwnIds(ctx, req.Ids)); return Results.Ok(); });
@@ -755,26 +765,25 @@ app.MapPost("/api/jobs/{id:guid}/collected", (Guid id, HttpContext ctx) =>
 {
     var j = JobOf(ctx, id) ?? throw new KeyNotFoundException();
     if (j == queue.CurrentJob) return Results.Problem(L.T("The file is being processed."), statusCode: 409);
-    var uploadsRoot = Path.GetFullPath(uploads.DefaultFolder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-    bool uploaded = Path.GetFullPath(j.SourcePath).StartsWith(uploadsRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-    queue.Remove([id]);
-    if (uploaded && !queue.Jobs.Any(o => o.SourcePath == j.SourcePath))
-    {
-        try
-        {
-            if (j.OutputPath is { } o && B(ctx).IsWritable(Path.GetDirectoryName(o) ?? o))
-            {
-                if (File.Exists(o)) File.Delete(o);
-                else if (Directory.Exists(o)) Directory.Delete(o, recursive: true);
-            }
-            if (File.Exists(j.SourcePath)) File.Delete(j.SourcePath);
-            // Subtitles, audio and fonts uploaded for it by the client too.
-            foreach (var x in j.Edit.ExternalFiles.Where(x => Path.GetFullPath(x).StartsWith(uploadsRoot, StringComparison.Ordinal)
-                                                              && !queue.Jobs.Any(o => o.Edit.ExternalFiles.Contains(x))))
-                if (File.Exists(x)) File.Delete(x);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.LogWarning("Collected job {Id}: {Message}", id, ex.Message); }
-    }
+    outbox.Forget(j, B(ctx).IsWritable);
+    return Results.Ok();
+});
+
+// The account's outbox: the results its desktop apps have not collected yet, the policy, and what was deleted unclaimed.
+app.MapGet("/api/outbox", (HttpContext ctx) => outbox.View(ctx.CurrentUser().Sees, id => accounts.Find(id)?.Name));
+// The web UI deletes a waiting result by hand (its desktop app will not get it).
+app.MapDelete("/api/outbox/{id:guid}", (Guid id, HttpContext ctx) =>
+{
+    var j = JobOf(ctx, id) ?? throw new KeyNotFoundException();
+    if (!Outbox.Waiting(j)) return Results.Problem(L.T("This result is not waiting for a desktop app."), statusCode: 409);
+    outbox.Forget(j, B(ctx).IsWritable);
+    return Results.Ok();
+});
+// The desktop app has told its user about these deleted results.
+app.MapPost("/api/outbox/acknowledge", (IdsRequest req, HttpContext ctx) =>
+{
+    var user = ctx.CurrentUser();
+    outbox.Acknowledge(req.Ids, e => user.IsAdmin || e.Owner == user.Id);
     return Results.Ok();
 });
 
@@ -920,6 +929,8 @@ app.MapPut("/api/settings", (SettingsUpdate u, HttpContext ctx) =>
     if (u.VapourSynthForEncodes is { } vse) s.VapourSynthForEncodes = vse;
     if (u.StallTimeoutMinutes is { } st) s.StallTimeoutMinutes = Math.Clamp(st, 1, 600);
     if (u.KeepLogs is { } kl) s.KeepLogs = Math.Clamp(kl, 10, 100000);
+    if (u.OutboxDays is { } od) s.OutboxDays = Math.Clamp(od, 0, 3650);
+    if (u.OutboxQuotaGb is { } oq) s.OutboxQuotaGb = Math.Clamp(oq, 0, 1_000_000);
     if (u.TempDirectory is not null)
     {
         if (u.TempDirectory.Length > 0 && !advancedAllowed) return Results.Problem(L.T("Locked: set KNA_ALLOW_ADVANCED=true on the server to edit these from the browser."), statusCode: 403);
@@ -949,6 +960,7 @@ app.MapPut("/api/settings", (SettingsUpdate u, HttpContext ctx) =>
     }
     queue.SaveSettings();
     queue.RefreshTools();
+    if (u.OutboxDays is not null || u.OutboxQuotaGb is not null) _ = Task.Run(() => outbox.Sweep());
     return Results.Ok(new { settings = Mapping.PublicSettings(s, SettingsStore.Json), tools = Mapping.Tools(queue), advancedAllowed });
 });
 

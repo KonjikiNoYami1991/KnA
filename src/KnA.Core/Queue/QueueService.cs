@@ -263,8 +263,12 @@ public sealed class QueueService : IDisposable, IQueueEngine
     public IReadOnlyList<QueueJob> AddPaths(IEnumerable<string> paths, JobSettings settings, IEnumerable<string>? folderExtensions = null) =>
         AddPaths(paths, settings, folderExtensions, null);
 
-    /// <summary>Adds files, folders (recursive) and discs; <paramref name="edit"/> is the starting edit of every new job (e.g. its output folder).</summary>
-    public IReadOnlyList<QueueJob> AddPaths(IEnumerable<string> paths, JobSettings settings, IEnumerable<string>? folderExtensions, JobEdit? edit, Guid? owner = null)
+    /// <summary>
+    /// Adds files, folders (recursive) and discs; <paramref name="edit"/> is the starting edit of every new job (e.g. its
+    /// output folder); <paramref name="forClient"/>: a desktop app in client mode collects the results (see <see cref="QueueJob.ForClient"/>).
+    /// </summary>
+    public IReadOnlyList<QueueJob> AddPaths(IEnumerable<string> paths, JobSettings settings, IEnumerable<string>? folderExtensions, JobEdit? edit, Guid? owner = null,
+        bool forClient = false)
     {
         var exts = (folderExtensions ?? Settings.FolderExtensions).Select(e => e.ToLowerInvariant()).ToHashSet();
         var files = new List<string>();
@@ -306,7 +310,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         {
             foreach (var f in files)
             {
-                var job = new QueueJob { SourcePath = Media.Discs.DiscSource.IsTitlePath(f) ? f : Path.GetFullPath(f), Settings = settings, Owner = owner };
+                var job = new QueueJob { SourcePath = Media.Discs.DiscSource.IsTitlePath(f) ? f : Path.GetFullPath(f), Settings = settings, Owner = owner, ForClient = forClient };
                 if (edit is not null) job.Edit = edit;
                 _jobs.Add(job);
                 added.Add(job);
@@ -463,7 +467,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                     result.Add(j);
                     continue;
                 }
-                var copy = new QueueJob { SourcePath = j.SourcePath, Settings = j.Settings, Edit = edit, Media = j.Media, Owner = j.Owner };
+                var copy = new QueueJob { SourcePath = j.SourcePath, Settings = j.Settings, Edit = edit, Media = j.Media, Owner = j.Owner, ForClient = j.ForClient };
                 foreach (var (k, v) in j.ExternalMedia) copy.ExternalMedia[k] = v;
                 _jobs.Insert(at + i, copy);
                 result.Add(copy);
@@ -705,7 +709,9 @@ public sealed class QueueService : IDisposable, IQueueEngine
 
     // ---------------------------------------------------------------- persistence
 
-    private sealed record SavedJob(string SourcePath, JobSettings Settings, JobEdit Edit, JobStatus Status, string? OutputPath, string? Message, Guid? Owner = null);
+    // Id, FinishedAt and ForClient: a desktop app in client mode finds its results again after a restart of the server.
+    private sealed record SavedJob(string SourcePath, JobSettings Settings, JobEdit Edit, JobStatus Status, string? OutputPath, string? Message, Guid? Owner = null,
+        Guid? Id = null, DateTimeOffset? FinishedAt = null, bool ForClient = false);
 
     private string QueuePath => Path.Combine(Store.DataDirectory, "queue.json");
 
@@ -716,7 +722,8 @@ public sealed class QueueService : IDisposable, IQueueEngine
         try
         {
             var data = Jobs.Select(j => new SavedJob(j.SourcePath, j.Settings, j.Edit,
-                j.Status is JobStatus.Running or JobStatus.Paused ? JobStatus.Ready : j.Status, j.OutputPath, j.Message, j.Owner)).ToList();
+                j.Status is JobStatus.Running or JobStatus.Paused ? JobStatus.Ready : j.Status, j.OutputPath, j.Message, j.Owner,
+                j.Id, j.FinishedAt, j.ForClient)).ToList();
             var tmp = QueuePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(data, SettingsStore.Json));
             File.Move(tmp, QueuePath, overwrite: true);
@@ -734,8 +741,13 @@ public sealed class QueueService : IDisposable, IQueueEngine
             {
                 foreach (var s in saved.Where(s => KnA.Core.Media.Discs.DiscSource.Exists(s.SourcePath)))
                 {
-                    var j = new QueueJob { SourcePath = s.SourcePath, Settings = s.Settings, Edit = s.Edit ?? new JobEdit(), Owner = s.Owner };
+                    var j = new QueueJob
+                    {
+                        Id = s.Id is { } id && _jobs.All(o => o.Id != id) ? id : Guid.NewGuid(),
+                        SourcePath = s.SourcePath, Settings = s.Settings, Edit = s.Edit ?? new JobEdit(), Owner = s.Owner, ForClient = s.ForClient,
+                    };
                     j.Status = s.Status;
+                    j.FinishedAt = s.FinishedAt;
                     j.OutputPath = s.OutputPath;
                     j.Message = s.Message;
                     _jobs.Add(j);

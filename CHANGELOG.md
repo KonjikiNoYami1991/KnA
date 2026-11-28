@@ -89,6 +89,16 @@
   uploaded — found by themselves (`/api/files/locate`: the end of the path under the account's folders, the size and a
   sampled SHA-256 must match), the mapping between the two folders is learnt for the next files; results written by
   the server into the share are already home (no copy), and the server keeps the share's files.
+- Fourth part, the **outbox**: results waiting on the server for their desktop app are kept for a set time (Settings →
+  Outbox in the web UI, or Settings → KnA server in the desktop app for administrators; 14 days by default, 0 = until
+  collected) and up to a quota per account (GB; beyond it the oldest go first, the newest always stays). The web UI
+  lists them (Settings → Outbox for administrators, the account dialog for everybody, a chip on the job with its date),
+  and one can be deleted by hand. A result deleted before its app came is **said** at the app's next connection
+  (notice and system notification), never a result that silently doesn't come. The desktop app shows the policy and
+  what waits, and gives a **system notification when results are home** (Windows toast, macOS Notification Center,
+  Linux freedesktop notifications through gdbus / notify-send; switchable off).
+- Fix: the server's queue now keeps the jobs' ids and finish times across a restart, so a desktop app finds its
+  results again after the server restarted (before, they were left on the server and never came home).
 
 **Fixes**
 - NVEncC / QSVEncC / VCEEncC with FFmpeg decoding: the size shown (and the final size estimated from it) was the raw
@@ -385,6 +395,17 @@
   dell'account, dimensione e SHA-256 a campione devono coincidere), la corrispondenza tra le due cartelle viene
   imparata per i file successivi; i risultati che il server scrive nella condivisione sono già a casa (nessuna copia) e
   il server non tocca i file della condivisione.
+- Quarta parte, la **posta in uscita**: i risultati che aspettano sul server la loro app desktop vengono tenuti per un
+  tempo stabilito (Impostazioni → Posta in uscita nell'interfaccia web, o Impostazioni → Server KnA nell'app desktop per
+  gli amministratori; 14 giorni di base, 0 = finché non vengono ritirati) e fino a una quota per account (GB; oltre,
+  vanno via prima i più vecchi, il più recente resta sempre). L'interfaccia web li elenca (Impostazioni → Posta in
+  uscita per gli amministratori, la finestra dell'account per tutti, un chip sul job con la data) e se ne può eliminare
+  uno a mano. Un risultato eliminato prima che arrivasse la sua app viene **detto** al collegamento successivo dell'app
+  (avviso e notifica di sistema), mai un risultato che semplicemente non arriva. L'app desktop mostra la regola e cosa
+  aspetta, e dà una **notifica di sistema quando i risultati sono tornati** (toast di Windows, Centro notifiche di
+  macOS, notifiche freedesktop su Linux tramite gdbus / notify-send; disattivabile).
+- Correzione: la coda del server ora conserva gli ID e l'ora di fine dei job dopo un riavvio, così un'app desktop
+  ritrova i suoi risultati anche dopo che il server è stato riavviato (prima restavano sul server e non tornavano mai).
 
 **Correzioni**
 - NVEncC / QSVEncC / VCEEncC con decodifica FFmpeg: la dimensione mostrata (e quella finale stimata) era dei fotogrammi

@@ -34,6 +34,11 @@ public sealed class AppSettings
     public string? TempDirectory { get; set; }
     public int StallTimeoutMinutes { get; set; } = 10;
     public int KeepLogs { get; set; } = 300;
+    // ---- web server: results waiting for the desktop app in client mode (the account's outbox)
+    /// <summary>Days a finished result waits on the server for its desktop app; then it is deleted (0 = no limit).</summary>
+    public int OutboxDays { get; set; } = 14;
+    /// <summary>Space each account's outbox may take, in GB (0 = no limit): beyond it the oldest results are deleted first.</summary>
+    public int OutboxQuotaGb { get; set; }
 
     public string? FfmpegPath { get; set; }
     /// <summary>
