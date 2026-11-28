@@ -22,6 +22,10 @@ public sealed record RemoteServerSettings
 public sealed record ServerFolder(string? Path, string? Parent, List<ServerEntry> Entries, List<string> Roots);
 public sealed record ServerEntry(string Name, string Path, bool IsDirectory, long Size, string Kind = "other");
 
+/// <summary>A media file's streams as the server describes them (file manager's properties).</summary>
+public sealed record MediaFile(string? Summary, double Duration, List<MediaStream> Streams);
+public sealed record MediaStream(int Index, string Kind, string Codec, string? Language, string? Title, string? Details);
+
 /// <summary>/api/version: what a server is and which API it speaks.</summary>
 public sealed record ServerInfo(string App, string Version, int ApiVersion, string Platform, string Name)
 {

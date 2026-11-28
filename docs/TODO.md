@@ -122,6 +122,13 @@ the user provides or that may be redistributed; nothing scraped.
 
 ## Done (details in CHANGELOG)
 
+- File manager (asked before the rest of point 2): web `explorer.js` and desktop `FileExplorerWindow` on
+  `IFileSystem` (`LocalFileSystem` with the system's trash, `RemoteFileSystem`), `FileOperations` (background copy /
+  move with progress, trash per root with restore, search), `FileThumbnails`; the old file and pick dialogs replaced.
+  Checked in the browser (navigation, selection, copy / paste, new folder, rename, drag-move, trash and put back,
+  search, thumbnails, pick mode) and headless on the desktop. The system's trash on Windows / macOS / Linux desktops to
+  be checked on real machines (point 5).
+
 - Desktop app on a KnA server, third part: files the server reaches in place (`ServerPaths`, `FileFingerprint`,
   `/api/files/locate`): mapping learnt from one match, results in the share already home. Checked live with a share
   seen under two different paths (no upload, results in the share, server files kept).

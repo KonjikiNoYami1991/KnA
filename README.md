@@ -135,7 +135,14 @@ validated field by field and checked against the hardware detection; nothing cha
 ### Web edition: files, uploads, downloads, watch folders
 - The **whole file system** of the machine it runs on (every drive on Windows, `/` elsewhere) or only the `KNA_MEDIA_ROOTS` roots,
   plus **read-only** roots (`KNA_READONLY_ROOTS`). Without a password KnA warns in the log.
-- **File manager**: browse, create folders, **download** files (resumable) or whole folders (streamed **ZIP**), add to the queue.
+- **File manager** in the spirit of Windows Explorer / Dolphin (web and desktop, the desktop app's on this computer or
+  on the server): places (roots with free space, uploads, favorites, recent), address bar with back / forward / up,
+  **details** (sortable columns) or **icons with video thumbnails**, multiple selection with Ctrl / Shift and the
+  keyboard (F2, Del, Ctrl+C / X / V, Ctrl+Shift+N, Alt+arrows, F5…), context menu, rename, new folder, **copy / cut /
+  paste and drag & drop** between folders (in the background with progress, never overwriting: "name (2)"), a
+  **trash** with put back (30 days; the system's own trash in the desktop app on this computer), **search** in the
+  subfolders, a **properties** pane with the media's streams, **download** (folders as ZIP), upload by dropping files
+  on a folder, add to the queue. The same window picks files and folders for the queue and the editor.
 - **Uploads** from the browser in 16 MB chunks, **resumable** after a disconnection, straight into the destination folder;
   videos are queued with the chosen preset, subtitles/audio/fonts join their video.
 - **Watch folders**: each folder has its **preset**, output folder, subfolders, auto start and an after-success action

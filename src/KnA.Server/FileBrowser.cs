@@ -5,7 +5,14 @@ using KnA.Core.Settings;
 namespace KnA.Server;
 
 public sealed record BrowseEntry(string Name, string Path, bool IsDirectory, long Size, string Kind = "other", DateTime? Modified = null);
-public sealed record BrowseResult(string? Path, string? Parent, IReadOnlyList<BrowseEntry> Entries, IReadOnlyList<string> Roots, bool Writable = false);
+public sealed record BrowseResult(string? Path, string? Parent, IReadOnlyList<BrowseEntry> Entries, IReadOnlyList<string> Roots, bool Writable = false)
+{
+    /// <summary>Free and total bytes of the folder's disk (the file manager's status bar and places).</summary>
+    public long? FreeBytes { get; init; }
+    public long? TotalBytes { get; init; }
+    /// <summary>The roots that may be written (the places list marks the others read-only).</summary>
+    public IReadOnlyList<string>? WritableRoots { get; init; }
+}
 
 /// <summary>
 /// Lets the browser read the server's folders (OS folders, NAS mounts, Docker bind mounts), download from them
@@ -116,25 +123,28 @@ public sealed class FileBrowser
                               || full.StartsWith(r.EndsWith(Path.DirectorySeparatorChar) ? r : r + Path.DirectorySeparatorChar, cmp));
     }
 
-    public static string KindOf(string path, bool isDirectory)
+    /// <summary>
+    /// Where a path's trash goes: its read/write root (the item's top folder when that root is a whole disk such as
+    /// "/" or "C:\", which the service user can't usually write).
+    /// </summary>
+    public string TrashRootOf(string path)
     {
-        if (isDirectory) return DiscSource.Detect(path) is not null ? "disc" : "dir";
-        var e = Path.GetExtension(path).ToLowerInvariant();
-        if (e == ".iso") return "disc";
-        if (MediaExtensions.IsVideo(path)) return "video";
-        if (DropClassifier.SubtitleExtensions.Contains(e) || e == ".mks") return "subtitle";
-        if (DropClassifier.AudioExtensions.Contains(e)) return "audio";
-        if (KnA.Core.Encoding.TrackPlanner.IsFontFile(path)) return "font";
-        if (e is ".png" or ".jpg" or ".jpeg" or ".webp" or ".tif" or ".tiff" or ".bmp") return "image";
-        if (e is ".txt" or ".log" or ".json" or ".vpy" or ".avs") return "text";
-        return "other";
+        var full = Normalize(path);
+        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var root = WritableRoots.Where(r => full.StartsWith(r, cmp)).OrderByDescending(r => r.Length).FirstOrDefault()
+                   ?? Path.GetDirectoryName(full)!;
+        if (root != Path.GetPathRoot(root)) return root;
+        var rest = full[root.Length..].TrimStart(Path.DirectorySeparatorChar).Split(Path.DirectorySeparatorChar);
+        return rest.Length > 1 ? Path.Combine(root, rest[0]) : root;
     }
+
+    public static string KindOf(string path, bool isDirectory) => KnA.Core.Files.FileOperations.KindOf(path, isDirectory);
 
     /// <summary>mode: "video" (sources), "external" (audio/subtitles/fonts), "all" (file manager), "folders" (destinations).</summary>
     public BrowseResult Browse(string? path, string mode = "video", bool showHidden = false)
     {
         if (string.IsNullOrWhiteSpace(path))
-            return new BrowseResult(null, null, Roots.Select(r => new BrowseEntry(r, r, true, 0, "root")).ToList(), Roots);
+            return new BrowseResult(null, null, Roots.Select(r => new BrowseEntry(r, r, true, 0, "root")).ToList(), Roots) { WritableRoots = WritableRoots };
 
         var full = Normalize(path);
         if (!IsAllowed(full) || !Directory.Exists(full))
@@ -148,8 +158,10 @@ public sealed class FileBrowser
         };
         foreach (var d in Directory.EnumerateDirectories(full, "*", options).Order(StringComparer.OrdinalIgnoreCase))
         {
-            if (!showHidden && Path.GetFileName(d).StartsWith('.')) continue;
-            entries.Add(new BrowseEntry(Path.GetFileName(d), d, true, 0, KindOf(d, true)));
+            if (!showHidden && Path.GetFileName(d).StartsWith('.') || Path.GetFileName(d) == KnA.Core.Files.FileOperations.TrashFolderName) continue;
+            DateTime? dm = null;
+            try { dm = Directory.GetLastWriteTimeUtc(d); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            entries.Add(new BrowseEntry(Path.GetFileName(d), d, true, 0, KindOf(d, true), dm));
         }
         if (mode != "folders")
         {
@@ -162,7 +174,7 @@ public sealed class FileBrowser
             foreach (var f in Directory.EnumerateFiles(full, "*", options).Where(filter).Order(StringComparer.OrdinalIgnoreCase))
             {
                 var name = Path.GetFileName(f);
-                if (!showHidden && (name.StartsWith('.') || name.Contains(".kna-upload", StringComparison.Ordinal))) continue;
+                if (!showHidden && (name.StartsWith('.') || name.Contains(".kna-upload", StringComparison.Ordinal) || name.EndsWith(".kna-copy", StringComparison.Ordinal))) continue;
                 long size = 0;
                 DateTime? modified = null;
                 try { var fi = new FileInfo(f); size = fi.Length; modified = fi.LastWriteTimeUtc; } catch (IOException) { }
@@ -172,6 +184,7 @@ public sealed class FileBrowser
 
         var parent = Path.GetDirectoryName(full);
         if (parent is null || !IsAllowed(parent)) parent = Roots.Contains(full) ? "" : null;
-        return new BrowseResult(full, parent, entries, Roots, IsWritable(full));
+        var space = KnA.Core.Files.FileOperations.Space(full);
+        return new BrowseResult(full, parent, entries, Roots, IsWritable(full)) { FreeBytes = space?.Free, TotalBytes = space?.Total, WritableRoots = WritableRoots };
     }
 }

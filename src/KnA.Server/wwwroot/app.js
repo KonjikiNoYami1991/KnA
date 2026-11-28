@@ -3,6 +3,7 @@ import { $, $$, esc, state, t, api, post, toast, guard, fmtTime, fmtSize, label,
 import { renderSettingsForm, cloneSettings } from "./form.js";
 import { openEditor, editorJobChanged } from "./editor.js";
 import { openFiles, pickFiles } from "./files.js";
+import { openExplorer, setUploadDir } from "./explorer.js";
 import { openAssistant, openAiSetup } from "./ai.js";
 import { signIn, initUserUi, loadAccounts } from "./accounts.js";
 
@@ -338,78 +339,15 @@ $("#btn-copy").onclick = async () => {
   catch { toast(t("Clipboard not available over plain HTTP — select and copy manually."), "err"); }
 };
 
-// ---------------------------------------------------------------- file browser (videos, or external files for the editor)
-async function browse(path) {
-  const ext = state.browse.external;
-  const r = await api("GET", "api/browse?" + new URLSearchParams({ ...(path ? { path } : {}), external: ext, ...(ext && state.browse.mode ? { mode: state.browse.mode } : {}) }));
-  state.browse.path = r.path;
-  state.browse.selected.clear();
-  const crumbs = [`<button type="button" data-p="">${esc(t("Roots"))}</button>`];
-  if (r.path) {
-    const sep = r.path.includes("\\") ? "\\" : "/";
-    const root = r.roots.find(x => r.path === x || r.path.startsWith(x.endsWith(sep) ? x : x + sep)) ?? "";
-    crumbs.push(`<button type="button" data-p="${esc(root)}">${esc(root)}</button>`);
-    let acc = root;
-    for (const part of r.path.slice(root.length).split(/[\\/]/).filter(Boolean)) {
-      acc = acc + (acc.endsWith(sep) ? "" : sep) + part;
-      crumbs.push(`<button type="button" data-p="${esc(acc)}">${esc(part)}</button>`);
-    }
-  }
-  $("#crumbs").innerHTML = crumbs.join(`<span class="muted">›</span>`);
-  $("#browse-list").innerHTML = r.entries.map(e => `
-    <div class="entry ${e.isDirectory ? "dir" : "file"}" data-p="${esc(e.path)}" data-dir="${e.isDirectory}">
-      <input type="checkbox" ${r.path === null || (ext && e.isDirectory) ? "disabled" : ""}>
-      <svg><use href="#${e.kind === "disc" ? "i-disc" : e.isDirectory ? "i-folder" : ext ? "i-file" : "i-film"}"/></svg>
-      <span class="name">${esc(e.name)}${e.kind === "disc" ? ` <span class="chip">${esc(t("disc"))}</span>` : ""}</span>
-      <span class="size">${e.isDirectory ? "" : fmtSize(e.size)}</span>
-    </div>`).join("") || `<p class="muted" style="padding:16px">${esc(ext ? t("No audio, subtitle, font or video files here.") : t("No folders or video files here."))}</p>`;
-  $("#btn-add-current").hidden = ext;
-  $("#btn-add-current").disabled = !r.path;
-  updateBrowseSel();
-}
-function updateBrowseSel() {
-  const n = state.browse.selected.size;
-  $("#browse-sel").textContent = n ? t("{0} selected", n) : t("Tick files or folders, or open a folder");
-  $("#btn-add-selected").disabled = n === 0;
-}
-$("#crumbs").onclick = guard(async e => { const b = e.target.closest("button"); if (b) await browse(b.dataset.p || null); });
-$("#browse-list").onclick = guard(async e => {
-  const row = e.target.closest(".entry"); if (!row) return;
-  const p = row.dataset.p;
-  const cb = $("input", row);
-  if (e.target.matches("input")) {
-    e.target.checked ? state.browse.selected.add(p) : state.browse.selected.delete(p);
-  } else if (row.dataset.dir === "true") {
-    return browse(p);
-  } else if (!cb.disabled) {
-    cb.checked = !cb.checked;
-    cb.checked ? state.browse.selected.add(p) : state.browse.selected.delete(p);
-  }
-  updateBrowseSel();
-});
-async function finishPick(paths) {
-  if (state.browse.onPick) {
-    const cb = state.browse.onPick; state.browse.onPick = null;
-    $("#dlg-browse").close();
-    return cb(paths);
-  }
+// ---------------------------------------------------------------- adding files of the server: the file manager in pick mode
+const addFromServer = guard(async () => {
+  const paths = await openExplorer({ mode: "pick", pick: "both", filter: "video", title: t("Add from server"), label: t("Add selected"), folderLabel: t("Add this folder") });
+  if (!paths?.length) return;
   const r = await post("api/jobs", { paths, settings: state.form, extensions: state.settings.folderExtensions });
   toast(r.added ? t("Added {0} file(s)", r.added) : t("No supported video files found"), r.added ? "ok" : "err");
-  if (r.added) $("#dlg-browse").close();
-}
-$("#btn-add-selected").onclick = guard(() => finishPick([...state.browse.selected]));
-$("#btn-add-current").onclick = guard(() => finishPick([state.browse.path]));
-const openBrowser = guard(async (external = false) => {
-  state.browse.external = external;
-  if (!external) state.browse.onPick = null;
-  $("#browse-title").textContent = external ? t("Add external files") : t("Add from server");
-  await browse(state.browse.path);
-  $("#dlg-browse").showModal();
 });
-$("#btn-add").onclick = () => openBrowser(false);
-$("#btn-add-empty").onclick = () => openBrowser(false);
-document.addEventListener("kna:browse", e => openBrowser(!!e.detail?.external));
-$("#dlg-browse").addEventListener("close", () => { state.browse.external = false; state.browse.mode = null; });
+$("#btn-add").onclick = addFromServer;
+$("#btn-add-empty").onclick = addFromServer;
 
 // ---------------------------------------------------------------- settings dialog
 $("#s-tabs").onclick = e => {
@@ -654,6 +592,8 @@ function connect() {
     } else if (type === "queue") {
       state.queue = payload.queue; state.order = payload.order;
       renderQueue();
+    } else if (type === "fileop") {
+      document.dispatchEvent(new CustomEvent("kna:fileop", { detail: payload }));
     } else if (type === "presets") {
       state.presets = payload; renderPresets();
     } else if (type === "component") {
@@ -674,6 +614,7 @@ function connect() {
 
 async function load(first = true) {
   const s = await api("GET", "api/state");
+  if (first) api("GET", "api/info").then(i => setUploadDir(i.uploadDir)).catch(() => {});
   state.options = s.options; state.settings = s.settings; state.tools = s.tools; state.queue = s.queue;
   state.powerActionsAllowed = s.powerActionsAllowed; state.presets = s.presets;
   state.jobs = new Map(s.jobs.map(j => [j.id, j]));

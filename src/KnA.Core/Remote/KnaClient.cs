@@ -297,14 +297,14 @@ public sealed class KnaClient : IDisposable
     }
 
     /// <summary>Uploads a file the job uses (subtitle, audio, font…) without queueing it; returns its path on the server.</summary>
-    public async Task<string> UploadFileAsync(string localPath, CancellationToken ct = default)
+    public async Task<string> UploadFileAsync(string localPath, CancellationToken ct = default, string? folder = null)
     {
-        var done = await UploadCoreAsync(localPath, new { enqueue = false }, _ => { }, null, null, ct);
+        var done = await UploadCoreAsync(localPath, new { enqueue = false }, _ => { }, null, null, ct, folder);
         return done.GetProperty("path").GetString() ?? throw new RemoteException(L.T("Upload of {0} refused: HTTP {1}", Path.GetFileName(localPath), 500));
     }
 
     private async Task<JsonElement> UploadCoreAsync(string localPath, object complete, Action<string> uploadStarted, string? uploadId,
-        IProgress<long>? progress, CancellationToken ct)
+        IProgress<long>? progress, CancellationToken ct, string? folder = null)
     {
         var size = new FileInfo(localPath).Length;
         long offset = 0;
@@ -320,7 +320,7 @@ public sealed class KnaClient : IDisposable
         }
         if (uploadId is null)
         {
-            var c = await PostAsync("api/uploads", new { name = Path.GetFileName(localPath), size, folder = (string?)null }, ct);
+            var c = await PostAsync("api/uploads", new { name = Path.GetFileName(localPath), size, folder }, ct);
             uploadId = c.GetProperty("id").GetString()!;
             offset = c.GetProperty("offset").GetInt64();
             if (c.TryGetProperty("chunk", out var ch)) chunk = ch.GetInt32();

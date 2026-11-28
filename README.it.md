@@ -135,7 +135,15 @@ validato campo per campo e confrontato con il rilevamento hardware; non cambia n
 ### Edizione web: file, upload, download, cartelle monitorate
 - **Tutto il file system** del sistema su cui gira (tutti i dischi su Windows, `/` altrove) oppure solo le radici di `KNA_MEDIA_ROOTS`,
   più radici in **sola lettura** (`KNA_READONLY_ROOTS`). Senza password KnA lo segnala nel log.
-- **File manager**: sfoglia, crea cartelle, **scarica** file (riprendibili) o cartelle intere (**ZIP** in streaming), aggiungi alla coda.
+- **File manager** sullo stile di Esplora risorse / Dolphin (web e desktop, quello dell'app desktop su questo computer o
+  sul server): posizioni (radici con spazio libero, caricamenti, preferiti, recenti), barra degli indirizzi con indietro /
+  avanti / su, vista **dettagli** (colonne ordinabili) o **icone con miniature dei video**, selezione multipla con Ctrl /
+  Maiusc e la tastiera (F2, Canc, Ctrl+C / X / V, Ctrl+Maiusc+N, Alt+frecce, F5…), menu contestuale, rinomina, nuova
+  cartella, **copia / taglia / incolla e trascinamento** tra cartelle (in background con avanzamento, senza mai
+  sovrascrivere: "nome (2)"), **cestino** con ripristino (30 giorni; nell'app desktop su questo computer il cestino del
+  sistema), **ricerca** nelle sottocartelle, pannello **proprietà** con i flussi del file, **download** (cartelle in ZIP),
+  upload trascinando i file su una cartella, aggiunta alla coda. La stessa finestra sceglie file e cartelle per la coda
+  e per l'editor.
 - **Upload** dal browser a blocchi da 16 MB, **riprendibili** dopo una disconnessione, direttamente nella cartella di destinazione;
   i video vanno in coda con il preset scelto, sottotitoli/audio/font si agganciano al loro video.
 - **Cartelle monitorate**: ogni cartella ha il suo **preset**, cartella di uscita, sottocartelle, avvio automatico della coda e cosa fare dopo
