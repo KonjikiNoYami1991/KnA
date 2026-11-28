@@ -290,6 +290,92 @@ app.MapPost("/api/files/locate", async (LocateRequest req, HttpContext ctx, Canc
     return Results.Ok(new { path = (string?)null });
 });
 
+// ---------------------------------------------------------------- file manager (Explorer / Dolphin-like)
+// Reading needs an allowed folder, changing needs a writable one (the item's folder and, for a move, both ends).
+var fileOps = new KnA.Core.Files.FileOperations(store.DataDirectory);
+object FileOpDto(KnA.Core.Files.FileOperation o) => new
+{
+    o.Id, kind = o.Kind.ToString(), o.Title, o.Percent, o.DoneItems, o.TotalItems, o.DoneBytes, o.TotalBytes, o.Current, o.Finished, o.Error, o.Renamed,
+};
+fileOps.Changed += o => hub.BroadcastTo(u => u.Id == o.Owner, "fileop", FileOpDto(o));
+string ParentOf(string p) => Path.GetDirectoryName(p.TrimEnd('/', '\\')) ?? p;
+IResult? DenyWrite(HttpContext ctx, IEnumerable<string> paths)
+{
+    foreach (var p in paths)
+        if (!B(ctx).IsWritable(p) || !B(ctx).IsWritable(ParentOf(p)))
+            return Results.Problem(L.T("This folder is read-only for KnA: {0}", ParentOf(p)), statusCode: 403);
+    return null;
+}
+app.MapPost("/api/files/folder", (NewFolderRequest req, HttpContext ctx) =>
+{
+    if (!B(ctx).IsWritable(req.Parent)) return Results.Problem(L.T("This folder is read-only for KnA."), statusCode: 403);
+    return Results.Ok(new { path = KnA.Core.Files.FileOperations.CreateFolder(req.Parent, req.Name) });
+});
+app.MapPost("/api/files/rename", (RenameRequest req, HttpContext ctx) =>
+{
+    if (DenyWrite(ctx, [req.Path]) is { } denied) return denied;
+    if (B(ctx).Roots.Contains(req.Path.TrimEnd('/', '\\'))) return Results.Problem(L.T("A root can't be renamed."), statusCode: 400);
+    return Results.Ok(new { path = KnA.Core.Files.FileOperations.Rename(req.Path, req.Name) });
+});
+app.MapPost("/api/files/trash", (PathsRequest req, HttpContext ctx) =>
+{
+    if (DenyWrite(ctx, req.Paths) is { } denied) return denied;
+    if (req.Paths.FirstOrDefault(p => B(ctx).Roots.Contains(p.TrimEnd('/', '\\'))) is { } root) return Results.Problem(L.T("A root can't be deleted: {0}", root), statusCode: 400);
+    if (req.Paths.FirstOrDefault(p => queue.CurrentJob is { } c && (c.SourcePath == p || c.SourcePath.StartsWith(p.TrimEnd('/', '\\') + Path.DirectorySeparatorChar))) is { } busy)
+        return Results.Problem(L.T("{0} is being encoded.", Path.GetFileName(busy)), statusCode: 409);
+    return Results.Ok(new { trashed = fileOps.Trash(req.Paths, B(ctx).TrashRootOf) });
+});
+IReadOnlyList<KnA.Core.Files.TrashItem> TrashOf(HttpContext ctx) =>
+    fileOps.TrashItems(B(ctx).WritableRoots.Select(B(ctx).TrashRootOf).Concat(B(ctx).WritableRoots), p => B(ctx).IsWritable(p))
+        .Where(i => B(ctx).IsWritable(ParentOf(i.Original))).ToList();
+app.MapGet("/api/files/trash", (HttpContext ctx) => Results.Ok(TrashOf(ctx).Select(i => new { i.Id, i.Name, i.Original, i.Deleted, i.IsDirectory, i.Size })));
+app.MapPost("/api/files/trash/restore", (TrashIdsRequest req, HttpContext ctx) =>
+    Results.Ok(new { paths = KnA.Core.Files.FileOperations.Restore(TrashOf(ctx).Where(i => req.Ids?.Contains(i.Id) ?? false)) }));
+app.MapPost("/api/files/trash/empty", (TrashIdsRequest req, HttpContext ctx) =>
+{
+    var items = TrashOf(ctx).Where(i => req.Ids is null || req.Ids.Contains(i.Id)).ToList();
+    return Results.Ok(FileOpDto(fileOps.Empty(items, ctx.CurrentUser().Id)));
+});
+app.MapPost("/api/files/transfer", (TransferRequest req, HttpContext ctx) =>
+{
+    if (!B(ctx).IsWritable(req.Destination) || !Directory.Exists(req.Destination)) return Results.Problem(L.T("This folder is read-only for KnA."), statusCode: 403);
+    if (req.Paths.FirstOrDefault(p => !B(ctx).IsAllowed(p)) is { } bad) return Results.Problem(L.T("Outside the allowed media roots: {0}", bad), statusCode: 403);
+    if (req.Move && DenyWrite(ctx, req.Paths) is { } denied) return denied;
+    return Results.Ok(FileOpDto(fileOps.Transfer(req.Paths, req.Destination, req.Move, ctx.CurrentUser().Id)));
+});
+app.MapGet("/api/files/ops", (HttpContext ctx) => Results.Ok(fileOps.Operations(ctx.CurrentUser().Id).Select(FileOpDto)));
+app.MapPost("/api/files/ops/{id:guid}/cancel", (Guid id, HttpContext ctx) => fileOps.CancelOperation(id, ctx.CurrentUser().Id) ? Results.Ok() : Results.NotFound());
+app.MapGet("/api/files/search", (string path, string q, bool? hidden, HttpContext ctx, CancellationToken ct) =>
+{
+    if (!B(ctx).IsAllowed(path) || !Directory.Exists(path)) return Results.Problem(L.T("Outside the allowed media roots: {0}", path), statusCode: 403);
+    return Results.Ok(KnA.Core.Files.FileOperations.Search(path, q, hidden ?? false, B(ctx).IsAllowed, ct: ct));
+});
+app.MapGet("/api/files/info", async (string path, HttpContext ctx, CancellationToken ct) =>
+{
+    if (!B(ctx).IsAllowed(path)) return Results.Problem(L.T("Outside the allowed media roots: {0}", path), statusCode: 403);
+    var item = KnA.Core.Files.FileOperations.Item(path);
+    long? folderSize = item.IsDirectory ? KnA.Core.Files.FileOperations.FolderSize(path) : null;
+    FileDto? media = null;
+    string? mediaError = null;
+    if (item.Kind is "video" or "audio" or "subtitle" && queue.Tools is { } tools)
+    {
+        try { media = AnalysisDto.FileOf(await KnA.Core.Media.MediaProber.For(tools).ProbeAsync(path, ct, requireVideo: false)); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException) { mediaError = ex.Message; }
+    }
+    DateTime? created = null;
+    try { created = item.IsDirectory ? Directory.GetCreationTimeUtc(path) : File.GetCreationTimeUtc(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    return Results.Ok(new { item, folderSize, created, media, mediaError, writable = B(ctx).IsWritable(path) });
+});
+var thumbsDir = Path.Combine(store.DataDirectory, "thumbnails");
+app.MapGet("/api/files/thumb", async (string path, int? w, HttpContext ctx, CancellationToken ct) =>
+{
+    if (!B(ctx).IsAllowed(path) || queue.Tools is not { } tools) return Results.NotFound();
+    var thumb = await KnA.Core.Files.FileThumbnails.GetAsync(tools.Ffmpeg, path, w ?? 256, thumbsDir, ct);
+    if (thumb is null) return Results.NotFound();
+    ctx.Response.Headers.CacheControl = "private, max-age=86400";
+    return Results.File(thumb, "image/jpeg");
+});
+
 app.MapPost("/api/files/mkdir", (FolderRequest req, HttpContext ctx) =>
 {
     if (!B(ctx).IsWritable(req.Path)) return Results.Problem(L.T("This folder is read-only for KnA."), statusCode: 403);

@@ -13,6 +13,12 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
@@ -136,22 +142,8 @@
 </main>
 
 <!-- File browser -->
-<dialog id="dlg-browse" class="dialog wide">
-  <form method="dialog" class="dialog-inner">
-    <header class="dialog-head">
-      <h2 id="browse-title" data-i18n>Add from server</h2>
-      <button class="btn icon ghost" value="cancel" data-i18n-title="Close"><svg><use href="#i-x"/></svg></button>
-    </header>
-    <nav class="crumbs" id="crumbs"></nav>
-    <div class="browse-list" id="browse-list"></div>
-    <footer class="dialog-foot">
-      <span class="muted small" id="browse-sel"></span>
-      <div class="grow"></div>
-      <button class="btn" type="button" id="btn-add-current" data-i18n>Add this folder</button>
-      <button class="btn primary" type="button" id="btn-add-selected" disabled data-i18n>Add selected</button>
-    </footer>
-  </form>
-</dialog>
+<!-- File manager (explorer.js): browse, manage and pick the server's files -->
+<dialog id="dlg-explorer" class="dialog explorer"></dialog>
 
 <!-- Job editor -->
 <dialog id="dlg-editor" class="dialog xwide">
@@ -436,26 +428,7 @@
 </dialog>
 
 <!-- File manager -->
-<dialog id="dlg-files" class="dialog xwide">
-  <div class="dialog-inner">
-    <header class="dialog-head">
-      <h2 data-i18n>Files on the server</h2>
-      <div class="grow"></div>
-      <label class="check small"><input type="checkbox" id="fm-hidden"><span data-i18n>Hidden files</span></label>
-      <button class="btn icon ghost" id="fm-close" data-i18n-title="Close"><svg><use href="#i-x"/></svg></button>
-    </header>
-    <nav class="crumbs" id="fm-crumbs"></nav>
-    <div class="browse-list fm-list" id="fm-list"></div>
-    <footer class="dialog-foot">
-      <span class="muted small" id="fm-sel"></span>
-      <div class="grow"></div>
-      <button class="btn sm" id="fm-mkdir" data-i18n>New folder</button>
-      <button class="btn sm" id="fm-upload"><svg><use href="#i-upload"/></svg><span data-i18n>Upload here</span></button>
-      <button class="btn sm" id="fm-download" disabled><svg><use href="#i-download"/></svg><span data-i18n>Download</span></button>
-      <button class="btn sm primary" id="fm-queue" disabled><svg><use href="#i-plus"/></svg><span data-i18n>Add to queue</span></button>
-    </footer>
-  </div>
-</dialog>
+
 
 <!-- Upload / drop plan -->
 <dialog id="dlg-upload" class="dialog wide">

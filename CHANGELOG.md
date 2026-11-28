@@ -50,6 +50,21 @@
   follow `KNA_SSO_ADMIN_GROUP`, `KNA_SSO_USER_GROUP` limits who may enter; "Sign out" leads to the portal
   (`KNA_SSO_LOGOUT_URL`). KnA's own sign-in and HTTP Basic keep working without the header.
 
+**File manager** (web and desktop), in the spirit of Windows Explorer / Dolphin / Explorer++
+- Places (the roots with free space, uploads, favorites, recent folders, trash), an address bar with back / forward / up
+  and a typed path (Ctrl+L), details with sortable columns or icons with video thumbnails (FFmpeg, cached), multiple
+  selection with Ctrl / Shift and the keyboard, a context menu, F2 rename, new folder, copy / cut / paste and drag &
+  drop between folders (in the background with progress and stop; a move on one disk is instant; same names become
+  "name (2)", never overwritten), a trash per root with put back for 30 days (the system's own trash in the desktop app
+  on this computer), search in the subfolders (words or * ? patterns), a properties pane (sizes, dates, the media's
+  streams), downloads (folders as ZIP), uploads by dropping files on a folder, add to the queue.
+- One window does it all: the web UI's old "Files" and "Add from server" dialogs (and the editor's file pickers) are
+  the same file manager in pick mode; the desktop app gets "Explore" (this computer, or the server's folders in client
+  mode) in place of the "Server files" list.
+- Server: /api/files/folder, rename, trash (+ list, restore, empty), transfer, ops (+ cancel, progress over SSE),
+  search, info, thumb; browse gives free / total space. Writes only where the account may write; a root can't be
+  renamed or deleted, a file being encoded can't be put in the trash.
+
 **Desktop app on a KnA server** (client mode, first part)
 - Settings → KnA server: servers on the local network found by themselves (UDP discovery on port 8585, answered by
   kna-server), or an address typed (completed by itself: `192.168.1.10` → `http://192.168.1.10:8585`, names → HTTPS);
@@ -325,6 +340,22 @@
   alla prima visita (`KNA_SSO_CREATE=false` per ammettere solo quelli esistenti; il primo account è l'amministratore),
   i ruoli seguono `KNA_SSO_ADMIN_GROUP`, `KNA_SSO_USER_GROUP` limita chi può entrare; "Esci" porta al portale
   (`KNA_SSO_LOGOUT_URL`). L'accesso di KnA e HTTP Basic continuano a funzionare senza l'intestazione.
+
+**File manager** (web e desktop), sullo stile di Esplora risorse / Dolphin / Explorer++
+- Posizioni (le radici con lo spazio libero, caricamenti, preferiti, cartelle recenti, cestino), barra degli indirizzi
+  con indietro / avanti / su e percorso scritto (Ctrl+L), dettagli con colonne ordinabili o icone con miniature dei
+  video (FFmpeg, in cache), selezione multipla con Ctrl / Maiusc e la tastiera, menu contestuale, rinomina con F2, nuova
+  cartella, copia / taglia / incolla e trascinamento tra cartelle (in background con avanzamento e stop; uno
+  spostamento sullo stesso disco è istantaneo; i nomi uguali diventano "nome (2)", mai sovrascritti), un cestino per
+  radice con ripristino per 30 giorni (nell'app desktop su questo computer il cestino del sistema), ricerca nelle
+  sottocartelle (parole o schemi * ?), pannello proprietà (dimensioni, date, i flussi del file), download (cartelle in
+  ZIP), upload trascinando i file su una cartella, aggiunta alla coda.
+- Una sola finestra per tutto: i vecchi dialoghi "File" e "Aggiungi dal server" dell'interfaccia web (e i selettori di
+  file dell'editor) sono lo stesso file manager in modalità scelta; l'app desktop ha "Esplora" (questo computer, o le
+  cartelle del server in modalità client) al posto dell'elenco "File del server".
+- Server: /api/files/folder, rename, trash (+ elenco, ripristino, svuota), transfer, ops (+ stop, avanzamento via SSE),
+  search, info, thumb; browse dà lo spazio libero / totale. Scrive solo dove l'account può scrivere; una radice non si
+  rinomina né si elimina, un file in codifica non va nel cestino.
 
 **App desktop su un server KnA** (modalità client, prima parte)
 - Impostazioni → Server KnA: i server della rete locale trovati da soli (scoperta UDP sulla porta 8585, a cui risponde

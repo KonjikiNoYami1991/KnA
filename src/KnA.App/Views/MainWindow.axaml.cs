@@ -261,14 +261,27 @@ public partial class MainWindow : Window, IDialogService
 
     public void CloseApp() => Close();
 
-    /// <summary>Client mode: the server's own files, queued where they are (no upload).</summary>
-    private async void OnServerFiles(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    /// <summary>KnA's file manager: this computer's disks, or the KnA server's folders (queued where they are) in client mode.</summary>
+    private async void OnFiles(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel { Remote: { } remote } vm) return;
-        var w = new ServerFilesWindow(remote.Client) { Icon = Icon };
-        await w.ShowDialog(this);
-        if (w.Picked.Count == 0) return;
-        try { await remote.Client.AddServerPathsAsync(w.Picked, vm.CurrentSettings()); }
-        catch (KnA.Core.Remote.RemoteException ex) { await ShowTextAsync(L.T("Error"), ex.Message); }
+        if (DataContext is not MainViewModel vm) return;
+        KnA.Core.Files.IFileSystem fs;
+        Func<IReadOnlyList<string>, Task> add;
+        if (vm.Remote is { } remote)
+        {
+            fs = new KnA.Core.Files.RemoteFileSystem(remote.Client, remote.Server?.Name ?? remote.Client.BaseUri.Host, System.IO.Path.Combine(vm.Queue.Store.DataDirectory, "remote-cache"));
+            add = async paths =>
+            {
+                try { await remote.Client.AddServerPathsAsync(paths, vm.CurrentSettings()); }
+                catch (KnA.Core.Remote.RemoteException ex) { await ShowTextAsync(L.T("Error"), ex.Message); }
+            };
+        }
+        else
+        {
+            fs = new KnA.Core.Files.LocalFileSystem(() => vm.Queue.Tools, vm.Queue.Store.DataDirectory);
+            add = paths => { vm.AddPaths(paths); return Task.CompletedTask; };
+        }
+        await new FileExplorerWindow(fs, add) { Icon = Icon }.ShowDialog(this);
+        (fs as IDisposable)?.Dispose();
     }
 }

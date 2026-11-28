@@ -1,5 +1,6 @@
 // File manager (browse / download / upload on the server), resumable uploads and smart drag & drop.
 import { $, $$, esc, state, t, api, post, toast, guard, fmtSize, fillSelect } from "./core.js";
+import { openExplorer } from "./explorer.js";
 
 const SUB = [".ass", ".ssa", ".srt", ".vtt", ".sup", ".sub", ".idx", ".smi", ".ttml", ".mks"];
 const AUDIO = [".mka", ".aac", ".ac3", ".eac3", ".ec3", ".dts", ".dtshd", ".thd", ".mlp", ".flac", ".opus", ".ogg", ".mp3", ".wav", ".w64", ".m4a", ".wv", ".mp2", ".aiff", ".aif"];
@@ -17,86 +18,8 @@ const kindIcon = k => ({ dir: "i-folder", root: "i-folder", disc: "i-disc", vide
 const sepOf = p => p.includes("\\") ? "\\" : "/";
 const join = (dir, name) => dir + (dir.endsWith(sepOf(dir)) ? "" : sepOf(dir)) + name;
 
-// ================================================================ file manager
-const fm = { path: null, selected: new Set(), entries: [], writable: false };
-
-export const openFiles = guard(async path => {
-  await fmBrowse(path ?? fm.path);
-  $("#dlg-files").showModal();
-});
-
-async function fmBrowse(path) {
-  const r = await api("GET", "api/browse?" + new URLSearchParams({ ...(path ? { path } : {}), mode: "all", hidden: $("#fm-hidden").checked }));
-  fm.path = r.path; fm.entries = r.entries; fm.writable = r.writable; fm.selected.clear();
-  const crumbs = [`<button type="button" data-p="">${esc(t("Roots"))}</button>`];
-  if (r.path) {
-    const sep = sepOf(r.path);
-    const root = r.roots.find(x => r.path === x || r.path.startsWith(x.endsWith(sep) ? x : x + sep)) ?? "";
-    crumbs.push(`<button type="button" data-p="${esc(root)}">${esc(root)}</button>`);
-    let acc = root;
-    for (const part of r.path.slice(root.length).split(/[\\/]/).filter(Boolean)) {
-      acc = join(acc, part);
-      crumbs.push(`<button type="button" data-p="${esc(acc)}">${esc(part)}</button>`);
-    }
-  }
-  $("#fm-crumbs").innerHTML = crumbs.join(`<span class="muted">›</span>`) + (r.path && !r.writable ? `<span class="chip">${esc(t("read-only"))}</span>` : "");
-  $("#fm-list").innerHTML = r.entries.map(e => `
-    <div class="entry ${e.isDirectory ? "dir" : "file"} k-${e.kind}" data-p="${esc(e.path)}" data-dir="${e.isDirectory}" data-kind="${e.kind}" draggable="${r.path ? "true" : "false"}">
-      <input type="checkbox" ${r.path ? "" : "disabled"}>
-      <svg><use href="#${kindIcon(e.kind)}"/></svg>
-      <span class="name">${esc(e.name)}${e.kind === "disc" ? ` <span class="chip">${esc(t("disc"))}</span>` : ""}</span>
-      <span class="size">${e.isDirectory ? "" : fmtSize(e.size)}</span>
-      <span class="row-actions">
-        ${r.path ? `<a class="btn ghost icon sm" href="api/files/download?path=${encodeURIComponent(e.path)}" download title="${esc(e.isDirectory ? t("Download as ZIP") : t("Download"))}"><svg><use href="#i-download"/></svg></a>` : ""}
-        ${["video", "disc"].includes(e.kind) || (e.isDirectory && r.path) ? `<button class="btn ghost icon sm" data-q title="${esc(t("Add to queue"))}"><svg><use href="#i-plus"/></svg></button>` : ""}
-      </span>
-    </div>`).join("") || `<p class="muted" style="padding:16px">${esc(t("Empty folder."))}</p>`;
-  $("#fm-upload").disabled = !r.writable;
-  $("#fm-mkdir").disabled = !r.writable;
-  fmSel();
-}
-function fmSel() {
-  const n = fm.selected.size;
-  $("#fm-sel").textContent = n ? t("{0} selected", n) : (fm.path ?? t("Choose a root"));
-  $("#fm-download").disabled = n === 0;
-  $("#fm-queue").disabled = n === 0;
-}
-$("#fm-hidden").onchange = guard(() => fmBrowse(fm.path));
-$("#fm-close").onclick = () => $("#dlg-files").close();
-$("#fm-crumbs").onclick = guard(async e => { const b = e.target.closest("button"); if (b) await fmBrowse(b.dataset.p || null); });
-$("#fm-list").onclick = guard(async e => {
-  const row = e.target.closest(".entry"); if (!row) return;
-  if (e.target.closest("a")) return; // download link
-  const p = row.dataset.p;
-  if (e.target.closest("[data-q]")) return queuePaths([p]);
-  const cb = $("input", row);
-  if (e.target.matches("input")) { e.target.checked ? fm.selected.add(p) : fm.selected.delete(p); }
-  else if (row.dataset.dir === "true") return fmBrowse(p);
-  else if (!cb.disabled) { cb.checked = !cb.checked; cb.checked ? fm.selected.add(p) : fm.selected.delete(p); }
-  fmSel();
-});
-$("#fm-download").onclick = () => {
-  // One download per item (folders arrive as ZIP), spaced so the browser doesn't block them.
-  [...fm.selected].forEach((p, i) => setTimeout(() => {
-    const a = document.createElement("a");
-    a.href = "api/files/download?path=" + encodeURIComponent(p); a.download = ""; document.body.append(a); a.click(); a.remove();
-  }, i * 400));
-};
-$("#fm-queue").onclick = guard(() => queuePaths([...fm.selected]));
-$("#fm-mkdir").onclick = guard(async () => {
-  const name = prompt(t("Folder name"));
-  if (!name) return;
-  await post("api/files/mkdir", { path: join(fm.path, name.replace(/[\\/]/g, "_")) });
-  await fmBrowse(fm.path);
-});
-$("#fm-upload").onclick = () => pickFiles(fm.path);
-// Rows can be dragged onto the queue (or onto a job to attach subtitles/audio).
-$("#fm-list").addEventListener("dragstart", e => {
-  const row = e.target.closest(".entry"); if (!row) return;
-  const paths = fm.selected.has(row.dataset.p) ? [...fm.selected] : [row.dataset.p];
-  e.dataTransfer.setData("application/x-kna-paths", JSON.stringify(paths));
-  e.dataTransfer.effectAllowed = "copy";
-});
+// ================================================================ file manager (explorer.js)
+export const openFiles = path => openExplorer({ path });
 
 /** Server paths → smart drop (classify, confirm when needed, apply). */
 export async function queuePaths(paths, targetJob = null) {
@@ -125,7 +48,7 @@ function summary(r) {
 }
 
 // ================================================================ uploads
-const up = { items: [], folder: null, running: false, abort: null, attachTo: null };
+const up = { items: [], folder: null, running: false, abort: null, attachTo: null, onDone: null };
 
 export function pickFiles(folder = null, attachTo = null) {
   const input = $("#upload-input");
@@ -135,12 +58,14 @@ export function pickFiles(folder = null, attachTo = null) {
 }
 
 /** items: [{ file: File, rel: "sub/folder/name.ext" }] */
-export async function openUpload(items, folder = null, attachTo = null) {
+/** onDone: called when the uploads end (the file manager refreshes its folder). */
+export async function openUpload(items, folder = null, attachTo = null, onDone = null) {
   if (!items.length) return;
   if (items.length > 500 && !confirm(t("{0} files: upload them all?", items.length))) return;
   const info = await api("GET", "api/info");
   up.folder = folder ?? info.uploadDir;
   up.attachTo = attachTo;
+  up.onDone = onDone;
   const queued = [...state.jobs.values()];
   const videos = items.filter(i => isVideo(i.rel));
   up.items = items.map(i => {
@@ -186,16 +111,11 @@ function renderUpload() {
   $("#up-note").textContent = t("Uploads resume where they stopped: drop the same file again after a disconnection.");
 }
 
-$("#up-pick").onclick = () => {
-  // Reuse the file manager to choose the destination.
-  $("#dlg-upload").close();
-  openFiles(up.folder).then(() => {
-    const dlg = $("#dlg-files");
-    const done = () => { dlg.removeEventListener("close", done); if (fm.path && fm.writable) up.folder = fm.path; $("#up-folder").value = up.folder; $("#dlg-upload").showModal(); };
-    dlg.addEventListener("close", done);
-    toast(t("Open the destination folder, then close this window."), "ok");
-  });
-};
+$("#up-pick").onclick = guard(async () => {
+  // The file manager chooses the destination.
+  const picked = await openExplorer({ mode: "pick", pick: "folder", path: up.folder, title: t("Destination folder"), label: t("Upload here"), needWritable: true });
+  if (picked?.[0]) { up.folder = picked[0]; $("#up-folder").value = up.folder; }
+});
 $("#up-close").onclick = $("#up-cancel").onclick = () => {
   up.abort?.abort();
   $("#dlg-upload").close();
@@ -234,7 +154,7 @@ $("#up-start").onclick = guard(async () => {
     const ok = up.items.filter(i => i.state === "done").length, bad = up.items.filter(i => i.state === "error").length;
     toast(t("{0} uploaded", ok) + (bad ? " · " + t("{0} failed", bad) : ""), bad ? "err" : "ok");
     if (!bad) setTimeout(() => $("#dlg-upload").open && !up.running && $("#dlg-upload").close(), 1200);
-  } finally { up.running = false; renderUpload(); }
+  } finally { up.running = false; renderUpload(); up.onDone?.(); }
 });
 
 // A reverse proxy may refuse 16 MB pieces (nginx accepts 1 MB unless configured): the pieces get smaller by themselves.
@@ -273,7 +193,7 @@ async function uploadOne(it, folder) {
 let dragDepth = 0;
 const hasFiles = e => [...(e.dataTransfer?.types ?? [])].some(x => x === "Files" || x === "application/x-kna-paths");
 document.addEventListener("dragenter", e => {
-  if (!hasFiles(e) || document.querySelector("dialog[open]:not(#dlg-files)")) return;
+  if (!hasFiles(e) || document.querySelector("dialog[open]")) return;   // the file manager handles its own drops
   dragDepth++;
   const internal = e.dataTransfer.types.includes("application/x-kna-paths");
   $("#drop-hint").textContent = internal ? t("Drop on the queue to add, or on a job to attach.") : t("Videos are queued, subtitles / audio / fonts join their video, presets are imported.");
@@ -296,17 +216,14 @@ document.addEventListener("drop", guard(async e => {
   const job = e.target.closest?.(".job")?.dataset.id ?? null;
   $$(".job.drop-target").forEach(x => x.classList.remove("drop-target"));
   const internal = e.dataTransfer.getData("application/x-kna-paths");
-  if (internal) {
-    $("#dlg-files").close();
-    return queuePaths(JSON.parse(internal), job);
-  }
-  const items = await collect(e.dataTransfer);
+  if (internal) return queuePaths(JSON.parse(internal), job);
+  const items = await collectDropped(e.dataTransfer);
   if (job && items.some(i => isVideo(i.rel))) toast(t("Videos dropped on a job are uploaded and queued as new jobs."), "ok");
   await openUpload(items, null, job && items.every(i => !isVideo(i.rel)) ? job : null);
 }));
 
 /** Files and whole folders (Chrome, Edge, Firefox, Safari) with their relative paths. */
-async function collect(dt) {
+export async function collectDropped(dt) {
   const entries = [...dt.items ?? []].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
   if (!entries.length) return [...dt.files].map(f => ({ file: f, rel: f.name }));
   const out = [];

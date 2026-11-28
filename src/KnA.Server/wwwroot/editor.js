@@ -7,6 +7,7 @@ import { $, $$, esc, state, t, api, post, toast, guard, fmtStamp, parseStamp, fm
 import { renderSettingsForm, cloneSettings, parsePairs, formatPairs, usesRigaya } from "./form.js";
 import { openAssistant, analyzeJob } from "./ai.js";
 import { pickFiles } from "./files.js";
+import { openExplorer } from "./explorer.js";
 import { openOcr } from "./ocr.js";
 
 let ed = null;
@@ -292,10 +293,10 @@ function trackTabs(kind) {
   return { html: nav + bar, current: { tp, i: current } };
 }
 
-function pickAttachments() {
-  state.browse.external = true;
-  state.browse.mode = "all";
-  state.browse.onPick = async paths => {
+async function pickAttachments() {
+  const paths = await openExplorer({ mode: "pick", pick: "files", filter: "all", title: t("Add attachments…"), label: t("Add selected") });
+  if (!paths?.length) return;
+  {
     const list = materialize();
     for (const f of paths) {
       if (list.some(x => x.kind === "attachment" && x.stream < 0 && x.file === f)) continue;
@@ -305,20 +306,18 @@ function pickAttachments() {
       if (last < 0) list.push(entry); else list.splice(last + 1, 0, entry);
     }
     await saveNow(true);
-  };
-  document.dispatchEvent(new CustomEvent("kna:browse", { detail: { external: true } }));
+  }
 }
 
-function pickExternal() {
-  state.browse.external = true;
-  state.browse.mode = null;
-  state.browse.onPick = async paths => {
+async function pickExternal() {
+  const paths = await openExplorer({ mode: "pick", pick: "files", filter: "external", title: t("Add external files"), label: t("Add selected") });
+  if (!paths?.length) return;
+  {
     const files = paths.filter(p => !ed.edit.externalFiles.includes(p));
     ed.edit.externalFiles = [...ed.edit.externalFiles, ...files];
     await saveNow(true);
     toast(t("{0} file(s) added: tick the tracks to use.", files.length), "ok");
-  };
-  document.dispatchEvent(new CustomEvent("kna:browse", { detail: { external: true } }));
+  }
 }
 
 // ---------------------------------------------------------------- parameter pages

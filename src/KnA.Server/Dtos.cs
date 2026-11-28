@@ -171,6 +171,9 @@ public sealed record AnalysisDto(IReadOnlyList<TrackPlan> Tracks, bool TracksAre
         };
     }
 
+    /// <summary>A file's streams as the file manager's properties pane shows them.</summary>
+    public static FileDto FileOf(MediaInfo m) => File(m, true);
+
     private static FileDto File(MediaInfo m, bool isSource) => new(m.Path, Path.GetFileName(m.Path), isSource, m.Summary, m.Duration.TotalSeconds,
         m.AllStreams.Select(s => new StreamDto(s.Index, s.Kind, s.CodecName, s.Language, s is AttachmentStream at ? at.FileName : s.Title, Details(s), s.IsDefault, s.IsForced)).ToList(),
         KnA.Core.Encoding.Chapters.FromSource(m));
@@ -214,6 +217,11 @@ public sealed record SettingsUpdate(
     HardwareDecoding? HardwareDecoding = null, bool? ResumableEncoding = null, string? AfterJobCommand = null, string? AfterQueueCommand = null,
     KnA.Core.Queue.WorkLocation? WorkLocation = null, bool? AutoInstallUpdates = null, bool? VapourSynthForEncodes = null);
 
+public sealed record PathsRequest(List<string> Paths);
+public sealed record RenameRequest(string Path, string Name);
+public sealed record TransferRequest(List<string> Paths, string Destination, bool Move);
+public sealed record TrashIdsRequest(List<string>? Ids);
+public sealed record NewFolderRequest(string Parent, string Name);
 public sealed record LocateRequest(List<string>? Segments, long Size, string Hash, List<string>? Candidates);
 public sealed record UploadCreate(string Name, long Size, string? Folder);
 public sealed record UploadComplete(bool Enqueue, JobSettings? Settings, string? Preset, Guid? AttachTo, string? AttachToSource = null);
