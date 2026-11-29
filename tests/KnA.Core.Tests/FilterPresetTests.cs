@@ -228,4 +228,15 @@ public sealed class FilterPresetTests
         var mine = new List<FrameserverFilter> { F("vs.cas"), F("vs.knlm") };
         Assert.Equal(["vs.bwdif", "vs.cas", "vs.knlm"], FilterGuide.Insert(mine, F("vs.bwdif")).Select(f => f.Id));
     }
+
+    [Fact]
+    public void Vceencc_nnedi_offers_only_the_fields_its_documentation_lists()
+    {
+        var amf = Assert.Single(VppPresets.Params("--vpp-nnedi", KnA.Core.Encoding.EncoderBackend.Amf), p => p.Name == "field");
+        Assert.Equal(["auto", "top", "bottom"], amf.Choices!);
+        var nv = Assert.Single(VppPresets.Params("--vpp-nnedi", KnA.Core.Encoding.EncoderBackend.Nvenc), p => p.Name == "field");
+        Assert.Contains("bob", nv.Choices!);
+        // The presets use field=auto, valid on every GPU.
+        Assert.All(VppPresets.Get("--vpp-nnedi")!.Presets, p => Assert.Contains("field=auto", p.Value));
+    }
 }

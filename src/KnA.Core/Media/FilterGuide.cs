@@ -15,16 +15,20 @@ public sealed record OrderAdvice(int Index, int Before, string Text);
 /// <summary>
 /// The catalogue's little manual: what each filter really does (a few sentences), what each parameter changes, and the
 /// order filters usually go in (field → crop → 16-bit → noise → lines → resize → deband → sharpen → colour → grain →
-/// output depth), each stage with its reason. It is KnA's recommendation, not a rule from another program (StaxRip's
-/// default filter profiles list their categories alphabetically, for the menus): KnA says why and applies it on
-/// request, never by itself.
+/// output depth), each stage with its reason. It is KnA's recommendation, not a rule from another program: StaxRip
+/// documents no order, its new scripts start as Source, Crop, Field, Noise, Resize and then keep the order of the list
+/// (its filter profiles group categories alphabetically, for the menus). KnA says why and applies it on request, never
+/// by itself.
 /// </summary>
 public static class FilterGuide
 {
     // ------------------------------------------------------------------ order
 
     private static readonly FilterStage Rate = new(0, "Frame rate", "The frame rate is set first, so the filters after it see the right timing.");
-    private static readonly FilterStage Field = new(10, "Deinterlace / IVTC", "Deinterlacing comes first: the other filters need whole frames, not two interleaved fields.");
+    // StaxRip's default script is Source, Crop, Field, Noise, Resize (VideoScript.GetDefaults): it crops before
+    // deinterlacing. KnA deinterlaces first, because a crop of interlaced 4:2:0 video must keep both fields' lines,
+    // which an even but not multiple-of-4 vertical crop breaks; after deinterlacing any even crop works.
+    private static readonly FilterStage Field = new(10, "Deinterlace / IVTC", "Deinterlacing comes first: the other filters need whole frames, not two interleaved fields, and a crop after it may use any even numbers (before it, on interlaced 4:2:0 video, only multiples of 4 vertically).");
     private static readonly FilterStage Crop = new(20, "Crop", "Cropping early saves work and keeps the black bars from disturbing the filters (debanding, sharpening, resizing).");
     private static readonly FilterStage DepthIn = new(25, "16-bit for filtering", "Going to 16 bits before the filters keeps them from making new bands; after them it is too late.");
     private static readonly FilterStage Noise = new(30, "Denoise", "Denoising comes before the line, deband and sharpen filters: otherwise they take the noise for detail and make it stronger.");

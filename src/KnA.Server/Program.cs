@@ -649,10 +649,10 @@ app.MapGet("/api/frameserver/catalog", () => Results.Ok(new
     }),
 }));
 // Presets of the GPU encoder's own filters (--vpp-*); the editor offers those the installed encoder lists.
-app.MapGet("/api/vpp/presets", () => Results.Ok(VppPresets.All.Select(f => new
+app.MapGet("/api/vpp/presets", (EncoderBackend? backend) => Results.Ok(VppPresets.All.Select(f => new
 {
     f.Option, f.Name, Category = f.EnglishCategory, CategoryLabel = f.Category, f.Description, About = VppPresets.About(f.Option),
-    Params = VppPresets.Params(f.Option).Select(x => new { x.Name, x.Label, Type = x.Type.ToString(), x.Default, x.Min, x.Max, x.Choices, x.Help }),
+    Params = VppPresets.Params(f.Option, backend).Select(x => new { x.Name, x.Label, Type = x.Type.ToString(), x.Default, x.Min, x.Max, x.Choices, x.Help }),
     Presets = f.Presets.Select(p => new { p.Id, p.Name, p.Description, Cost = p.Cost.ToString(), p.CostLabel, p.Value }),
 })));
 // The recommended order of a catalogue chain and, for each filter out of it, which filter it should follow and why.
