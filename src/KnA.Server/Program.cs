@@ -644,8 +644,16 @@ app.MapGet("/api/frameserver/catalog", () => Results.Ok(new
         f.Id, Kind = f.Kind.ToString(), Category = f.EnglishCategory, CategoryLabel = f.Category, f.Name, f.Description, f.Requires,
         f.Plugin, Available = KnA.Core.Tools.VapourSynthRuntime.Has(f.Plugin),
         Params = f.Params.Select(x => new { x.Name, x.Label, Type = x.Type.ToString(), x.Default, x.Min, x.Max, x.Choices, x.Help }),
+        Presets = KnA.Core.Media.FilterPresets.For(f.Id).Select(PresetDto),
     }),
 }));
+// Presets of the GPU encoder's own filters (--vpp-*); the editor offers those the installed encoder lists.
+app.MapGet("/api/vpp/presets", () => Results.Ok(VppPresets.All.Select(f => new
+{
+    f.Option, f.Name, Category = f.EnglishCategory, CategoryLabel = f.Category, f.Description,
+    Presets = f.Presets.Select(p => new { p.Id, p.Name, p.Description, Cost = p.Cost.ToString(), p.CostLabel, p.Value }),
+})));
+static object PresetDto(KnA.Core.Media.FilterPreset p) => new { p.Id, p.Name, p.Description, Cost = p.Cost.ToString(), p.CostLabel, p.Values };
 app.MapPost("/api/frameserver/script", (KnA.Core.Media.FrameserverSettings fs) => Results.Ok(new { script = fs.EffectiveScript ?? "" }));
 // What a maximum file size leaves for each stream of a job.
 app.MapPost("/api/jobs/{id:guid}/size", (Guid id, SizeRequest req) =>
@@ -749,7 +757,11 @@ app.MapPost("/api/jobs/{id:guid}/estimate", async (Guid id, SizeRequest req, Can
 app.MapPut("/api/jobs/{id:guid}/edit", async (Guid id, EditRequest req, bool? full, HttpContext ctx, CancellationToken ct) =>
 {
     var j = queue.Find(id) ?? throw new KeyNotFoundException();
-    var files = req.Edit.ExternalFiles.Concat(req.Edit.Tracks?.Select(t => t.File) ?? []).Distinct().Where(f => f != j.SourcePath);
+    // The script KnA writes for the job itself (VapourSynth reading a CPU encode) is in its data folder, not a media root.
+    var ownScript = Path.Combine(queue.Store.DataDirectory, "scripts", j.Id.ToString("N"));
+    var files = req.Edit.ExternalFiles.Concat(req.Edit.Tracks?.Select(t => t.File) ?? []).Distinct()
+        .Where(f => f != j.SourcePath && !(KnA.Core.Media.Frameserver.KindOf(f) != KnA.Core.Media.FrameserverKind.None
+                                           && Path.ChangeExtension(Path.GetFullPath(f), null) == ownScript));
     if (files.FirstOrDefault(f => !B(ctx).IsAllowed(f)) is { } bad)
         return Results.Problem(L.T("Outside the allowed media roots: {0}", bad), statusCode: 403);
     if (req.Edit.OutputFolder is { Length: > 0 } of && !B(ctx).IsWritable(of))
@@ -793,6 +805,16 @@ app.MapPost("/api/jobs/{id:guid}/split-segments", (Guid id) =>
 // Previews (cached PNG/JPEG/MP4 files).
 app.MapGet("/api/jobs/{id:guid}/preview/frame", async (Guid id, double t, bool? final, int? w, CancellationToken ct) =>
     Results.File(await queue.Preview.FrameAsync(id, t, final ?? true, Math.Clamp(w ?? 1280, 160, 3840), ct), "image/png"));
+// Before / after one filter (the editor's comparison): a VapourSynth / AviSynth catalogue filter or a GPU filter (--vpp-*).
+app.MapPost("/api/jobs/{id:guid}/preview/filter", async (Guid id, bool? after, FilterPreviewRequest req, HttpContext ctx, CancellationToken ct) =>
+{
+    var j = JobOf(ctx, id) ?? throw new KeyNotFoundException();
+    // A hand-written custom line or GPU option runs on the server like in the job: the same rule as saving it.
+    var s = req.Settings ?? j.Settings;
+    var check = s with { Frameserver = req.Frameserver ?? s.Frameserver, Encoder = s.Encoder with { GpuFilters = req.Vpp ?? s.Encoder.GpuFilters } };
+    if (DenyAdvanced(ctx, check, jobs: [j]) is { } denied) return denied;
+    return Results.File(await queue.Preview.FilterFrameAsync(id, req, after ?? true, ct), "image/png");
+});
 app.MapGet("/api/jobs/{id:guid}/preview/thumb", async (Guid id, double t, int? w, CancellationToken ct) =>
     Results.File(await queue.Preview.ThumbnailAsync(id, t, Math.Clamp(w ?? 192, 64, 640), ct), "image/jpeg"));
 app.MapGet("/api/jobs/{id:guid}/preview/waveform", async (Guid id, string file, int stream, int? w, int? h, CancellationToken ct) =>

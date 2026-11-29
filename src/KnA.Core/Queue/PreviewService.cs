@@ -136,6 +136,75 @@ public sealed class PreviewService(QueueService queue)
         }, ct);
     }
 
+    /// <summary>
+    /// One frame before or after one filter (the editor's before/after comparison): the VapourSynth / AviSynth chain up
+    /// to that filter (excluded or included), or the GPU encoder's own filters (--vpp-*) up to that option, run by the
+    /// encoder itself on a few frames. Cached per request.
+    /// </summary>
+    public Task<string> FilterFrameAsync(Guid id, FilterPreviewRequest r, bool after, CancellationToken ct = default)
+    {
+        var job = queue.Find(id) ?? throw new KeyNotFoundException();
+        var key = $"filter-{Hash(JsonSerializer.Serialize(r, SettingsStore.Json))}-{(after ? "after" : "before")}.png";
+        return Cached(job, key, async (dir, path) =>
+        {
+            var media = await EnsureMedia(job, ct);
+            var video = media.PrimaryVideo ?? throw new InvalidOperationException(L.T("The file has no video."));
+            double duration = Math.Max(0.04, media.Duration.TotalSeconds);
+            double seconds = Math.Clamp(r.Seconds, 0, Math.Max(0, duration - 0.1));
+            var picture = ThumbFilter(video, Math.Clamp(r.MaxWidth, 160, 3840));
+            if (r.Frameserver is { Kind: not FrameserverKind.None, Chain: { } chain } fs)
+            {
+                if (r.Index < 0 || r.Index >= chain.Count) throw new ArgumentOutOfRangeException(nameof(r), L.T("Unknown filter: left out of the script."));
+                var text = FilterPreviewScript(fs, r.Index, after, seconds / duration);
+                var script = Frameserver.WriteScript(Path.Combine(dir, "filter-scripts"), new Guid(MD5.HashData(System.Text.Encoding.UTF8.GetBytes(key))),
+                    new FrameserverSettings { Kind = fs.Kind, Script = text }, job.SourcePath);
+                if (fs.Kind == FrameserverKind.VapourSynth)
+                {
+                    if (queue.Tools?.VsPipe is null) throw new InvalidOperationException(L.T("VapourSynth is not installed: add it in Settings → Updates & components."));
+                    await RunPipe(["-hide_banner", "-nostdin", "-y", "-v", "error", "-f", "yuv4mpegpipe", "-i", "pipe:0", "-frames:v", "1",
+                        "-vf", picture, "-update", "1", path], new PipeSource(script, 0, 0), dir, ct);
+                }
+                else
+                    await Run(["-hide_banner", "-nostdin", "-y", "-v", "error", "-i", script, "-frames:v", "1", "-vf", picture, "-update", "1", path], dir, ct);
+                return;
+            }
+            // rigaya's own GPU filters: the encoder decodes a few frames at that time, filters and encodes them almost
+            // losslessly; FFmpeg turns the first one into the picture.
+            var settings = r.Settings ?? job.Settings;
+            if (settings.Backend == EncoderBackend.Software)
+                throw new InvalidOperationException(L.T("The GPU filters work with a GPU encoder (NVEncC, QSVEncC, VCEEncC): choose one in the Video tab."));
+            var exe = JobRunner.RigayaFor(queue.Tools).GetValueOrDefault(settings.Backend)
+                ?? throw new InvalidOperationException(L.T("The GPU filters need {0}, which is not installed.", RigayaEncoders.DisplayName(settings.Backend)));
+            var pairs = Tools.ToolHelp.Parse(r.Vpp);
+            if (r.Index < 0 || r.Index >= pairs.Count) throw new ArgumentOutOfRangeException(nameof(r), L.T("Unknown filter: left out of the script."));
+            var args = new List<string> { RigayaEncoders.HwDecodable(video.CodecName) ? "--avhw" : "--avsw", "-i", job.SourcePath,
+                "--seek", TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss\.fff", CultureInfo.InvariantCulture), "--frames", "3" };
+            foreach (var (option, value) in pairs.Take(after ? r.Index + 1 : r.Index)) { args.Add(option); if (value is not null) args.Add(value); }
+            var encoded = Path.Combine(dir, Path.GetFileNameWithoutExtension(path) + ".264");
+            args.AddRange(["-c", "h264", "--cqp", "1", "-o", encoded]);
+            var res = await ProcessRunner.RunAsync(exe, args, workingDirectory: dir, timeout: TimeSpan.FromSeconds(90), ct: ct);
+            if (res.ExitCode != 0 || !File.Exists(encoded))
+                throw new InvalidOperationException(JobRunner.LastError(res.StdErr + "\n" + res.StdOut) ?? L.T("{0} could not filter the frame.", RigayaEncoders.DisplayName(settings.Backend)));
+            try { await Run(["-hide_banner", "-nostdin", "-y", "-v", "error", "-i", encoded, "-frames:v", "1", "-vf", picture, "-update", "1", path], dir, ct); }
+            finally { try { File.Delete(encoded); } catch (IOException) { } }
+        }, ct);
+    }
+
+    /// <summary>
+    /// The catalogue chain up to the filter at <paramref name="index"/> (excluded or included) that outputs the single
+    /// frame at <paramref name="position"/> (0–1 of the clip). The frame is picked after the filters, so temporal
+    /// filters still see their neighbours and rate changes (double-rate deinterlacing, IVTC) land on the same moment.
+    /// </summary>
+    internal static string FilterPreviewScript(FrameserverSettings fs, int index, bool after, double position)
+    {
+        var part = fs with { Chain = [.. (fs.Chain ?? []).Take(after ? index + 1 : index)], AudioFromScript = false };
+        var text = FilterCatalog.Build(part);
+        string pos = Math.Clamp(position, 0, 1).ToString("0.######", CultureInfo.InvariantCulture);
+        return fs.Kind == FrameserverKind.VapourSynth
+            ? text.Replace("clip.set_output(0)", $"clip = clip[min(len(clip) - 1, int(len(clip) * {pos}))]\nclip.set_output(0)")
+            : text + $"Trim(Int(FrameCount() * {pos}), -1)\n";
+    }
+
     /// <summary>Finds black borders by sampling a few points of the video (cropdetect), in displayed orientation.</summary>
     public async Task<CropSettings?> DetectCropAsync(Guid id, CancellationToken ct = default)
     {
@@ -325,4 +394,19 @@ public sealed class PreviewService(QueueService queue)
     private static string Hash(string s) => Convert.ToHexString(SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(s)))[..12].ToLowerInvariant();
 
     private static string Ms(double seconds) => ((long)Math.Round(seconds * 1000)).ToString(CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// A before/after frame of one filter: the VapourSynth / AviSynth chain (<see cref="Frameserver"/>, <see cref="Index"/> =
+/// position in the chain) or the GPU encoder's filters (<see cref="Vpp"/>, <see cref="Index"/> = position of the option).
+/// </summary>
+public sealed record FilterPreviewRequest
+{
+    public double Seconds { get; init; }
+    public int MaxWidth { get; init; } = 960;
+    public int Index { get; init; }
+    public FrameserverSettings? Frameserver { get; init; }
+    public string? Vpp { get; init; }
+    /// <summary>The editor's settings (the GPU and its encoder) when they differ from the job's saved ones.</summary>
+    public JobSettings? Settings { get; init; }
 }

@@ -569,3 +569,10 @@ fieldset.adv-lock { border: 0; padding: 0; margin: 0; min-width: 0; opacity: .65
   .x-main.details .c-type, .x-main.details .c-modified, .x-main.details .c-folder { display: none; }
   .x-foot { flex-wrap: wrap; }
 }
+
+/* Before / after of one filter (editor) */
+.ba { margin: 6px 0; }
+.ba-pics .grid2 { gap: 8px; margin-top: 6px; }
+.ba-pics figure { margin: 0; }
+.ba-pics img { width: 100%; border-radius: 6px; display: block; }
+.ba-pics .err { color: var(--err); }

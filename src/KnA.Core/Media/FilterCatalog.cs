@@ -66,11 +66,16 @@ public static class FilterCatalog
         new("vs.knlm", FrameserverKind.VapourSynth, Denoise, "KNLMeansCL", "Non-local means on the GPU (OpenCL): strong, detail-friendly.", "knlmeanscl",
             [I("d", "Temporal radius", 1, 0, 8), I("a", "Search radius", 2, 1, 8), I("s", "Similarity radius", 4, 0, 8), F("h", "Strength", 1.2, 0.1, 20),
              C("channels", "Planes", "Y", ["Y", "UV", "YUV"])],
-            "clip = core.knlm.KNLMeansCL(clip, d={d}, a={a}, s={s}, h={h}, channels=\"{channels}\")", Plugin: "knlm"),
+            // "YUV" in one pass needs 4:4:4: subsampled sources get a Y pass, then a UV pass (what the plugin asks for).
+            "if \"{channels}\" == \"YUV\" and (clip.format.subsampling_w or clip.format.subsampling_h):\n" +
+            "    clip = core.knlm.KNLMeansCL(core.knlm.KNLMeansCL(clip, d={d}, a={a}, s={s}, h={h}, channels=\"Y\"), d={d}, a={a}, s={s}, h={h}, channels=\"UV\")\n" +
+            "else:\n    clip = core.knlm.KNLMeansCL(clip, d={d}, a={a}, s={s}, h={h}, channels=\"{channels}\")", Plugin: "knlm"),
         new("vs.nlmeans", FrameserverKind.VapourSynth, Denoise, "NLMeans (CPU)", "The same non-local means on the CPU (vszip): for computers without OpenCL.", "vszip",
             [I("d", "Temporal radius", 1, 0, 8), I("a", "Search radius", 2, 1, 8), I("s", "Similarity radius", 4, 0, 8), F("h", "Strength", 1.2, 0.1, 20),
              C("channels", "Planes", "Y", ["Y", "UV", "YUV"])],
-            "clip = core.vszip.NLMeans(clip, d={d}, a={a}, s={s}, h={h}, channels=\"{channels}\")", Plugin: "vszip"),
+            "if \"{channels}\" == \"YUV\" and (clip.format.subsampling_w or clip.format.subsampling_h):\n" +
+            "    clip = core.vszip.NLMeans(core.vszip.NLMeans(clip, d={d}, a={a}, s={s}, h={h}, channels=\"Y\"), d={d}, a={a}, s={s}, h={h}, channels=\"UV\")\n" +
+            "else:\n    clip = core.vszip.NLMeans(clip, d={d}, a={a}, s={s}, h={h}, channels=\"{channels}\")", Plugin: "vszip"),
         new("vs.dfttest", FrameserverKind.VapourSynth, Denoise, "DFTTest", "Frequency-domain denoiser: smooth, good on grain.", "vsjetpack (vsdenoise), dfttest2",
             [F("sigma", "Strength (sigma)", 8, 0.1, 100), I("tr", "Temporal radius", 1, 0, 7)],
             "clip = DFTTest(sloc={sigma}, tr={tr}).denoise(clip)", "from vsdenoise import DFTTest", "vsdenoise"),
@@ -128,7 +133,8 @@ public static class FilterCatalog
         new("avs.knlm", FrameserverKind.AviSynth, Denoise, "KNLMeansCL", "Non-local means on the GPU (OpenCL): strong, detail-friendly.", "KNLMeansCL",
             [I("d", "Temporal radius", 1, 0, 8), I("a", "Search radius", 2, 1, 8), I("s", "Similarity radius", 4, 0, 8), F("h", "Strength", 1.2, 0.1, 20),
              C("channels", "Planes", "Y", ["Y", "UV", "YUV"])],
-            "KNLMeansCL(d={d}, a={a}, s={s}, h={h}, channels=\"{channels}\")"),
+            // "YUV" in one pass needs 4:4:4: subsampled sources get a Y pass, then a UV pass.
+            "\"{channels}\" == \"YUV\" && !Is444() ? KNLMeansCL(d={d}, a={a}, s={s}, h={h}, channels=\"Y\").KNLMeansCL(d={d}, a={a}, s={s}, h={h}, channels=\"UV\") : KNLMeansCL(d={d}, a={a}, s={s}, h={h}, channels=\"{channels}\")"),
         new("avs.dfttest", FrameserverKind.AviSynth, Denoise, "dfttest", "Frequency-domain denoiser: smooth, good on grain.", "dfttest",
             [F("sigma", "Strength (sigma)", 8, 0.1, 100), I("tbsize", "Temporal size", 3, 1, 15)], "dfttest(sigma={sigma}, tbsize={tbsize})"),
         new("avs.smdegrain", FrameserverKind.AviSynth, Denoise, "SMDegrain", "Motion-compensated temporal denoiser (MVTools).", "SMDegrain.avsi, MVTools2",

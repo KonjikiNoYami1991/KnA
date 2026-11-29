@@ -1313,6 +1313,11 @@ public sealed class JobEditorWindow : Window
             {
                 if (_a?.Gpu is { } pipeline) gpu.Children.Add(PipelineView(pipeline));
                 gpu.Children.Add(Ui.Muted(L.T("{0}'s own filters (--vpp-*): the filters on the left become them by themselves; add others here (they run after KnA's).", RigayaEncoders.DisplayName(backend))));
+                gpu.Children.Add(new VppPresetPanel(_settings.Encoder.GpuFilters,
+                    async ct => (await _engine.ParameterOptionsAsync(QueueService.ParameterTools.Vpp, _settings, ct)).Options,
+                    x => { _settings = _settings with { Encoder = _settings.Encoder with { GpuFilters = x } }; Save(); RenderTab(); },
+                    (line, index, after, ct) => _engine.FilterFrameAsync(_job.Id,
+                        new FilterPreviewRequest { Seconds = _playhead, Index = index, Vpp = line, Settings = _settings }, after, ct)));
                 gpu.Children.Add(new ParamPages(new CommandLineModel(_settings.Encoder.GpuFilters, x => { _settings = _settings with { Encoder = _settings.Encoder with { GpuFilters = x } }; Save(); }),
                     ct => _engine.ParameterOptionsAsync(QueueService.ParameterTools.Vpp, _settings, ct), tabs: false, example: "--vpp-resize spline36 --vpp-nlmeans"));
             }
@@ -1341,7 +1346,8 @@ public sealed class JobEditorWindow : Window
                     // Switching the frameserver (or its audio) changes which tracks exist: the track list follows.
                     if (fs.Kind != old.Kind || fs.AudioFromScript != old.AudioFromScript) _ = MaterializeNowAsync();
                     else Save();
-                }));
+                }, (fs, index, after, ct) => _engine.FilterFrameAsync(_job.Id,
+                    new FilterPreviewRequest { Seconds = _playhead, Index = index, Frameserver = fs, Settings = _settings }, after, ct)));
             // The whole chain of this encode as a VapourSynth script, each step marked with where it runs.
             if (_a?.Script is { Length: > 0 } scriptText)
                 sec.Children.Add(new Expander

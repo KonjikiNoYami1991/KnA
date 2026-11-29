@@ -152,6 +152,10 @@ public sealed class RemoteEditorEngine(KnaClient client, string cacheDirectory, 
     private static string N(double v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
     // A final frame depends on the settings of the moment: always asked again (the server keeps its own cache).
+    public Task<string> FilterFrameAsync(Guid job, FilterPreviewRequest request, bool after, CancellationToken ct = default) =>
+        client.PostToFileAsync($"api/jobs/{job}/preview/filter?after={(after ? "true" : "false")}", request,
+            Cache(job, $"filter-{Guid.NewGuid():N}.png"), ct);
+
     public Task<string> FrameAsync(Guid job, double seconds, bool final, int width, CancellationToken ct = default) =>
         client.SaveToFileAsync($"api/jobs/{job}/preview/frame?t={N(seconds)}&final={(final ? "true" : "false")}&w={width}",
             Cache(job, $"frame-{Guid.NewGuid():N}.png"), ct);

@@ -55,6 +55,8 @@ public interface IEditorEngine
     Task<string> ThumbnailAsync(Guid job, double seconds, int width, CancellationToken ct = default);
     Task<string> WaveformAsync(Guid job, string file, int stream, int width, int height, CancellationToken ct = default);
     Task<string> ClipAsync(Guid job, double seconds, double length, CancellationToken ct = default);
+    /// <summary>One frame before (<paramref name="after"/> false) or after one filter, for the before/after comparison.</summary>
+    Task<string> FilterFrameAsync(Guid job, FilterPreviewRequest request, bool after, CancellationToken ct = default);
     Task<CropSettings?> DetectCropAsync(Guid job, CancellationToken ct = default);
 
     // OCR editor and AI assistant
@@ -101,6 +103,8 @@ public sealed class LocalEditorEngine(QueueService queue) : IEditorEngine
         queue.Components.InstallAsync(id, progress, log, ct);
 
     public Task<string> FrameAsync(Guid job, double seconds, bool final, int width, CancellationToken ct = default) => queue.Preview.FrameAsync(job, seconds, final, width, ct);
+    public Task<string> FilterFrameAsync(Guid job, FilterPreviewRequest request, bool after, CancellationToken ct = default) =>
+        queue.Preview.FilterFrameAsync(job, request, after, ct);
     public Task<string> ThumbnailAsync(Guid job, double seconds, int width, CancellationToken ct = default) => queue.Preview.ThumbnailAsync(job, seconds, width, ct);
     public Task<string> WaveformAsync(Guid job, string file, int stream, int width, int height, CancellationToken ct = default) =>
         queue.Preview.WaveformAsync(job, file, stream, width, height, ct);
