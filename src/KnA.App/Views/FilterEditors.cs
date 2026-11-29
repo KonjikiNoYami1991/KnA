@@ -154,11 +154,26 @@ public sealed class FrameserverEditor : StackPanel
             // Filters whose plugin this VapourSynth lacks are listed but can't be picked.
             var add = Ui.Combo(new[] { ("", L.T("Add a filter…"), true) }.Concat(inCat.Select(f => (f.Id,
                     $"{f.Name} — {f.Description}" + (VapourSynthRuntime.Has(f.Plugin) ? "" : " — " + L.T("not available here ({0})", f.Plugin!)), VapourSynthRuntime.Has(f.Plugin)))), "",
-                id => { if (id.Length > 0) Set(_fs with { Chain = [.. _fs.Chain ?? [], new FrameserverFilter(id)] }); });
+                id => { if (id.Length > 0) Set(_fs with { Chain = FilterGuide.Insert(_fs.Chain ?? [], new FrameserverFilter(id)) }); });
             Children.Add(Ui.Columns(Ui.Field("Category", catCombo), Ui.Field("Filter", add)));
             var chain = fs.Chain ?? [];
             if (chain.Count == 0) Children.Add(Ui.Muted(L.T("No filter yet: the script only opens the file. Add filters in the order they should run.")));
             for (int i = 0; i < chain.Count; i++) Children.Add(FilterCard(i, chain[i]));
+            // The order is the user's; KnA says when it differs from the usual one and applies that on request.
+            if (!FilterGuide.IsRecommended(chain))
+            {
+                var recommended = FilterGuide.Recommended(chain);
+                Children.Add(Ui.Card(new StackPanel
+                {
+                    Spacing = 6,
+                    Children =
+                    {
+                        Ui.Muted(L.T("Recommended order: {0}", string.Join(" → ", recommended.Select(x => FilterCatalog.Get(x.Id)?.Name ?? x.Id))), 12),
+                        Ui.Row(8, Ui.Button(L.T("Apply the recommended order"), () => Set(_fs with { Chain = recommended }))),
+                    },
+                }, 10));
+            }
+            else if (chain.Count > 1) Children.Add(Ui.Muted("✓ " + L.T("The filters are in the recommended order. New filters are added where they belong; move them with ↑ ↓ if you prefer."), 11.5));
             var preview = new TextBox { Text = fs.EffectiveScript, IsReadOnly = true, AcceptsReturn = true, FontFamily = Ui.Mono, FontSize = 12, MinHeight = 120 };
             Children.Add(new Expander { Header = L.T("Script written from the list"), Content = preview, HorizontalAlignment = HorizontalAlignment.Stretch });
         }
@@ -191,6 +206,10 @@ public sealed class FrameserverEditor : StackPanel
             },
         });
         var box = new StackPanel { Spacing = 8, Children = { head } };
+        if (c is not null && FilterGuide.About(c.Id) is { } about)
+            box.Children.Add(new Expander { Header = L.T("What it does"), Content = Ui.Muted(about, 12), HorizontalAlignment = HorizontalAlignment.Stretch });
+        foreach (var advice in FilterGuide.Advice(chain).Where(a => a.Index == idx))
+            box.Children.Add(Ui.Note("⚠ " + advice.Text));
         // Presets first: a named, explained starting point; the numbers are under "Advanced".
         var presets = c is null ? [] : FilterPresets.For(c.Id);
         if (presets.Count > 0)
@@ -204,8 +223,8 @@ public sealed class FrameserverEditor : StackPanel
         }
         if (_preview is not null && c is not null)
         {
-            var snapshot = _fs;
-            box.Children.Add(new BeforeAfterView((after, ct) => _preview(snapshot, idx, after, ct)));
+            // The chain as it is when the button is pressed (numbers may have changed since the card was drawn).
+            box.Children.Add(new BeforeAfterView((after, ct) => _preview(_fs, idx, after, ct)));
         }
         if (c is not null && c.Params.Count > 0)
         {
@@ -219,17 +238,7 @@ public sealed class FrameserverEditor : StackPanel
                     var values = new Dictionary<string, string>(now.Values ?? []) { [p.Name] = v };
                     Replace(now with { Values = values }, rerender);
                 }
-                Control input = p.Type switch
-                {
-                    FilterParamType.Bool => Ui.Check("", cur.Equals("true", StringComparison.OrdinalIgnoreCase), v => SetValue(v ? "true" : "false")),
-                    FilterParamType.Choice => Ui.Combo((p.Choices ?? []).Select(x => (x, x)), cur, v => SetValue(v)),
-                    FilterParamType.Int => Ui.Number(double.TryParse(cur, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var iv) ? iv : 0,
-                        p.Min, p.Max, 1, v => SetValue(((long)v).ToString(System.Globalization.CultureInfo.InvariantCulture)), "0"),
-                    FilterParamType.Float => Ui.Number(double.TryParse(cur, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fv) ? fv : 0,
-                        p.Min, p.Max, p.Max - p.Min > 20 ? 1 : 0.05, v => SetValue(v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)), "0.###"),
-                    _ => Ui.Text(cur, v => SetValue(v), mono: true),
-                };
-                fields.Add(Ui.Field(p.Label, input, p.Help));
+                fields.Add(Ui.Field(p.Label, FilterControls.Input(p, cur, v => SetValue(v)), FilterGuide.Help(p)));
             }
             var numbers = new StackPanel { Spacing = 8 };
             for (int i = 0; i < fields.Count; i += 3) numbers.Children.Add(Ui.Columns([.. fields.Skip(i).Take(3)]));
@@ -303,12 +312,14 @@ public sealed class BeforeAfterView : StackPanel
 public sealed class VppPresetPanel : StackPanel
 {
     private string? _line;
-    private readonly Action<string?> _changed;
+    private readonly Action<string?, bool> _changed;
+    private bool _dirty;
     private readonly Func<string?, int, bool, CancellationToken, Task<string>>? _preview;
     private IReadOnlyList<VppFilter> _available = VppPresets.All;
     private string _pick = "";
 
-    public VppPresetPanel(string? commandLine, Func<CancellationToken, Task<IReadOnlyList<ToolOption>>> options, Action<string?> changed,
+    /// <param name="changed">The new line; true when the editor should redraw (a filter added, removed or given a preset).</param>
+    public VppPresetPanel(string? commandLine, Func<CancellationToken, Task<IReadOnlyList<ToolOption>>> options, Action<string?, bool> changed,
         Func<string?, int, bool, CancellationToken, Task<string>>? preview = null)
     {
         _line = commandLine;
@@ -316,6 +327,8 @@ public sealed class VppPresetPanel : StackPanel
         _preview = preview;
         Spacing = 8;
         Render();
+        // Numbers changed one by one are saved at once; the rest of the editor follows when the focus leaves the panel.
+        LostFocus += (_, _) => { if (_dirty && !IsKeyboardFocusWithin) { _dirty = false; _changed(_line, true); } };
         AttachedToVisualTree += async (_, _) =>
         {
             try
@@ -328,10 +341,11 @@ public sealed class VppPresetPanel : StackPanel
         };
     }
 
-    private void Set(string? line)
+    private void Set(string? line, bool redraw = true)
     {
         _line = line;
-        _changed(line);
+        if (!redraw) _dirty = true;
+        _changed(line, redraw);
     }
 
     private void Render()
@@ -366,12 +380,46 @@ public sealed class VppPresetPanel : StackPanel
                 id => { if (f.Presets.FirstOrDefault(p => p.Id == id) is { } pr) { Set(VppPresets.Set(_line, f.Option, pr.Value)); Render(); } }));
             card.Children.Add(current is null ? Ui.Muted(L.T("Values set by hand: pick a preset to start again from a known point."), 11.5)
                 : new StackPanel { Spacing = 2, Children = { Ui.Muted(current.Description, 12), Ui.Muted(current.CostLabel, 11.5) } });
+            if (VppPresets.About(f.Option) is { } about)
+                card.Children.Insert(1, new Expander { Header = L.T("What it does"), Content = Ui.Muted(about, 12), HorizontalAlignment = HorizontalAlignment.Stretch });
+            if (VppPresets.Params(f.Option) is { Count: > 0 } ps)
+            {
+                var value = pairs[i].Value;
+                var fields = ps.Select(p => Ui.Field(p.Label, FilterControls.Input(p, VppPresets.ValueOf(value, p.Name) ?? p.Default,
+                    v => Set(VppPresets.Set(_line, f.Option, VppPresets.WithParam(VppPresets.InUse(_line).First(u => u.Filter.Option == f.Option).Value, p.Name, v)), redraw: false)),
+                    p.Help)).ToList();
+                var numbers = new StackPanel { Spacing = 8 };
+                for (int k = 0; k < fields.Count; k += 3) numbers.Children.Add(Ui.Columns([.. fields.Skip(k).Take(3)]));
+                numbers.Children.Add(Ui.Muted(L.T("A value left alone is not written: the encoder uses its own default."), 11));
+                card.Children.Add(new Expander { Header = L.T("Advanced: the numbers"), Content = numbers, HorizontalAlignment = HorizontalAlignment.Stretch });
+            }
             if (_preview is not null)
             {
-                var line = _line;
-                card.Children.Add(new BeforeAfterView((after, ct) => _preview(line, index, after, ct)));
+                card.Children.Add(new BeforeAfterView((after, ct) => _preview(_line, index, after, ct)));
             }
             Children.Add(Ui.Card(card, 10));
         }
     }
+}
+
+/// <summary>Shared pieces of the filter editors.</summary>
+public static class FilterControls
+{
+    /// <summary>The control of one parameter: a switch, a list or a number with buttons (typing stays possible, never needed).</summary>
+    public static Control Input(FilterParam p, string cur, Action<string> set)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        double Num(string s) => double.TryParse(s, System.Globalization.NumberStyles.Float, inv, out var v) ? v : 0;
+        double range = p.Max - p.Min;
+        return p.Type switch
+        {
+            FilterParamType.Bool => Ui.Check("", cur.Equals("true", StringComparison.OrdinalIgnoreCase), v => set(v ? "true" : "false")),
+            FilterParamType.Choice => Ui.Combo((p.Choices ?? []).Select(x => (x, x)), cur, set),
+            FilterParamType.Int => Ui.Number(Num(cur), p.Min, p.Max, 1, v => set(((long)v).ToString(inv)), "0"),
+            FilterParamType.Float => Ui.Number(Num(cur), p.Min, p.Max, range > 20 ? 1 : range > 2 ? 0.05 : range > 0.5 ? 0.01 : 0.001,
+                v => set(v.ToString("0.###", inv)), "0.###"),
+            _ => Ui.Text(cur, set, mono: true),
+        };
+    }
+
 }

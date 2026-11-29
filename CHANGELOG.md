@@ -77,6 +77,14 @@
   preset, change the preset of those already in the line; only the filters the installed encoder lists are offered.
 - **Before / after**: a button in each filter's box shows the frame at the playhead without and with that filter (the
   chain up to it), side by side; GPU filters are run by the encoder itself on a few frames.
+- **Nothing to type**: the GPU filters' parameters are controls too (numbers, lists, switches) instead of
+  "name=value" text; a parameter left alone is not written, so the encoder keeps its own default. Typing stays possible.
+- **The order is yours, with a recommendation**: a new filter is added where it usually belongs (field → crop → 16-bit
+  → denoise → halos and lines → resize → deband → sharpen → colour → grain → output depth); a filter placed before one
+  it should follow gets a warning with the reason, and "Apply the recommended order" sorts the chain on request
+  (a custom line keeps following the filter it was after).
+- **Every filter and parameter explained**: "What it does" in each filter's box (how it works, what it is good and bad
+  at), and a line under each parameter saying what changes when it goes up or down.
 - Fix: KNLMeansCL / NLMeans with "YUV" planes failed on 4:2:0 sources (the plugin needs 4:4:4 for a joint pass): they
   now run a Y pass and a UV pass.
 - Fix: the web editor could not save CPU encodes read by VapourSynth (the default): the script KnA writes for the job
@@ -398,6 +406,15 @@
   elenca.
 - **Prima / dopo**: un pulsante nel riquadro di ogni filtro mostra il fotogramma alla posizione del cursore senza e con
   quel filtro (la catena fino a lì), affiancati; i filtri GPU li esegue l'encoder stesso su pochi fotogrammi.
+- **Niente da scrivere**: anche i parametri dei filtri GPU sono controlli (numeri, elenchi, interruttori) invece di
+  testo "nome=valore"; un parametro lasciato com'è non viene scritto, così l'encoder tiene il suo valore predefinito.
+  Scrivere resta possibile.
+- **L'ordine è tuo, con un consiglio**: un nuovo filtro viene aggiunto dove di solito va (semiquadri → ritaglio →
+  16 bit → denoise → aloni e linee → ridimensionamento → deband → nitidezza → colore → grana → profondità di uscita); un
+  filtro messo prima di uno che dovrebbe seguire riceve un avviso con il motivo, e "Applica l'ordine consigliato"
+  riordina la catena su richiesta (una riga personalizzata resta dietro al filtro che seguiva).
+- **Ogni filtro e parametro spiegato**: "Cosa fa" nel riquadro di ogni filtro (come funziona, in cosa è bravo e in cosa
+  no) e una riga sotto ogni parametro che dice cosa cambia alzandolo o abbassandolo.
 - Correzione: KNLMeansCL / NLMeans con i piani "YUV" fallivano sulle sorgenti 4:2:0 (il plugin vuole il 4:4:4 per un
   passaggio unico): ora fanno un passaggio Y e uno UV.
 - Correzione: l'editor web non riusciva a salvare le codifiche CPU lette da VapourSynth (l'impostazione predefinita):

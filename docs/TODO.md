@@ -127,6 +127,10 @@ the user provides or that may be redistributed; nothing scraped.
   way: NLMeans / KNLMeansCL with "YUV" on 4:2:0 sources (two passes), the web editor refusing to save CPU encodes read
   by VapourSynth (the job's own script was "outside the media roots"). Importing Hybrid/StaxRip presets dropped (the
   user doesn't need it).
+  Then, as the user asked: no value has to be typed (GPU filter parameters as controls, `VppPresets.Params`), the order
+  is the user's with a recommendation (`FilterGuide`: new filters added where they belong, a warning with the reason
+  when a filter sits before one it should follow, "Apply the recommended order"), and a short explanation of every
+  filter and every parameter ("What it does", the help under each field).
 
 - Desktop app on a KnA server, fourth part: the outbox (`Outbox`, `/api/outbox`, `QueueJob.ForClient`) kept for
   `OutboxDays` and up to `OutboxQuotaGb` per account, in the web UI (Settings → Outbox, account dialog, job chip) and

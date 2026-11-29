@@ -134,4 +134,91 @@ public sealed class FilterPresetTests
         Assert.DoesNotContain("CAS", avs);
         Assert.EndsWith("Trim(Int(FrameCount() * 0.5), -1)\n", avs);
     }
+
+    // ------------------------------------------------------------------ the guide: explanations and order
+
+    [Fact]
+    public void Every_filter_and_parameter_is_explained_and_translated()
+    {
+        foreach (var c in FilterCatalog.All)
+        {
+            Assert.NotNull(FilterGuide.About(c.Id));
+            Assert.All(c.Params, p => Assert.False(string.IsNullOrWhiteSpace(FilterGuide.Help(p)), $"{c.Id}.{p.Name} has no help"));
+        }
+        foreach (var f in VppPresets.All)
+        {
+            Assert.NotNull(VppPresets.About(f.Option));
+            Assert.NotEmpty(VppPresets.Params(f.Option));
+        }
+        foreach (var text in FilterGuide.Texts().Concat(VppPresets.Texts()).Where(x => x.Length > 0))
+            Assert.True(L.ItalianTable.ContainsKey(text), "Italian missing: " + text);
+    }
+
+    [Fact]
+    public void Gpu_presets_only_use_known_parameters_within_their_range()
+    {
+        foreach (var f in VppPresets.All)
+        {
+            var ps = VppPresets.Params(f.Option);
+            foreach (var preset in f.Presets)
+                foreach (var pair in preset.Value.Split(','))
+                {
+                    var (k, v) = (pair.Split('=')[0], pair.Split('=')[1]);
+                    var p = Assert.Single(ps, x => x.Name == k);
+                    if (p.Type is FilterParamType.Int or FilterParamType.Float)
+                    {
+                        var n = double.Parse(v, CultureInfo.InvariantCulture);
+                        Assert.True(n >= p.Min && n <= p.Max, $"{f.Option} {preset.Id}: {k}={v} outside {p.Min}…{p.Max}");
+                    }
+                    else if (p.Type == FilterParamType.Choice) Assert.Contains(v, p.Choices!);
+                    else if (p.Type == FilterParamType.Bool) Assert.Contains(v, new[] { "true", "false" });
+                }
+        }
+    }
+
+    [Fact]
+    public void A_gpu_parameter_is_set_changed_and_removed_in_place()
+    {
+        Assert.Equal("range=20,thre=15,dither=15", VppPresets.WithParam("range=15,thre=15,dither=15", "range", "20"));
+        Assert.Equal("range=15,thre=15,dither=15,blurfirst=true", VppPresets.WithParam("range=15,thre=15,dither=15", "blurfirst", "true"));
+        Assert.Equal("range=15,dither=15", VppPresets.WithParam("range=15,thre=15,dither=15", "thre", null));
+        Assert.Equal("sigma=1", VppPresets.WithParam(null, "sigma", "1"));
+        Assert.Equal("15", VppPresets.ValueOf("range=15, thre=15", "thre"));
+        Assert.Null(VppPresets.ValueOf("range=15", "dither"));
+    }
+
+    private static FrameserverFilter F(string id, Dictionary<string, string>? v = null) => new(id, v);
+
+    [Fact]
+    public void The_recommended_order_follows_the_classic_chain_and_says_why()
+    {
+        var chain = new List<FrameserverFilter>
+        {
+            F("vs.cas"), F("vs.knlm"), F("vs.custom"), F("vs.grain"), F("vs.depth", new() { ["format"] = "YUV420P10" }),
+            F("vs.resize"), F("vs.bwdif"), F("vs.depth", new() { ["format"] = "YUV420P16" }), F("vs.f3kdb"),
+        };
+        var order = FilterGuide.Recommended(chain).Select(f => f.Id + (f.Values?.GetValueOrDefault("format") is { } x ? ":" + x : "")).ToList();
+        // Field → 16-bit → noise (with the custom line that followed it) → resize → deband → sharpen → grain → output depth.
+        Assert.Equal(["vs.bwdif", "vs.depth:YUV420P16", "vs.knlm", "vs.custom", "vs.resize", "vs.f3kdb", "vs.cas", "vs.grain", "vs.depth:YUV420P10"], order);
+        Assert.False(FilterGuide.IsRecommended(chain));
+        Assert.True(FilterGuide.IsRecommended(FilterGuide.Recommended(chain)));
+
+        // CAS first: told that it usually follows the denoiser, and why.
+        var advice = FilterGuide.Advice(chain);
+        var first = Assert.Single(advice, a => a.Index == 0);
+        Assert.Contains("KNLMeansCL", first.Text);
+        Assert.Empty(FilterGuide.Advice(FilterGuide.Recommended(chain)));
+    }
+
+    [Fact]
+    public void A_new_filter_is_added_where_it_belongs()
+    {
+        var chain = new List<FrameserverFilter> { F("vs.bwdif"), F("vs.resize"), F("vs.cas") };
+        Assert.Equal(["vs.bwdif", "vs.knlm", "vs.resize", "vs.cas"], FilterGuide.Insert(chain, F("vs.knlm")).Select(f => f.Id));
+        Assert.Equal(["vs.bwdif", "vs.resize", "vs.cas", "vs.grain"], FilterGuide.Insert(chain, F("vs.grain")).Select(f => f.Id));
+        Assert.Equal(["vs.bwdif", "vs.resize", "vs.cas", "vs.custom"], FilterGuide.Insert(chain, F("vs.custom")).Select(f => f.Id));
+        // A chain the user put in another order is not rearranged: only the new filter is placed.
+        var mine = new List<FrameserverFilter> { F("vs.cas"), F("vs.knlm") };
+        Assert.Equal(["vs.bwdif", "vs.cas", "vs.knlm"], FilterGuide.Insert(mine, F("vs.bwdif")).Select(f => f.Id));
+    }
 }
