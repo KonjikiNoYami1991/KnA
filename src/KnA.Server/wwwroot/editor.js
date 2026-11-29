@@ -1107,6 +1107,16 @@ async function beforeAfter(box, request) {
 }
 
 let vppCatalog = null;
+/** A parameter of a GPU filter's value ("a=1,b=2"), or null when not set (the encoder's default). */
+const paramOf = (value, name) => String(value ?? "").split(",").map(x => x.trim().split("=")).find(([k]) => k?.toLowerCase() === name.toLowerCase())?.[1] ?? null;
+/** The value with one parameter set; the order of the others is kept. */
+function withParam(value, name, v) {
+  const parts = String(value ?? "").split(",").map(x => x.trim()).filter(Boolean).map(x => { const [k, ...r] = x.split("="); return [k, r.join("=")]; });
+  const i = parts.findIndex(([k]) => k.toLowerCase() === name.toLowerCase());
+  if (i >= 0) parts[i] = [name, v]; else parts.push([name, v]);
+  return parts.map(([k, x]) => x !== "" ? `${k}=${x}` : k).join(",");
+}
+const stepOf = pp => { const r = pp.max - pp.min; return r > 20 ? 1 : r > 2 ? 0.05 : r > 0.5 ? 0.01 : 0.001; };
 /** Presets of the GPU encoder's own filters (--vpp-*): add one with a preset, change the preset of those there, compare. */
 // Exported for the browser checks, which mount it without a GPU.
 export async function vppPresets(el, remount) {
@@ -1139,8 +1149,16 @@ export async function vppPresets(el, remount) {
         const cur = match(f, v);
         return `<div class="section" data-vi="${i}" data-vo="${esc(o)}" style="margin-top:8px"><div class="row" style="justify-content:space-between"><b>${esc(f.name)} <span class="mono small muted">${esc(o)}</span></b>
           <button class="btn icon ghost sm" data-vrm title="${esc(t("Remove"))}"><svg><use href="#i-x"/></svg></button></div>
+          ${f.about ? `<details><summary>${esc(t("What it does"))}</summary><p class="muted small">${esc(f.about)}</p></details>` : ""}
           <select data-vp>${opt("", t("Custom (values set by hand)"), cur?.id ?? "")}${f.presets.map(p => opt(p.id, p.name, cur?.id ?? "")).join("")}</select>
-          ${presetNote(cur)}${baButton()}</div>`;
+          ${presetNote(cur)}${baButton()}
+          ${f.params?.length ? `<details><summary>${esc(t("Advanced: the numbers"))}</summary><div class="grid3">${f.params.map(pp => {
+            const val = paramOf(v, pp.name) ?? pp.default;
+            const input = pp.type === "Bool" ? `<input type="checkbox" data-vpn="${esc(pp.name)}" ${String(val).toLowerCase() === "true" ? "checked" : ""}>`
+              : pp.type === "Choice" ? `<select data-vpn="${esc(pp.name)}">${(pp.choices ?? []).map(ch => opt(ch, ch, val)).join("")}</select>`
+              : `<input type="number" data-vpn="${esc(pp.name)}" value="${esc(val)}" min="${pp.min}" max="${pp.max}" step="${pp.type === "Int" ? 1 : stepOf(pp)}">`;
+            return `<label class="field"><span>${esc(pp.label)}</span>${input}${pp.help ? `<small class="muted">${esc(pp.help)}</small>` : ""}</label>`;
+          }).join("")}</div><small class="muted">${esc(t("A value left alone is not written: the encoder uses its own default."))}</small></details>` : ""}</div>`;
       }).join("")}`;
   };
   el.onchange = e => {
@@ -1149,6 +1167,11 @@ export async function vppPresets(el, remount) {
     if (e.target.dataset.vadd != null && e.target.value) {
       const f = available.find(x => x.option === (el.dataset.pick ?? $("[data-vf]", el)?.value)) ?? available.find(x => x.option === $("[data-vf]", el)?.value);
       const p = f?.presets.find(x => x.id === e.target.value); if (p) set(f.option, p.value);
+      return;
+    }
+    if (e.target.dataset.vpn != null) {
+      const o = e.target.closest("[data-vo]").dataset.vo, cur = parsePairs(line()).find(p => p[0] === o)?.[1];
+      set(o, withParam(cur, e.target.dataset.vpn, e.target.type === "checkbox" ? String(e.target.checked) : e.target.value));
       return;
     }
     if (e.target.dataset.vp != null && e.target.value) {
@@ -1183,8 +1206,11 @@ async function frameserver(el) {
     const filters = catalog.filters.filter(x => x.kind === kind);
     const cats = [...new Map(filters.map(x => [x.category, x.categoryLabel])).entries()];
     ed.fsCat = cats.some(c => c[0] === ed.fsCat) ? ed.fsCat : cats[0]?.[0];
-    let script = "";
-    if (kind !== "None" && !byHand) { try { script = (await api("POST", "api/frameserver/script", f)).script; } catch { /* preview only */ } }
+    let script = "", order = null;
+    if (kind !== "None" && !byHand) {
+      try { script = (await api("POST", "api/frameserver/script", f)).script; } catch { /* preview only */ }
+      try { order = await api("POST", "api/frameserver/order", f); } catch { /* advice only */ }
+    }
     el.innerHTML = `<label class="field"><span>${esc(t("Frameserver"))}</span><select data-fs="kind">
         ${[["None", t("None (FFmpeg decodes the file)")], ["VapourSynth", "VapourSynth"], ["AviSynth", "AviSynth+"]].map(([v2, l]) => opt(v2, l, kind)).join("")}</select></label>
       ${kind === "None" ? "" : `<div class="grid2">
@@ -1201,6 +1227,8 @@ async function frameserver(el) {
             <div class="muted small">${esc(d ? d.description + (d.requires && d.requires !== "core" ? " · " + t("Needs: {0}", d.requires) : "") : t("Unknown filter: left out of the script."))}</div></div>
             <span class="row"><button class="btn icon ghost sm" data-fsa="up"><svg><use href="#i-up"/></svg></button><button class="btn icon ghost sm" data-fsa="down"><svg><use href="#i-down"/></svg></button>
             <button class="btn icon ghost sm" data-fsa="rm" title="${esc(t("Remove"))}"><svg><use href="#i-x"/></svg></button></span></div>
+            ${d?.about ? `<details><summary>${esc(t("What it does"))}</summary><p class="muted small">${esc(d.about)}</p></details>` : ""}
+            ${(order?.advice ?? []).filter(a => a.index === i).map(a => `<p class="issue warn small">⚠ ${esc(a.text)}</p>`).join("")}
             ${d?.presets?.length ? (cur => `<label class="field"><span>${esc(t("Preset"))}</span><select data-fpreset>${opt("", t("Custom (values set by hand)"), cur?.id ?? "")}${d.presets.map(pr => opt(pr.id, pr.name, cur?.id ?? "")).join("")}</select></label>${presetNote(cur)}`)(matchPreset(d, c.values)) : ""}
             ${d ? baButton() : ""}
             ${d?.presets?.length ? `<details><summary>${esc(t("Advanced: the numbers"))}</summary>` : ""}<div class="grid3">${(d?.params ?? []).map(pp => {
@@ -1212,6 +1240,9 @@ async function frameserver(el) {
               return `<label class="field"><span>${esc(pp.label)}</span>${input}${pp.help ? `<small class="muted">${esc(pp.help)}</small>` : ""}</label>`;
             }).join("")}</div>${d?.presets?.length ? "</details>" : ""}</div>`;
         }).join("") : `<p class="muted small">${esc(t("No filter yet: the script only opens the file. Add filters in the order they should run."))}</p>`}
+        ${order && !order.isRecommended ? `<div class="section" style="margin-top:8px"><p class="muted small">${esc(t("Recommended order: {0}", order.recommendedNames.join(" → ")))}</p>
+          <button class="btn sm" data-fsa="order">${esc(t("Apply the recommended order"))}</button></div>`
+          : (f.chain ?? []).length > 1 ? `<p class="muted small">✓ ${esc(t("The filters are in the recommended order. New filters are added where they belong; move them with ↑ ↓ if you prefer."))}</p>` : ""}
         <details><summary>${esc(t("Script written from the list"))}</summary><pre class="mono small">${esc(script)}</pre></details>`}
       <label class="toggle"><input type="checkbox" data-fs="audioFromScript" ${f.audioFromScript ? "checked" : ""}><span class="switch"></span><span>${esc(t("Use the audio produced by the script"))}</span></label>
       <small class="muted">${esc(t("VapourSynth: video = output 0, audio = output 1 (vspipe). AviSynth: AudioDub in the script. Decoding happens in the script, without hardware acceleration."))}</small>`}`;
@@ -1232,7 +1263,12 @@ async function frameserver(el) {
     if (k === "source") { setFs({ ...f, source: e.target.value }); return render(); }
     if (k === "template") { const tpl = templates.filter(x => x.kind === f.kind)[Number(e.target.value)]; if (tpl) { setFs({ ...f, script: tpl.body }); render(); } return; }
     if (k === "cat") { ed.fsCat = e.target.value; return render(); }
-    if (k === "add" && e.target.value) { setFs({ ...f, chain: [...(f.chain ?? []), { id: e.target.value, values: null }] }); return render(); }
+    if (k === "add" && e.target.value) {
+      // Added where it belongs in the chain; the user can still move it.
+      let chain = [...(f.chain ?? []), { id: e.target.value, values: null }];
+      try { chain = (await api("POST", `api/frameserver/order?insert=${encodeURIComponent(e.target.value)}`, f)).chain; } catch { /* at the end */ }
+      setFs({ ...f, chain }); return render();
+    }
     if (k === "audioFromScript") { setFs({ ...f, audioFromScript: e.target.checked }, true); return; }
     if (e.target.dataset.fpreset != null) {
       const i = +e.target.closest("[data-fi]").dataset.fi, chain = cloneSettings(f.chain);
@@ -1255,6 +1291,10 @@ async function frameserver(el) {
       return;
     }
     const b = e.target.closest("[data-fsa]"); if (!b) return;
+    if (b.dataset.fsa === "order") {
+      guard(async () => { const r = await api("POST", "api/frameserver/order", fs()); setFs({ ...fs(), chain: r.recommended }); render(); })();
+      return;
+    }
     const f = fs(), chain = cloneSettings(f.chain ?? []), i = +b.closest("[data-fi]").dataset.fi;
     if (b.dataset.fsa === "rm") chain.splice(i, 1);
     if (b.dataset.fsa === "up" && i > 0) [chain[i - 1], chain[i]] = [chain[i], chain[i - 1]];

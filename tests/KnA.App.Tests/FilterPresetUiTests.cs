@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using KnA.App.Views;
 using KnA.Core.Localization;
+using KnA.Core.Encoding;
 using KnA.Core.Media;
 
 namespace KnA.App.Tests;
@@ -85,11 +86,11 @@ public class FilterPresetUiTests
     public void Gpu_filter_presets_are_added_recognised_and_changed()
     {
         string? line = "--vpp-deband range=15,thre=15,dither=15";
-        var panel = new VppPresetPanel(line, _ => Task.FromResult<IReadOnlyList<KnA.Core.Tools.ToolOption>>([]), x => line = x);
+        var panel = new VppPresetPanel(line, _ => Task.FromResult<IReadOnlyList<KnA.Core.Tools.ToolOption>>([]), (x, _) => line = x);
         var w = Show(panel);
 
         // The deband already there is recognised as its "Medium" preset.
-        var deband = KnA.Core.Encoding.VppPresets.Get("--vpp-deband")!;
+        var deband = VppPresets.Get("--vpp-deband")!;
         var medium = deband.Presets.Single(p => p.Id == "medium");
         var card = ComboWith(panel, medium.Name);
         Assert.Equal(IndexOf(card, medium.Name), card.SelectedIndex);
@@ -104,7 +105,7 @@ public class FilterPresetUiTests
         // A new filter with a preset (the filters already there are not offered again).
         var which = panel.GetVisualDescendants().OfType<ComboBox>().First();
         Assert.DoesNotContain(which.Items.OfType<ComboBoxItem>(), i => (i.Content as string)!.StartsWith("Deband —"));
-        var nl = KnA.Core.Encoding.VppPresets.Get("--vpp-nlmeans")!;
+        var nl = VppPresets.Get("--vpp-nlmeans")!;
         which.SelectedIndex = which.Items.OfType<ComboBoxItem>().Select((i, n) => (i, n)).First(x => (x.i.Content as string)!.StartsWith("NLMeans")).n;
         Dispatcher.UIThread.RunJobs();
         var add = ComboWith(panel, L.T("Add with a preset…"));
@@ -112,6 +113,53 @@ public class FilterPresetUiTests
         add.SelectedIndex = add.Items.OfType<ComboBoxItem>().Select((i, n) => (i, n)).First(x => (x.i.Content as string)!.StartsWith(film.Name + " · ")).n;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("--vpp-deband range=15,thre=18,dither=8 --vpp-nlmeans sigma=0.003,h=0.025", line);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_editor_recommends_an_order_and_applies_it_on_request()
+    {
+        FrameserverSettings? last = null;
+        var fs = new FrameserverSettings { Kind = FrameserverKind.VapourSynth, Chain = [new("vs.cas"), new("vs.knlm")] };
+        var editor = new FrameserverEditor(fs, (x, _) => last = x);
+        var w = Show(editor);
+
+        var texts = editor.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+        Assert.Contains(texts, t => t.StartsWith("⚠") && t.Contains("KNLMeansCL"));                 // CAS before the denoiser: why
+        Assert.Contains(texts, t => t == L.T("Recommended order: {0}", "KNLMeansCL → CAS"));
+        // What each filter does, and what each parameter changes.
+        Assert.Contains(editor.GetVisualDescendants().OfType<Expander>(), e => e.Header as string == L.T("What it does"));
+
+        var apply = editor.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == L.T("Apply the recommended order"));
+        apply.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["vs.knlm", "vs.cas"], last!.Chain!.Select(f => f.Id));
+        Assert.DoesNotContain(editor.GetVisualDescendants().OfType<Button>(), b => b.Content as string == L.T("Apply the recommended order"));
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_gpu_filter_parameter_is_set_with_a_control()
+    {
+        string? line = "--vpp-deband range=15,thre=15,dither=15";
+        bool redrawn = false;
+        var panel = new VppPresetPanel(line, _ => Task.FromResult<IReadOnlyList<KnA.Core.Tools.ToolOption>>([]), (x, redraw) => { line = x; redrawn |= redraw; });
+        var w = Show(panel);
+        foreach (var e in panel.GetVisualDescendants().OfType<Expander>().ToList()) e.IsExpanded = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(VppPresets.About("--vpp-deband"), panel.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        // The "Range" number: changed without typing "range=…".
+        var range = panel.GetVisualDescendants().OfType<NumericUpDown>().First();
+        Assert.Equal(15m, range.Value);
+        range.Value = 24;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("--vpp-deband range=24,thre=15,dither=15", line);
+        Assert.False(redrawn);        // the panel keeps the focus; the editor redraws when it leaves
+        // A switch writes its parameter only when touched.
+        var blur = panel.GetVisualDescendants().OfType<CheckBox>().First();
+        blur.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("--vpp-deband range=24,thre=15,dither=15,blurfirst=true", line);
         w.Close();
     }
 }

@@ -143,6 +143,136 @@ public static class VppPresets
 
     public static VppFilter? Get(string option) => All.FirstOrDefault(f => f.Option == option);
 
+    // ------------------------------------------------------------------ the parameters, as controls
+
+    private static FilterParam I(string n, string l, int d, int min, int max, string help) => new(n, l, FilterParamType.Int, d.ToString(System.Globalization.CultureInfo.InvariantCulture), min, max, null, help);
+    private static FilterParam Fl(string n, string l, double d, double min, double max, string help) => new(n, l, FilterParamType.Float, d.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), min, max, null, help);
+    private static FilterParam B(string n, string l, string help) => new(n, l, FilterParamType.Bool, "false", 0, 0, null, help);
+    private static FilterParam C(string n, string l, string d, IReadOnlyList<string> choices, string help) => new(n, l, FilterParamType.Choice, d, 0, 0, choices, help);
+
+    /// <summary>
+    /// The parameters of each GPU filter with rigaya's defaults and ranges (from the options' documentation), so they are
+    /// set with controls instead of typed as "name=value". A parameter left alone is not written: the encoder's default.
+    /// </summary>
+    private static readonly Dictionary<string, (string About, IReadOnlyList<FilterParam> Params)> Manual = new()
+    {
+        ["--vpp-nlmeans"] = ("For every small patch it looks for similar patches nearby and averages them: noise goes, edges stay. The GPU version of KNLMeansCL.",
+        [
+            Fl("sigma", "Noise level", 0.005, 0, 1, "The noise it expects (0–1 of the full range). Higher removes stronger noise."),
+            Fl("h", "Strength", 0.05, 0, 1, "How different patches may be and still be averaged. Higher cleans more and smooths texture."),
+            I("patch", "Patch size", 5, 3, 21, "Size of the compared patches (odd). Bigger is safer on detail, slower."),
+            I("search", "Search size", 11, 3, 31, "Area searched for similar patches (odd). Wider finds more, much slower."),
+        ]),
+        ["--vpp-knn"] = ("Averages each pixel with the most similar pixels around it. Simple and very fast; strong settings blur.",
+        [
+            I("radius", "Radius", 3, 1, 5, "How far around each pixel it looks."),
+            Fl("strength", "Strength", 0.08, 0, 1, "How much it smooths."),
+            Fl("lerp", "Blend", 0.2, 0, 1, "How much of the original is blended back in edges and detail."),
+            Fl("th_lerp", "Edge threshold", 0.8, 0, 1, "Above it a pixel counts as an edge and keeps more of the original."),
+        ]),
+        ["--vpp-pmd"] = ("Diffusion that smooths flat areas and stops at edges, repeated a few times. Gentle, keeps edges crisp.",
+        [
+            I("apply_count", "Passes", 2, 1, 10, "How many times it runs. More passes smooth more."),
+            Fl("strength", "Strength", 100, 0, 100, "How much each pass smooths."),
+            Fl("threshold", "Edge threshold", 100, 0, 255, "Differences above it count as edges and are kept."),
+        ]),
+        ["--vpp-denoise-dct"] = ("Moves small blocks into frequencies, removes the weak ones where noise lives and goes back. Natural, good on grain.",
+        [
+            Fl("sigma", "Strength", 4, 0, 100, "The noise level removed."),
+            C("step", "Step", "2", ["1", "2", "4", "8"], "Distance between the blocks: 1 = finest and slowest, 8 = fastest."),
+            C("block_size", "Block size", "8", ["8", "16"], "Bigger blocks handle coarser noise."),
+        ]),
+        ["--vpp-fft3d"] = ("A frequency denoiser on blocks across space and time, on the GPU.",
+        [
+            Fl("sigma", "Strength", 1, 0, 100, "The noise level removed."),
+            Fl("amount", "Amount", 1, 0, 1, "How much of the denoised picture is used (1 = all)."),
+            C("block_size", "Block size", "32", ["8", "16", "32", "64"], "Size of the analysed blocks."),
+            Fl("overlap", "Overlap", 0.5, 0.2, 0.8, "How much blocks overlap: more avoids block edges, slower."),
+        ]),
+        ["--vpp-smooth"] = ("Smooths the blocks and mosquito noise of compressed video, like a deblocking filter.",
+        [
+            I("quality", "Quality", 3, 1, 6, "Higher is better and slower."),
+            I("qp", "Strength", 12, 1, 63, "Like a quantizer: higher smooths more."),
+        ]),
+        ["--vpp-deband"] = ("Finds steps in gradients (banding) and blends each pixel with random pixels around it, plus a little dither, so gradients become smooth.",
+        [
+            I("range", "Range", 15, 0, 127, "How far around each pixel it looks. Wider fixes wider bands."),
+            I("thre", "Threshold", 15, 0, 31, "Steps smaller than this are smoothed. Too high smooths real texture."),
+            I("dither", "Dither", 15, 0, 31, "Dither added so the gradient does not band again."),
+            I("sample", "Sampling", 1, 0, 2, "How the surrounding pixels are picked (0, 1, 2: more pixels averaged)."),
+            B("blurfirst", "Blur first", "Compares with a blurred picture: stronger on wide, faint banding."),
+            B("rand_each_frame", "New dither each frame", "The dither changes every frame, so it looks like grain instead of a fixed pattern."),
+        ]),
+        ["--vpp-unsharp"] = ("The classic unsharp mask: the difference between the picture and a blurred copy is added back.",
+        [
+            I("radius", "Radius", 3, 1, 9, "Size of the details that are sharpened."),
+            Fl("weight", "Strength", 0.5, 0, 10, "How much sharpening is added."),
+            Fl("threshold", "Threshold", 10, 0, 255, "Differences below it are not sharpened, so flat areas and noise stay calm."),
+        ]),
+        ["--vpp-edgelevel"] = ("Sharpens only edges, flat areas are left untouched; can also darken lines (useful for animation).",
+        [
+            Fl("strength", "Strength", 5, -31, 31, "How much edges are sharpened (negative softens)."),
+            Fl("threshold", "Threshold", 20, 0, 255, "Differences below it are not treated as edges."),
+            Fl("black", "Darken lines", 0, 0, 31, "Makes the dark side of edges darker."),
+            Fl("white", "Lighten edges", 0, 0, 31, "Makes the bright side of edges brighter."),
+        ]),
+        ["--vpp-warpsharp"] = ("Pushes the pixels of each edge towards the centre of the line: thinner, straighter lines. For animation.",
+        [
+            Fl("threshold", "Threshold", 128, 0, 255, "Edge detection threshold: lower moves weaker edges too."),
+            I("blur", "Blur", 2, 0, 20, "Smoothing of the edge map: more gives rounder lines."),
+            C("type", "Blur type", "0", ["0", "1"], "0 = larger, better blur; 1 = smaller, faster."),
+            Fl("depth", "Depth", 16, -128, 128, "How far pixels are pushed: more thins lines more."),
+            C("chroma", "Colours", "0", ["0", "1"], "0 = colours follow the brightness edges, 1 = colours processed on their own."),
+        ]),
+        ["--vpp-yadif"] = ("Rebuilds the missing lines of each field from the surrounding lines and fields. Simple and fast.",
+        [
+            C("mode", "Mode", "auto", ["auto", "tff", "bff", "bob", "bob_tff", "bob_bff"], "auto/tff/bff = same rate; bob = double rate (every field a frame). tff/bff force the field order."),
+        ]),
+        ["--vpp-nnedi"] = ("A small neural network rebuilds the missing lines: much cleaner diagonals than yadif.",
+        [
+            C("field", "Field", "auto", ["auto", "top", "bottom"], "Which field is kept; auto follows the source."),
+            C("nns", "Neurons", "32", ["16", "32", "64", "128", "256"], "More neurons give cleaner lines, slower."),
+            C("nsize", "Window", "32x4", ["8x6", "16x6", "32x6", "48x6", "8x4", "16x4", "32x4"], "Area the network looks at: bigger is better for thin lines, slower."),
+            C("quality", "Quality", "fast", ["fast", "slow"], "slow = better on difficult lines."),
+        ]),
+        ["--vpp-afs"] = ("Automatic field shift: decides frame by frame whether fields belong together (telecine) or must be deinterlaced.",
+        [
+            C("preset", "Preset", "default", ["default", "triple", "double", "anime", "cinema", "min_afterimg", "24fps", "24fps_sd", "30fps"], "The kind of source: anime, film (cinema, 24fps…) or real video (30fps)."),
+        ]),
+        ["--vpp-tweak"] = ("Simple colour corrections on the GPU.",
+        [
+            Fl("brightness", "Brightness", 0, -1, 1, "Added to the brightness (negative = darker)."),
+            Fl("contrast", "Contrast", 1, -2, 2, "1 = unchanged."),
+            Fl("gamma", "Gamma", 1, 0.1, 10, "Above 1 brightens the mid-tones."),
+            Fl("saturation", "Saturation", 1, 0, 3, "1 = unchanged, 0 = black and white."),
+            Fl("hue", "Hue", 0, -180, 180, "Rotates all colours (degrees)."),
+        ]),
+    };
+
+    /// <summary>What the GPU filter does, in a sentence or two.</summary>
+    public static string? About(string option) => Manual.TryGetValue(option, out var m) ? L.T(m.About) : null;
+
+    /// <summary>The filter's parameters as controls.</summary>
+    public static IReadOnlyList<FilterParam> Params(string option) => Manual.TryGetValue(option, out var m) ? m.Params : [];
+
+    /// <summary>Every English text of the GPU filters' manual (for the translation check).</summary>
+    public static IEnumerable<string> Texts() => Manual.Values.SelectMany(m => m.Params.SelectMany(p => new[] { p.EnglishLabel, p.EnglishHelp ?? "" }).Prepend(m.About));
+
+    /// <summary>A parameter's value in an option's value, or null when it is not set (the encoder's default).</summary>
+    public static string? ValueOf(string? value, string name) => Pairs(value).GetValueOrDefault(name);
+
+    /// <summary>The option's value with one parameter set (null: removed, back to the encoder's default); the order of the others is kept.</summary>
+    public static string WithParam(string? value, string name, string? v)
+    {
+        var parts = (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p => p.Split('=', 2)).Where(p => p[0].Length > 0).Select(p => (Key: p[0], Val: p.Length > 1 ? p[1] : "")).ToList();
+        int i = parts.FindIndex(p => p.Key.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (v is null) { if (i >= 0) parts.RemoveAt(i); }
+        else if (i >= 0) parts[i] = (name, v);
+        else parts.Add((name, v));
+        return string.Join(',', parts.Select(p => p.Val.Length > 0 ? p.Key + "=" + p.Val : p.Key));
+    }
+
     /// <summary>The filters the installed encoder offers (all of them when its option list is not known).</summary>
     public static IReadOnlyList<VppFilter> Available(IReadOnlyList<ToolOption>? options) =>
         options is not { Count: > 0 } ? All : All.Where(f => options.Any(o => o.Name == f.Option)).ToList();

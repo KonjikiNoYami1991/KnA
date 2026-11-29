@@ -1315,7 +1315,7 @@ public sealed class JobEditorWindow : Window
                 gpu.Children.Add(Ui.Muted(L.T("{0}'s own filters (--vpp-*): the filters on the left become them by themselves; add others here (they run after KnA's).", RigayaEncoders.DisplayName(backend))));
                 gpu.Children.Add(new VppPresetPanel(_settings.Encoder.GpuFilters,
                     async ct => (await _engine.ParameterOptionsAsync(QueueService.ParameterTools.Vpp, _settings, ct)).Options,
-                    x => { _settings = _settings with { Encoder = _settings.Encoder with { GpuFilters = x } }; Save(); RenderTab(); },
+                    (x, redraw) => { _settings = _settings with { Encoder = _settings.Encoder with { GpuFilters = x } }; Save(); if (redraw) RenderTab(); },
                     (line, index, after, ct) => _engine.FilterFrameAsync(_job.Id,
                         new FilterPreviewRequest { Seconds = _playhead, Index = index, Vpp = line, Settings = _settings }, after, ct)));
                 gpu.Children.Add(new ParamPages(new CommandLineModel(_settings.Encoder.GpuFilters, x => { _settings = _settings with { Encoder = _settings.Encoder with { GpuFilters = x } }; Save(); }),

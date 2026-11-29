@@ -643,16 +643,33 @@ app.MapGet("/api/frameserver/catalog", () => Results.Ok(new
     {
         f.Id, Kind = f.Kind.ToString(), Category = f.EnglishCategory, CategoryLabel = f.Category, f.Name, f.Description, f.Requires,
         f.Plugin, Available = KnA.Core.Tools.VapourSynthRuntime.Has(f.Plugin),
-        Params = f.Params.Select(x => new { x.Name, x.Label, Type = x.Type.ToString(), x.Default, x.Min, x.Max, x.Choices, x.Help }),
+        About = KnA.Core.Media.FilterGuide.About(f.Id),
+        Params = f.Params.Select(x => new { x.Name, x.Label, Type = x.Type.ToString(), x.Default, x.Min, x.Max, x.Choices, Help = KnA.Core.Media.FilterGuide.Help(x) }),
         Presets = KnA.Core.Media.FilterPresets.For(f.Id).Select(PresetDto),
     }),
 }));
 // Presets of the GPU encoder's own filters (--vpp-*); the editor offers those the installed encoder lists.
 app.MapGet("/api/vpp/presets", () => Results.Ok(VppPresets.All.Select(f => new
 {
-    f.Option, f.Name, Category = f.EnglishCategory, CategoryLabel = f.Category, f.Description,
+    f.Option, f.Name, Category = f.EnglishCategory, CategoryLabel = f.Category, f.Description, About = VppPresets.About(f.Option),
+    Params = VppPresets.Params(f.Option).Select(x => new { x.Name, x.Label, Type = x.Type.ToString(), x.Default, x.Min, x.Max, x.Choices, x.Help }),
     Presets = f.Presets.Select(p => new { p.Id, p.Name, p.Description, Cost = p.Cost.ToString(), p.CostLabel, p.Value }),
 })));
+// The recommended order of a catalogue chain and, for each filter out of it, which filter it should follow and why.
+// insert: a filter id to add where it belongs first.
+app.MapPost("/api/frameserver/order", (KnA.Core.Media.FrameserverSettings fs, string? insert) =>
+{
+    var chain = fs.Chain ?? [];
+    if (insert is { Length: > 0 }) chain = KnA.Core.Media.FilterGuide.Insert(chain, new KnA.Core.Media.FrameserverFilter(insert));
+    return Results.Ok(new
+    {
+        chain,
+        recommended = KnA.Core.Media.FilterGuide.Recommended(chain),
+        recommendedNames = KnA.Core.Media.FilterGuide.Recommended(chain).Select(x => KnA.Core.Media.FilterCatalog.Get(x.Id)?.Name ?? x.Id),
+        isRecommended = KnA.Core.Media.FilterGuide.IsRecommended(chain),
+        advice = KnA.Core.Media.FilterGuide.Advice(chain),
+    });
+});
 static object PresetDto(KnA.Core.Media.FilterPreset p) => new { p.Id, p.Name, p.Description, Cost = p.Cost.ToString(), p.CostLabel, p.Values };
 app.MapPost("/api/frameserver/script", (KnA.Core.Media.FrameserverSettings fs) => Results.Ok(new { script = fs.EffectiveScript ?? "" }));
 // What a maximum file size leaves for each stream of a job.
