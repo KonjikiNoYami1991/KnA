@@ -85,6 +85,10 @@
   (a custom line keeps following the filter it was after).
 - **Every filter and parameter explained**: "What it does" in each filter's box (how it works, what it is good and bad
   at), and a line under each parameter saying what changes when it goes up or down.
+- Checked against NVEncC_Options.en.md: rigaya applies its GPU filters in a fixed order whatever the command line
+  says, so the GPU before/after compares all the filters with and without that one, and the panel says so; deband's
+  `blurfirst` / `rand_each_frame` are written as flags; NNEDI's `bob` fields and NLMeans' `search` up to 21 as
+  documented; AFS "anime" and "cinema" share one column of rigaya's preset table (one preset), `24fps_sd` removed.
 - Fix: KNLMeansCL / NLMeans with "YUV" planes failed on 4:2:0 sources (the plugin needs 4:4:4 for a joint pass): they
   now run a Y pass and a UV pass.
 - Fix: the web editor could not save CPU encodes read by VapourSynth (the default): the script KnA writes for the job
@@ -415,6 +419,11 @@
   riordina la catena su richiesta (una riga personalizzata resta dietro al filtro che seguiva).
 - **Ogni filtro e parametro spiegato**: "Cosa fa" nel riquadro di ogni filtro (come funziona, in cosa è bravo e in cosa
   no) e una riga sotto ogni parametro che dice cosa cambia alzandolo o abbassandolo.
+- Verificato su NVEncC_Options.en.md: rigaya applica i suoi filtri GPU in un ordine fisso qualunque sia la riga di
+  comando, quindi il prima/dopo GPU confronta tutti i filtri con e senza quello, e il pannello lo dice; `blurfirst` /
+  `rand_each_frame` del deband scritti come flag; i semiquadri `bob` di NNEDI e `search` di NLMeans fino a 21 come da
+  documentazione; "anime" e "cinema" di AFS condividono una colonna della tabella dei preset di rigaya (un solo preset),
+  `24fps_sd` tolto.
 - Correzione: KNLMeansCL / NLMeans con i piani "YUV" fallivano sulle sorgenti 4:2:0 (il plugin vuole il 4:4:4 per un
   passaggio unico): ora fanno un passaggio Y e uno UV.
 - Correzione: l'editor web non riusciva a salvare le codifiche CPU lette da VapourSynth (l'impostazione predefinita):

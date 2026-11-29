@@ -98,7 +98,9 @@ user's machines are available.
 - rigaya's commands on real GPUs (NVIDIA / Intel / AMD): GPU filters, `--trim`, `--vpp-subburn`, `--vpy` with
   `--vsdir`, the speed/quality profiles, `--split-enc`, the mini benchmark; the GPU filter presets (`VppPresets`: each
   option and value accepted by NVEncC / QSVEncC / VCEEncC, the encoders that lack a filter) and their before/after
-  frame (`--seek`, `--frames`, `--cqp 1` through the encoder).
+  frame (`--seek`, `--frames`, `--cqp 1` through the encoder). Parameters checked against NVEncC_Options.en.md only:
+  QSVEncC_Options.en.md and VCEEncC_Options.en.md still to compare (the editor offers only the filters the installed
+  encoder lists, but a sub-parameter could differ).
 - KNLMeansCL (OpenCL) and placebo.Deband (Vulkan) in the portable VapourSynth with a GPU driver present.
 - HDR with real HDR10 / HDR10+ / Dolby Vision samples (through a catalogue chain, a trim, a crop, chunked encoding,
   hevc_nvenc and NVEncC): RPU / JSON extraction, the editor's frame ranges, `inject-rpu` / `inject` and the remux;

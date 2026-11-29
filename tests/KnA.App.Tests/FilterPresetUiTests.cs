@@ -159,7 +159,7 @@ public class FilterPresetUiTests
         var blur = panel.GetVisualDescendants().OfType<CheckBox>().First();
         blur.IsChecked = true;
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal("--vpp-deband range=24,thre=15,dither=15,blurfirst=true", line);
+        Assert.Equal("--vpp-deband range=24,thre=15,dither=15,blurfirst", line);   // a flag, as rigaya documents it
         w.Close();
     }
 }

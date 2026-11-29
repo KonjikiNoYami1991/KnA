@@ -163,7 +163,8 @@ public sealed class FilterPresetTests
             foreach (var preset in f.Presets)
                 foreach (var pair in preset.Value.Split(','))
                 {
-                    var (k, v) = (pair.Split('=')[0], pair.Split('=')[1]);
+                    // A flag (deband's blurfirst) has no value: present = on.
+                    var (k, v) = (pair.Split('=')[0], pair.Contains('=') ? pair.Split('=')[1] : "true");
                     var p = Assert.Single(ps, x => x.Name == k);
                     if (p.Type is FilterParamType.Int or FilterParamType.Float)
                     {
@@ -183,6 +184,12 @@ public sealed class FilterPresetTests
         Assert.Equal("range=15,thre=15,dither=15,blurfirst=true", VppPresets.WithParam("range=15,thre=15,dither=15", "blurfirst", "true"));
         Assert.Equal("range=15,dither=15", VppPresets.WithParam("range=15,thre=15,dither=15", "thre", null));
         Assert.Equal("sigma=1", VppPresets.WithParam(null, "sigma", "1"));
+        // deband's switches are flags in rigaya's syntax: written bare when on, left out when off.
+        var blur = Assert.Single(VppPresets.Params("--vpp-deband"), p => p.Name == "blurfirst");
+        Assert.Equal("range=15,blurfirst", VppPresets.WithParam("range=15", "blurfirst", VppPresets.FlagValue(blur, "true")));
+        Assert.Equal("range=15", VppPresets.WithParam("range=15,blurfirst", "blurfirst", VppPresets.FlagValue(blur, "false")));
+        Assert.Equal("true", VppPresets.ControlValue(blur, VppPresets.ValueOf("range=15,blurfirst", "blurfirst")));
+        Assert.Equal("false", VppPresets.ControlValue(blur, VppPresets.ValueOf("range=15", "blurfirst")));
         Assert.Equal("15", VppPresets.ValueOf("range=15, thre=15", "thre"));
         Assert.Null(VppPresets.ValueOf("range=15", "dither"));
     }
