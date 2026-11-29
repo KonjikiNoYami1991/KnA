@@ -65,6 +65,23 @@
   search, info, thumb; browse gives free / total space. Writes only where the account may write; a root can't be
   renamed or deleted, a file being encoded can't be put in the trash.
 
+**Filter presets and before/after** (editor, desktop and web)
+- Every VapourSynth / AviSynth+ catalogue filter (but the custom line) has presets: levels (light / medium / strong…)
+  and content types (clean anime, grainy film, old VHS, noisy phone video, low-bitrate streaming, soft DVD, edge-enhanced
+  DVD, old cel anime…), plus the useful ones of each kind (crop for 4:3 / scope / 1.85, resize sizes, bit depth for
+  filtering or output, TV ↔ full range, PAL speed-up, single / double rate deinterlacing, QTGMC quality levels). Each
+  preset says what it does, when to use it and how much it slows the encode; the numbers are under "Advanced" and a
+  value changed by hand shows "Custom".
+- rigaya's GPU filters (`--vpp-nlmeans`, `knn`, `pmd`, `denoise-dct`, `fft3d`, `smooth`, `deband`, `unsharp`,
+  `edgelevel`, `warpsharp`, `yadif`, `nnedi`, `afs`, `tweak`) get the same kind of explained presets: add one with a
+  preset, change the preset of those already in the line; only the filters the installed encoder lists are offered.
+- **Before / after**: a button in each filter's box shows the frame at the playhead without and with that filter (the
+  chain up to it), side by side; GPU filters are run by the encoder itself on a few frames.
+- Fix: KNLMeansCL / NLMeans with "YUV" planes failed on 4:2:0 sources (the plugin needs 4:4:4 for a joint pass): they
+  now run a Y pass and a UV pass.
+- Fix: the web editor could not save CPU encodes read by VapourSynth (the default): the script KnA writes for the job
+  was refused as "outside the allowed media roots".
+
 **Desktop app on a KnA server** (client mode, first part)
 - Settings → KnA server: servers on the local network found by themselves (UDP discovery on port 8585, answered by
   kna-server), or an address typed (completed by itself: `192.168.1.10` → `http://192.168.1.10:8585`, names → HTTPS);
@@ -366,6 +383,25 @@
 - Server: /api/files/folder, rename, trash (+ elenco, ripristino, svuota), transfer, ops (+ stop, avanzamento via SSE),
   search, info, thumb; browse dà lo spazio libero / totale. Scrive solo dove l'account può scrivere; una radice non si
   rinomina né si elimina, un file in codifica non va nel cestino.
+
+**Preset dei filtri e prima/dopo** (editor, desktop e web)
+- Ogni filtro del catalogo VapourSynth / AviSynth+ (tranne la riga personalizzata) ha dei preset: livelli (leggero /
+  medio / forte…) e tipi di contenuto (anime pulito, pellicola granulosa, VHS vecchia, video da telefono rumoroso,
+  streaming a basso bitrate, DVD morbido, DVD con bordi esaltati, anime vecchio…), più quelli utili per ogni tipo di
+  filtro (crop per 4:3 / scope / 1.85, dimensioni del resize, profondità di bit per i filtri o per l'uscita, range TV ↔
+  pieno, accelerazione PAL, deinterlacciamento a frequenza singola / doppia, livelli di qualità di QTGMC). Ogni preset
+  dice cosa fa, quando usarlo e quanto rallenta la codifica; i numeri sono in "Avanzate" e un valore cambiato a mano
+  mostra "Personalizzato".
+- I filtri GPU di rigaya (`--vpp-nlmeans`, `knn`, `pmd`, `denoise-dct`, `fft3d`, `smooth`, `deband`, `unsharp`,
+  `edgelevel`, `warpsharp`, `yadif`, `nnedi`, `afs`, `tweak`) hanno lo stesso tipo di preset spiegati: se ne aggiunge
+  uno con un preset, si cambia il preset di quelli già nella riga; sono proposti solo i filtri che l'encoder installato
+  elenca.
+- **Prima / dopo**: un pulsante nel riquadro di ogni filtro mostra il fotogramma alla posizione del cursore senza e con
+  quel filtro (la catena fino a lì), affiancati; i filtri GPU li esegue l'encoder stesso su pochi fotogrammi.
+- Correzione: KNLMeansCL / NLMeans con i piani "YUV" fallivano sulle sorgenti 4:2:0 (il plugin vuole il 4:4:4 per un
+  passaggio unico): ora fanno un passaggio Y e uno UV.
+- Correzione: l'editor web non riusciva a salvare le codifiche CPU lette da VapourSynth (l'impostazione predefinita):
+  lo script che KnA scrive per il job veniva rifiutato come "fuori dalle cartelle consentite".
 
 **App desktop su un server KnA** (modalità client, prima parte)
 - Impostazioni → Server KnA: i server della rete locale trovati da soli (scoperta UDP sulla porta 8585, a cui risponde

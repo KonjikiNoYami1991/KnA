@@ -268,6 +268,18 @@ public sealed class KnaClient : IDisposable
         return file;
     }
 
+    /// <summary>A POST whose answer is a file (e.g. a preview picture), saved to <paramref name="file"/>.</summary>
+    internal async Task<string> PostToFileAsync(string path, object body, string file, CancellationToken ct)
+    {
+        using var res = await SendAsync(new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body, options: SettingsStore.Json) }, ct);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var tmp = file + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        await using (var output = File.Create(tmp))
+            await res.Content.CopyToAsync(output, ct);
+        File.Move(tmp, file, overwrite: true);
+        return file;
+    }
+
     internal async Task<Stream> OpenStreamAsync(string path, CancellationToken ct)
     {
         var res = await SendAsync(new HttpRequestMessage(HttpMethod.Get, path), ct);

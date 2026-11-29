@@ -71,11 +71,7 @@ components, GPU) happens on the server.
 
 ## 3. Filter presets and before/after preview
 
-- Every VapourSynth/AviSynth catalogue filter and every GPU filter (`--vpp-*`) gets **many sensible presets**: quality
-  levels (light / medium / strong…) **and** content types (clean anime, grainy film, old VHS, noisy phone video…).
-  Each preset is explained: what it does, when to use it, how much it costs in speed — not chosen "by feel". The
-  numbers stay editable under "Advanced".
-- **Before/after preview** of a frame right in the filter's box, to choose by looking.
+Done (see "Done" below).
 
 ## 4. Quick use first, "Pro" for the rest
 
@@ -87,7 +83,6 @@ one day match StaxRip (which doesn't exist for Linux/macOS; there the reference 
   verified and updatable, not hard-coded guesses.
 - **Global "Pro" switch**: in quick mode the full editor, parameter pages and filter catalogue stay hidden.
 - Optional (Pro): **quality check** (VMAF/SSIM on a few sample seconds) to compare presets and filters with a number.
-- To evaluate, not a priority: importing Hybrid/StaxRip presets.
 
 ## 5. Checks on real hardware and runners
 
@@ -101,7 +96,9 @@ user's machines are available.
   (idet thresholds), the automatic crop on real films (scope, 4:3 pillarbox, films with variable bars), qaac's
   automatic install on Windows.
 - rigaya's commands on real GPUs (NVIDIA / Intel / AMD): GPU filters, `--trim`, `--vpp-subburn`, `--vpy` with
-  `--vsdir`, the speed/quality profiles, `--split-enc`, the mini benchmark.
+  `--vsdir`, the speed/quality profiles, `--split-enc`, the mini benchmark; the GPU filter presets (`VppPresets`: each
+  option and value accepted by NVEncC / QSVEncC / VCEEncC, the encoders that lack a filter) and their before/after
+  frame (`--seek`, `--frames`, `--cqp 1` through the encoder).
 - KNLMeansCL (OpenCL) and placebo.Deband (Vulkan) in the portable VapourSynth with a GPU driver present.
 - HDR with real HDR10 / HDR10+ / Dolby Vision samples (through a catalogue chain, a trim, a crop, chunked encoding,
   hevc_nvenc and NVEncC): RPU / JSON extraction, the editor's frame ranges, `inject-rpu` / `inject` and the remux;
@@ -121,6 +118,15 @@ suitable backgrounds, desktop and web, next to the current light/dark themes. Mi
 the user provides or that may be redistributed; nothing scraped.
 
 ## Done (details in CHANGELOG)
+
+- Filter presets and before/after (point 3): `FilterPresets` for every catalogue filter but the custom line (levels and
+  content types, explained, with their speed cost; the numbers under "Advanced"), `VppPresets` for rigaya's GPU filters
+  (offered when the installed encoder lists them), "Before / after" in each filter's box (`/api/jobs/{id}/preview/filter`,
+  `IEditorEngine.FilterFrameAsync`), desktop and web. Checked live with the portable VapourSynth R82 (NLMeans, DFTTest,
+  CAS, f3kdb on real frames); the GPU presets only by tests and in the web UI without a GPU (point 5). Fixed on the
+  way: NLMeans / KNLMeansCL with "YUV" on 4:2:0 sources (two passes), the web editor refusing to save CPU encodes read
+  by VapourSynth (the job's own script was "outside the media roots"). Importing Hybrid/StaxRip presets dropped (the
+  user doesn't need it).
 
 - Desktop app on a KnA server, fourth part: the outbox (`Outbox`, `/api/outbox`, `QueueJob.ForClient`) kept for
   `OutboxDays` and up to `OutboxQuotaGb` per account, in the web UI (Settings → Outbox, account dialog, job chip) and

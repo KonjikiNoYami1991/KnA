@@ -96,12 +96,16 @@ public sealed class FrameserverEditor : StackPanel
 {
     private FrameserverSettings _fs;
     private readonly Action<FrameserverSettings, bool> _changed;
+    private readonly Func<FrameserverSettings, int, bool, CancellationToken, Task<string>>? _preview;
     private string _category = "";
 
-    public FrameserverEditor(FrameserverSettings fs, Action<FrameserverSettings, bool> changed)
+    /// <param name="preview">A frame of the chain before (false) or after (true) the filter at that position, at the editor's playhead.</param>
+    public FrameserverEditor(FrameserverSettings fs, Action<FrameserverSettings, bool> changed,
+        Func<FrameserverSettings, int, bool, CancellationToken, Task<string>>? preview = null)
     {
         _fs = fs;
         _changed = changed;
+        _preview = preview;
         Spacing = 10;
         Render();
     }
@@ -187,6 +191,22 @@ public sealed class FrameserverEditor : StackPanel
             },
         });
         var box = new StackPanel { Spacing = 8, Children = { head } };
+        // Presets first: a named, explained starting point; the numbers are under "Advanced".
+        var presets = c is null ? [] : FilterPresets.For(c.Id);
+        if (presets.Count > 0)
+        {
+            var current = FilterPresets.Match(_fs.Kind, f);
+            var combo = Ui.Combo(new[] { ("", L.T("Custom (values set by hand)"), false) }.Concat(presets.Select(p => (p.Id, p.Name, true))), current?.Id ?? "",
+                id => { if (presets.FirstOrDefault(p => p.Id == id) is { } pr) Replace(FilterPresets.Apply(_fs.Chain![idx], pr), true); });
+            box.Children.Add(Ui.Field("Preset", combo));
+            box.Children.Add(current is null ? Ui.Muted(L.T("Values set by hand: pick a preset to start again from a known point."), 11.5)
+                : new StackPanel { Spacing = 2, Children = { Ui.Muted(current.Description, 12), Ui.Muted(current.CostLabel, 11.5) } });
+        }
+        if (_preview is not null && c is not null)
+        {
+            var snapshot = _fs;
+            box.Children.Add(new BeforeAfterView((after, ct) => _preview(snapshot, idx, after, ct)));
+        }
         if (c is not null && c.Params.Count > 0)
         {
             var fields = new List<Control>();
@@ -211,8 +231,147 @@ public sealed class FrameserverEditor : StackPanel
                 };
                 fields.Add(Ui.Field(p.Label, input, p.Help));
             }
-            for (int i = 0; i < fields.Count; i += 3) box.Children.Add(Ui.Columns([.. fields.Skip(i).Take(3)]));
+            var numbers = new StackPanel { Spacing = 8 };
+            for (int i = 0; i < fields.Count; i += 3) numbers.Children.Add(Ui.Columns([.. fields.Skip(i).Take(3)]));
+            if (presets.Count == 0) box.Children.Add(numbers);
+            else box.Children.Add(new Expander { Header = L.T("Advanced: the numbers"), Content = numbers, HorizontalAlignment = HorizontalAlignment.Stretch });
         }
         return Ui.Card(box, 10);
+    }
+}
+
+/// <summary>
+/// One frame before and after a filter, side by side, at the editor's playhead: to choose a preset by looking.
+/// Rendered on request (a filter can be slow), again after each change.
+/// </summary>
+public sealed class BeforeAfterView : StackPanel
+{
+    private readonly Func<bool, CancellationToken, Task<string>> _render;
+    private readonly Image _before = new() { Stretch = Stretch.Uniform, MaxHeight = 260 };
+    private readonly Image _after = new() { Stretch = Stretch.Uniform, MaxHeight = 260 };
+    private readonly TextBlock _status = Ui.Muted("", 11.5);
+    private readonly Grid _pictures;
+    private CancellationTokenSource? _cts;
+
+    public BeforeAfterView(Func<bool, CancellationToken, Task<string>> render)
+    {
+        _render = render;
+        Spacing = 6;
+        _pictures = Ui.Columns(Captioned(L.T("Before"), _before), Captioned(L.T("After"), _after));
+        _pictures.IsVisible = false;
+        var show = Ui.Button(L.T("Before / after"), ShowAsync);
+        ToolTip.SetTip(show, L.T("A frame at the playhead without and with this filter."));
+        Children.Add(Ui.Row(8, show, _status));
+        Children.Add(_pictures);
+        DetachedFromVisualTree += (_, _) => _cts?.Cancel();
+    }
+
+    private static Control Captioned(string caption, Image img) =>
+        new StackPanel { Spacing = 2, Children = { Ui.Muted(caption, 11.5), new Border { CornerRadius = new CornerRadius(6), ClipToBounds = true, Child = img } } };
+
+    private async Task ShowAsync()
+    {
+        _cts?.Cancel();
+        var cts = _cts = new CancellationTokenSource();
+        _status.Text = L.T("Rendering…");
+        try
+        {
+            var before = Task.Run(() => _render(false, cts.Token), cts.Token);
+            var after = Task.Run(() => _render(true, cts.Token), cts.Token);
+            var paths = await Task.WhenAll(before, after);
+            if (cts.IsCancellationRequested) return;
+            _before.Source = Open(paths[0]);
+            _after.Source = Open(paths[1]);
+            _pictures.IsVisible = true;
+            _status.Text = "";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { if (!cts.IsCancellationRequested) _status.Text = "✕ " + ex.Message; }
+    }
+
+    private static Avalonia.Media.Imaging.Bitmap Open(string path)
+    {
+        using var fs = File.OpenRead(path);
+        return new Avalonia.Media.Imaging.Bitmap(fs);
+    }
+}
+
+/// <summary>
+/// Presets of the GPU encoder's own filters (--vpp-*): pick a filter and an explained preset, change the preset of the
+/// ones already there, compare before and after. The options stay editable below (the parameter pages).
+/// </summary>
+public sealed class VppPresetPanel : StackPanel
+{
+    private string? _line;
+    private readonly Action<string?> _changed;
+    private readonly Func<string?, int, bool, CancellationToken, Task<string>>? _preview;
+    private IReadOnlyList<VppFilter> _available = VppPresets.All;
+    private string _pick = "";
+
+    public VppPresetPanel(string? commandLine, Func<CancellationToken, Task<IReadOnlyList<ToolOption>>> options, Action<string?> changed,
+        Func<string?, int, bool, CancellationToken, Task<string>>? preview = null)
+    {
+        _line = commandLine;
+        _changed = changed;
+        _preview = preview;
+        Spacing = 8;
+        Render();
+        AttachedToVisualTree += async (_, _) =>
+        {
+            try
+            {
+                var list = await Task.Run(() => options(CancellationToken.None));
+                _available = VppPresets.Available(list);
+                Render();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { }
+        };
+    }
+
+    private void Set(string? line)
+    {
+        _line = line;
+        _changed(line);
+    }
+
+    private void Render()
+    {
+        Children.Clear();
+        Children.Add(Ui.Label("Presets of the GPU filters"));
+        var filters = _available.Where(f => VppPresets.InUse(_line).All(u => u.Filter.Option != f.Option)).ToList();
+        if (!filters.Any(f => f.Option == _pick)) _pick = filters.FirstOrDefault()?.Option ?? "";
+        if (filters.Count > 0)
+        {
+            var which = Ui.Combo(filters.Select(f => (f.Option, $"{f.Name} — {f.Category}: {f.Description}")), _pick, o => { _pick = o; Render(); });
+            var chosen = VppPresets.Get(_pick)!;
+            var preset = Ui.Combo(new[] { ("", L.T("Add with a preset…")) }.Concat(chosen.Presets.Select(p => (p.Id, $"{p.Name} · {p.CostLabel}"))), "",
+                id => { if (chosen.Presets.FirstOrDefault(p => p.Id == id) is { } pr) { Set(VppPresets.Set(_line, chosen.Option, pr.Value)); Render(); } });
+            Children.Add(Ui.Columns(Ui.Field("GPU filter", which), Ui.Field("Preset", preset)));
+        }
+        var pairs = KnA.Core.Tools.ToolHelp.Parse(_line);
+        for (int i = 0; i < pairs.Count; i++)
+        {
+            if (VppPresets.Get(pairs[i].Option) is not { } f) continue;
+            int index = i;
+            var current = VppPresets.Match(f.Option, pairs[i].Value);
+            var rm = new Button { Content = "✕", Classes = { "ghost" } };
+            ToolTip.SetTip(rm, L.T("Remove"));
+            rm.Click += (_, _) => { Set(VppPresets.Set(_line, f.Option, null)); Render(); };
+            var head = new DockPanel();
+            DockPanel.SetDock(rm, Dock.Right);
+            head.Children.Add(rm);
+            head.Children.Add(new TextBlock { Text = $"{f.Name} ({f.Option})", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            var card = new StackPanel { Spacing = 6, Children = { head } };
+            card.Children.Add(Ui.Combo(new[] { ("", L.T("Custom (values set by hand)"), false) }.Concat(f.Presets.Select(p => (p.Id, p.Name, true))), current?.Id ?? "",
+                id => { if (f.Presets.FirstOrDefault(p => p.Id == id) is { } pr) { Set(VppPresets.Set(_line, f.Option, pr.Value)); Render(); } }));
+            card.Children.Add(current is null ? Ui.Muted(L.T("Values set by hand: pick a preset to start again from a known point."), 11.5)
+                : new StackPanel { Spacing = 2, Children = { Ui.Muted(current.Description, 12), Ui.Muted(current.CostLabel, 11.5) } });
+            if (_preview is not null)
+            {
+                var line = _line;
+                card.Children.Add(new BeforeAfterView((after, ct) => _preview(line, index, after, ct)));
+            }
+            Children.Add(Ui.Card(card, 10));
+        }
     }
 }

@@ -957,7 +957,7 @@ function renderFilters(body) {
       </div>
       <div>
         ${p.usesVideoFilters && p.encodesVideo && !p.isImages ? `<div class="section"><h3>${esc(t("GPU filters"))}</h3>
-          ${useRig ? `${pipelineHtml(ed.analysis.gpu)}<p class="muted small">${esc(t("{0}'s own filters (--vpp-*): the filters on the left become them by themselves; add others here (they run after KnA's).", rig.name))}</p><div id="vpp"></div>`
+          ${useRig ? `${pipelineHtml(ed.analysis.gpu)}<p class="muted small">${esc(t("{0}'s own filters (--vpp-*): the filters on the left become them by themselves; add others here (they run after KnA's).", rig.name))}</p><div id="vpp-presets"></div><div id="vpp"></div>`
             : backend === "Software" ? `<p class="muted small">${esc(t("The video is encoded on the CPU: choose a GPU encoder in the Video tab to use its filters."))}</p>`
             : !gpuSuffix ? `<p class="muted small">${esc(t("FFmpeg has no filters for {0}: choose VCEEncC as the encoder program (Video tab) to use its GPU filters.", backendLabel))}</p>`
             : `<p class="muted small">${esc(t("FFmpeg filters of {0}: the frames are uploaded to the GPU after the filters on the left and filtered there, right before the encoder.", backendLabel))}</p>${advWrap(`<div id="gpu-filters"></div>`)}`}
@@ -977,7 +977,8 @@ function renderFilters(body) {
     fillSelect($("[data-v=deband]", body), o.strengths, v.deband);
     fillSelect($("[data-v=sharpen]", body), o.strengths, v.sharpen);
   }
-  if ($("#vpp", body)) mountFlat($("#vpp", body), "vpp", cmdModel(() => ed.settings.encoder?.gpuFilters, x => { ed.settings.encoder = { ...ed.settings.encoder, gpuFilters: x }; save(); }), "--vpp-resize spline36 --vpp-nlmeans");
+  const mountVpp = () => mountFlat($("#vpp", body), "vpp", cmdModel(() => ed.settings.encoder?.gpuFilters, x => { ed.settings.encoder = { ...ed.settings.encoder, gpuFilters: x }; save(); }), "--vpp-resize spline36 --vpp-nlmeans");
+  if ($("#vpp", body)) { mountVpp(); vppPresets($("#vpp-presets", body), mountVpp); }
   if ($("#gpu-filters", body)) gpuFilters($("#gpu-filters", body));
   if ($("#fs-editor", body)) frameserver($("#fs-editor", body));
 
@@ -1070,6 +1071,101 @@ async function gpuFilters(el) {
   try { available = (await loadOptions("gpufilters", ed.settings)).options; render(); } catch (err) { toast(err.message, "err"); }
 }
 
+// ---------------------------------------------------------------- filter presets and before / after
+
+/** Same value for a preset's parameter (numbers compared as numbers, the rest without case). */
+const sameValue = (a, b) => {
+  const x = Number(a), y = Number(b);
+  return String(a ?? "").trim() !== "" && String(b ?? "").trim() !== "" && !isNaN(x) && !isNaN(y) ? Math.abs(x - y) < 1e-9 : String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
+};
+/** The catalogue preset the filter's values correspond to (null: set by hand). */
+function matchPreset(d, values) {
+  return (d?.presets ?? []).find(p => Object.entries(p.values).every(([k, v]) => {
+    const prm = d.params.find(x => x.name === k);
+    return prm && sameValue(values?.[k] ?? prm.default, v);
+  })) ?? null;
+}
+const presetNote = cur => cur ? `<p class="muted small">${esc(cur.description)}<br><b>${esc(cur.costLabel)}</b></p>`
+  : `<p class="muted small">${esc(t("Values set by hand: pick a preset to start again from a known point."))}</p>`;
+const baButton = () => `<div class="ba"><button class="btn sm" data-ba title="${esc(t("A frame at the playhead without and with this filter."))}">${esc(t("Before / after"))}</button><div class="ba-pics"></div></div>`;
+
+/** Renders the frame before and after one filter, side by side, at the playhead. */
+async function beforeAfter(box, request) {
+  const pics = $(".ba-pics", box);
+  pics.innerHTML = `<small class="muted">${esc(t("Rendering…"))}</small>`;
+  const one = async after => {
+    const res = await fetch(`api/jobs/${ed.id}/preview/filter?after=${after}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seconds: ed.playhead, maxWidth: 960, settings: ed.settings, ...request }) });
+    if (!res.ok) { let m = res.statusText; try { const j = await res.json(); m = j.detail || j.title || m; } catch { /* not json */ } throw new Error(m); }
+    return URL.createObjectURL(await res.blob());
+  };
+  try {
+    const [before, after] = await Promise.all([one(false), one(true)]);
+    pics.innerHTML = `<div class="grid2"><figure><figcaption class="muted small">${esc(t("Before"))}</figcaption><img src="${before}" alt=""></figure>
+      <figure><figcaption class="muted small">${esc(t("After"))}</figcaption><img src="${after}" alt=""></figure></div>`;
+  } catch (err) { pics.innerHTML = `<small class="err">✕ ${esc(err.message)}</small>`; }
+}
+
+let vppCatalog = null;
+/** Presets of the GPU encoder's own filters (--vpp-*): add one with a preset, change the preset of those there, compare. */
+// Exported for the browser checks, which mount it without a GPU.
+export async function vppPresets(el, remount) {
+  if (!vppCatalog) { try { vppCatalog = await api("GET", "api/vpp/presets"); } catch (err) { el.textContent = err.message; return; } }
+  let names = null;
+  try { names = new Set((await loadOptions("vpp", ed.settings)).options.map(o => o.name)); } catch { /* all of them */ }
+  const available = vppCatalog.filter(f => !names?.size || names.has(f.option));
+  const line = () => ed.settings.encoder?.gpuFilters ?? "";
+  const set = (option, value) => {
+    const pairs = parsePairs(line()), i = pairs.findIndex(p => p[0] === option);
+    if (value == null) { if (i >= 0) pairs.splice(i, 1); } else if (i >= 0) pairs[i] = [option, value]; else pairs.push([option, value]);
+    ed.settings.encoder = { ...ed.settings.encoder, gpuFilters: formatPairs(pairs) || null };
+    save(); render(); remount();
+  };
+  const opt = (v, l, cur) => `<option value="${esc(v)}" ${String(cur) === String(v) ? "selected" : ""}>${esc(l)}</option>`;
+  const match = (f, value) => {
+    const kv = s2 => Object.fromEntries(String(s2 ?? "").split(",").map(x => x.trim()).filter(Boolean).map(x => { const [k, ...r] = x.split("="); return [k.toLowerCase(), r.join("=").trim()]; }));
+    const cur = kv(value);
+    return f.presets.find(p => { const want = kv(p.value); return Object.keys(want).length === Object.keys(cur).length && Object.entries(want).every(([k, v]) => sameValue(cur[k], v)); }) ?? null;
+  };
+  const render = () => {
+    const pairs = parsePairs(line());
+    const used = new Set(pairs.map(p => p[0]));
+    const free = available.filter(f => !used.has(f.option));
+    el.innerHTML = `<div class="field"><span>${esc(t("Presets of the GPU filters"))}</span>
+      ${free.length ? `<div class="grid2"><select data-vf>${free.map(f => opt(f.option, `${f.name} — ${f.categoryLabel}: ${f.description}`, el.dataset.pick ?? free[0].option)).join("")}</select>
+        <select data-vadd><option value="">${esc(t("Add with a preset…"))}</option>${(free.find(f => f.option === el.dataset.pick) ?? free[0]).presets.map(p => opt(p.id, `${p.name} · ${p.costLabel}`, "")).join("")}</select></div>` : ""}</div>
+      ${pairs.map(([o, v], i) => {
+        const f = vppCatalog.find(x => x.option === o); if (!f) return "";
+        const cur = match(f, v);
+        return `<div class="section" data-vi="${i}" data-vo="${esc(o)}" style="margin-top:8px"><div class="row" style="justify-content:space-between"><b>${esc(f.name)} <span class="mono small muted">${esc(o)}</span></b>
+          <button class="btn icon ghost sm" data-vrm title="${esc(t("Remove"))}"><svg><use href="#i-x"/></svg></button></div>
+          <select data-vp>${opt("", t("Custom (values set by hand)"), cur?.id ?? "")}${f.presets.map(p => opt(p.id, p.name, cur?.id ?? "")).join("")}</select>
+          ${presetNote(cur)}${baButton()}</div>`;
+      }).join("")}`;
+  };
+  el.onchange = e => {
+    e.stopPropagation();
+    if (e.target.dataset.vf != null) { el.dataset.pick = e.target.value; render(); return; }
+    if (e.target.dataset.vadd != null && e.target.value) {
+      const f = available.find(x => x.option === (el.dataset.pick ?? $("[data-vf]", el)?.value)) ?? available.find(x => x.option === $("[data-vf]", el)?.value);
+      const p = f?.presets.find(x => x.id === e.target.value); if (p) set(f.option, p.value);
+      return;
+    }
+    if (e.target.dataset.vp != null && e.target.value) {
+      const o = e.target.closest("[data-vo]").dataset.vo, f = vppCatalog.find(x => x.option === o);
+      const p = f.presets.find(x => x.id === e.target.value); if (p) set(o, p.value);
+    }
+  };
+  el.oninput = e => e.stopPropagation();
+  el.onclick = e => {
+    e.stopPropagation();
+    const card = e.target.closest("[data-vo]"); if (!card) return;
+    if (e.target.closest("[data-vrm]")) { set(card.dataset.vo, null); return; }
+    if (e.target.closest("[data-ba]")) beforeAfter(card, { vpp: line(), index: Number(card.dataset.vi) });
+  };
+  render();
+}
+
 /**
  * VapourSynth / AviSynth+ like StaxRip, without its clunkiness: filters from a catalogue grouped by purpose, a form
  * for each one's parameters, the script written from the list (or by hand).
@@ -1105,14 +1201,16 @@ async function frameserver(el) {
             <div class="muted small">${esc(d ? d.description + (d.requires && d.requires !== "core" ? " · " + t("Needs: {0}", d.requires) : "") : t("Unknown filter: left out of the script."))}</div></div>
             <span class="row"><button class="btn icon ghost sm" data-fsa="up"><svg><use href="#i-up"/></svg></button><button class="btn icon ghost sm" data-fsa="down"><svg><use href="#i-down"/></svg></button>
             <button class="btn icon ghost sm" data-fsa="rm" title="${esc(t("Remove"))}"><svg><use href="#i-x"/></svg></button></span></div>
-            <div class="grid3">${(d?.params ?? []).map(pp => {
+            ${d?.presets?.length ? (cur => `<label class="field"><span>${esc(t("Preset"))}</span><select data-fpreset>${opt("", t("Custom (values set by hand)"), cur?.id ?? "")}${d.presets.map(pr => opt(pr.id, pr.name, cur?.id ?? "")).join("")}</select></label>${presetNote(cur)}`)(matchPreset(d, c.values)) : ""}
+            ${d ? baButton() : ""}
+            ${d?.presets?.length ? `<details><summary>${esc(t("Advanced: the numbers"))}</summary>` : ""}<div class="grid3">${(d?.params ?? []).map(pp => {
               const val = c.values?.[pp.name] ?? pp.default;
               const input = pp.type === "Bool" ? `<input type="checkbox" data-fp="${esc(pp.name)}" ${String(val).toLowerCase() === "true" ? "checked" : ""}>`
                 : pp.type === "Choice" ? `<select data-fp="${esc(pp.name)}">${(pp.choices ?? []).map(ch => opt(ch, ch, val)).join("")}</select>`
                 : pp.type === "Text" ? `<input class="mono" data-fp="${esc(pp.name)}" value="${esc(val)}">`
                 : `<input type="number" data-fp="${esc(pp.name)}" value="${esc(val)}" min="${pp.min}" max="${pp.max}" step="${pp.type === "Int" ? 1 : pp.max - pp.min > 20 ? 1 : 0.05}">`;
               return `<label class="field"><span>${esc(pp.label)}</span>${input}${pp.help ? `<small class="muted">${esc(pp.help)}</small>` : ""}</label>`;
-            }).join("")}</div></div>`;
+            }).join("")}</div>${d?.presets?.length ? "</details>" : ""}</div>`;
         }).join("") : `<p class="muted small">${esc(t("No filter yet: the script only opens the file. Add filters in the order they should run."))}</p>`}
         <details><summary>${esc(t("Script written from the list"))}</summary><pre class="mono small">${esc(script)}</pre></details>`}
       <label class="toggle"><input type="checkbox" data-fs="audioFromScript" ${f.audioFromScript ? "checked" : ""}><span class="switch"></span><span>${esc(t("Use the audio produced by the script"))}</span></label>
@@ -1136,6 +1234,12 @@ async function frameserver(el) {
     if (k === "cat") { ed.fsCat = e.target.value; return render(); }
     if (k === "add" && e.target.value) { setFs({ ...f, chain: [...(f.chain ?? []), { id: e.target.value, values: null }] }); return render(); }
     if (k === "audioFromScript") { setFs({ ...f, audioFromScript: e.target.checked }, true); return; }
+    if (e.target.dataset.fpreset != null) {
+      const i = +e.target.closest("[data-fi]").dataset.fi, chain = cloneSettings(f.chain);
+      const pr = catalog.filters.find(x => x.id === chain[i].id)?.presets.find(x => x.id === e.target.value);
+      if (pr) { chain[i].values = { ...(chain[i].values ?? {}), ...pr.values }; setFs({ ...f, chain }); render(); }
+      return;
+    }
     const fp = e.target.dataset.fp;
     if (fp) {
       const i = +e.target.closest("[data-fi]").dataset.fi, chain = cloneSettings(f.chain);
@@ -1145,6 +1249,11 @@ async function frameserver(el) {
   };
   el.onclick = e => {
     e.stopPropagation();
+    if (e.target.closest("[data-ba]")) {
+      const card = e.target.closest("[data-fi]");
+      beforeAfter(card, { frameserver: fs(), index: +card.dataset.fi });
+      return;
+    }
     const b = e.target.closest("[data-fsa]"); if (!b) return;
     const f = fs(), chain = cloneSettings(f.chain ?? []), i = +b.closest("[data-fi]").dataset.fi;
     if (b.dataset.fsa === "rm") chain.splice(i, 1);
