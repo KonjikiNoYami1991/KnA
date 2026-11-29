@@ -2294,5 +2294,10 @@ public static partial class L
         ["A frequency denoiser on blocks in space and time: lighter and faster than DFTTest, with a similar look."] = "Un denoise in frequenza su blocchi nello spazio e nel tempo: più leggero e veloce di DFTTest, con un aspetto simile.",
         ["Finds areas where colours change in steps (banding) and blends each pixel with random pixels around it, adding a little dither so the gradient becomes smooth. Edges and textures above the threshold are left alone."] = "Trova le zone in cui i colori cambiano a gradini (banding) e fonde ogni pixel con pixel casuali attorno, aggiungendo un po' di dithering perché la sfumatura diventi liscia. Bordi e texture sopra la soglia restano intatti.",
         ["A frequency denoiser on blocks across space and time, on the GPU."] = "Un denoise in frequenza su blocchi nello spazio e nel tempo, sulla GPU.",
+        ["The encoder applies its GPU filters in its own fixed order, whatever the order they are written in."] = "L'encoder applica i suoi filtri GPU in un ordine fisso, qualunque sia l'ordine in cui sono scritti.",
+        ["Anime / cinema"] = "Anime / cinema",
+        ["For telecined anime and film kept at 29.97 fps: rebuilds the film frames, deinterlaces the rest (rigaya's \"anime\" and \"cinema\" share one column of its preset table)."] = "Per anime e film in telecine tenuti a 29,97 fps: ricostruisce i fotogrammi del film, deinterlaccia il resto (\"anime\" e \"cinema\" di rigaya condividono una colonna della sua tabella dei preset).",
+        ["auto/top/bottom = same rate (auto follows the source); bob = double rate (every field a frame)."] = "auto/top/bottom = stessa frequenza (auto segue la sorgente); bob = frequenza doppia (ogni semiquadro un fotogramma).",
+        ["The kind of source: anime / cinema (one column of rigaya's preset table), film to 24 fps, or real video (30fps)."] = "Il tipo di sorgente: anime / cinema (una colonna della tabella dei preset di rigaya), film a 24 fps, o video vero (30fps).",
     };
 }

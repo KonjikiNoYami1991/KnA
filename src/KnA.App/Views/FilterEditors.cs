@@ -362,6 +362,8 @@ public sealed class VppPresetPanel : StackPanel
                 id => { if (chosen.Presets.FirstOrDefault(p => p.Id == id) is { } pr) { Set(VppPresets.Set(_line, chosen.Option, pr.Value)); Render(); } });
             Children.Add(Ui.Columns(Ui.Field("GPU filter", which), Ui.Field("Preset", preset)));
         }
+        if (VppPresets.InUse(_line).Count > 1)
+            Children.Add(Ui.Muted(L.T("The encoder applies its GPU filters in its own fixed order, whatever the order they are written in."), 11.5));
         var pairs = KnA.Core.Tools.ToolHelp.Parse(_line);
         for (int i = 0; i < pairs.Count; i++)
         {
@@ -385,8 +387,8 @@ public sealed class VppPresetPanel : StackPanel
             if (VppPresets.Params(f.Option) is { Count: > 0 } ps)
             {
                 var value = pairs[i].Value;
-                var fields = ps.Select(p => Ui.Field(p.Label, FilterControls.Input(p, VppPresets.ValueOf(value, p.Name) ?? p.Default,
-                    v => Set(VppPresets.Set(_line, f.Option, VppPresets.WithParam(VppPresets.InUse(_line).First(u => u.Filter.Option == f.Option).Value, p.Name, v)), redraw: false)),
+                var fields = ps.Select(p => Ui.Field(p.Label, FilterControls.Input(p, VppPresets.ControlValue(p, VppPresets.ValueOf(value, p.Name)),
+                    v => Set(VppPresets.Set(_line, f.Option, VppPresets.WithParam(VppPresets.InUse(_line).First(u => u.Filter.Option == f.Option).Value, p.Name, VppPresets.FlagValue(p, v))), redraw: false)),
                     p.Help)).ToList();
                 var numbers = new StackPanel { Spacing = 8 };
                 for (int k = 0; k < fields.Count; k += 3) numbers.Children.Add(Ui.Columns([.. fields.Skip(k).Take(3)]));

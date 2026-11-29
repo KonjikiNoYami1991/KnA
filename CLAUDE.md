@@ -24,6 +24,9 @@ lack. Releases are made only when the user asks (tag `v*` → draft release, pub
 - The user writes in Italian; answers in Italian. Code, comments and commit messages in English.
 - Work on `master`; commit and push when asked, never publish releases unless asked.
 - UI text goes through `L.T(...)` with the Italian translation in `src/KnA.Core/Localization/L.it.cs`.
+- Always check the sources (official docs, upstream code, changelogs) before relying on a third-party tool's options,
+  defaults, ranges or behaviour — they change and gain additions; cite them and say plainly what could not be checked.
+  Asked by the user for every project.
 - Desktop (Avalonia, `src/KnA.App`) and web (`src/KnA.Server/wwwroot`) must offer the same features.
 
 ## Principle: it is an *auto*encoder

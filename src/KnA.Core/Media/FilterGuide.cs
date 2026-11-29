@@ -14,8 +14,10 @@ public sealed record OrderAdvice(int Index, int Before, string Text);
 
 /// <summary>
 /// The catalogue's little manual: what each filter really does (a few sentences), what each parameter changes, and the
-/// order filters usually go in (StaxRip's classic order: field → crop → noise → lines → resize → sharpen → colour →
-/// grain → output depth). The order is a recommendation: KnA says why and applies it on request, never by itself.
+/// order filters usually go in (field → crop → 16-bit → noise → lines → resize → deband → sharpen → colour → grain →
+/// output depth), each stage with its reason. It is KnA's recommendation, not a rule from another program (StaxRip's
+/// default filter profiles list their categories alphabetically, for the menus): KnA says why and applies it on
+/// request, never by itself.
 /// </summary>
 public static class FilterGuide
 {

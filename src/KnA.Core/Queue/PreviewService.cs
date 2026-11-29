@@ -179,7 +179,9 @@ public sealed class PreviewService(QueueService queue)
             if (r.Index < 0 || r.Index >= pairs.Count) throw new ArgumentOutOfRangeException(nameof(r), L.T("Unknown filter: left out of the script."));
             var args = new List<string> { RigayaEncoders.HwDecodable(video.CodecName) ? "--avhw" : "--avsw", "-i", job.SourcePath,
                 "--seek", TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss\.fff", CultureInfo.InvariantCulture), "--frames", "3" };
-            foreach (var (option, value) in pairs.Take(after ? r.Index + 1 : r.Index)) { args.Add(option); if (value is not null) args.Add(value); }
+            // rigaya applies its GPU filters in a fixed order whatever the command line says (NVEncC_Options.en.md,
+            // "Vpp Filtering order"): "before" is every filter but this one, "after" all of them.
+            foreach (var (option, value) in pairs.Where((_, i) => after || i != r.Index)) { args.Add(option); if (value is not null) args.Add(value); }
             var encoded = Path.Combine(dir, Path.GetFileNameWithoutExtension(path) + ".264");
             args.AddRange(["-c", "h264", "--cqp", "1", "-o", encoded]);
             var res = await ProcessRunner.RunAsync(exe, args, workingDirectory: dir, timeout: TimeSpan.FromSeconds(90), ct: ct);

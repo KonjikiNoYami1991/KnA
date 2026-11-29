@@ -1108,12 +1108,12 @@ async function beforeAfter(box, request) {
 
 let vppCatalog = null;
 /** A parameter of a GPU filter's value ("a=1,b=2"), or null when not set (the encoder's default). */
-const paramOf = (value, name) => String(value ?? "").split(",").map(x => x.trim().split("=")).find(([k]) => k?.toLowerCase() === name.toLowerCase())?.[1] ?? null;
+const paramOf = (value, name) => { const p = String(value ?? "").split(",").map(x => x.trim().split("=")).find(([k]) => k?.toLowerCase() === name.toLowerCase()); return p ? p[1] ?? "" : null; };
 /** The value with one parameter set; the order of the others is kept. */
 function withParam(value, name, v) {
   const parts = String(value ?? "").split(",").map(x => x.trim()).filter(Boolean).map(x => { const [k, ...r] = x.split("="); return [k, r.join("=")]; });
   const i = parts.findIndex(([k]) => k.toLowerCase() === name.toLowerCase());
-  if (i >= 0) parts[i] = [name, v]; else parts.push([name, v]);
+  if (v == null) { if (i >= 0) parts.splice(i, 1); } else if (i >= 0) parts[i] = [name, v]; else parts.push([name, v]);
   return parts.map(([k, x]) => x !== "" ? `${k}=${x}` : k).join(",");
 }
 const stepOf = pp => { const r = pp.max - pp.min; return r > 20 ? 1 : r > 2 ? 0.05 : r > 0.5 ? 0.01 : 0.001; };
@@ -1144,6 +1144,7 @@ export async function vppPresets(el, remount) {
     el.innerHTML = `<div class="field"><span>${esc(t("Presets of the GPU filters"))}</span>
       ${free.length ? `<div class="grid2"><select data-vf>${free.map(f => opt(f.option, `${f.name} — ${f.categoryLabel}: ${f.description}`, el.dataset.pick ?? free[0].option)).join("")}</select>
         <select data-vadd><option value="">${esc(t("Add with a preset…"))}</option>${(free.find(f => f.option === el.dataset.pick) ?? free[0]).presets.map(p => opt(p.id, `${p.name} · ${p.costLabel}`, "")).join("")}</select></div>` : ""}</div>
+      ${pairs.filter(([o]) => vppCatalog.some(x => x.option === o)).length > 1 ? `<p class="muted small">${esc(t("The encoder applies its GPU filters in its own fixed order, whatever the order they are written in."))}</p>` : ""}
       ${pairs.map(([o, v], i) => {
         const f = vppCatalog.find(x => x.option === o); if (!f) return "";
         const cur = match(f, v);
@@ -1153,7 +1154,8 @@ export async function vppPresets(el, remount) {
           <select data-vp>${opt("", t("Custom (values set by hand)"), cur?.id ?? "")}${f.presets.map(p => opt(p.id, p.name, cur?.id ?? "")).join("")}</select>
           ${presetNote(cur)}${baButton()}
           ${f.params?.length ? `<details><summary>${esc(t("Advanced: the numbers"))}</summary><div class="grid3">${f.params.map(pp => {
-            const val = paramOf(v, pp.name) ?? pp.default;
+            // deband's blurfirst / rand_each_frame are flags: present (no value) = on.
+            const raw = paramOf(v, pp.name), val = pp.type === "Bool" ? String(raw === "" || String(raw).toLowerCase() === "true") : raw ?? pp.default;
             const input = pp.type === "Bool" ? `<input type="checkbox" data-vpn="${esc(pp.name)}" ${String(val).toLowerCase() === "true" ? "checked" : ""}>`
               : pp.type === "Choice" ? `<select data-vpn="${esc(pp.name)}">${(pp.choices ?? []).map(ch => opt(ch, ch, val)).join("")}</select>`
               : `<input type="number" data-vpn="${esc(pp.name)}" value="${esc(val)}" min="${pp.min}" max="${pp.max}" step="${pp.type === "Int" ? 1 : stepOf(pp)}">`;
@@ -1171,7 +1173,7 @@ export async function vppPresets(el, remount) {
     }
     if (e.target.dataset.vpn != null) {
       const o = e.target.closest("[data-vo]").dataset.vo, cur = parsePairs(line()).find(p => p[0] === o)?.[1];
-      set(o, withParam(cur, e.target.dataset.vpn, e.target.type === "checkbox" ? String(e.target.checked) : e.target.value));
+      set(o, withParam(cur, e.target.dataset.vpn, e.target.type === "checkbox" ? (e.target.checked ? "" : null) : e.target.value));
       return;
     }
     if (e.target.dataset.vp != null && e.target.value) {

@@ -88,9 +88,9 @@ public static class VppPresets
             P("medium", M, "rigaya's default: removes the usual banding of skies, walls and dark scenes.", FilterCost.Free, "range=15,thre=15,dither=15"),
             P("strong", S, "Strong debanding with more dither: fine texture can get smoothed.", FilterCost.Light, "range=20,thre=24,dither=20"),
             P("anime", A, "Smooth gradients in animation, little dither on the flat colours.", FilterCost.Free, "range=15,thre=18,dither=8"),
-            P("anime-dark", "Anime, dark gradients", "Wide and strong, blurred first: for night scenes and glows full of bands.", FilterCost.Light, "range=24,thre=24,dither=20,blurfirst=true"),
+            P("anime-dark", "Anime, dark gradients", "Wide and strong, blurred first: for night scenes and glows full of bands.", FilterCost.Light, "range=24,thre=24,dither=20,blurfirst"),
             P("film", F, "Low threshold: only the worst bands go, the grain is not mistaken for banding.", FilterCost.Free, "range=10,thre=8,dither=15"),
-            P("streaming", St, "Wide and strong, dither changing every frame, for blocky low-bitrate gradients.", FilterCost.Light, "range=20,thre=20,dither=20,rand_each_frame=true"),
+            P("streaming", St, "Wide and strong, dither changing every frame, for blocky low-bitrate gradients.", FilterCost.Light, "range=20,thre=20,dither=20,rand_each_frame"),
         ]),
         new("--vpp-unsharp", "Unsharp", Sharp, "Classic unsharp mask on the GPU.",
         [
@@ -126,9 +126,8 @@ public static class VppPresets
         ]),
         new("--vpp-afs", "AFS (IVTC)", Deint, "Automatic field shift: inverse telecine and deinterlacing on the GPU.",
         [
-            P("anime", A, "For telecined anime: rebuilds the film frames, deinterlaces the rest.", FilterCost.Light, "preset=anime"),
+            P("anime", "Anime / cinema", "For telecined anime and film kept at 29.97 fps: rebuilds the film frames, deinterlaces the rest (rigaya's \"anime\" and \"cinema\" share one column of its preset table).", FilterCost.Light, "preset=anime"),
             P("24fps", "Film to 24 fps", "NTSC film back to 23.976 fps (frames dropped where they repeat).", FilterCost.Light, "preset=24fps"),
-            P("cinema", "Film, keeps the rate", "Telecined film cleaned while keeping 29.97 fps.", FilterCost.Light, "preset=cinema"),
             P("30fps", "Video, 30 fps", "Real interlaced video deinterlaced at 29.97 fps.", FilterCost.Light, "preset=30fps"),
         ]),
         new("--vpp-tweak", "Tweak", Colour, "Brightness, contrast, gamma, saturation and hue on the GPU.",
@@ -161,7 +160,7 @@ public static class VppPresets
             Fl("sigma", "Noise level", 0.005, 0, 1, "The noise it expects (0–1 of the full range). Higher removes stronger noise."),
             Fl("h", "Strength", 0.05, 0, 1, "How different patches may be and still be averaged. Higher cleans more and smooths texture."),
             I("patch", "Patch size", 5, 3, 21, "Size of the compared patches (odd). Bigger is safer on detail, slower."),
-            I("search", "Search size", 11, 3, 31, "Area searched for similar patches (odd). Wider finds more, much slower."),
+            I("search", "Search size", 11, 3, 21, "Area searched for similar patches (odd). Wider finds more, much slower."),
         ]),
         ["--vpp-knn"] = ("Averages each pixel with the most similar pixels around it. Simple and very fast; strong settings blur.",
         [
@@ -200,6 +199,7 @@ public static class VppPresets
             I("thre", "Threshold", 15, 0, 31, "Steps smaller than this are smoothed. Too high smooths real texture."),
             I("dither", "Dither", 15, 0, 31, "Dither added so the gradient does not band again."),
             I("sample", "Sampling", 1, 0, 2, "How the surrounding pixels are picked (0, 1, 2: more pixels averaged)."),
+            // Flags in rigaya's syntax: written without a value when on, left out when off.
             B("blurfirst", "Blur first", "Compares with a blurred picture: stronger on wide, faint banding."),
             B("rand_each_frame", "New dither each frame", "The dither changes every frame, so it looks like grain instead of a fixed pattern."),
         ]),
@@ -230,14 +230,14 @@ public static class VppPresets
         ]),
         ["--vpp-nnedi"] = ("A small neural network rebuilds the missing lines: much cleaner diagonals than yadif.",
         [
-            C("field", "Field", "auto", ["auto", "top", "bottom"], "Which field is kept; auto follows the source."),
+            C("field", "Field", "auto", ["auto", "top", "bottom", "bob", "bob_tff", "bob_bff"], "auto/top/bottom = same rate (auto follows the source); bob = double rate (every field a frame)."),
             C("nns", "Neurons", "32", ["16", "32", "64", "128", "256"], "More neurons give cleaner lines, slower."),
             C("nsize", "Window", "32x4", ["8x6", "16x6", "32x6", "48x6", "8x4", "16x4", "32x4"], "Area the network looks at: bigger is better for thin lines, slower."),
             C("quality", "Quality", "fast", ["fast", "slow"], "slow = better on difficult lines."),
         ]),
         ["--vpp-afs"] = ("Automatic field shift: decides frame by frame whether fields belong together (telecine) or must be deinterlaced.",
         [
-            C("preset", "Preset", "default", ["default", "triple", "double", "anime", "cinema", "min_afterimg", "24fps", "24fps_sd", "30fps"], "The kind of source: anime, film (cinema, 24fps…) or real video (30fps)."),
+            C("preset", "Preset", "default", ["default", "triple", "double", "anime", "cinema", "min_afterimg", "24fps", "30fps"], "The kind of source: anime / cinema (one column of rigaya's preset table), film to 24 fps, or real video (30fps)."),
         ]),
         ["--vpp-tweak"] = ("Simple colour corrections on the GPU.",
         [
@@ -257,6 +257,17 @@ public static class VppPresets
 
     /// <summary>Every English text of the GPU filters' manual (for the translation check).</summary>
     public static IEnumerable<string> Texts() => Manual.Values.SelectMany(m => m.Params.SelectMany(p => new[] { p.EnglishLabel, p.EnglishHelp ?? "" }).Prepend(m.About));
+
+    /// <summary>
+    /// A switch of a GPU filter as rigaya writes it: deband's "blurfirst" and "rand_each_frame" are flags (present = on),
+    /// documented without a value. The controls give "true"/"false"; this turns them into the option's syntax.
+    /// </summary>
+    public static string? FlagValue(FilterParam p, string v) =>
+        p.Type != FilterParamType.Bool ? v : v.Equals("true", StringComparison.OrdinalIgnoreCase) ? "" : null;
+
+    /// <summary>A switch is on when the flag is there (with no value, or "true").</summary>
+    public static string ControlValue(FilterParam p, string? v) =>
+        p.Type != FilterParamType.Bool ? v ?? p.Default : v is "" || "true".Equals(v, StringComparison.OrdinalIgnoreCase) ? "true" : "false";
 
     /// <summary>A parameter's value in an option's value, or null when it is not set (the encoder's default).</summary>
     public static string? ValueOf(string? value, string name) => Pairs(value).GetValueOrDefault(name);
