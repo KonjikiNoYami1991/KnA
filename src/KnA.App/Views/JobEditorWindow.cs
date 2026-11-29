@@ -1317,7 +1317,7 @@ public sealed class JobEditorWindow : Window
                     async ct => (await _engine.ParameterOptionsAsync(QueueService.ParameterTools.Vpp, _settings, ct)).Options,
                     (x, redraw) => { _settings = _settings with { Encoder = _settings.Encoder with { GpuFilters = x } }; Save(); if (redraw) RenderTab(); },
                     (line, index, after, ct) => _engine.FilterFrameAsync(_job.Id,
-                        new FilterPreviewRequest { Seconds = _playhead, Index = index, Vpp = line, Settings = _settings }, after, ct)));
+                        new FilterPreviewRequest { Seconds = _playhead, Index = index, Vpp = line, Settings = _settings }, after, ct), backend));
                 gpu.Children.Add(new ParamPages(new CommandLineModel(_settings.Encoder.GpuFilters, x => { _settings = _settings with { Encoder = _settings.Encoder with { GpuFilters = x } }; Save(); }),
                     ct => _engine.ParameterOptionsAsync(QueueService.ParameterTools.Vpp, _settings, ct), tabs: false, example: "--vpp-resize spline36 --vpp-nlmeans"));
             }

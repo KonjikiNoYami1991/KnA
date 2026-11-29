@@ -89,6 +89,10 @@
   says, so the GPU before/after compares all the filters with and without that one, and the panel says so; deband's
   `blurfirst` / `rand_each_frame` are written as flags; NNEDI's `bob` fields and NLMeans' `search` up to 21 as
   documented; AFS "anime" and "cinema" share one column of rigaya's preset table (one preset), `24fps_sd` removed.
+- Checked against QSVEncC_Options.en.md and VCEEncC_Options.en.md too: the same filters and values, except VCEEncC's
+  NNEDI, which documents only field=auto/top/bottom (the bob fields are not offered on AMD). The recommended order
+  deinterlaces before cropping, unlike StaxRip's default script (Source, Crop, Field, Noise, Resize): on interlaced
+  4:2:0 video a crop before deinterlacing must be a multiple of 4 vertically; the reason is shown in the editor.
 - Fix: KNLMeansCL / NLMeans with "YUV" planes failed on 4:2:0 sources (the plugin needs 4:4:4 for a joint pass): they
   now run a Y pass and a UV pass.
 - Fix: the web editor could not save CPU encodes read by VapourSynth (the default): the script KnA writes for the job
@@ -424,6 +428,11 @@
   `rand_each_frame` del deband scritti come flag; i semiquadri `bob` di NNEDI e `search` di NLMeans fino a 21 come da
   documentazione; "anime" e "cinema" di AFS condividono una colonna della tabella dei preset di rigaya (un solo preset),
   `24fps_sd` tolto.
+- Verificato anche su QSVEncC_Options.en.md e VCEEncC_Options.en.md: stessi filtri e valori, tranne NNEDI di VCEEncC,
+  che documenta solo field=auto/top/bottom (su AMD i campi bob non vengono proposti). L'ordine consigliato deinterlaccia
+  prima di ritagliare, a differenza dello script predefinito di StaxRip (Source, Crop, Field, Noise, Resize): sul video
+  interlacciato 4:2:0 un ritaglio prima del deinterlacciamento deve essere multiplo di 4 in verticale; il motivo è
+  mostrato nell'editor.
 - Correzione: KNLMeansCL / NLMeans con i piani "YUV" fallivano sulle sorgenti 4:2:0 (il plugin vuole il 4:4:4 per un
   passaggio unico): ora fanno un passaggio Y e uno UV.
 - Correzione: l'editor web non riusciva a salvare le codifiche CPU lette da VapourSynth (l'impostazione predefinita):

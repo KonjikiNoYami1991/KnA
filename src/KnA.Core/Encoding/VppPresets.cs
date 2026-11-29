@@ -253,7 +253,13 @@ public static class VppPresets
     public static string? About(string option) => Manual.TryGetValue(option, out var m) ? L.T(m.About) : null;
 
     /// <summary>The filter's parameters as controls.</summary>
-    public static IReadOnlyList<FilterParam> Params(string option) => Manual.TryGetValue(option, out var m) ? m.Params : [];
+    /// <param name="backend">The encoder's GPU: VCEEncC's NNEDI documents only field=auto/top/bottom (no bob).</param>
+    public static IReadOnlyList<FilterParam> Params(string option, EncoderBackend? backend = null)
+    {
+        if (!Manual.TryGetValue(option, out var m)) return [];
+        if (backend != EncoderBackend.Amf || option != "--vpp-nnedi") return m.Params;
+        return m.Params.Select(p => p.Name == "field" ? p with { Choices = ["auto", "top", "bottom"] } : p).ToList();
+    }
 
     /// <summary>Every English text of the GPU filters' manual (for the translation check).</summary>
     public static IEnumerable<string> Texts() => Manual.Values.SelectMany(m => m.Params.SelectMany(p => new[] { p.EnglishLabel, p.EnglishHelp ?? "" }).Prepend(m.About));

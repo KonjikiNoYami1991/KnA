@@ -1106,7 +1106,7 @@ async function beforeAfter(box, request) {
   } catch (err) { pics.innerHTML = `<small class="err">✕ ${esc(err.message)}</small>`; }
 }
 
-let vppCatalog = null;
+let vppCatalog = null, vppBackend = null;
 /** A parameter of a GPU filter's value ("a=1,b=2"), or null when not set (the encoder's default). */
 const paramOf = (value, name) => { const p = String(value ?? "").split(",").map(x => x.trim().split("=")).find(([k]) => k?.toLowerCase() === name.toLowerCase()); return p ? p[1] ?? "" : null; };
 /** The value with one parameter set; the order of the others is kept. */
@@ -1120,7 +1120,11 @@ const stepOf = pp => { const r = pp.max - pp.min; return r > 20 ? 1 : r > 2 ? 0.
 /** Presets of the GPU encoder's own filters (--vpp-*): add one with a preset, change the preset of those there, compare. */
 // Exported for the browser checks, which mount it without a GPU.
 export async function vppPresets(el, remount) {
-  if (!vppCatalog) { try { vppCatalog = await api("GET", "api/vpp/presets"); } catch (err) { el.textContent = err.message; return; } }
+  // Per GPU: the encoders document slightly different values (VCEEncC's NNEDI has no bob fields).
+  if (!vppCatalog || vppBackend !== ed.settings.backend) {
+    try { vppCatalog = await api("GET", `api/vpp/presets?backend=${encodeURIComponent(ed.settings.backend ?? "Software")}`); vppBackend = ed.settings.backend; }
+    catch (err) { el.textContent = err.message; return; }
+  }
   let names = null;
   try { names = new Set((await loadOptions("vpp", ed.settings)).options.map(o => o.name)); } catch { /* all of them */ }
   const available = vppCatalog.filter(f => !names?.size || names.has(f.option));

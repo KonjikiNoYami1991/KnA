@@ -317,11 +317,13 @@ public sealed class VppPresetPanel : StackPanel
     private readonly Func<string?, int, bool, CancellationToken, Task<string>>? _preview;
     private IReadOnlyList<VppFilter> _available = VppPresets.All;
     private string _pick = "";
+    private readonly EncoderBackend? _backend;
 
     /// <param name="changed">The new line; true when the editor should redraw (a filter added, removed or given a preset).</param>
     public VppPresetPanel(string? commandLine, Func<CancellationToken, Task<IReadOnlyList<ToolOption>>> options, Action<string?, bool> changed,
-        Func<string?, int, bool, CancellationToken, Task<string>>? preview = null)
+        Func<string?, int, bool, CancellationToken, Task<string>>? preview = null, EncoderBackend? backend = null)
     {
+        _backend = backend;
         _line = commandLine;
         _changed = changed;
         _preview = preview;
@@ -384,7 +386,7 @@ public sealed class VppPresetPanel : StackPanel
                 : new StackPanel { Spacing = 2, Children = { Ui.Muted(current.Description, 12), Ui.Muted(current.CostLabel, 11.5) } });
             if (VppPresets.About(f.Option) is { } about)
                 card.Children.Insert(1, new Expander { Header = L.T("What it does"), Content = Ui.Muted(about, 12), HorizontalAlignment = HorizontalAlignment.Stretch });
-            if (VppPresets.Params(f.Option) is { Count: > 0 } ps)
+            if (VppPresets.Params(f.Option, _backend) is { Count: > 0 } ps)
             {
                 var value = pairs[i].Value;
                 var fields = ps.Select(p => Ui.Field(p.Label, FilterControls.Input(p, VppPresets.ControlValue(p, VppPresets.ValueOf(value, p.Name)),
