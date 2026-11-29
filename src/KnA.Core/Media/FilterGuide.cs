@@ -27,7 +27,8 @@ public static class FilterGuide
     private static readonly FilterStage Rate = new(0, "Frame rate", "The frame rate is set first, so the filters after it see the right timing.");
     // StaxRip's default script is Source, Crop, Field, Noise, Resize (VideoScript.GetDefaults): it crops before
     // deinterlacing. KnA deinterlaces first, because a crop of interlaced 4:2:0 video must keep both fields' lines,
-    // which an even but not multiple-of-4 vertical crop breaks; after deinterlacing any even crop works.
+    // which an even but not multiple-of-4 vertical crop breaks; after deinterlacing any even crop works (AviSynth+
+    // docs, corefilters/crop.rst, "Crop Restrictions": YUV420 height mod-2 progressive, mod-4 interlaced).
     private static readonly FilterStage Field = new(10, "Deinterlace / IVTC", "Deinterlacing comes first: the other filters need whole frames, not two interleaved fields, and a crop after it may use any even numbers (before it, on interlaced 4:2:0 video, only multiples of 4 vertically).");
     private static readonly FilterStage Crop = new(20, "Crop", "Cropping early saves work and keeps the black bars from disturbing the filters (debanding, sharpening, resizing).");
     private static readonly FilterStage DepthIn = new(25, "16-bit for filtering", "Going to 16 bits before the filters keeps them from making new bands; after them it is too late.");
