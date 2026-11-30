@@ -11,16 +11,16 @@ queue, presets and settings, advanced fields locked in the editor; reverse-proxy
 
 ## 2. Desktop app on a KnA server (client mode)
 
-First and second part done (see "Done" below): connection, discovery, keychain, version check, certificate pinning,
-the server's queue in the main window, uploads and results back home (also after the laptop was off); editor, previews,
-OCR, AI assistant, presets, wizard and the server's own files through the server; files of a shared NAS folder used in
-place. Still to do, in this order:
+Done (see "Done" below): connection, discovery, keychain, version check, certificate pinning, the server's queue in the
+main window, uploads and results back home (also after the laptop was off); editor, previews, OCR, AI assistant,
+presets, wizard and the server's own files through the server; files of a shared NAS folder used in place; the outbox;
+streaming mode for servers with little space (chosen by KnA, bandwidth measured, the PC kept awake); the Linux keyring
+and notifications over D-Bus. What is left to check on real machines is in point 5 (Windows Credential Manager, macOS
+Keychain, the Windows / macOS notifications, the keep-awake on each system, a locked Linux keyring's prompt).
 
-- **Streaming and segment-by-segment** modes for servers with little space, chosen by KnA (keeping the PC awake,
-  bandwidth measured).
-- **Linux keyring without secret-tool**: talk to the Secret Service over D-Bus directly (the package must not need a
-  system tool); the same D-Bus connection for the desktop notifications (now gdbus / notify-send); Windows Credential
-  Manager and macOS Keychain to be checked on real machines (point 5).
+Still open (only for a server without room even for the result, which KnA now refuses plainly): the result sent back
+**as it is written** — elementary streams or finished segments returned and deleted on the server, the final mux /
+index / metadata done on the client — so the server keeps nothing at all. Ask the user before starting it.
 
 The original request, for reference:
 
@@ -101,6 +101,10 @@ user's machines are available.
   frame (`--seek`, `--frames`, `--cqp 1` through the encoder). The parameters were checked against
   NVEncC_Options.en.md, QSVEncC_Options.en.md and VCEEncC_Options.en.md (2026-11-29): only VCEEncC's NNEDI differs
   (no bob fields); running them on the real encoders is what remains.
+- Streaming mode and D-Bus on real machines: the keep-awake (Windows SetThreadExecutionState, macOS caffeinate,
+  Linux logind's inhibitor lock — no system bus in the container), a locked GNOME Keyring / KWallet / KeePassXC prompt,
+  rigaya's encoders fed by the FFmpeg pipe from a streamed source, streaming over Wi-Fi and through a reverse proxy
+  with a small body limit (blocks shrinking by themselves).
 - KNLMeansCL (OpenCL) and placebo.Deband (Vulkan) in the portable VapourSynth with a GPU driver present.
 - HDR with real HDR10 / HDR10+ / Dolby Vision samples (through a catalogue chain, a trim, a crop, chunked encoding,
   hevc_nvenc and NVEncC): RPU / JSON extraction, the editor's frame ranges, `inject-rpu` / `inject` and the remux;
@@ -120,6 +124,20 @@ suitable backgrounds, desktop and web, next to the current light/dark themes. Mi
 the user provides or that may be redistributed; nothing scraped.
 
 ## Done (details in CHANGELOG)
+
+- Desktop app on a KnA server, fifth part (point 2 finished): **streaming mode** — `/api/space`, `TransferPlanner`
+  (Automatic / Whole upload / Streaming, desktop Settings → KnA server and the web upload dialog), `StreamRelay` (the
+  source an empty placeholder in the uploads folder; KnA's programs get a loopback HTTP URL with ranges through
+  `ProcessRunner`; blocks asked of the client, read ahead, nothing on disk), `StreamSender` / the browser's own sender,
+  bandwidth test, `SleepInhibitor`, confirmation before closing, resume after the client comes back. Readers that need
+  a file on disk: rigaya through the FFmpeg pipe, VapourSynth's reading switched off, a job's own script refused
+  plainly. With it the server holds none of the source, only the result (kept whole until it comes home; KnA checks
+  there is room for it). **Linux keyring and notifications over D-Bus** (`LinuxDBus`, `LinuxSecretService` with libsecret's DH/AES
+  transfer, secret-tool's attributes). Checked in the container: FFmpeg probing and seeking a streamed source, a real
+  kna-server streaming from the desktop engine (also with the client closed mid-encode and opened again: the encode
+  waited and finished), the web page streaming from Chromium, GNOME Keyring read / write / replace / delete and
+  passwords shared both ways with secret-tool, the Notify message on the bus. Not checked here: logind's inhibitor
+  (no system bus in the container), a locked keyring's prompt, Windows / macOS keep-awake (point 5).
 
 - Filter presets and before/after (point 3): `FilterPresets` for every catalogue filter but the custom line (levels and
   content types, explained, with their speed cost; the numbers under "Advanced"), `VppPresets` for rigaya's GPU filters

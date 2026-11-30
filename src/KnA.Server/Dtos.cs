@@ -23,6 +23,11 @@ public sealed record JobDto(
     /// <summary>A finished result waiting in the outbox: when it is deleted if its desktop app has not collected it.</summary>
     public DateTimeOffset? OutboxUntil { get; init; }
 
+    /// <summary>The source is streamed from the client computer (streaming mode): how it is going.</summary>
+    public KnA.Core.Remote.StreamState? Stream { get; init; }
+
+    /// <summary>Streaming state of a job's source (set by the server at start).</summary>
+    public static Func<QueueJob, KnA.Core.Remote.StreamState?> Streams { get; set; } = _ => null;
     /// <summary>Account names by id (set by the server at start).</summary>
     public static Func<Guid, string?> OwnerNames { get; set; } = _ => null;
     /// <summary>The outbox's deadline of a job (set by the server at start).</summary>
@@ -37,7 +42,7 @@ public sealed record JobDto(
         j.HdrSummary, j.Issues,
         j.Edit.Tracks is not null || j.Edit.IsTrimmed || j.Edit.ExternalFiles.Count > 0 || j.Edit.Chapters is not null,
         j.Progress is not null, j.StageIndeterminate, j.StagePercent is { } sp ? Math.Round(sp, 1) : null)
-    { Owner = j.Owner, OwnerName = j.Owner is { } o ? OwnerNames(o) : null, ForClient = j.ForClient, OutboxUntil = OutboxDeadline(j) };
+    { Owner = j.Owner, OwnerName = j.Owner is { } o ? OwnerNames(o) : null, ForClient = j.ForClient, OutboxUntil = OutboxDeadline(j), Stream = Streams(j) };
 }
 
 /// <param name="OtherAccount">The file being encoded belongs to another account (a user's view).</param>
@@ -231,6 +236,7 @@ public sealed record TrashIdsRequest(List<string>? Ids);
 public sealed record NewFolderRequest(string Parent, string Name);
 public sealed record LocateRequest(List<string>? Segments, long Size, string Hash, List<string>? Candidates);
 public sealed record UploadCreate(string Name, long Size, string? Folder);
+public sealed record StreamCreate(string Name, long Size, JobSettings? Settings, string? Preset, int? Block, bool ForClient = true);
 public sealed record UploadComplete(bool Enqueue, JobSettings? Settings, string? Preset, Guid? AttachTo, string? AttachToSource = null, bool ForClient = false);
 public sealed record DropRequest(List<string> Paths, Guid? TargetJob, JobSettings? Settings);
 public sealed record FolderRequest(string Path);

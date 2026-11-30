@@ -404,7 +404,7 @@ modifica, disattiva ed elimina gli altri account in **Impostazioni → Account**
 L'app desktop può usare un server KnA come motore: un PC potente o un server dell'homelab esegue kna-server, un
 portatile esegue l'app desktop. **Impostazioni → Server KnA**: "Cerca nella rete locale" trova i server da sola (oppure
 scrivi l'indirizzo), poi l'account del server; la password resta nel portachiavi di sistema (Gestione credenziali di
-Windows, Portachiavi di macOS, Secret Service tramite `secret-tool` su Linux). La barra in alto mostra dove si
+Windows, Portachiavi di macOS, Secret Service via D-Bus su Linux: GNOME Keyring, KWallet, KeePassXC; nessun programma in più). La barra in alto mostra dove si
 codificano i file; tornare a questo computer è un clic.
 
 - Tutto funziona come su questo computer, e gira lì: la coda (avvia, ferma, pausa, ordine, log), l'editor (tracce,
@@ -419,6 +419,12 @@ codificano i file; tornare a questo computer è un clic.
   dove sono**, senza caricarli: KnA li trova da solo (fine del percorso, dimensione e un checksum a campione; niente da
   scrivere) e impara la corrispondenza tra le due cartelle per i successivi; il risultato che il server scrive nella
   condivisione è già a casa.
+- **Un server con poco spazio**: KnA gli chiede lo spazio libero e sceglie da sola. Quando il file e il risultato non ci
+  stanno, il server **legge il file dal portatile mentre codifica** (streaming) e tiene solo il risultato; la
+  connessione viene misurata, viene detto il tempo previsto e il portatile resta sveglio finché il server non l'ha
+  letto (deve restare acceso e connesso; chiudere KnA fa aspettare la codifica, che riprende quando KnA torna).
+  Impostazioni → Server KnA sceglie Automatico, Caricamento intero o Streaming; anche la pagina web può fare streaming
+  dal browser.
 - Se il server non è raggiungibile, KnA dice perché e intanto codifica su questo computer.
 - HTTPS tramite reverse proxy funziona; un certificato autofirmato viene mostrato con la sua impronta e, una volta
   accettato, fissato. L'HTTP semplice fuori dalla rete locale viene segnalato.
@@ -435,6 +441,7 @@ annunciare). I broadcast non attraversano sottoreti, VPN o reti bridge di Docker
 | `KNA_MEDIA_ROOTS` | radici in lettura/scrittura, separate da `;` (predefinito: tutto il file system; `/media` in Docker) |
 | `KNA_READONLY_ROOTS` | radici in sola lettura |
 | `KNA_UPLOAD_DIR` · `KNA_MAX_UPLOAD_GB` | destinazione e limite degli upload |
+| `KNA_STREAM_WAIT_MIN` | modalità streaming: minuti per cui una codifica aspetta un client sparito (predefinito 20) |
 | `KNA_PASSWORD` · `KNA_ADMIN_USER` | solo al primo avvio: crea l'amministratore (nome predefinito `admin`) con questa password |
 | `KNA_AUTH` | `off` = niente account, sono tutti amministratori (solo reti fidate) |
 | `KNA_TRUSTED_PROXIES` | reverse proxy di cui credere alle intestazioni `X-Forwarded-*`: indirizzi, reti (`172.18.0.0/16`) o `private`; questa macchina sempre ([guida](docs/REVERSE-PROXY.it.md)) |

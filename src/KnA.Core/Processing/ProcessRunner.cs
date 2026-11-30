@@ -25,7 +25,9 @@ public static class ProcessRunner
             psi.Environment["LD_LIBRARY_PATH"] = libs + (Environment.GetEnvironmentVariable("LD_LIBRARY_PATH") is { Length: > 0 } old ? ":" + old : "");
         // ArgumentList quotes every argument correctly: no more broken paths with spaces/quotes.
         var list = args as IReadOnlyCollection<string> ?? args.ToList();
-        foreach (var a in list) psi.ArgumentList.Add(a);
+        // A source streamed from a client (Remote.StreamRelay): its placeholder becomes the loopback URL the relay serves.
+        var relay = Remote.StreamRelay.Current;
+        foreach (var a in list) psi.ArgumentList.Add(relay?.UrlFor(a) ?? a);
         // KnA's portable VapourSynth (Linux/macOS): the programs that load it read its generated configuration.
         Tools.VapourSynthRuntime.Apply(psi, fileName, list);
         return psi;

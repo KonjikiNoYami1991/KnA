@@ -398,7 +398,7 @@ administrator then creates, edits, disables and removes the other accounts in **
 The desktop app can use a KnA server as its engine: a powerful PC or a homelab server runs kna-server, a laptop runs
 the desktop app. **Settings → KnA server**: "Search the local network" finds the servers by themselves (or type the
 address), then the account of the server; the password stays in the system's keychain (Windows Credential Manager,
-macOS Keychain, Secret Service through `secret-tool` on Linux). The top bar shows where the files are encoded; back to
+macOS Keychain, the Secret Service over D-Bus on Linux: GNOME Keyring, KWallet, KeePassXC; no extra program). The top bar shows where the files are encoded; back to
 this computer is one click.
 
 - Everything works as on this computer, and runs there: the queue (start, stop, pause, order, logs), the editor
@@ -412,6 +412,11 @@ this computer is one click.
 - Files in a folder the server reads too (the same NAS share mounted on both) are **used in place**, not uploaded:
   KnA finds them by itself (end of the path, size and a sampled checksum; nothing to type) and learns the mapping
   between the two folders for the next ones; the result the server writes in the share is already home.
+- **A server with little space**: KnA asks it for its free space and chooses by itself. When the file and its result
+  don't fit, the server **reads the file from the laptop while it encodes** (streaming) and keeps only the result; the
+  connection is measured, the expected time said, and the laptop is kept awake until the server has read it (it must
+  stay on and connected; closing KnA makes the encode wait and it goes on when KnA is back). Settings → KnA server
+  chooses Automatic, Whole upload or Streaming; the web page can stream from the browser too.
 - If the server can't be reached, KnA says why and encodes on this computer meanwhile.
 - HTTPS through a reverse proxy works; a self-signed certificate is shown with its fingerprint and pinned once trusted.
   Plain HTTP outside the local network is flagged.
@@ -428,6 +433,7 @@ announce). Broadcasts don't cross subnets, VPNs or Docker bridge networks: type 
 | `KNA_MEDIA_ROOTS` | read/write roots, `;` separated (default: the whole file system; `/media` in Docker) |
 | `KNA_READONLY_ROOTS` | read-only roots |
 | `KNA_UPLOAD_DIR` · `KNA_MAX_UPLOAD_GB` | upload destination and limit |
+| `KNA_STREAM_WAIT_MIN` | streaming mode: minutes an encode waits for a client that went away (default 20) |
 | `KNA_PASSWORD` · `KNA_ADMIN_USER` | first start only: creates the administrator (default name `admin`) with this password |
 | `KNA_AUTH` | `off` = no accounts, everybody is an administrator (trusted networks only) |
 | `KNA_TRUSTED_PROXIES` | reverse proxies whose `X-Forwarded-*` headers are believed: addresses, networks (`172.18.0.0/16`) or `private`; this machine always ([guide](docs/REVERSE-PROXY.md)) |

@@ -17,7 +17,8 @@ namespace KnA.Core.Remote;
 public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
 {
     /// <summary>What this computer remembers of a job it sent (remote-jobs.json in the data folder).</summary>
-    private sealed record Tracked(string Server, string LocalSource, string OutputFolder, string? LocalResult = null, bool InPlace = false);
+    private sealed record Tracked(string Server, string LocalSource, string OutputFolder, string? LocalResult = null, bool InPlace = false,
+        string? Stream = null, int Block = StreamRelay.DefaultBlock);
     /// <summary>A local file waiting to be (or being) uploaded.</summary>
     private sealed record Pending(Guid LocalId, string Server, string LocalSource, string OutputFolder, JobSettings Settings, string? UploadId);
     private sealed record StateFile(Dictionary<Guid, Tracked> Jobs, List<Pending> Uploads);
@@ -35,6 +36,8 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     private readonly SemaphoreSlim _uploadGate = new(1), _downloadGate = new(1);
     private Task? _listener;
     private Guid? _current;
+    private readonly Dictionary<string, StreamSender> _senders = [];   // sources the server reads from here
+    private IDisposable? _awake;
 
     public event Action<QueueJob>? JobChanged;
     public event Action<Guid>? JobRemoved;
@@ -58,6 +61,12 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     public bool BusyWithOthers { get; private set; }
     public QueueJob? CurrentJob { get { lock (_lock) return _current is { } c ? _jobs.FirstOrDefault(j => j.Id == c) : null; } }
     public IReadOnlyList<QueueJob> Jobs { get { lock (_lock) return [.. _jobs]; } }
+
+    /// <summary>How files of this computer reach the server (Settings → KnA server; Automatic: by the server's room).</summary>
+    public TransferMode Transfer { get; set; } = TransferMode.Automatic;
+
+    /// <summary>Files the server is reading from this computer now (streaming mode): it must stay on and connected.</summary>
+    public int Streaming { get { lock (_lock) return _senders.Count; } }
 
     /// <summary>Files of this computer the server reads in place (a shared NAS folder): not uploaded.</summary>
     public ServerPaths Paths { get; }
@@ -88,6 +97,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         QueueChanged?.Invoke();
         _ = Task.Run(UploadLoopAsync);
         _ = Task.Run(CollectFinishedAsync);
+        ResumeStreams();
     }
 
     private async Task SyncAsync(CancellationToken ct)
@@ -199,6 +209,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         }
         Mirror(job, dto);
         JobChanged?.Invoke(job);
+        if (dto.Stream is not null) UpdateAwake();
         if (dto.Status is JobStatus.Done or JobStatus.Warning && dto.OutputPath is not null && _tracked.ContainsKey(dto.Id))
             _ = Task.Run(() => BringHomeAsync(dto.Id, dto.OutputPath));
     }
@@ -213,7 +224,11 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         job.Stage = dto.Stage;
         job.OutputPath = dto.OutputPath;
         job.ProbeError = dto.ProbeError;
-        job.RemoteSummary = dto.MediaSummary ?? (dto.ProbeError is null ? L.T("Analysing…") : null);
+        // Computed first, set once: the same job may be mirrored by an event and a sync at the same time.
+        var summary = dto.MediaSummary ?? (dto.ProbeError is null ? L.T("Analysing…") : null);
+        if (dto.Stream is { } st && dto.Status is not (JobStatus.Done or JobStatus.Warning))
+            summary = StreamText(st) + (summary is { } ms ? " · " + ms : "");
+        job.RemoteSummary = summary;
         job.StagePercent = dto.Encoding ? null : dto.StagePercent ?? (dto.Indeterminate ? null : dto.Percent > 0 ? dto.Percent : null);
         job.Progress = dto.Encoding
             ? new EncodeProgress(TimeSpan.FromSeconds(dto.PositionSeconds), TimeSpan.FromSeconds(dto.DurationSeconds), dto.Fps ?? 0, dto.Speed ?? 0, dto.Size ?? 0, 0, false)
@@ -226,6 +241,12 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         }
         else job.StartedAt = job.FinishedAt = null;
     }
+
+    /// <summary>What a streamed source is doing, for the queue's line (desktop; the web UI says the same).</summary>
+    internal static string StreamText(StreamState st) =>
+        st.Waiting ? L.T("⏸ The server is waiting for the computer that streams this file")
+        : st.BytesPerSecond > 0 ? L.T("⇅ Streamed from the client computer ({0}/s)", SizeEstimate.Format((long)st.BytesPerSecond))
+        : L.T("⇅ Streamed from the client computer");
 
     private void ApplyQueue(RemoteQueueState q, List<Guid> order)
     {
@@ -337,6 +358,14 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                 }
                 job.Stage = L.T("Uploading to the server");
                 JobChanged?.Invoke(job);
+                // Room for the whole file and its result? Otherwise the server reads it from here while it encodes.
+                var plan = TransferPlanner.Choose(size, p.Settings, await _client.SpaceAsync(_life.Token), Transfer);
+                if (plan.Mode is null) throw new RemoteException(L.T("{0} can't go to the server: {1}.", Path.GetFileName(p.LocalSource), plan.Why));
+                if (plan.Mode == TransferMode.Stream)
+                {
+                    await StartStreamingAsync(p, job, size, plan);
+                    return;
+                }
             }
             var id = await _client.UploadAsync(p.LocalSource, p.Settings, uploadId =>
             {
@@ -358,17 +387,97 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     }
 
     /// <summary>The file is the server's job now: the placeholder goes, the job is remembered for its result.</summary>
-    private void Sent(Pending p, QueueJob placeholder, Guid? id, bool inPlace)
+    private void Sent(Pending p, QueueJob placeholder, Guid? id, bool inPlace, string? stream = null, int block = StreamRelay.DefaultBlock)
     {
         lock (_lock)
         {
             _pending.RemoveAll(x => x.LocalId == p.LocalId);
             _jobs.Remove(placeholder);
-            if (id is { } jid) _tracked[jid] = new Tracked(_server, p.LocalSource, p.OutputFolder, InPlace: inPlace);
+            if (id is { } jid) _tracked[jid] = new Tracked(_server, p.LocalSource, p.OutputFolder, InPlace: inPlace, Stream: stream, Block: block);
         }
         Save();
         JobRemoved?.Invoke(placeholder.Id);
         QueueChanged?.Invoke();
+    }
+
+    // ------------------------------------------------------------------ streaming mode
+
+    /// <summary>
+    /// The server has no room for the file: it reads it from here while it encodes (it keeps only the result). The
+    /// bandwidth is measured first and the expected reading time said, with the reminder to keep this computer on.
+    /// </summary>
+    private async Task StartStreamingAsync(Pending p, QueueJob job, long size, TransferPlan plan)
+    {
+        job.Stage = L.T("Measuring the connection to the server");
+        JobChanged?.Invoke(job);
+        var (speed, block) = await _client.SpeedTestAsync(StreamRelay.DefaultBlock, _life.Token);
+        var (stream, id, accepted) = await _client.CreateStreamAsync(p.LocalSource, p.Settings, block, _life.Token);
+        Sent(p, job, id, inPlace: false, stream, accepted);
+        if (Jobs.All(j => j.Id != id)) await SyncAsync(_life.Token);
+        StartSender(stream, p.LocalSource, accepted);
+        var text = L.T("{0}: {1}. Measured {2}/s: reading the whole file takes {3} (more if the encode is slower).",
+            Path.GetFileName(p.LocalSource), plan.Why, SizeEstimate.Format((long)speed), TransferPlanner.Duration(size, speed));
+        Notice?.Invoke(text, false);
+        Notify?.Invoke(L.T("Keep this computer on"), text, false);
+    }
+
+    private void StartSender(string stream, string localPath, int block)
+    {
+        StreamSender sender;
+        lock (_lock)
+        {
+            if (_senders.ContainsKey(stream)) return;
+            sender = new StreamSender(_client, stream, localPath) { BlockSize = block };
+            _senders[stream] = sender;
+        }
+        sender.Problem += text => Notice?.Invoke(text, true);
+        sender.Finished += s => _ = Task.Run(async () =>
+        {
+            lock (_lock)
+            {
+                _senders.Remove(s.Stream);
+                foreach (var (k, t) in _tracked.Where(t => t.Value.Stream == s.Stream).ToList()) _tracked[k] = t with { Stream = null };
+            }
+            Save();
+            UpdateAwake();
+            await s.DisposeAsync();
+        });
+        sender.Start();
+        UpdateAwake();
+    }
+
+    /// <summary>Sources the server was reading from here before KnA was closed (or the connection lost): served again.</summary>
+    private void ResumeStreams()
+    {
+        List<Tracked> streams;
+        lock (_lock) streams = _tracked.Values.Where(t => t.Server == _server && t.Stream is not null && t.LocalResult is null).ToList();
+        foreach (var t in streams)
+        {
+            if (File.Exists(t.LocalSource)) StartSender(t.Stream!, t.LocalSource, t.Block);
+            else Notice?.Invoke(L.T("The server is waiting for {0}, which is no longer on this computer: remove the job or put the file back.", t.LocalSource), true);
+        }
+    }
+
+    /// <summary>
+    /// The computer is kept awake while the server still has to read a file from it (a job not finished yet); a
+    /// finished job only waits for its result, which comes back at the next connection.
+    /// </summary>
+    private void UpdateAwake()
+    {
+        bool needed;
+        lock (_lock)
+            needed = _tracked.Any(t => t.Value.Stream is { } st && _senders.ContainsKey(st)
+                                       && _jobs.FirstOrDefault(j => j.Id == t.Key) is not { Status: JobStatus.Done or JobStatus.Warning or JobStatus.Error });
+        if (needed && _awake is null)
+        {
+            _awake = Platform.SleepInhibitor.Acquire(L.T("A KnA server is reading a file from this computer"));
+            if (Platform.SleepInhibitor.Unavailable is { } why) Notice?.Invoke(why, true);
+        }
+        else if (!needed && _awake is { } a)
+        {
+            _awake = null;
+            a.Dispose();
+        }
     }
 
     // ------------------------------------------------------------------ results back home
@@ -552,6 +661,11 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _life.Cancel();
+        List<StreamSender> senders;
+        lock (_lock) { senders = [.. _senders.Values]; _senders.Clear(); }
+        foreach (var sd in senders) await sd.DisposeAsync();
+        _awake?.Dispose();
+        _awake = null;
         if (_listener is { } l) { try { await l; } catch (Exception) { } }
         Save();
         _client.Dispose();

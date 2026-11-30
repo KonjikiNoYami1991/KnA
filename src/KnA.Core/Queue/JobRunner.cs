@@ -545,6 +545,10 @@ public static class JobRunner
             job.FrameserverScript = null;
             return;
         }
+        // VapourSynth's / AviSynth's source filters open a file on disk: a source streamed from the client can't feed
+        // the job's own script — said plainly, never encoded without the filters the person chose.
+        if (KnA.Core.Remote.StreamRelay.IsStreamed(job.SourcePath))
+            throw new InvalidOperationException(L.T("This job uses a VapourSynth/AviSynth script, whose readers need the source on the server's disk, but the server has no room for it and reads it from the client computer: encode it on the client computer, or free space on the server and send it again."));
         job.FrameserverScript = Frameserver.WriteScript(Path.Combine(store.DataDirectory, "scripts"), job.Id, fs, job.SourcePath);
     }
 

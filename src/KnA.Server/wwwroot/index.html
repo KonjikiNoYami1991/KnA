@@ -458,6 +458,11 @@
         <label class="field"><span data-i18n>Destination folder</span>
           <div class="row"><input id="up-folder" class="mono" readonly><button class="btn sm" id="up-pick" type="button" data-i18n>Change…</button></div></label>
         <label class="field"><span data-i18n>Videos are queued with</span><select id="up-preset"></select></label>
+        <label class="field"><span data-i18n>How videos reach the server</span><select id="up-transfer">
+          <option value="auto" data-i18n>Automatic (by the server's free space)</option>
+          <option value="upload" data-i18n>Whole upload</option>
+          <option value="stream" data-i18n>Streaming (the file stays here)</option>
+        </select></label>
       </div>
       <label class="toggle"><input type="checkbox" id="up-enqueue" checked><span class="switch"></span><span data-i18n>Add the videos to the queue when uploaded</span></label>
       <div id="up-list" class="up-list"></div>

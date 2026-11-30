@@ -822,6 +822,8 @@ public static class CommandBuilder
         }
         int afterRead = Math.Max(0, steps.FindIndex(x => x.Place == StepPlace.Gpu && x.Option is "--avhw") + 1);
         steps.InsertRange(afterRead, stepsBefore);
+        // A source streamed from the client (Remote.StreamRelay) is a URL: rigaya's own reader is not relied on for it.
+        if (Remote.StreamRelay.IsStreamed(ctx.Source.Path)) blockers.Add(L.T("the source is streamed from the client computer"));
         string? why = blockers.Count > 0 ? string.Join(", ", blockers.Distinct()) : null;
         if (why is not null)
         {

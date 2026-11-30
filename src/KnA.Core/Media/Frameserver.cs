@@ -168,6 +168,7 @@ public static class StandardFrameserver
         var p = s.ProfileDefinition;
         if (!p.EncodesVideo || p.IsImages || !p.UsesVideoFilters) return Localization.L.T("the video is not encoded");
         if (Frameserver.KindOf(sourcePath) != FrameserverKind.None) return Localization.L.T("the source is already a script");
+        if (Remote.StreamRelay.IsStreamed(sourcePath)) return Localization.L.T("the source is streamed from the client computer (VapourSynth's readers need it on the server's disk)");
         if (Discs.DiscSource.IsTitlePath(sourcePath)) return Localization.L.T("disc source");
         if (RigayaEncoders.Wanted(s) || s.EffectiveBackend != EncoderBackend.Software) return Localization.L.T("GPU encoder: the GPU decodes the file (GPU first)");
         if (media?.PrimaryVideo is not { } v) return Localization.L.T("no video");

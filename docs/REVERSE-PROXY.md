@@ -50,6 +50,10 @@ location /kna/ {
 }
 ```
 
+Streaming mode (a client's file read by the server while it encodes) goes through the same location: the client
+long-polls `/api/streams/{id}/wants` (20 s) and sends 4 MB blocks; with a smaller body limit the blocks get smaller by
+themselves, down to 256 KB.
+
 On a domain of its own use `location / { … }` with the same lines and no `KNA_BASE_PATH`. With
 `proxy_pass http://127.0.0.1:8585/;` (trailing slash: path stripped) add `proxy_set_header X-Forwarded-Prefix /kna;`
 instead of setting `KNA_BASE_PATH`.

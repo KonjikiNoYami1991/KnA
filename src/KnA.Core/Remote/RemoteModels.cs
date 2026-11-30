@@ -18,6 +18,19 @@ public sealed record RemoteServerSettings
     public string? PinnedCertificate { get; init; }
     /// <summary>A system notification when results are home (or were deleted on the server before coming back).</summary>
     public bool Notifications { get; init; } = true;
+    /// <summary>How files of this computer reach the server (Automatic: KnA chooses by the server's free space).</summary>
+    public TransferMode Transfer { get; init; } = TransferMode.Automatic;
+}
+
+/// <summary>How a file of this computer reaches the server.</summary>
+public enum TransferMode
+{
+    /// <summary>Whole upload when the server has room for the source and its result, streaming otherwise.</summary>
+    Automatic,
+    /// <summary>Always the whole file (this computer may then be switched off).</summary>
+    Upload,
+    /// <summary>Always streamed: the server keeps only the result (this computer stays on and connected).</summary>
+    Stream,
 }
 
 /// <summary>A folder of the server (its own files: browse and queue them without uploading).</summary>
@@ -63,7 +76,20 @@ public sealed record RemoteJob
     public bool Encoding { get; init; }
     public bool Indeterminate { get; init; }
     public double? StagePercent { get; init; }
+    /// <summary>The source is streamed from a client computer (null: uploaded or the server's own file).</summary>
+    public StreamState? Stream { get; init; }
 }
+
+/// <summary>A job's source read from the client while the server encodes (streaming mode).</summary>
+/// <param name="BytesPerSecond">How fast the client sends it (0: not measured yet).</param>
+/// <param name="ClientSeen">When the client last answered.</param>
+/// <param name="Waiting">The server is waiting for the client (switched off or disconnected).</param>
+public sealed record StreamState(string Id, double BytesPerSecond, DateTimeOffset? ClientSeen, bool Waiting);
+
+/// <summary>/api/space: room for what a client sends (streaming mode when the source does not fit).</summary>
+/// <param name="Free">Free bytes in the folder uploads and streamed sources' results go to.</param>
+/// <param name="Streaming">The server can read a source from the client while it encodes.</param>
+public sealed record ServerSpace(long Free, bool Streaming, int Block);
 
 public sealed record RemoteQueueState
 {
