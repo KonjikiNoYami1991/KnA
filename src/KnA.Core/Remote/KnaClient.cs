@@ -391,6 +391,66 @@ public sealed class KnaClient : IDisposable
         return await PostAsync($"api/uploads/{uploadId}/complete", complete, ct);
     }
 
+    // ------------------------------------------------------------------ streaming mode
+
+    /// <summary>Room on the server for what this computer sends; null: an older server (whole uploads only).</summary>
+    public async Task<ServerSpace?> SpaceAsync(CancellationToken ct = default)
+    {
+        try { return await GetAsync<ServerSpace>("api/space", ct); }
+        catch (RemoteException ex) when (ex.Status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) { return null; }
+    }
+
+    /// <summary>
+    /// Measures the upload speed with a block of <paramref name="block"/> bytes, made smaller while a reverse proxy
+    /// refuses it (HTTP 413). Returns bytes per second and the block size that went through.
+    /// </summary>
+    public async Task<(double BytesPerSecond, int Block)> SpeedTestAsync(int block, CancellationToken ct = default)
+    {
+        var data = new byte[block];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(data);
+        while (true)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var req = new HttpRequestMessage(HttpMethod.Put, "api/speedtest") { Content = new ByteArrayContent(data, 0, block) };
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            using var res = await _http.SendAsync(req, ct);
+            if (res.StatusCode == HttpStatusCode.RequestEntityTooLarge && block > StreamRelay.MinBlock)
+            {
+                block = Math.Max(StreamRelay.MinBlock, block / 4);
+                continue;
+            }
+            if (!res.IsSuccessStatusCode) throw new RemoteException(L.T("The server refused the speed test: HTTP {0}", (int)res.StatusCode), res.StatusCode);
+            return (block / Math.Max(0.001, sw.Elapsed.TotalSeconds), block);
+        }
+    }
+
+    /// <summary>Queues a file the server reads from here while it encodes. Returns the stream and its job.</summary>
+    public async Task<(string Stream, Guid Job, int Block)> CreateStreamAsync(string localPath, JobSettings settings, int block, CancellationToken ct = default)
+    {
+        var r = await PostAsync("api/streams", new { name = Path.GetFileName(localPath), size = new FileInfo(localPath).Length, settings, block }, ct);
+        return (r.GetProperty("id").GetString()!, r.GetProperty("job").GetGuid(), r.GetProperty("block").GetInt32());
+    }
+
+    /// <summary>Blocks the server wants now (waits up to ~20 s); null when it no longer needs the file (HTTP 410).</summary>
+    public async Task<IReadOnlyList<long>?> StreamWantsAsync(string stream, int max, CancellationToken ct = default)
+    {
+        try
+        {
+            var r = await GetAsync<JsonElement>($"api/streams/{stream}/wants?max={max}", ct);
+            return r.GetProperty("blocks").EnumerateArray().Select(x => x.GetInt64()).ToList();
+        }
+        catch (RemoteException ex) when (ex.Status is HttpStatusCode.Gone or HttpStatusCode.NotFound) { return null; }
+    }
+
+    /// <summary>Sends one block; false when the server no longer needs the file.</summary>
+    public async Task<bool> StreamBlockAsync(string stream, long index, ReadOnlyMemory<byte> data, CancellationToken ct = default)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Put, $"api/streams/{stream}/blocks/{index}") { Content = new ReadOnlyMemoryContent(data) };
+        req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        try { using var _ = await SendAsync(req, ct); return true; }
+        catch (RemoteException ex) when (ex.Status is HttpStatusCode.Gone or HttpStatusCode.NotFound) { return false; }
+    }
+
     // ------------------------------------------------------------------ downloads
 
     /// <summary>

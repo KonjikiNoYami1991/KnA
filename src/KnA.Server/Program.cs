@@ -106,6 +106,15 @@ queue.JobChanged += j =>
     if (Outbox.Waiting(j) && swept.TryAdd(j.Id, true)) _ = Task.Run(() => outbox.Sweep());
 };
 queue.JobRemoved += id => swept.TryRemove(id, out _);
+// Streaming mode: sources the server has no room for are read from the client computer while it encodes.
+var relay = new KnA.Core.Remote.StreamRelay(Path.Combine(store.DataDirectory, "streams-state"), line => log.LogInformation("{Line}", line));
+bool SourceInUse(string placeholder) => queue.Jobs.Any(j => string.Equals(j.SourcePath, placeholder, StringComparison.Ordinal));
+queue.JobRemoved += _ => relay.DropUnused(SourceInUse);
+relay.DropUnused(SourceInUse);
+JobDto.Streams = j => relay.ByPlaceholder(j.SourcePath) is { } st
+    ? new KnA.Core.Remote.StreamState(st.Id, relay.Throughput(st.Id), relay.ClientSeen(st.Id),
+        j.Status == JobStatus.Running && relay.ClientSeen(st.Id) is { } seen && DateTimeOffset.Now - seen > TimeSpan.FromSeconds(45))
+    : null;
 
 AppDomain.CurrentDomain.UnhandledException += (_, e) =>
     log.LogCritical("Crash log: {Path}", queue.Store.WriteCrashLog((Exception)e.ExceptionObject, "server"));
@@ -435,6 +444,74 @@ app.MapPost("/api/uploads/{id}/complete", async (string id, UploadComplete req, 
         return Results.Ok(new { path, added = jobs.Count, jobs = jobs.Select(j => j.Id) });
     }
     return Results.Ok(new { path, added });
+});
+
+// ---------------------------------------------------------------- streaming mode (the source stays on the client)
+// The desktop app asks for room first: the whole upload when the source and its result fit, streaming otherwise.
+app.MapGet("/api/space", () =>
+{
+    long free = -1;
+    try
+    {
+        var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(uploads.DefaultFolder))!);
+        if (drive.IsReady) free = drive.AvailableFreeSpace;
+    }
+    catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { }
+    return Results.Ok(new KnA.Core.Remote.ServerSpace(free, true, KnA.Core.Remote.StreamRelay.DefaultBlock));
+});
+// Bandwidth test (and the largest request a reverse proxy lets through): the body is read and thrown away.
+app.MapPut("/api/speedtest", async (HttpContext ctx, CancellationToken ct) =>
+{
+    if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } f)
+        f.MaxRequestBodySize = KnA.Core.Remote.StreamRelay.DefaultBlock + 4096;
+    var buffer = new byte[81920];
+    long n = 0;
+    int r;
+    while ((r = await ctx.Request.Body.ReadAsync(buffer, ct)) > 0) n += r;
+    return Results.Ok(new { bytes = n });
+});
+app.MapPost("/api/streams", (StreamCreate req, HttpContext ctx) =>
+{
+    if (DenyAdvanced(ctx, req.Settings, paths: [req.Name]) is { } denied) return denied;
+    if (!MediaExtensions.IsVideo(req.Name)) return Results.Problem(L.T("{0} is not a video KnA can read.", req.Name), statusCode: 400);
+    var user = ctx.CurrentUser();
+    var st = relay.Create(req.Name, req.Size, uploads.DefaultFolder, user.OwnerId, req.Block ?? KnA.Core.Remote.StreamRelay.DefaultBlock);
+    var settings = req.Preset is { Length: > 0 } pn && PresetOf(user, pn) is { } preset
+        ? preset.Settings with { PresetName = preset.Name } : req.Settings ?? DefaultsFor(user);
+    var jobs = queue.AddPaths([st.Placeholder], settings, null, null, user.OwnerId, forClient: req.ForClient);
+    if (jobs.Count == 0) { relay.Drop(st.Id); return Results.Problem(L.T("The server did not queue it."), statusCode: 400); }
+    log.LogInformation("Streamed source {Name} ({Size} MB) from {User}", st.Name, st.Size >> 20, user.Name);
+    return Results.Ok(new { id = st.Id, job = jobs[0].Id, block = st.Block, path = st.Placeholder });
+});
+// The account's streamed sources (the web page serves one again when the same file is dropped after a reload).
+app.MapGet("/api/streams", (HttpContext ctx) => Results.Ok(relay.All
+    .Where(st => st.Owner == ctx.CurrentUser().OwnerId || ctx.CurrentUser().IsAdmin)
+    .Select(st => new { id = st.Id, name = st.Name, size = st.Size, block = st.Block, path = st.Placeholder,
+        job = queue.Jobs.FirstOrDefault(j => j.SourcePath == st.Placeholder)?.Id,
+        status = queue.Jobs.FirstOrDefault(j => j.SourcePath == st.Placeholder)?.Status })));
+KnA.Core.Remote.StreamInfo? StreamOf(HttpContext ctx, string id) =>
+    relay.Get(id) is { } st && (st.Owner == ctx.CurrentUser().OwnerId || ctx.CurrentUser().IsAdmin) ? st : null;
+// What the server wants now (long poll): block indexes; 410 when the source is no longer needed.
+app.MapGet("/api/streams/{id}/wants", async (string id, int? max, HttpContext ctx, CancellationToken ct) =>
+{
+    if (StreamOf(ctx, id) is not { } st) return Results.StatusCode(410);
+    var blocks = await relay.WantsAsync(id, Math.Clamp(max ?? 4, 1, 16), TimeSpan.FromSeconds(20), ct);
+    return Results.Ok(new { blocks, size = st.Size, block = st.Block });
+});
+app.MapPut("/api/streams/{id}/blocks/{index:long}", async (string id, long index, HttpContext ctx, CancellationToken ct) =>
+{
+    if (StreamOf(ctx, id) is not { } st) return Results.StatusCode(410);
+    if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } f)
+        f.MaxRequestBodySize = st.Block + 4096;
+    using var ms = new MemoryStream(st.Block);
+    await ctx.Request.Body.CopyToAsync(ms, ct);
+    return relay.Put(id, index, ms.ToArray()) ? Results.Ok() : Results.Problem(L.T("Not a block of this file."), statusCode: 400);
+});
+app.MapDelete("/api/streams/{id}", (string id, HttpContext ctx) =>
+{
+    if (StreamOf(ctx, id) is null) return Results.NotFound();
+    relay.Drop(id);
+    return Results.Ok();
 });
 
 // ---------------------------------------------------------------- smart drag & drop (server paths)

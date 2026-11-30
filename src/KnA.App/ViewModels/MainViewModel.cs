@@ -384,6 +384,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void UpdateEngineLabel() =>
         EngineLabel = Remote is { } r
             ? (r.Connected ? "🌐 " : "⚠ ") + (r.Server?.Name ?? r.Client.BaseUri.Host) + " · " + r.Client.User
+              + (r.Streaming > 0 ? " · ⇅ " + L.T("{0} file(s) read from here: keep this computer on", r.Streaming) : "")
             : "🖥 " + L.T("This computer");
 
     /// <summary>
@@ -394,7 +395,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var client = new KnaClient(server.Url ?? "", server.User ?? "", password, server.PinnedCertificate);
         var paths = new ServerPaths(client, Queue.Store.DataDirectory);
-        var remote = new RemoteQueue(client, Queue.Store.DataDirectory, paths);
+        var remote = new RemoteQueue(client, Queue.Store.DataDirectory, paths) { Transfer = Queue.Settings.Remote.Transfer };
         var editor = new RemoteEditorEngine(client, Path.Combine(Queue.Store.DataDirectory, "remote-cache"), paths);
         // Before connecting: the first sync already reports results deleted unclaimed and brings finished ones home.
         remote.Notice += (text, _) => Dispatcher.UIThread.Post(() => { RemoteNotice = text; UpdateQueueStatus(); UpdateEngineLabel(); RefreshHardware(); });

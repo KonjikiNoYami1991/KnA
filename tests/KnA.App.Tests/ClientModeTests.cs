@@ -97,7 +97,6 @@ public class ClientModeTests
     [Fact]
     public void Notification_texts_cannot_break_out_of_their_quotes()
     {
-        Assert.Equal(@"'it\'s C:\\dir\nok'", KnA.App.Platform.DesktopNotifications.GVariantString("it's C:\\dir\nok"));
         Assert.Equal("\"say \\\"hi\\\"\"", KnA.App.Platform.DesktopNotifications.AppleString("say \"hi\""));
     }
 }

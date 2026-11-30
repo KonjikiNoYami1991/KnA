@@ -64,6 +64,16 @@ public partial class MainWindow : Window, IDialogService
                 Close();
                 return;
             }
+            // Streaming mode: the server reads files from here; closing makes its encodes wait (they resume when
+            // KnA is opened again, or stop after a while and resume from the last finished segment).
+            if (!_closeConfirmed && vm.Remote is { Streaming: > 0 } streaming)
+            {
+                e.Cancel = true;
+                if (!await ConfirmAsync("KnA", L.T("The KnA server is still reading {0} file(s) from this computer while it encodes. If KnA is closed, those encodes wait for it (they go on when KnA is opened again). Close anyway?", streaming.Streaming))) return;
+                _closeConfirmed = true;
+                Close();
+                return;
+            }
             if (WindowState == WindowState.Normal)
             {
                 vm.Queue.Settings.WindowWidth = Width;

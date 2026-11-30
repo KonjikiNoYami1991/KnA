@@ -129,7 +129,32 @@
   and one can be deleted by hand. A result deleted before its app came is **said** at the app's next connection
   (notice and system notification), never a result that silently doesn't come. The desktop app shows the policy and
   what waits, and gives a **system notification when results are home** (Windows toast, macOS Notification Center,
-  Linux freedesktop notifications through gdbus / notify-send; switchable off).
+  Linux freedesktop notifications over D-Bus; switchable off).
+- Fifth part, **streaming mode** for servers with little space: KnA asks the server for its free space
+  (`/api/space`) and chooses by itself — the whole upload when the source and its result fit (the computer may then be
+  switched off), otherwise the server **reads the source from the client while it encodes** and keeps only the result;
+  without room even for the result KnA says so and the file stays on the computer. Settings → KnA server → "How files
+  of this computer reach the server" (Automatic, Whole upload, Streaming); the web page's upload dialog has the same
+  choice and can stream from the browser itself. The source on the server is an empty placeholder in the uploads
+  folder, and every program KnA starts (FFmpeg, ffprobe, the AI upscaler's FFmpeg) gets a loopback HTTP URL with range
+  requests instead, served by a relay that asks the client for 4 MB blocks (smaller when a reverse proxy refuses big
+  requests, measured with the speed test), reads ahead 24 MB and keeps 64 MB in memory, nothing on disk: analysis,
+  previews, two passes, chunked encoding, keyframe search and the HDR extraction (already piped through FFmpeg) work as
+  on a file. Readers that need a file on disk are not relied on: rigaya's encoders get the FFmpeg pipe, VapourSynth
+  stops reading the video of CPU encodes (FFmpeg reads it, said in the log), and a job with its own VapourSynth /
+  AviSynth script is refused plainly instead of losing its filters. Before starting, the connection is measured and
+  the expected reading time said, with the reminder (notice and system notification) to keep the computer on; KnA
+  **keeps the computer awake** while a server still has to read from it (Windows SetThreadExecutionState, macOS
+  caffeinate, Linux logind's inhibitor lock over D-Bus) and asks before closing. A dropped connection only makes the
+  encode wait (20 minutes, `KNA_STREAM_WAIT_MIN`): the reads go on when the client is back — also after the desktop
+  app was closed and opened again, or the page reloaded and the same file dropped again — and a job that had to stop
+  resumes from its last finished segment. The queue line and the web chip say "streamed from the client computer
+  (speed)" or "waiting for the computer that streams it".
+- **Linux keyring and notifications without system tools**: the Secret Service (GNOME Keyring, KWallet, KeePassXC)
+  and the desktop notifications are spoken over D-Bus directly (Tmds.DBus.Protocol, the library Avalonia already
+  ships) instead of secret-tool, gdbus and notify-send. The password travels encrypted like libsecret does
+  (`dh-ietf1024-sha256-aes128-cbc-pkcs7`), with the same attributes as secret-tool, so passwords kept by earlier
+  versions are found; a locked keyring shows its own unlock prompt.
 - Fix: the server's queue now keeps the jobs' ids and finish times across a restart, so a desktop app finds its
   results again after the server restarted (before, they were left on the server and never came home).
 
@@ -474,7 +499,33 @@
   uno a mano. Un risultato eliminato prima che arrivasse la sua app viene **detto** al collegamento successivo dell'app
   (avviso e notifica di sistema), mai un risultato che semplicemente non arriva. L'app desktop mostra la regola e cosa
   aspetta, e dà una **notifica di sistema quando i risultati sono tornati** (toast di Windows, Centro notifiche di
-  macOS, notifiche freedesktop su Linux tramite gdbus / notify-send; disattivabile).
+  macOS, notifiche freedesktop su Linux via D-Bus; disattivabile).
+- Quinta parte, la **modalità streaming** per i server con poco spazio: KnA chiede al server lo spazio libero
+  (`/api/space`) e sceglie da sola — il caricamento intero quando sorgente e risultato ci stanno (poi il computer si può
+  spegnere), altrimenti il server **legge la sorgente dal client mentre codifica** e tiene solo il risultato; se non
+  c'è spazio nemmeno per il risultato KnA lo dice e il file resta sul computer. Impostazioni → Server KnA → "Come
+  arrivano al server i file di questo computer" (Automatico, Caricamento intero, Streaming); la finestra di upload della
+  pagina web ha la stessa scelta e può fare streaming dal browser stesso. Sul server la sorgente è un segnaposto vuoto
+  nella cartella degli upload, e ogni programma avviato da KnA (FFmpeg, ffprobe, l'FFmpeg dell'upscaler AI) riceve al
+  suo posto un URL HTTP di loopback con richieste a intervalli, servito da un relay che chiede al client blocchi da 4 MB
+  (più piccoli quando un reverse proxy rifiuta le richieste grandi, misurati col test di velocità), legge 24 MB in
+  anticipo e tiene 64 MB in memoria, niente su disco: analisi, anteprime, due passate, codifica a segmenti, ricerca dei
+  keyframe ed estrazione HDR (già in pipe da FFmpeg) funzionano come su un file. I lettori che vogliono un file su disco
+  non vengono usati: gli encoder di rigaya ricevono il pipe di FFmpeg, VapourSynth smette di leggere il video delle
+  codifiche CPU (lo legge FFmpeg, detto nel log) e un lavoro con un proprio script VapourSynth / AviSynth viene
+  rifiutato chiaramente invece di perdere i suoi filtri. Prima di partire la connessione viene misurata e viene detto
+  il tempo di lettura previsto, con il promemoria (avviso e notifica di sistema) di tenere acceso il computer; KnA
+  **tiene sveglio il computer** finché un server deve ancora leggerne (SetThreadExecutionState su Windows, caffeinate
+  su macOS, il blocco di inibizione di logind via D-Bus su Linux) e chiede conferma prima di chiudere. Una connessione
+  caduta fa solo aspettare la codifica (20 minuti, `KNA_STREAM_WAIT_MIN`): le letture riprendono quando il client torna
+  — anche dopo che l'app desktop è stata chiusa e riaperta, o la pagina ricaricata e lo stesso file trascinato di nuovo
+  — e un lavoro che si è dovuto fermare riprende dall'ultimo segmento finito. La riga della coda e il chip web dicono
+  "in streaming dal computer client (velocità)" o "in attesa del computer che lo invia".
+- **Portachiavi e notifiche su Linux senza programmi di sistema**: il Secret Service (GNOME Keyring, KWallet,
+  KeePassXC) e le notifiche desktop vengono parlati direttamente via D-Bus (Tmds.DBus.Protocol, la libreria che
+  Avalonia include già) invece di secret-tool, gdbus e notify-send. La password viaggia cifrata come fa libsecret
+  (`dh-ietf1024-sha256-aes128-cbc-pkcs7`), con gli stessi attributi di secret-tool, così le password salvate dalle
+  versioni precedenti vengono trovate; un portachiavi bloccato mostra la propria richiesta di sblocco.
 - Correzione: la coda del server ora conserva gli ID e l'ora di fine dei job dopo un riavvio, così un'app desktop
   ritrova i suoi risultati anche dopo che il server è stato riavviato (prima restavano sul server e non tornavano mai).
 

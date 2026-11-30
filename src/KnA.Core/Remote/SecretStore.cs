@@ -6,7 +6,8 @@ namespace KnA.Core.Remote;
 
 /// <summary>
 /// The system's own keychain for the KnA server password, never a file of KnA: Windows Credential Manager, the macOS
-/// Keychain, the Secret Service on Linux (GNOME Keyring, KWallet) through libsecret's secret-tool.
+/// Keychain, the Secret Service on Linux (GNOME Keyring, KWallet, KeePassXC) spoken over D-Bus
+/// (<see cref="Platform.LinuxSecretService"/>): no system tool needed.
 /// </summary>
 public interface ISecretStore
 {
@@ -29,7 +30,8 @@ public static class SecretStores
     public static ISecretStore ForThisSystem() =>
         OperatingSystem.IsWindows() ? new WindowsCredentials()
         : OperatingSystem.IsMacOS() ? new MacKeychain()
-        : new LinuxSecretTool();
+        : OperatingSystem.IsLinux() ? new Platform.LinuxSecretService()
+        : throw new PlatformNotSupportedException();
 }
 
 /// <summary>Windows Credential Manager (generic credentials of the signed-in user, "KnA:…").</summary>
@@ -167,54 +169,5 @@ internal sealed class MacKeychain : ISecretStore
         if (st != 0) return;
         try { SecKeychainItemDelete(item); }
         finally { CFRelease(item); }
-    }
-}
-
-/// <summary>
-/// The Secret Service (GNOME Keyring, KWallet, KeePassXC…) through libsecret's secret-tool: the password goes in
-/// through standard input, never on a command line.
-/// </summary>
-internal sealed class LinuxSecretTool : ISecretStore
-{
-    private readonly string? _tool = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries)
-        .Select(d => Path.Combine(d, "secret-tool")).FirstOrDefault(File.Exists);
-
-    public string Name => "Secret Service (secret-tool)";
-    public string? Unavailable => _tool is null
-        ? L.T("secret-tool (libsecret) is not installed, so the password can't be kept in the system's keyring: install libsecret-tools (Debian/Ubuntu) or libsecret (Fedora/Arch), or type the password at each start.")
-        : null;
-
-    private static string[] Attributes(string key) => ["service", SecretStores.Service, "account", key];
-
-    private (int Exit, string Out, string Err) Run(string[] args, string? stdin = null)
-    {
-        var psi = new System.Diagnostics.ProcessStartInfo(_tool!) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = System.Diagnostics.Process.Start(psi)!;
-        if (stdin is not null) p.StandardInput.Write(stdin);
-        p.StandardInput.Close();
-        var output = p.StandardOutput.ReadToEndAsync();
-        var error = p.StandardError.ReadToEndAsync();
-        if (!p.WaitForExit(30_000)) { try { p.Kill(); } catch (InvalidOperationException) { } return (-1, "", L.T("no answer from the keyring")); }
-        return (p.ExitCode, output.Result, error.Result);
-    }
-
-    public string? Read(string key)
-    {
-        if (_tool is null) return null;
-        var (exit, output, _) = Run(["lookup", .. Attributes(key)]);
-        return exit == 0 && output.Length > 0 ? output.TrimEnd('\n') : null;
-    }
-
-    public void Write(string key, string secret)
-    {
-        if (_tool is null) throw new InvalidOperationException(Unavailable);
-        var (exit, _, err) = Run(["store", "--label=KnA server password", .. Attributes(key)], secret);
-        if (exit != 0) throw new InvalidOperationException(L.T("{0} refused to keep the password: {1}", Name, err.Trim()));
-    }
-
-    public void Delete(string key)
-    {
-        if (_tool is not null) Run(["clear", .. Attributes(key)]);
     }
 }

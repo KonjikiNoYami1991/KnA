@@ -68,9 +68,36 @@ public sealed class ServerPage : StackPanel
             },
         };
         Children.Add(Ui.Card(form));
+        Children.Add(Ui.Card(TransferCard()));
         Children.Add(Ui.Muted(L.T("On a server everything works as here: queue, editor, previews, OCR, AI assistant, the server's presets and wizard, its own files (\"Server files\"); what runs, runs there. Files of this computer are uploaded by themselves (subtitles, audio and fonts too) and the results come back.")));
         Refresh();
         ShowWarning();
+    }
+
+    /// <summary>Whole upload or streaming: KnA chooses by the server's free space; the person may force one.</summary>
+    private StackPanel TransferCard()
+    {
+        var help = Ui.Muted("");
+        void Explain(TransferMode m) => help.Text = m switch
+        {
+            TransferMode.Upload => L.T("Always the whole file: the server needs room for it and its result; once it is sent, this computer may be switched off (a server without that room refuses it)."),
+            TransferMode.Stream => L.T("Always streamed: the server reads the file from this computer while it encodes and keeps only the result — this computer must stay on and connected (KnA keeps it awake) until the encode is done."),
+            _ => L.T("KnA asks the server for its free space: the whole file when it fits with its result (this computer may then be switched off), streaming otherwise (the server reads it from here while it encodes, keeping only the result; this computer stays on and KnA keeps it awake). The connection is measured and the expected time said. Without room even for the result, KnA says so and the file stays here."),
+        };
+        var combo = Ui.Combo(new[]
+        {
+            (TransferMode.Automatic, L.T("Automatic (by the server's free space)")),
+            (TransferMode.Upload, L.T("Whole upload")),
+            (TransferMode.Stream, L.T("Streaming (the file stays here)")),
+        }, _vm.Queue.Settings.Remote.Transfer, m =>
+        {
+            _vm.Queue.Settings.Remote = _vm.Queue.Settings.Remote with { Transfer = m };
+            _vm.Queue.SaveSettings();
+            if (_vm.Remote is { } r) r.Transfer = m;
+            Explain(m);
+        });
+        Explain(_vm.Queue.Settings.Remote.Transfer);
+        return new StackPanel { Spacing = 8, Children = { Ui.H2(L.T("How files of this computer reach the server")), combo, help } };
     }
 
     private string? SavedPassword(RemoteServerSettings rs)

@@ -136,6 +136,14 @@ $("#up-start").onclick = guard(async () => {
         }
         const folder = it.rel.includes("/") ? join(up.folder, it.rel.split("/").slice(0, -1).join(sepOf(up.folder))) : up.folder;
         if (folder !== up.folder) await post("api/files/mkdir", { path: folder });
+        // No room on the server for the video and its result: the server reads it from this browser while it encodes.
+        if (it.kind === "video" && enqueue && !up.attachTo && folder === up.folder && await chooseStream(it)) {
+          const st = await streamOne(it, preset);
+          sources.set(it.rel, st.path);
+          it.state = "done"; it.sent = it.size;
+          renderUpload();
+          continue;
+        }
         const path = await uploadOne(it, folder);
         const r = await post(`api/uploads/${it.id}/complete`, {
           enqueue: enqueue && it.kind === "video", preset: preset || null, settings: preset ? null : state.form,
@@ -156,6 +164,101 @@ $("#up-start").onclick = guard(async () => {
     if (!bad) setTimeout(() => $("#dlg-upload").open && !up.running && $("#dlg-upload").close(), 1200);
   } finally { up.running = false; renderUpload(); up.onDone?.(); }
 });
+
+// ================================================================ streaming mode (the file stays in this browser)
+// Same rule as the desktop app (TransferPlanner): the whole file when it and its result fit, streaming otherwise.
+const GB = 1 << 30;
+const margin = b => GB + b / 20;
+function expectedResult(size) {
+  const e = state.form?.encoder;
+  return e?.rateControl === "TargetSize" && e?.targetSizeMB > 0 ? e.targetSizeMB * (1 << 20) : size;
+}
+async function chooseStream(it) {
+  const mode = $("#up-transfer").value;
+  if (mode === "upload") return false;
+  const space = await api("GET", "api/space").catch(() => null);
+  if (!space?.streaming) return false;
+  // The same file dropped again after the page was closed: the server is still waiting for it.
+  const waiting = (await api("GET", "api/streams").catch(() => [])).find(s => s.name === it.name && s.size === it.size && s.job && !["Done", "Warning", "Error"].includes(s.status));
+  if (waiting) { it.resume = waiting; return true; }
+  if (mode === "stream") return true;
+  const result = expectedResult(it.size);
+  if (space.free < 0 || space.free >= it.size + result + margin(it.size + result)) return false;
+  if (space.free >= result + margin(result)) {
+    it.note = t("The server has room only for the result ({0} free): it reads the file from this page while it encodes — keep the page open until it is done.", fmtSize(space.free));
+    return true;
+  }
+  throw new Error(t("the server has no room even for the result ({0} free, about {1} needed): free space on the server, or encode it on your computer with the desktop app",
+    fmtSize(space.free), fmtSize(result + margin(result))));
+}
+
+/** Streams served by this page: id → { file, block, name }. */
+const serving = new Map();
+async function streamOne(it, preset) {
+  let st = it.resume;
+  if (!st) {
+    // The speed test also finds the largest piece a reverse proxy lets through.
+    let block = 4 << 20, speed = 0;
+    for (;;) {
+      const t0 = performance.now();
+      const res = await fetch("api/speedtest", { method: "PUT", body: it.file.slice(0, Math.min(block, it.size)), headers: { "Content-Type": "application/octet-stream" } });
+      if (res.status === 413 && block > 256 << 10) { block = Math.max(256 << 10, block >> 2); continue; }
+      speed = Math.min(block, it.size) / Math.max(0.001, (performance.now() - t0) / 1000);
+      break;
+    }
+    st = await post("api/streams", { name: it.name, size: it.size, settings: preset ? null : state.form, preset: preset || null, block, forClient: false });
+    const minutes = Math.max(1, Math.ceil(it.size / speed / 60));
+    toast(t("{0} is streamed from this page ({1}/s, about {2} min to read it): keep the page open until it is encoded.", it.name, fmtSize(speed), minutes), "ok");
+  } else toast(t("{0}: the server goes on reading it from this page.", it.name), "ok");
+  it.note = t("streamed from this page: keep it open until it is encoded");
+  serve(st.id, it.file, st.block, st.job);
+  return st;
+}
+
+function serve(id, file, block, job) {
+  if (serving.has(id)) return;
+  serving.set(id, { file, block, job });
+  renderStreaming();
+  const worker = async () => {
+    let failures = 0;
+    while (serving.has(id)) {
+      try {
+        const res = await fetch(`api/streams/${id}/wants?max=2`);
+        if (res.status === 410 || res.status === 404) break;
+        if (!res.ok) throw new Error(res.statusText);
+        const { blocks } = await res.json();
+        for (const i of blocks) {
+          const r = await fetch(`api/streams/${id}/blocks/${i}`, { method: "PUT", body: file.slice(i * block, Math.min(file.size, (i + 1) * block)), headers: { "Content-Type": "application/octet-stream" } });
+          if (r.status === 410 || r.status === 404) { serving.delete(id); break; }
+        }
+        failures = 0;
+      } catch {
+        await new Promise(r => setTimeout(r, 1000 * Math.min(30, 2 * ++failures)));
+      }
+    }
+    if (serving.delete(id)) renderStreaming();
+  };
+  for (let n = 0; n < 3; n++) worker();
+}
+
+/** Streams whose encode still needs this page (a finished job only keeps its result). */
+const needed = () => [...serving.values()].filter(s => !["Done", "Warning", "Error"].includes(state.jobs.get(s.job)?.status)).length;
+setInterval(() => serving.size && renderStreaming(), 3000);
+
+function renderStreaming() {
+  let el = $("#streaming-banner");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "streaming-banner";
+    el.className = "streaming-banner";
+    document.body.append(el);
+  }
+  const n = needed();
+  el.hidden = n === 0;
+  el.textContent = "⇅ " + t("{0} file(s) streamed from this page to the server: keep it open until they are encoded.", n);
+}
+// Closing the page while the server reads from it: the encodes wait (drop the same file again to go on).
+window.addEventListener("beforeunload", e => { if (needed() > 0) { e.preventDefault(); e.returnValue = ""; } });
 
 // A reverse proxy may refuse 16 MB pieces (nginx accepts 1 MB unless configured): the pieces get smaller by themselves.
 let chunkLimit = Infinity;

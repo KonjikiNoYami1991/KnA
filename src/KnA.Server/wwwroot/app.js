@@ -198,6 +198,9 @@ function jobHtml(j) {
   if (s.chunks?.enabled && p.encodesVideo) chips.push(`<span class="chip hw">${esc(t("Chunked ×{0}", s.chunks.workers))}</span>`);
   if (j.isEdited) chips.push(`<span class="chip bit">✎ ${esc(t("edited"))}</span>`);
   // A desktop app's result waiting here until that app takes it home.
+  if (j.stream && j.status !== "Done" && j.status !== "Warning")
+    chips.push(`<span class="chip hw" title="${esc(t("The server has no room for this file: it reads it from the computer that sent it while it encodes, keeping only the result"))}">⇅ ${esc(j.stream.waiting
+      ? t("waiting for the computer that streams it") : j.stream.bytesPerSecond > 0 ? t("streamed, {0}/s", fmtSize(j.stream.bytesPerSecond)) : t("streamed"))}</span>`);
   if (j.forClient && (j.status === "Done" || j.status === "Warning"))
     chips.push(`<span class="chip hw" title="${esc(t("Its desktop app takes it home at its next connection"))}">⇩ ${esc(j.outboxUntil
       ? t("for the desktop app, until {0}", new Date(j.outboxUntil).toLocaleDateString()) : t("for the desktop app"))}</span>`);

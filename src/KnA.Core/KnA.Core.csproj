@@ -5,6 +5,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <!-- D-Bus on Linux (Secret Service, notifications, sleep inhibitor): the same version Avalonia uses. -->
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="KnA.Core.Tests" />
   </ItemGroup>
 </Project>

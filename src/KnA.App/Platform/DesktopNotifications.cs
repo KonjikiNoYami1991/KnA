@@ -6,20 +6,20 @@ namespace KnA.App.Platform;
 /// <summary>
 /// The system's own notifications (e.g. a result back home from the KnA server), with what every system already has:
 /// Windows: a toast through Windows PowerShell's WinRT access; macOS: Notification Center through osascript;
-/// Linux: the freedesktop Notifications service over D-Bus through gdbus (GLib), notify-send otherwise. Best effort:
+/// Linux: the freedesktop Notifications service spoken over D-Bus directly (no gdbus / notify-send needed). Best effort:
 /// a system without them only misses the pop-up, the message stays in the main window.
 /// </summary>
 public static class DesktopNotifications
 {
     public static void Show(string title, string text)
     {
-        _ = Task.Run(() =>
+        _ = Task.Run(async () =>
         {
             try
             {
                 if (OperatingSystem.IsWindows()) Run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", WindowsScript(title, text)]);
                 else if (OperatingSystem.IsMacOS()) Run("/usr/bin/osascript", ["-e", $"display notification {AppleString(text)} with title {AppleString(title)}"]);
-                else if (OperatingSystem.IsLinux() && !Run(Find("gdbus"), LinuxArguments(title, text))) Run(Find("notify-send"), ["-a", "KnA", "-i", Icon ?? "video-x-generic", title, text]);
+                else if (OperatingSystem.IsLinux()) await KnA.Core.Platform.LinuxDBus.NotifyAsync("KnA", Icon ?? "video-x-generic", title, text);
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { }
         });
@@ -35,21 +35,6 @@ public static class DesktopNotifications
         if (!p.WaitForExit(15000)) { try { p.Kill(); } catch (InvalidOperationException) { } return false; }
         return p.ExitCode == 0;
     }
-
-    private static string? Find(string name) =>
-        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
-
-    /// <summary>org.freedesktop.Notifications.Notify(app, replaces, icon, summary, body, actions, hints, timeout) as gdbus arguments.</summary>
-    internal static IReadOnlyList<string> LinuxArguments(string title, string text) =>
-    [
-        "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
-        "--method", "org.freedesktop.Notifications.Notify",
-        GVariantString("KnA"), "0", GVariantString(Icon ?? "video-x-generic"), GVariantString(title), GVariantString(text), "[]", "{}", "8000",
-    ];
-
-    /// <summary>A GVariant text-format string literal: single quotes, with backslash and quote escaped.</summary>
-    public static string GVariantString(string s) => "'" + s.Replace("\\", "\\\\").Replace("'", "\\'").Replace("\n", "\\n") + "'";
 
     /// <summary>An AppleScript string literal.</summary>
     public static string AppleString(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";

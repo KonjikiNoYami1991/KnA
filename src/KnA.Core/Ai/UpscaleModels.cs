@@ -99,7 +99,9 @@ public static class UpscaleSidecar
             "--fps", fps, "--matrix", matrix, "--model", model, "--scale", scale.ToString(CultureInfo.InvariantCulture),
             "--device", ai.Device, "--tile", ai.Tile.ToString(CultureInfo.InvariantCulture) };
         if (ai.Fp16) a.Add("--fp16");
-        if (inputArgs.Count > 0) a.AddRange(["--input-args", System.Text.Json.JsonSerializer.Serialize(inputArgs)]);
+        // The sidecar's own FFmpeg opens the input: a source streamed from the client is given as the relay's URL.
+        var relay = Remote.StreamRelay.Current;
+        if (inputArgs.Count > 0) a.AddRange(["--input-args", System.Text.Json.JsonSerializer.Serialize(inputArgs.Select(x => relay?.UrlFor(x) ?? x))]);
         if (!string.IsNullOrWhiteSpace(preFilter)) a.AddRange(["--vf", preFilter]);
         if (start > 0) a.AddRange(["--start", start.ToString("0.###", CultureInfo.InvariantCulture)]);
         if (end is { } e) a.AddRange(["--end", e.ToString("0.###", CultureInfo.InvariantCulture)]);
