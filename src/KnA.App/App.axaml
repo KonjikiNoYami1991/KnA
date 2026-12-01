@@ -134,6 +134,13 @@
     <Style Selector="Border.job.selected">
       <Setter Property="BorderBrush" Value="#F5C242" />
     </Style>
+    <!-- a note on a job (quick mode lowered the size, cut it into parts…) is a warning; a failure is an error -->
+    <Style Selector="TextBlock.jobmsg">
+      <Setter Property="Foreground" Value="{StaticResource WarnBrush}" />
+    </Style>
+    <Style Selector="TextBlock.jobmsg.err">
+      <Setter Property="Foreground" Value="{StaticResource ErrBrush}" />
+    </Style>
     <Style Selector="TextBlock.muted">
       <Setter Property="Foreground" Value="{DynamicResource MutedText}" />
     </Style>

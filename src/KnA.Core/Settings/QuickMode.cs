@@ -14,6 +14,8 @@ public sealed record QuickLimit
     public string Name { get; init; } = "";
     /// <summary>Decimal megabytes (1 MB = 1,000,000 bytes).</summary>
     public double Mb { get; init; }
+    /// <summary>Longest video the app takes there, seconds (null = no length limit): longer files are cut into parts.</summary>
+    public double? Seconds { get; init; }
     /// <summary>Largest picture height worth sending at this size (null = the destination's).</summary>
     public int? Height { get; init; }
     /// <summary>Page the limit comes from, and when it was checked.</summary>
@@ -62,6 +64,8 @@ public sealed record QuickChoice
     public string? Limit { get; init; }
     /// <summary>The user's own maximum size, MB (decimal); null = only the destination's limit.</summary>
     public double? MaxSizeMb { get; init; }
+    /// <summary>A file too long for the size is cut into parts that each fit (otherwise KnA only warns).</summary>
+    public bool Split { get; init; } = true;
 }
 
 /// <summary>Quick mode's answer: the settings of the encode and a sentence saying what KnA chose.</summary>
@@ -111,7 +115,7 @@ public static class QuickMode
             var c = JsonSerializer.Deserialize<QuickCatalog>(json, Json);
             if (c is null || c.Schema != CurrentSchema || c.Destinations.Count == 0) return null;
             if (c.Destinations.Any(d => string.IsNullOrWhiteSpace(d.Id) || string.IsNullOrWhiteSpace(d.Name) || d.Height < 0
-                                        || d.Limits.Any(l => string.IsNullOrWhiteSpace(l.Id) || l.Mb <= 0)))
+                                        || d.Limits.Any(l => string.IsNullOrWhiteSpace(l.Id) || l.Mb <= 0 || l.Seconds is <= 0)))
                 return null;
             return c;
         }
@@ -186,7 +190,7 @@ public static class QuickMode
         var limit = d.Limits.FirstOrDefault(l => l.Id == choice.Limit) ?? d.Limits.FirstOrDefault();
         double? size = choice.MaxSizeMb is > 0 and var own ? (limit is null ? own : Math.Min(own, limit.Mb)) : limit?.Mb;
         // A limit far above what the picture needs (YouTube's 256 GB) is no target: quality decides, the size stays a limit.
-        bool sizeMatters = size is { } sz && (choice.MaxSizeMb is > 0 || sz <= 4000);
+        bool sizeMatters = size is { } sz && (choice.MaxSizeMb is > 0 || sz < 4000);
         var (backend, tenBit) = PickEncoder(d.Codec, d.TenBit, caps);
         int height = limit?.Height is { } lh && (d.Height == 0 || lh < d.Height) ? lh : d.Height;
         var b = new JobSettings();
@@ -209,6 +213,10 @@ public static class QuickMode
                 ? new EncoderOverrides { RateControl = RateControl.TargetSize, TargetSizeMB = Math.Round(ToMiB(size!.Value), 2) }
                 : new EncoderOverrides(),
             PresetName = null,
+            // A size to keep, or a length the app takes: KnA checks the file against them once it is analysed (QuickFit).
+            Quick = sizeMatters || limit?.Seconds is > 0
+                ? new QuickTarget { Destination = d.Id, SizeMb = sizeMatters ? size!.Value : 0, MaxSeconds = limit?.Seconds, Height = height, Split = choice.Split }
+                : null,
         };
         return new QuickPlan(s, Summary(d, limit, sizeMatters ? size : null, s), sizeMatters ? size : null, limit);
     }
@@ -227,12 +235,141 @@ public static class QuickMode
         return d.DisplayName + ": " + string.Join(", ", parts) + ".";
     }
 
+    /// <summary>"Story (60 s, 4 GB)": a limit as the pickers show it.</summary>
+    public static string LimitLabel(QuickLimit l) =>
+        $"{L.T(l.Name)} ({(l.Seconds is { } sec ? QuickFit.Duration(sec) + ", " : "")}{QuickFit.Mb(l.Mb)})";
+
     /// <summary>Where the destination's limit comes from: "Free account: 20 MB (support.discord.com, checked 2026-12-01)."</summary>
     public static string? LimitSource(QuickLimit? l)
     {
         if (l is null) return null;
         string host = Uri.TryCreate(l.Source, UriKind.Absolute, out var u) ? u.Host : "";
-        var text = L.T("{0}: {1} MB ({2}, checked {3}).", L.T(l.Name), l.Mb.ToString("0", CultureInfo.InvariantCulture), host, l.Checked ?? "?");
+        var text = L.T("{0}: {1} ({2}, checked {3}).", L.T(l.Name),
+            (l.Seconds is { } sec ? QuickFit.Duration(sec) + ", " : "") + QuickFit.Mb(l.Mb), host, l.Checked ?? "?");
         return l.Note is { Length: > 0 } n ? text + " " + L.T(n) : text;
+    }
+}
+
+/// <summary>What the length of a file means for a size-limited destination.</summary>
+public enum QuickFitKind
+{
+    /// <summary>It fits at the destination's resolution.</summary>
+    Fits,
+    /// <summary>It fits once the resolution is lowered (down to 480p).</summary>
+    LowerResolution,
+    /// <summary>It is cut into parts that each fit.</summary>
+    Split,
+    /// <summary>It does not fit with a watchable picture (parts switched off, or too many of them): only a warning.</summary>
+    TooLong,
+}
+
+public sealed record QuickFitResult(QuickFitKind Kind, int Height, int Parts, double PartSeconds, string Message);
+
+/// <summary>
+/// An hour of film does not go into WhatsApp's 64 MB with a picture anybody wants to see. Given the length of the kept
+/// part, the audio and the size, KnA looks for the largest resolution whose video bitrate stays watchable (lowering
+/// down to 480p), then for the fewest parts that each fit (the destination's resolution or 480p, whichever needs fewer
+/// parts), and says what it did — or, when even that is absurd, says so and names a larger limit of the destination.
+/// "Watchable" is KnA's rule of thumb, not a standard: about 0.045 bits per pixel per frame for H.264 (HEVC needs
+/// about 30 % less, AV1 about 40 % less).
+/// </summary>
+public static class QuickFit
+{
+    /// <summary>More parts than this are not a sensible way to send a file.</summary>
+    public const int MaxParts = 20;
+
+    public static double MinimumBitsPerPixel(VideoCodec codec) => codec switch
+    {
+        VideoCodec.HEVC or VideoCodec.VP9 => 0.032,
+        VideoCodec.AV1 or VideoCodec.VVC => 0.027,
+        _ => 0.045,
+    };
+
+    /// <summary>The smallest video bitrate (kb/s) KnA calls watchable at this height.</summary>
+    public static double MinimumKbps(VideoCodec codec, Media.VideoStream v, int height, double fps)
+    {
+        double dar = v.DisplayAspectRatio > 0 ? v.DisplayAspectRatio : v.Height > 0 ? (double)v.Width / v.Height : 16.0 / 9;
+        double w = height * dar;
+        return w * height * (fps > 0 ? fps : 25) * MinimumBitsPerPixel(codec) / 1000;
+    }
+
+    /// <summary>Heights tried, largest first: the destination's (or the source's), then 720, 540, 480; never above the source.</summary>
+    internal static List<int> Ladder(int top, int source)
+    {
+        int start = top > 0 ? Math.Min(top, source) : source;
+        var l = new List<int> { start };
+        foreach (var h in new[] { 720, 540, 480 })
+            if (h < start) l.Add(h);
+        return l;
+    }
+
+    public static QuickFitResult Assess(JobSettings s, Media.MediaInfo media, JobEdit edit, double audioKbps)
+    {
+        var q = s.Quick;
+        var v = media.PrimaryVideo;
+        double seconds = SizePlanner.OutputSeconds(edit, media.Duration);
+        if (q is null || v is null || v.Height <= 0 || seconds <= 0) return new(QuickFitKind.Fits, s.Resolution, 1, seconds, "");
+        double fps = s.VideoFilters.Fps ?? v.FrameRate;
+        var codec = s.EffectiveCodec;
+        string container = s.EffectiveContainer;
+        // No size limit (only a length one): every height "fits".
+        double Video(double sec) => q.SizeMb > 0 ? SizePlanner.Plan(QuickMode.ToMiB(q.SizeMb), sec, [audioKbps], 0, container).VideoKbps : double.MaxValue;
+        var ladder = Ladder(q.Height, v.Height);
+        string dur = Duration(seconds), size = q.SizeMb > 0 ? Mb(q.SizeMb) : "";
+        // The app's length limit: at least this many parts (a little margin, apps count from the first frame).
+        int minParts = q.MaxSeconds is > 0 and var max ? (int)Math.Ceiling(seconds / (max - Math.Min(1, max * 0.02))) : 1;
+
+        // 1. One file, at the largest resolution that stays watchable.
+        if (minParts == 1)
+            foreach (var h in ladder)
+                if (Video(seconds) >= MinimumKbps(codec, v, h, fps))
+                    return h == ladder[0]
+                        ? new(QuickFitKind.Fits, h, 1, seconds, "")
+                        : new(QuickFitKind.LowerResolution, h, 1, seconds,
+                            L.T("{0} in {1}: the resolution is lowered to {2}p so the picture stays watchable.", dur, size, h));
+
+        // 2. The fewest parts that each fit, each at the largest resolution that stays watchable.
+        (int Parts, int Height)? best = null;
+        for (int n = Math.Max(2, minParts); n <= MaxParts && best is null; n++)
+            foreach (var h in ladder)
+                if (Video(seconds / n) >= MinimumKbps(codec, v, h, fps)) { best = (n, h); break; }
+        string alternative = Alternative(q);
+        string Why(int parts, int height) => minParts > 1 && (q.SizeMb <= 0 || parts == minParts)
+            ? L.T("{0} is longer than the {1} this destination takes: cut into {2} parts of about {3}.", dur, Duration(q.MaxSeconds!.Value), parts, Duration(seconds / parts))
+            : L.T("{0} does not fit in {1} with a watchable picture: cut into {2} parts of about {3}, each up to {1} ({4}p).", dur, size, parts, Duration(seconds / parts), height);
+        if (best is { } b && q.Split)
+            return new(QuickFitKind.Split, b.Height, b.Parts, seconds / b.Parts, Why(b.Parts, b.Height) + alternative);
+        if (best is { } c)
+            return new(QuickFitKind.TooLong, minParts > 1 ? s.Resolution : ladder[^1], c.Parts, seconds / c.Parts,
+                (minParts > 1
+                    ? L.T("{0} is longer than the {1} this destination takes. Switch on \"cut into parts\" ({2} parts of about {3}), or cut the part you want to send (trim).",
+                        dur, Duration(q.MaxSeconds!.Value), c.Parts, Duration(seconds / c.Parts))
+                    : L.T("{0} does not fit in {1} with a watchable picture: the file will be bigger or blurry. Switch on \"cut into parts\" ({2} parts of about {3}), or choose a larger limit.",
+                        dur, size, c.Parts, Duration(seconds / c.Parts))) + alternative);
+        return new(QuickFitKind.TooLong, minParts > 1 ? s.Resolution : ladder[^1], 1, seconds,
+            L.T("{0} is far too long for {1}: it would take more than {2} parts. Choose a larger limit, or cut the part you want to send (trim).",
+                dur, size.Length > 0 ? size : Duration(q.MaxSeconds ?? seconds), MaxParts) + alternative);
+    }
+
+    /// <summary>" Or: WhatsApp — Sent as a document (2 GB)." when the destination has a larger limit.</summary>
+    private static string Alternative(QuickTarget q)
+    {
+        var d = QuickMode.Catalog.Destinations.FirstOrDefault(x => x.Id == q.Destination);
+        var bigger = d?.Limits.Where(l => q.SizeMb > 0 && l.Mb > q.SizeMb * 1.5 && (l.Seconds ?? double.MaxValue) >= (q.MaxSeconds ?? double.MaxValue)
+                                          || q.MaxSeconds is { } m && (l.Seconds ?? double.MaxValue) > m * 1.5 && (q.SizeMb <= 0 || l.Mb >= q.SizeMb))
+            .OrderBy(l => l.Seconds ?? double.MaxValue).ThenBy(l => l.Mb).FirstOrDefault();
+        return bigger is null ? "" : " " + L.T("Or choose \"{0}\".", QuickMode.LimitLabel(bigger));
+    }
+
+    public static string Mb(double mb) => mb >= 1000
+        ? (mb / 1000).ToString("0.#", CultureInfo.CurrentCulture) + " GB"
+        : mb.ToString("0.#", CultureInfo.CurrentCulture) + " MB";
+
+    public static string Duration(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(Math.Round(seconds));
+        return t.TotalHours >= 1 ? (t.Minutes == 0 ? $"{(int)t.TotalHours} h" : $"{(int)t.TotalHours} h {t.Minutes:00} min")
+            : t.TotalMinutes >= 1 ? (t.Seconds == 0 ? $"{(int)t.TotalMinutes} min" : $"{(int)t.TotalMinutes} min {t.Seconds:00} s")
+            : $"{t.Seconds} s";
     }
 }

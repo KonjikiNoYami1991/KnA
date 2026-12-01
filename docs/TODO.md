@@ -143,6 +143,11 @@ the user provides or that may be redistributed; nothing scraped.
   and headless on the desktop. The official help pages of WhatsApp, Discord and YouTube could not be opened from the
   development container: WhatsApp's chat-video limit (64 MB, the lower of the reported 64 / 100 MB) and Discord's
   20 MB come from search results quoting them — check them against the pages and correct the JSON if needed.
+  Then, as the user asked: the length must fit too, for every destination (`QuickFit`, `QueueService.ApplyQuickFit`
+  after the analysis and after new settings: lower resolution down to 480p, then equal parts with "part N of M", or a
+  warning with a larger limit of the same app; `QuickChoice.Split`), Instagram and Facebook with length limits
+  (`QuickLimit.Seconds`). Their help pages could not be opened either: Reels 20 min, Stories 60 s, Facebook 4 GB /
+  240 min come from search results and disagree in places (noted in the JSON) — check them.
   Then the quality check (`QualityCheck`, `/api/jobs/{id}/quality`, `IEditorEngine.QualityCheckAsync`, a button under
   "Estimate the final size" on desktop and web): samples encoded as the job, reference rendered with x265 lossless
   before the encoder at the original size, VMAF (libvmaf: first input distorted, second reference — FFmpeg's

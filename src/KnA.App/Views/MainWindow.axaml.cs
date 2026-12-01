@@ -125,7 +125,7 @@ public partial class MainWindow : Window, IDialogService
         {
             var current = d.Limits.FirstOrDefault(l => l.Id == choice.Limit) ?? d.Limits[0];
             panel.Children.Add(Ui.Field("Account or way of sending",
-                Ui.Combo(d.Limits.Select(l => (l.Id, $"{L.T(l.Name)} ({(l.Mb >= 1000 ? (l.Mb / 1000).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture) + " GB" : l.Mb + " MB")})")), current.Id,
+                Ui.Combo(d.Limits.Select(l => (l.Id, QuickMode.LimitLabel(l))), current.Id,
                     id => { vm.SetQuick(vm.Queue.Settings.Quick with { Limit = id }); BuildQuickPanel(vm); })));
         }
         var size = new NumericUpDown
@@ -141,6 +141,14 @@ public partial class MainWindow : Window, IDialogService
             summary.Text = vm.QuickPlan?.Summary ?? "";
         };
         panel.Children.Add(Ui.Field("Maximum size (MB, optional)", size));
+        // Only a size limit can be too small for a long file.
+        if (d.Limits.Any(l => l.Mb <= 4000 || l.Seconds is > 0) || choice.MaxSizeMb is > 0)
+        {
+            var split = new CheckBox { Content = L.T("If it is too long for the size, cut it into parts"), IsChecked = choice.Split };
+            ToolTip.SetTip(split, L.T("Otherwise KnA lowers the resolution down to 480p, then only warns."));
+            split.IsCheckedChanged += (_, _) => vm.SetQuick(vm.Queue.Settings.Quick with { Split = split.IsChecked == true });
+            panel.Children.Add(split);
+        }
         panel.Children.Add(new Border
         {
             Child = summary, Padding = new Thickness(12, 10), CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1),
