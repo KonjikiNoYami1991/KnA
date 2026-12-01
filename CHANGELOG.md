@@ -4,6 +4,19 @@
 
 ### English
 
+**Quick mode and the "Pro" switch** (desktop and web)
+- **Quick mode**: drop the file, pick where it goes — WhatsApp, Telegram, Discord, YouTube, TV / media player,
+  archive — optionally the account (Discord free / Nitro Basic / Nitro, Telegram free / Premium, WhatsApp chat video /
+  document) and a maximum size, Start. KnA picks the GPU that makes the codec (the CPU when none does, 8-bit when the
+  GPU has no 10-bit), a container and codec the destination plays, the resolution worth sending at that size, and the
+  final size as the target (audio, subtitles and the container counted). A sentence says what it will do, and where
+  the limit comes from.
+- **The apps' limits are not hard-coded**: they live in `quick-destinations.json`, each with its source and the date it
+  was checked; KnA refreshes the file from the repository at most once a week (with "check for updates"), so a changed
+  limit is corrected without a new release. A broken or older file is ignored.
+- **"Pro" switch** in the top bar: quick mode hides the full editor (pencil, double click), the command and the encode
+  form; trim stays. A new install starts in quick mode; existing settings stay Pro. Kept per account on the web server.
+
 **User accounts on the web server** (replace the single shared password)
 - At the first start KnA asks to **create the administrator**; administrators create, edit, disable and remove the
   other accounts in Settings → Accounts, and can sign an account out on every device.
@@ -359,6 +372,21 @@
   (deploy/install-windows-server.ps1).
 
 ### Italiano
+
+**Modalità rapida e interruttore "Pro"** (desktop e web)
+- **Modalità rapida**: trascini il file, scegli dove va — WhatsApp, Telegram, Discord, YouTube, TV / media player,
+  archivio — se serve l'account (Discord gratuito / Nitro Basic / Nitro, Telegram gratuito / Premium, WhatsApp video in
+  chat / documento) e una dimensione massima, Avvia. KnA sceglie la GPU che produce il codec (la CPU se nessuna lo fa,
+  8 bit se la GPU non ha i 10 bit), un contenitore e un codec che la destinazione riproduce, la risoluzione che vale la
+  pena a quella dimensione e la dimensione finale come obiettivo (audio, sottotitoli e contenitore compresi). Una frase
+  dice cosa farà e da dove viene il limite.
+- **I limiti delle app non sono scritti nel codice**: stanno in `quick-destinations.json`, ognuno con la sua fonte e la
+  data in cui è stato verificato; KnA aggiorna il file dal repository al massimo una volta a settimana (con "controlla
+  aggiornamenti"), così un limite cambiato si corregge senza una nuova release. Un file rovinato o più vecchio viene
+  ignorato.
+- **Interruttore "Pro"** nella barra in alto: la modalità rapida nasconde l'editor completo (matita, doppio clic), il
+  comando e il modulo di codifica; il taglio resta. Una nuova installazione parte in modalità rapida; le impostazioni
+  esistenti restano Pro. Salvato per account nel server web.
 
 **Account utente nel server web** (al posto dell'unica password condivisa)
 - Al primo avvio KnA chiede di **creare l'amministratore**; gli amministratori creano, modificano, disattivano ed

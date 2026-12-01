@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -92,9 +93,67 @@ public partial class MainWindow : Window, IDialogService
         return null;
     }
 
-    /// <summary>Side panel: preset picker + wizard, then the shared settings form.</summary>
+    /// <summary>
+    /// Quick mode's side panel: where the file goes, the account (the app's limit), an optional maximum size, and a
+    /// sentence saying what KnA will do. Mirrors the web UI's #quick-panel.
+    /// </summary>
+    private void BuildDestinationPanel(MainViewModel vm)
+    {
+        vm.RefreshQuick();
+        var choice = vm.Queue.Settings.Quick;
+        var catalog = QuickMode.Catalog;
+        var d = QuickMode.Find(choice.Destination);
+        var grid = new UniformGrid { Columns = 3 };
+        foreach (var x in catalog.Destinations)
+        {
+            var b = new Button
+            {
+                Content = new TextBlock { Text = x.DisplayName, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontWeight = FontWeight.SemiBold, FontSize = 12.5 },
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(6, 10), MinHeight = 44,
+            };
+            if (x.Id == d.Id) b.Classes.Add("primary");
+            ToolTip.SetTip(b, x.DisplayDescription);
+            b.Click += (_, _) => { vm.SetQuick(choice with { Destination = x.Id, Limit = null }); BuildQuickPanel(vm); };
+            grid.Children.Add(b);
+        }
+        var panel = new StackPanel { Spacing = 10 };
+        panel.Children.Add(Ui.Muted(L.T("Where is it going?")));
+        panel.Children.Add(grid);
+        panel.Children.Add(Ui.Muted(d.DisplayDescription));
+        if (d.Limits.Count > 1)
+        {
+            var current = d.Limits.FirstOrDefault(l => l.Id == choice.Limit) ?? d.Limits[0];
+            panel.Children.Add(Ui.Field("Account or way of sending",
+                Ui.Combo(d.Limits.Select(l => (l.Id, $"{L.T(l.Name)} ({(l.Mb >= 1000 ? (l.Mb / 1000).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture) + " GB" : l.Mb + " MB")})")), current.Id,
+                    id => { vm.SetQuick(vm.Queue.Settings.Quick with { Limit = id }); BuildQuickPanel(vm); })));
+        }
+        var size = new NumericUpDown
+        {
+            Minimum = 0, Maximum = 10_000_000, Increment = 1, FormatString = "0", Watermark = L.T("no limit"),
+            Value = choice.MaxSizeMb is { } mb ? (decimal)mb : null, HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        var summary = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Text = vm.QuickPlan?.Summary ?? "" };
+        var source = Ui.Muted(QuickMode.LimitSource(vm.QuickPlan?.Limit) ?? "");
+        size.ValueChanged += (_, e) =>
+        {
+            vm.SetQuick(vm.Queue.Settings.Quick with { MaxSizeMb = e.NewValue is > 0 and var v ? (double)v : null });
+            summary.Text = vm.QuickPlan?.Summary ?? "";
+        };
+        panel.Children.Add(Ui.Field("Maximum size (MB, optional)", size));
+        panel.Children.Add(new Border
+        {
+            Child = summary, Padding = new Thickness(12, 10), CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1),
+            Background = new SolidColorBrush(Color.Parse("#1AF5C242")), BorderBrush = new SolidColorBrush(Color.Parse("#4DF5C242")),
+        });
+        panel.Children.Add(source);
+        QuickPanel.Content = panel;
+    }
+
+    /// <summary>Side panel: preset picker + wizard, then the shared settings form (Pro), or the destinations (quick mode).</summary>
     private void BuildQuickPanel(MainViewModel vm)
     {
+        if (!vm.IsPro) { BuildDestinationPanel(vm); return; }
         var presets = vm.Presets;
         var items = new List<(string?, string)> { (null, L.T("— custom —")) };
         items.AddRange(presets.Select(p => ((string?)p.Name, (p.BuiltIn ? "" : "★ ") + p.Name)));

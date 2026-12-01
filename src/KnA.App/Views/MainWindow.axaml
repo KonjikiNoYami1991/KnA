@@ -51,6 +51,8 @@
           <Button Command="{Binding PauseResumeCommand}" IsEnabled="{Binding IsRunning}" MinWidth="96">
             <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource IconPause}" /><TextBlock Text="{Binding PauseLabel}" /></StackPanel>
           </Button>
+          <ToggleSwitch IsChecked="{Binding IsPro}" OnContent="Pro" OffContent="Pro" VerticalAlignment="Center" Margin="4,0,0,0"
+                        ToolTip.Tip="{v:T 'Pro: the full editor, parameter pages and filters. Off: quick mode (where it goes, Start)'}" />
           <Button Command="{Binding ToggleThemeCommand}" ToolTip.Tip="{v:T 'Light / dark'}"><PathIcon Data="{StaticResource IconMoon}" /></Button>
           <Button Command="{Binding OpenSettingsCommand}" ToolTip.Tip="{v:T 'Settings'}"><PathIcon Data="{StaticResource IconGear}" /></Button>
         </StackPanel>
@@ -109,10 +111,10 @@
                         </Border>
                         <StackPanel Orientation="Horizontal" Spacing="0">
                           <Button Classes="ghost" Command="{Binding TrimCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Trim: keep only a part, cut openings and endings'}"><PathIcon Data="{StaticResource IconCut}" /></Button>
-                          <Button Classes="ghost" Command="{Binding EditCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Edit tracks, trim, filters, preview'}"><PathIcon Data="{StaticResource IconEdit}" /></Button>
+                          <Button Classes="ghost" IsVisible="{Binding IsPro}" Command="{Binding EditCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Edit tracks, trim, filters, preview'}"><PathIcon Data="{StaticResource IconEdit}" /></Button>
                           <Button Classes="ghost" Command="{Binding MoveUpCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Move up'}"><PathIcon Data="{StaticResource IconUp}" /></Button>
                           <Button Classes="ghost" Command="{Binding MoveDownCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Move down'}"><PathIcon Data="{StaticResource IconDown}" /></Button>
-                          <Button Classes="ghost" Command="{Binding ShowCommandCommand}" ToolTip.Tip="{v:T 'FFmpeg command'}"><PathIcon Data="{StaticResource IconTerm}" /></Button>
+                          <Button Classes="ghost" IsVisible="{Binding IsPro}" Command="{Binding ShowCommandCommand}" ToolTip.Tip="{v:T 'FFmpeg command'}"><PathIcon Data="{StaticResource IconTerm}" /></Button>
                           <Button Classes="ghost" Command="{Binding ShowLogCommand}" ToolTip.Tip="{v:T 'Log'}"><PathIcon Data="{StaticResource IconLog}" /></Button>
                           <Button Classes="ghost" Command="{Binding RetryCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Process again'}"><PathIcon Data="{StaticResource IconRedo}" /></Button>
                           <Button Classes="ghost" Command="{Binding RemoveCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Remove'}"><PathIcon Data="{StaticResource IconTrash}" /></Button>
@@ -179,7 +181,7 @@
               </Grid>
               <ContentControl x:Name="QuickPanel" />
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,4,0,0">
-                <Button Content="{v:T 'Save as default'}" Command="{Binding SaveDefaultsCommand}" />
+                <Button Content="{v:T 'Save as default'}" Command="{Binding SaveDefaultsCommand}" IsVisible="{Binding IsPro}" />
                 <Button Content="{Binding ApplyLabel}" Command="{Binding ApplyToSelectedCommand}" />
               </StackPanel>
             </StackPanel>

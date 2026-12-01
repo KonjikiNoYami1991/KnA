@@ -11,6 +11,9 @@ public sealed record UserSettings
     /// <summary>The defaults of the quick form.</summary>
     public JobSettings? Defaults { get; init; }
     public string? Theme { get; init; }
+    /// <summary>The account's own "Pro" / quick mode switch and quick-mode choice.</summary>
+    public bool? Pro { get; init; }
+    public QuickChoice? Quick { get; init; }
 }
 
 /// <summary>

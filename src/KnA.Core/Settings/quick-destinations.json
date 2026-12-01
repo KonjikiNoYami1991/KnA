@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "updated": "2026-12-01",
+  "notes": "Quick mode destinations. KnA ships this file and refreshes it from the repository's master branch (at most once a week), so a limit an app changes can be corrected without a new release. Sizes are decimal megabytes (1 MB = 1,000,000 bytes) as the apps state them; KnA aims below them. Each limit names the page it comes from and when it was checked.",
+  "destinations": [
+    {
+      "id": "whatsapp",
+      "name": "WhatsApp",
+      "description": "MP4, H.264 and stereo AAC: plays on every phone. Sent as a video WhatsApp compresses it again; sent as a document it arrives as it is.",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 720,
+      "quality": "Normal",
+      "limits": [
+        { "id": "video", "name": "Video in the chat", "mb": 64, "height": 720,
+          "source": "https://faq.whatsapp.com/", "checked": "2026-12-01",
+          "note": "Third-party summaries of WhatsApp's help pages report 64 MB or 100 MB for videos sent in a chat: KnA uses the lower one." },
+        { "id": "document", "name": "Sent as a document", "mb": 2000, "height": 1080,
+          "source": "https://faq.whatsapp.com/", "checked": "2026-12-01" }
+      ]
+    },
+    {
+      "id": "telegram",
+      "name": "Telegram",
+      "description": "MP4, H.264 and stereo AAC, streamable while it downloads.",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 1080,
+      "quality": "Normal",
+      "limits": [
+        { "id": "free", "name": "Free account", "mb": 2000,
+          "source": "https://telegram.org/blog/700-million-and-premium", "checked": "2026-12-01" },
+        { "id": "premium", "name": "Telegram Premium", "mb": 4000,
+          "source": "https://telegram.org/blog/700-million-and-premium", "checked": "2026-12-01" }
+      ]
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "description": "MP4, H.264 and stereo AAC: plays in the chat on every device.",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 1080,
+      "quality": "Normal",
+      "limits": [
+        { "id": "free", "name": "Free account", "mb": 20, "height": 720,
+          "source": "https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ", "checked": "2026-12-01",
+          "note": "Raised from 10 MB to 20 MB in August 2026." },
+        { "id": "nitro-basic", "name": "Nitro Basic", "mb": 50,
+          "source": "https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ", "checked": "2026-12-01" },
+        { "id": "nitro", "name": "Nitro", "mb": 500,
+          "source": "https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ", "checked": "2026-12-01" }
+      ]
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "description": "MP4, H.264 at high quality and the original resolution, as YouTube's upload recommendations ask: YouTube encodes it again, so a good source matters more than a small file.",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 0,
+      "quality": "VeryHigh",
+      "audioKbps": 384,
+      "limits": [
+        { "id": "upload", "name": "Upload", "mb": 256000,
+          "source": "https://support.google.com/youtube/answer/71673", "checked": "2026-12-01",
+          "note": "256 GB or 12 hours, whichever is less." }
+      ],
+      "source": "https://support.google.com/youtube/answer/1722171"
+    },
+    {
+      "id": "tv",
+      "name": "TV / media player",
+      "description": "MKV with HEVC (10-bit, HDR kept): for smart TVs, Plex, Jellyfin, Kodi. Audio and subtitle tracks are kept as they are.",
+      "profile": "UniversalMkv",
+      "codec": "HEVC",
+      "container": "mkv",
+      "height": 0,
+      "tenBit": true,
+      "quality": "High",
+      "subtitles": "Softsub",
+      "limits": []
+    },
+    {
+      "id": "archive",
+      "name": "Archive",
+      "description": "MKV with HEVC 10-bit at high quality and the original resolution, every audio and subtitle track kept: to keep the film and save space.",
+      "profile": "UniversalMkv",
+      "codec": "HEVC",
+      "container": "mkv",
+      "height": 0,
+      "tenBit": true,
+      "quality": "VeryHigh",
+      "subtitles": "Softsub",
+      "audio": "Copy",
+      "limits": []
+    }
+  ]
+}

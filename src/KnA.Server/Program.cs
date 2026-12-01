@@ -81,7 +81,11 @@ System.Text.Json.Nodes.JsonNode? SettingsFor(AppUser u)
         var mine = userData.SettingsOf(u.Id);
         if (mine.Defaults is { } d) o["defaults"] = System.Text.Json.JsonSerializer.SerializeToNode(d, SettingsStore.Json);
         if (mine.Theme is { } th) o["theme"] = th;
+        if (mine.Pro is { } pro) o["pro"] = pro;
+        if (mine.Quick is { } quick) o["quick"] = System.Text.Json.JsonSerializer.SerializeToNode(quick, SettingsStore.Json);
     }
+    // Settings written before quick mode existed stay Pro.
+    if (node is System.Text.Json.Nodes.JsonObject n && n["pro"] is null) n["pro"] = queue.Settings.IsPro;
     return node;
 }
 // A job the signed-in account may see and manage (users: their own; administrators: everybody's).
@@ -229,6 +233,18 @@ app.MapGet("/api/engine", () =>
         ai = ai with { ApiKey = null }, ocr = queue.Settings.Ocr,
     });
 });
+
+// ---------------------------------------------------------------- quick mode
+// The destinations (WhatsApp, Discord…) with their limits, and what KnA would do for a choice: the settings of the
+// encode on this server's hardware and a sentence saying so.
+app.MapGet("/api/quick", () => Results.Ok(QuickDto.Catalog(QuickMode.Catalog)));
+app.MapPost("/api/quick/plan", (QuickChoice choice, HttpContext ctx) =>
+{
+    var plan = QuickMode.Build(choice, queue.Settings.Capabilities, DefaultsFor(ctx.CurrentUser()));
+    return Results.Ok(new { settings = plan.Settings, summary = plan.Summary, sizeMb = plan.SizeMb, limitSource = QuickMode.LimitSource(plan.Limit) });
+});
+// Corrected limits come from the repository's copy of the file (at most once a week), without a new release.
+_ = Task.Run(() => QuickMode.RefreshAsync(store.DataDirectory));
 
 // ---------------------------------------------------------------- state, i18n & events
 app.MapGet("/api/state", (HttpContext ctx) =>
@@ -1019,6 +1035,8 @@ app.MapPut("/api/settings", (SettingsUpdate u, HttpContext ctx) =>
         var mine = userData.SettingsOf(user.Id);
         if (u.Defaults is not null) mine = mine with { Defaults = u.Defaults };
         if (u.Theme is not null) mine = mine with { Theme = u.Theme };
+        if (u.Pro is { } upro) mine = mine with { Pro = upro };
+        if (u.Quick is not null) mine = mine with { Quick = u.Quick };
         userData.SaveSettings(user.Id, mine);
         return Results.Ok(new { settings = SettingsFor(user), tools = Mapping.Tools(queue), advancedAllowed = false });
     }
@@ -1033,6 +1051,8 @@ app.MapPut("/api/settings", (SettingsUpdate u, HttpContext ctx) =>
     if (u.PostAction is { } pa) s.PostAction = powerActionsAllowed ? pa : PostQueueAction.Nothing;
     if (u.FolderExtensions is not null) s.FolderExtensions = u.FolderExtensions;
     if (u.Theme is not null) s.Theme = u.Theme;
+    if (u.Pro is { } pro) s.Pro = pro;
+    if (u.Quick is not null) s.Quick = u.Quick;
     if (u.CheckUpdatesOnStart is { } cu) s.CheckUpdatesOnStart = cu;
     if (u.AutoInstallUpdates is { } ai2) s.AutoInstallUpdates = ai2;
     if (u.Language is { } lg) s.Language = lg is "it" or "en" ? lg : "Auto";

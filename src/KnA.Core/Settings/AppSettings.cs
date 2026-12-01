@@ -77,6 +77,14 @@ public sealed class AppSettings
     public string AfterQueueCommand { get; set; } = "";
     /// <summary>"System", "Light" or "Dark".</summary>
     public string Theme { get; set; } = "System";
+    /// <summary>
+    /// "Pro" mode: the full editor, parameter pages and filter catalogue. Off = quick mode (destination, optional
+    /// maximum size, Start). Null = settings written before quick mode existed: they stay Pro; a new install starts quick.
+    /// </summary>
+    public bool? Pro { get; set; }
+    [JsonIgnore] public bool IsPro => Pro ?? true;
+    /// <summary>Quick mode's last choice (destination, limit, maximum size).</summary>
+    public QuickChoice Quick { get; set; } = new();
     public List<string> FolderExtensions { get; set; } = [.. MediaExtensions.Video];
     /// <summary>Blu-ray / DVD: queue every title longer than <see cref="DiscMinMinutes"/> (episodes) instead of the main one only.</summary>
     public bool DiscAllTitles { get; set; } = true;
@@ -165,7 +173,8 @@ public sealed class SettingsStore
             // Keep the broken file for inspection instead of silently losing it.
             try { File.Copy(SettingsPath, SettingsPath + $".broken-{DateTime.Now:yyyyMMddHHmmss}", overwrite: true); } catch (IOException) { }
         }
-        return new AppSettings();
+        // A new install starts in quick mode; the full editor is one switch away ("Pro").
+        return new AppSettings { Pro = false };
     }
 
     /// <summary>Keeps the newest <paramref name="keep"/> job logs.</summary>

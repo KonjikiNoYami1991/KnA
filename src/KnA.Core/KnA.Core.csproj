@@ -9,6 +9,10 @@
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Quick mode's destinations and their size limits (refreshed from the repository, see QuickMode). -->
+    <EmbeddedResource Include="Settings/quick-destinations.json" LogicalName="KnA.Core.Settings.quick-destinations.json" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="KnA.Core.Tests" />
   </ItemGroup>
 </Project>

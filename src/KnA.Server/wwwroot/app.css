@@ -577,3 +577,20 @@ fieldset.adv-lock { border: 0; padding: 0; margin: 0; min-width: 0; opacity: .65
 .ba-pics figure { margin: 0; }
 .ba-pics img { width: 100%; border-radius: 6px; display: block; }
 .ba-pics .err { color: var(--err); }
+
+/* ---------- quick mode / Pro switch */
+.pro-toggle { gap: 8px; }
+.pro-toggle .switch { width: 28px; height: 16px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); position: relative; transition: background .15s; }
+.pro-toggle .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); transition: left .15s, background .15s; }
+.pro-toggle[aria-pressed="true"] .switch { background: var(--accent-grad); border-color: transparent; }
+.pro-toggle[aria-pressed="true"] .switch::after { left: 14px; background: var(--on-accent); }
+body.quick .pro-only, body.quick .job [data-a="edit"], body.quick .job [data-a="cmd"] { display: none !important; }
+#quick-panel { display: flex; flex-direction: column; gap: 10px; }
+.dest-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dest-grid button {
+  font: inherit; color: var(--text); cursor: pointer; padding: 10px 6px; border-radius: 11px;
+  background: var(--surface-2); border: 1px solid var(--border); font-weight: 600; font-size: 12.5px;
+}
+.dest-grid button:hover { border-color: color-mix(in srgb, var(--accent-2) 55%, var(--border)); }
+.dest-grid button.on { background: var(--accent-grad); color: var(--on-accent); border-color: transparent; }
+.quick-summary { padding: 10px 12px; border-radius: 11px; background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); font-size: 12.5px; }
