@@ -122,8 +122,8 @@ Il wizard chiede:
 
 Cosa installa:
 
-- il pacchetto server completo dell'ultima release di KnA in `/opt/kna` (niente .NET SDK, nessuna compilazione; dalla 3.3
-  contiene già FFmpeg, fdkaac e gli encoder GPU, che quindi non vengono scaricati a parte);
+- il pacchetto server completo dell'ultima release di KnA in `/opt/kna` (niente .NET SDK, nessuna compilazione; dalla 3.3,
+  non ancora rilasciata, contiene già FFmpeg, fdkaac e gli encoder GPU, che quindi non vengono scaricati a parte);
 - font, Vulkan (Mesa, compreso il ripiego su CPU) e `vainfo`;
 - Intel: il media driver (abilitando *non-free* su Debian / *multiverse* su Ubuntu se serve) e oneVPL; AMD: Mesa VA-API;
 - FFmpeg: di base KnA scarica da sé l'ultima build statica, poi la aggiorna da *Impostazioni → Aggiornamenti e componenti*.

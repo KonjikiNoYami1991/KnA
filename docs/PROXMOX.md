@@ -116,8 +116,8 @@ the FFmpeg build, the optional components and, if you want, the uid/gid of the s
 
 What it installs:
 
-- the complete server package of the newest KnA release in `/opt/kna` (no .NET SDK, nothing is compiled; from 3.3
-  it already contains FFmpeg, fdkaac and the GPU encoders, so nothing else is downloaded for them);
+- the complete server package of the newest KnA release in `/opt/kna` (no .NET SDK, nothing is compiled; from 3.3,
+  not released yet, it already contains FFmpeg, fdkaac and the GPU encoders, so nothing else is downloaded for them);
 - fonts, Vulkan (Mesa, including the CPU fallback) and `vainfo`;
 - Intel: the media driver (enabling Debian *non-free* / Ubuntu *multiverse* when needed) and oneVPL; AMD: Mesa VA-API;
 - FFmpeg: by default KnA downloads the newest static build itself (*Settings → Updates & components* updates it later);
