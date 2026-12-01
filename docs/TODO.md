@@ -123,11 +123,18 @@ user's machines are available.
 
 ## 6. Theme: Golden Darkness (last of the queue)
 
-A UI theme dedicated to Golden Darkness (Yami) from *To LOVE-Ru*: colours from the character (black, gold, deep red),
+Done (see "Done" below) as a theme of its own, colours only, as the user asked ("un tema a parte, anche senza sfondi").
+Still possible later: background pictures, only ones the user provides or that may be redistributed.
+
+The original request: a UI theme dedicated to Golden Darkness (Yami) from *To LOVE-Ru*: colours from the character (black, gold, deep red),
 suitable backgrounds, desktop and web, next to the current light/dark themes. Mind the artwork's rights: use images
 the user provides or that may be redistributed; nothing scraped.
 
 ## Done (details in CHANGELOG)
+
+- Golden Darkness theme (point 6): "GoldenDarkness" next to System / Light / Dark — desktop `App.GoldenDarkness`
+  (a ThemeVariant built on Dark, its own ThemeDictionary, keyed with x:Static), web `data-theme="golden"`; black, gold
+  and crimson, no pictures. Checked headless on the desktop and in Chromium (desktop and phone width).
 
 - Quick mode and the "Pro" switch (point 4): `QuickMode` with `quick-destinations.json` (WhatsApp, Telegram, Discord,
   YouTube, TV, archive; each limit with its source and check date; refreshed weekly from the repository's master

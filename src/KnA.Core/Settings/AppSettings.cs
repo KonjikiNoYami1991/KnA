@@ -75,7 +75,7 @@ public sealed class AppSettings
     public string AfterJobCommand { get; set; } = "";
     /// <summary>Command run when the queue has finished ({done}, {failed}); empty = none.</summary>
     public string AfterQueueCommand { get; set; } = "";
-    /// <summary>"System", "Light" or "Dark".</summary>
+    /// <summary>"System", "Light", "Dark" or "GoldenDarkness" (black, gold and crimson, built on the dark theme).</summary>
     public string Theme { get; set; } = "System";
     /// <summary>
     /// "Pro" mode: the full editor, parameter pages and filter catalogue. Off = quick mode (destination, optional

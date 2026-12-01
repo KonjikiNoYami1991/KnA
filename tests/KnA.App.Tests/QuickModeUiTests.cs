@@ -63,4 +63,28 @@ public class QuickModeUiTests
         w.Close();
         queue.Dispose();
     }
+
+    [AvaloniaFact]
+    public async Task Golden_darkness_is_a_theme_of_its_own_built_on_the_dark_one()
+    {
+        var data = Directory.CreateTempSubdirectory("kna-golden-").FullName;
+        var queue = new QueueService(new SettingsStore(data), restoreQueue: false);
+        var vm = new MainViewModel(queue);
+        var w = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
+        vm.Dialogs = w;
+        w.Show();
+        App.ApplyTheme("GoldenDarkness");
+        await Pump(500);
+        var app = Avalonia.Application.Current!;
+        Assert.Equal(App.GoldenDarkness, app.ActualThemeVariant);
+        Assert.True(app.TryFindResource("CardBackground", app.ActualThemeVariant, out var card));
+        Assert.Equal(Avalonia.Media.Color.Parse("#130D10"), ((Avalonia.Media.ISolidColorBrush)card!).Color);
+        Shot(w, "app-11-golden-darkness.png");
+        // The light/dark button counts it as dark: the next one is light.
+        vm.ToggleThemeCommand.Execute(null);
+        Assert.Equal("Light", queue.Settings.Theme);
+        App.ApplyTheme("Dark");
+        w.Close();
+        queue.Dispose();
+    }
 }

@@ -637,7 +637,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void ToggleTheme()
     {
         var actual = Avalonia.Application.Current?.ActualThemeVariant;
-        var next = actual == Avalonia.Styling.ThemeVariant.Dark ? "Light" : "Dark";
+        var next = actual == Avalonia.Styling.ThemeVariant.Dark || actual == App.GoldenDarkness ? "Light" : "Dark";
         Queue.Settings.Theme = next;
         Queue.SaveSettings();
         App.ApplyTheme(next);

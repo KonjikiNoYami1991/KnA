@@ -4,6 +4,10 @@
 
 ### English
 
+**Golden Darkness theme** (desktop and web)
+- A theme of its own next to System / Light / Dark (Settings → Theme): black, gold and deep crimson, built on the dark
+  theme. Colours only — it needs no picture; the light/dark button counts it as dark.
+
 **Quick mode and the "Pro" switch** (desktop and web)
 - **Quick mode**: drop the file, pick where it goes — WhatsApp, Telegram, Discord, YouTube, TV / media player,
   archive — optionally the account (Discord free / Nitro Basic / Nitro, Telegram free / Premium, WhatsApp chat video /
@@ -379,6 +383,10 @@
   (deploy/install-windows-server.ps1).
 
 ### Italiano
+
+**Tema Golden Darkness** (desktop e web)
+- Un tema a sé accanto a Sistema / Chiaro / Scuro (Impostazioni → Tema): nero, oro e cremisi, costruito sul tema scuro.
+  Solo colori — non ha bisogno di immagini; il pulsante chiaro/scuro lo considera scuro.
 
 **Modalità rapida e interruttore "Pro"** (desktop e web)
 - **Modalità rapida**: trascini il file, scegli dove va — WhatsApp, Telegram, Discord, YouTube, TV / media player,

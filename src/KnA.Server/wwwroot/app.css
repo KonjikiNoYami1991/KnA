@@ -33,8 +33,42 @@
   --shadow: 0 10px 30px rgba(40,25,10,.10);
   color-scheme: light;
 }
+/* Golden Darkness: a theme of its own — black, gold and deep crimson. Colours only: it needs no picture (a background
+   image, when one is given, goes on top of the same colours). */
+:root[data-theme="golden"] {
+  --bg: #070509;
+  --bg-2: #0d090c;
+  --surface: #130d10;
+  --surface-2: #1c1317;
+  --border: #4e2027;
+  --text: #f7ecd4;
+  --muted: #b39d7f;
+  --accent: #f0c552;
+  --accent-2: #b3202e;
+  --on-accent: #1a0d05;
+  --accent-grad: linear-gradient(135deg, #f6d16f, #d9a238);
+  --crimson: #c22636;
+  --ok: #46c98b;
+  --warn: #f0c552;
+  --err: #ef5350;
+  --info: #d9a238;
+  --shadow: 0 12px 34px rgba(0,0,0,.55), 0 0 0 1px rgba(194,38,54,.06);
+  color-scheme: dark;
+}
+:root[data-theme="golden"] body {
+  background:
+    radial-gradient(1100px 520px at 88% -12%, rgba(179,32,46,.22), transparent 70%),
+    radial-gradient(900px 460px at -8% 4%, rgba(240,197,82,.12), transparent 70%),
+    linear-gradient(180deg, #0a0609, #070509 60%);
+  background-attachment: fixed;
+}
+:root[data-theme="golden"] .card,
+:root[data-theme="golden"] .job { border-top-color: rgba(194,38,54,.35); }
+:root[data-theme="golden"] .btn:hover:not(:disabled) { border-color: var(--crimson); }
+:root[data-theme="golden"] .job.selected { box-shadow: 0 0 0 1px var(--accent), 0 0 22px rgba(194,38,54,.25); }
+:root[data-theme="golden"] h2 { color: #f3d68a; }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
+  :root:not([data-theme="dark"]):not([data-theme="golden"]) {
     --bg: #f4f5fa; --bg-2: #eceef6; --surface: #ffffff; --surface-2: #f3f4f9; --border: #dde1ec;
     --text: #1c1722; --muted: #6a6275; --accent: #c8901a; --accent-2: #a8621a; --shadow: 0 10px 30px rgba(40,25,10,.10); color-scheme: light;
   }

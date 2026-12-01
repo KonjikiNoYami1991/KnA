@@ -146,7 +146,7 @@ public sealed class SettingsWindow : Window
             Ui.Columns(
                 Ui.Field("Language", Ui.Combo(new[] { ("Auto", L.T("Automatic")), ("it", "Italiano"), ("en", "English") }, _language, v => _language = v),
                     L.T("Automatic = Italian on Italian systems/browsers, English otherwise.") + " " + L.T("Restart KnA to apply the language.")),
-                Ui.Field("Theme", Ui.Combo(new[] { ("System", L.T("Same as the system")), ("Light", L.T("Light theme")), ("Dark", L.T("Dark theme")) }, _theme, v => _theme = v))),
+                Ui.Field("Theme", Ui.Combo(new[] { ("System", L.T("Same as the system")), ("Light", L.T("Light theme")), ("Dark", L.T("Dark theme")), ("GoldenDarkness", L.T("Golden Darkness (black, gold and crimson)")) }, _theme, v => _theme = v))),
             Ui.Toggle(L.T("Check for updates at startup"), _checkUpdates, v => _checkUpdates = v),
             Ui.Toggle(L.T("Install updates by themselves"), _autoInstall, v => _autoInstall = v),
             Ui.Muted(AppUpdater.CheckPermission() is { CanInstall: false } np

@@ -58,11 +58,15 @@ public partial class App : Application
         else if (a.Start && vm.Queue.Tools is not null && !vm.Queue.IsRunning) vm.Queue.Start();
     }
 
+    /// <summary>Golden Darkness: a theme of its own (black, gold, deep crimson), built on the dark one.</summary>
+    public static readonly ThemeVariant GoldenDarkness = new("GoldenDarkness", ThemeVariant.Dark);
+
     public static void ApplyTheme(string theme)
     {
         if (Current is null) return;
         Current.RequestedThemeVariant = theme switch
         {
+            "GoldenDarkness" => GoldenDarkness,
             "Light" => ThemeVariant.Light,
             "Dark" => ThemeVariant.Dark,
             _ => ThemeVariant.Default,

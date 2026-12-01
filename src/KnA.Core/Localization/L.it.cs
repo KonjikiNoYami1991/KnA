@@ -2405,5 +2405,7 @@ public static partial class L
         ["Sample {0} of {1}: comparing…"] = "Campione {0} di {1}: confronto…",
         ["The reference sample could not be read."] = "Non riesco a leggere il campione di riferimento.",
         ["The comparison gave no result."] = "Il confronto non ha dato risultati.",
+        // ------------------------------------------------------------ Golden Darkness theme
+        ["Golden Darkness (black, gold and crimson)"] = "Golden Darkness (nero, oro e cremisi)",
     };
 }
