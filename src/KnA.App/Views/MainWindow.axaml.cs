@@ -144,7 +144,7 @@ public partial class MainWindow : Window, IDialogService
         // Only a size limit can be too small for a long file.
         if (d.Limits.Any(l => l.Mb <= 4000 || l.Seconds is > 0) || choice.MaxSizeMb is > 0)
         {
-            var split = new CheckBox { Content = L.T("If it is too long for the size, cut it into parts"), IsChecked = choice.Split };
+            var split = new CheckBox { Content = L.T("If it is too long for the limit, cut it into parts"), IsChecked = choice.Split };
             ToolTip.SetTip(split, L.T("Otherwise KnA lowers the resolution down to 480p, then only warns."));
             split.IsCheckedChanged += (_, _) => vm.SetQuick(vm.Queue.Settings.Quick with { Split = split.IsChecked == true });
             panel.Children.Add(split);

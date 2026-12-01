@@ -163,6 +163,75 @@
       ]
     },
     {
+      "id": "tiktok",
+      "name": "TikTok",
+      "description": "MP4, H.264 and stereo AAC, as TikTok asks. From the phone app the file must be small: KnA fits it in.",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 1080,
+      "quality": "High",
+      "limits": [
+        {
+          "id": "iphone",
+          "name": "App on iPhone",
+          "mb": 287,
+          "seconds": 600,
+          "source": "https://support.tiktok.com/",
+          "checked": "2026-12-01",
+          "note": "287 MB and 10 minutes as reported by third-party guides; some accounts may upload up to 60 minutes."
+        },
+        {
+          "id": "android",
+          "name": "App on Android",
+          "mb": 72,
+          "seconds": 600,
+          "source": "https://support.tiktok.com/",
+          "checked": "2026-12-01",
+          "note": "72 MB and 10 minutes as reported by third-party guides; some accounts may upload up to 60 minutes."
+        },
+        {
+          "id": "web",
+          "name": "From the computer (web)",
+          "mb": 4000,
+          "seconds": 1800,
+          "source": "https://support.tiktok.com/",
+          "checked": "2026-12-01",
+          "note": "Reported between 2 and 10 GB and between 30 and 60 minutes depending on the account: KnA uses 30 minutes."
+        }
+      ]
+    },
+    {
+      "id": "x",
+      "name": "X (Twitter)",
+      "description": "MP4, H.264 and stereo AAC, as X asks.",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 1080,
+      "quality": "High",
+      "limits": [
+        {
+          "id": "free",
+          "name": "Free account",
+          "mb": 512,
+          "seconds": 140,
+          "source": "https://help.x.com/",
+          "checked": "2026-12-01",
+          "note": "140 seconds and 512 MB, as most guides report."
+        },
+        {
+          "id": "premium",
+          "name": "X Premium (web and iPhone)",
+          "mb": 16000,
+          "seconds": 14400,
+          "source": "https://help.x.com/",
+          "checked": "2026-12-01",
+          "note": "Reported as 4 hours and 16 GB on the web and iPhone (10 minutes on Android); other sources say 2 or 3 hours, or 8 GB."
+        }
+      ]
+    },
+    {
       "id": "youtube",
       "name": "YouTube",
       "description": "MP4, H.264 at high quality and the original resolution, as YouTube's upload recommendations ask: YouTube encodes it again, so a good source matters more than a small file.",
