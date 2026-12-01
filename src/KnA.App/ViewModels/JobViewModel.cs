@@ -29,6 +29,8 @@ public sealed partial class JobViewModel(QueueJob job, MainViewModel owner) : Ob
     /// <summary>A step whose progress cannot be measured is running (the bar moves without a percentage).</summary>
     [ObservableProperty] private bool _isIndeterminate;
     [ObservableProperty] private bool _canEdit = true;
+    /// <summary>"Pro" mode: the full editor and the command are offered (quick mode keeps them hidden).</summary>
+    [ObservableProperty] private bool _isPro = owner.IsPro;
 
     partial void OnIsSelectedChanged(bool value) => owner.OnSelectionChanged();
 

@@ -88,6 +88,58 @@ $("#btn-apply-sel").onclick = guard(async () => {
   toast(t("Updated {0} file(s)", state.selected.size), "ok");
 });
 
+// ---------------------------------------------------------------- quick mode / Pro switch
+// Quick mode: where the file goes (and optionally a maximum size), Start. The server says what it will do (its GPU,
+// a codec the destination plays, the size); the full editor, parameter pages and filters wait behind "Pro".
+let quickCatalog = null, quickSaveTimer = 0, quickSizeTimer = 0;
+const isPro = () => state.settings?.pro !== false;
+function applyPro() {
+  const pro = isPro();
+  document.body.classList.toggle("quick", !pro);
+  $("#btn-pro").setAttribute("aria-pressed", String(pro));
+  $("#quick-panel").hidden = pro;
+}
+$("#btn-pro").onclick = guard(async () => {
+  const pro = !isPro();
+  state.settings.pro = pro;
+  applyPro();
+  if (pro) { state.form = cloneSettings(state.settings.defaults); renderForm(); }
+  else await renderQuick();
+  await api("PUT", "api/settings", { pro });
+});
+const quickChoice = () => ({ destination: "whatsapp", limit: null, maxSizeMb: null, ...(state.settings.quick ?? {}) });
+function setQuick(change) {
+  state.settings.quick = { ...quickChoice(), ...change };
+  renderQuick().catch(e => toast(e.message, "err"));
+  clearTimeout(quickSaveTimer);
+  quickSaveTimer = setTimeout(() => api("PUT", "api/settings", { quick: state.settings.quick }).catch(() => {}), 600);
+}
+const fmtMb = mb => mb >= 1000 ? (mb / 1000).toLocaleString() + " GB" : mb + " MB";
+async function renderQuick() {
+  quickCatalog ??= await api("GET", "api/quick");
+  const choice = quickChoice();
+  const d = quickCatalog.destinations.find(x => x.id === choice.destination) ?? quickCatalog.destinations[0];
+  $("#quick-dests").innerHTML = quickCatalog.destinations.map(x =>
+    `<button type="button" data-id="${esc(x.id)}" class="${x.id === d.id ? "on" : ""}" title="${esc(x.description)}">${esc(x.name)}</button>`).join("");
+  $$("#quick-dests button").forEach(b => { b.onclick = () => setQuick({ destination: b.dataset.id, limit: null }); });
+  $("#quick-desc").textContent = d.description;
+  $("#quick-limit-row").hidden = d.limits.length < 2;
+  fillSelect($("#quick-limit"), d.limits.map(l => ({ value: l.id, label: `${l.name} (${fmtMb(l.mb)})` })),
+    d.limits.some(l => l.id === choice.limit) ? choice.limit : d.limits[0]?.id ?? "");
+  $("#quick-limit").onchange = e => setQuick({ limit: e.target.value });
+  const size = $("#quick-size");
+  if (document.activeElement !== size) size.value = choice.maxSizeMb ?? "";
+  size.oninput = () => {
+    clearTimeout(quickSizeTimer);
+    quickSizeTimer = setTimeout(() => setQuick({ maxSizeMb: Number(size.value) > 0 ? Number(size.value) : null }), 450);
+  };
+  const plan = await post("api/quick/plan", { ...choice, destination: d.id });
+  state.form = { ...plan.settings, presetName: null };
+  $("#quick-summary").textContent = plan.summary;
+  $("#quick-source").textContent = plan.limitSource ?? "";
+  renderControls();
+}
+
 // ---------------------------------------------------------------- wizard
 // The questions come from the server (KnA.Core PresetWizard.Steps, same as the desktop wizard): only the ones that
 // apply to the earlier answers, then a summary of what the preset will do.
@@ -329,7 +381,8 @@ $("#jobs").addEventListener("click", guard(async e => {
 }));
 $("#jobs").addEventListener("dblclick", e => {
   const card = e.target.closest(".job");
-  if (card && !e.target.closest("button,input")) openEditor(card.dataset.id);
+  // Quick mode keeps the full editor behind "Pro".
+  if (card && isPro() && !e.target.closest("button,input")) openEditor(card.dataset.id);
 });
 
 $("#select-all").onchange = e => {
@@ -635,7 +688,9 @@ async function load(first = true) {
   $("#platform").textContent = `v${s.version} · ${s.platform}`;
   applyTheme(s.settings.theme ?? "System");
   $("#jobs").innerHTML = "";
+  applyPro();
   renderForm(); renderHardware(); renderQueue();
+  if (!isPro()) await renderQuick();
   if (first && !s.tools.ffmpeg) toast(t("FFmpeg not found — open Settings."), "err");
   if (first && s.settings.checkUpdatesOnStart && state.user?.isAdmin) checkUpdates(true);
 }

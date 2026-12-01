@@ -227,7 +227,21 @@ public sealed record SettingsUpdate(
     bool? DiscAllTitles = null, int? DiscMinMinutes = null, KnA.Core.Ai.AiSettings? Ai = null,
     HardwareDecoding? HardwareDecoding = null, bool? ResumableEncoding = null, string? AfterJobCommand = null, string? AfterQueueCommand = null,
     KnA.Core.Queue.WorkLocation? WorkLocation = null, bool? AutoInstallUpdates = null, bool? VapourSynthForEncodes = null,
-    int? OutboxDays = null, int? OutboxQuotaGb = null);
+    int? OutboxDays = null, int? OutboxQuotaGb = null, bool? Pro = null, KnA.Core.Settings.QuickChoice? Quick = null);
+
+/// <summary>Quick mode's destinations as the web UI shows them (names and texts translated).</summary>
+public static class QuickDto
+{
+    public static object Catalog(KnA.Core.Settings.QuickCatalog c) => new
+    {
+        c.Updated,
+        destinations = c.Destinations.Select(d => new
+        {
+            d.Id, name = d.DisplayName, description = d.DisplayDescription,
+            limits = d.Limits.Select(l => new { l.Id, name = KnA.Core.Localization.L.T(l.Name), l.Mb, source = KnA.Core.Settings.QuickMode.LimitSource(l), url = l.Source }),
+        }),
+    };
+}
 
 public sealed record PathsRequest(List<string> Paths);
 public sealed record RenameRequest(string Path, string Name);

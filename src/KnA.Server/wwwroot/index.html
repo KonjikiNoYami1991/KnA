@@ -82,6 +82,7 @@
     <button class="btn primary" id="btn-start"><svg><use href="#i-play"/></svg><span data-i18n>Start</span></button>
     <button class="btn" id="btn-pause" disabled><svg><use href="#i-pause"/></svg><span data-i18n>Pause</span></button>
     <button class="btn" id="btn-user" hidden><svg><use href="#i-user"/></svg><span id="user-name"></span></button>
+    <button class="btn pro-toggle" id="btn-pro" aria-pressed="false" data-i18n-title="Pro: the full editor, parameter pages and filters. Off: quick mode (where it goes, Start)"><span class="switch"></span><span>Pro</span></button>
     <button class="btn icon" id="btn-theme" data-i18n-title="Light / dark"><svg><use href="#i-moon"/></svg></button>
     <button class="btn icon" id="btn-settings" data-i18n-title="Settings"><svg><use href="#i-gear"/></svg><span class="dot-badge" id="update-badge" hidden></span></button>
   </div>
@@ -113,7 +114,16 @@
         <h2 data-i18n>Encode settings</h2>
         <span class="muted small" id="settings-target"></span>
       </div>
-      <div class="field">
+      <div id="quick-panel" hidden>
+        <span class="muted small" data-i18n>Where is it going?</span>
+        <div class="dest-grid" id="quick-dests"></div>
+        <p class="muted small" id="quick-desc"></p>
+        <label class="field" id="quick-limit-row"><span data-i18n>Account or way of sending</span><select id="quick-limit"></select></label>
+        <label class="field"><span data-i18n>Maximum size (MB, optional)</span><input id="quick-size" type="number" min="1" step="1" inputmode="numeric" data-i18n-ph="no limit"></label>
+        <div class="quick-summary" id="quick-summary"></div>
+        <p class="muted small" id="quick-source"></p>
+      </div>
+      <div class="field pro-only">
         <span data-i18n>Preset</span>
         <div class="row">
           <select id="f-preset"></select>
@@ -123,9 +133,9 @@
           <button class="btn icon sm" id="btn-delete-preset" data-i18n-title="Delete preset"><svg><use href="#i-trash"/></svg></button>
         </div>
       </div>
-      <div id="quick-form"></div>
+      <div id="quick-form" class="pro-only"></div>
       <div class="card-actions">
-        <button class="btn sm" id="btn-save-defaults" data-i18n>Save as default</button>
+        <button class="btn sm pro-only" id="btn-save-defaults" data-i18n>Save as default</button>
         <button class="btn sm accent" id="btn-apply-sel" disabled data-i18n>Apply to selected</button>
       </div>
     </section>

@@ -76,6 +76,45 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Raised when the side panel must reload <see cref="FormSettings"/> (preset picked, wizard).</summary>
     public event Action? FormReloaded;
 
+    // ------------------------------------------------------------------ quick mode / Pro switch
+
+    /// <summary>"Pro": the full editor, parameter pages and filter catalogue. Off: quick mode (destination, size, Start).</summary>
+    public bool IsPro
+    {
+        get => Queue.Settings.IsPro;
+        set { if (value != IsPro) SetPro(value); }
+    }
+
+    /// <summary>What quick mode will do with the current choice (shown under the destinations).</summary>
+    public QuickPlan? QuickPlan { get; private set; }
+
+    public void SetPro(bool pro)
+    {
+        Queue.Settings.Pro = pro;
+        Queue.SaveSettings();
+        foreach (var j in Jobs) j.IsPro = pro;
+        if (pro) FormSettings = Queue.Settings.Defaults;
+        else RefreshQuick();
+        OnPropertyChanged(nameof(IsPro));
+        FormReloaded?.Invoke();
+    }
+
+    /// <summary>Quick mode's choice changed: the settings for new files follow it (on the GPU of the machine that encodes).</summary>
+    public void SetQuick(QuickChoice choice)
+    {
+        Queue.Settings.Quick = choice;
+        Queue.SaveSettings();
+        RefreshQuick();
+    }
+
+    /// <summary>Builds quick mode's settings for the machine that encodes (this computer, or the server in client mode).</summary>
+    public void RefreshQuick()
+    {
+        if (IsPro) return;
+        QuickPlan = KnA.Core.Settings.QuickMode.Build(Queue.Settings.Quick, Editor.Capabilities, Queue.Settings.Defaults);
+        FormSettings = QuickPlan.Settings;
+    }
+
     public MainViewModel(QueueService queue)
     {
         Queue = queue;
@@ -89,6 +128,8 @@ public sealed partial class MainViewModel : ObservableObject
         Jobs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
 
         FormSettings = queue.Settings.Defaults;
+        KnA.Core.Settings.QuickMode.LoadCached(queue.Store.DataDirectory);
+        RefreshQuick();
         Watch = new WatchFolderService(queue);
         RefreshHardware();
         // The test follows the machine: first start, a new GPU or driver, updated encoder programs.
@@ -572,6 +613,8 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task CheckUpdatesOnStartAsync()
     {
         var s = Queue.Settings;
+        // Quick mode's destinations: corrected limits come from the repository's copy (at most once a week).
+        if (s.CheckUpdatesOnStart) _ = Task.Run(() => KnA.Core.Settings.QuickMode.RefreshAsync(Queue.Store.DataDirectory));
         if (!s.CheckUpdatesOnStart || s.LastUpdateCheck is { } last && DateTimeOffset.Now - last < TimeSpan.FromHours(20)) return;
         try
         {

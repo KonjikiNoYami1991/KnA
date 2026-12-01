@@ -75,6 +75,8 @@ Done (see "Done" below).
 
 ## 4. Quick use first, "Pro" for the rest
 
+Quick mode and the global "Pro" switch: done (see "Done" below). Still open: the quality check.
+
 Users often just want something fast ("compress this for WhatsApp, done"), but KnA must also have a Pro side that can
 one day match StaxRip (which doesn't exist for Linux/macOS; there the reference is Hybrid).
 
@@ -124,6 +126,14 @@ suitable backgrounds, desktop and web, next to the current light/dark themes. Mi
 the user provides or that may be redistributed; nothing scraped.
 
 ## Done (details in CHANGELOG)
+
+- Quick mode and the "Pro" switch (point 4): `QuickMode` with `quick-destinations.json` (WhatsApp, Telegram, Discord,
+  YouTube, TV, archive; each limit with its source and check date; refreshed weekly from the repository's master
+  branch, newer file wins), `/api/quick` and `/api/quick/plan`, `AppSettings.Pro` / `Quick` (per account on the server),
+  desktop side panel and top-bar switch, web `#quick-panel` and `#btn-pro`. Checked in Chromium (Italian, both modes)
+  and headless on the desktop. The official help pages of WhatsApp, Discord and YouTube could not be opened from the
+  development container: WhatsApp's chat-video limit (64 MB, the lower of the reported 64 / 100 MB) and Discord's
+  20 MB come from search results quoting them — check them against the pages and correct the JSON if needed.
 
 - Desktop app on a KnA server, fifth part (point 2 finished): **streaming mode** — `/api/space`, `TransferPlanner`
   (Automatic / Whole upload / Streaming, desktop Settings → KnA server and the web upload dialog), `StreamRelay` (the
