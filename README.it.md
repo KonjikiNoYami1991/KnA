@@ -362,7 +362,10 @@ Si aggiorna con `kna-update`. I due script, la modalità senza domande e i perme
 
 ### Server Windows (servizio)
 
-In un PowerShell da amministratore: scarica il pacchetto server, registra il servizio **KnA** (parte con Windows,
+In un PowerShell da amministratore. Una **procedura guidata** chiede, passo per passo, le cartelle dei video (scritte, o
+scelte in una finestra), la porta, la password e — per le cartelle del NAS — l'account di Windows con cui gira il
+servizio; elenca le GPU trovate (e dice quando una non ha il driver), mostra un riepilogo e non cambia nulla prima della
+conferma. Poi scarica il pacchetto server, registra il servizio **KnA** (parte con Windows,
 si riavvia dopo un crash) e apre nel firewall di Windows la porta web e la UDP 8585 (le app desktop che trovano il
 server, 3.3+). Rieseguilo per aggiornare o cambiare le impostazioni; `-Uninstall` rimuove il servizio e le regole del
 firewall.
@@ -372,7 +375,7 @@ irm https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/instal
 ```
 
 Con opzioni: salva lo script, poi `.\install-windows-server.ps1 -MediaRoots "D:\Video;\\nas\film" -Password "segreta"`.
-`-Password` è la password dell'amministratore dalla 3.3; fino alla 3.2.x protegge la pagina (qualsiasi nome utente), e lo
+Un parametro qualsiasi (o `-Unattended`) salta le domande. `-Password` è la password dell'amministratore dalla 3.3; fino alla 3.2.x protegge la pagina (qualsiasi nome utente), e lo
 script avvisa quando installa senza password una release senza account.
 Cartelle del NAS: usa percorsi UNC e `-ServiceUser "PC\nome"` (un servizio non vede le lettere di unità mappate).
 
