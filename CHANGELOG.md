@@ -16,7 +16,9 @@
   final size as the target (audio, subtitles and the container counted). A sentence says what it will do, and where
   the limit comes from.
 - **Instagram** (Reel, Story, feed post), **Facebook** (video / Reel, Story), **TikTok** (app on iPhone / Android, web),
-  **X** (free, Premium), **LinkedIn** (computer, app) and **Snapchat** (Story / Chat, Spotlight) as destinations, with their length
+  **X** (free, Premium), **LinkedIn** (computer, app), **Snapchat** (Story / Chat, Spotlight), **Pinterest** (app, web), **Threads**,
+  **Bluesky**, **Twitch** (Video Producer), **Signal** and **Email** (Gmail, Outlook: the Base64 growth counted) as
+  destinations, **grouped by category** in the picker (Messages, Social networks, Video and streaming, Home and archive), with their length
   limits next to the size ones.
 - **The length must fit too**: once a file is analysed KnA checks that it fits the limit with a watchable picture
   (its rule of thumb: about 0.045 bits per pixel per frame for H.264, less for HEVC / AV1). If not, it first lowers
@@ -405,8 +407,10 @@
   pena a quella dimensione e la dimensione finale come obiettivo (audio, sottotitoli e contenitore compresi). Una frase
   dice cosa farà e da dove viene il limite.
 - **Instagram** (Reel, Storia, post nel feed), **Facebook** (video / Reel, Storia), **TikTok** (app su iPhone /
-  Android, web), **X** (gratuito, Premium), **LinkedIn** (computer, app) e **Snapchat** (Storia / chat, Spotlight) come
-  destinazioni, con i limiti di
+  Android, web), **X** (gratuito, Premium), **LinkedIn** (computer, app), **Snapchat** (Storia / chat, Spotlight), **Pinterest** (app,
+  web), **Threads**, **Bluesky**, **Twitch** (Video Producer), **Signal** ed **Email** (Gmail, Outlook: contata la crescita
+  del Base64) come destinazioni, **raggruppate per categoria** (Messaggi, Social network, Video e streaming, Casa e
+  archivio), con i limiti di
   durata accanto a quelli di dimensione.
 - **Anche la durata deve starci**: quando il file è analizzato KnA controlla che stia nel limite con un'immagine
   guardabile (la sua regola pratica: circa 0,045 bit per pixel per fotogramma in H.264, meno per HEVC / AV1). Se non

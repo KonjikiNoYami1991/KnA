@@ -41,10 +41,20 @@ public sealed record QuickDestination
     public AudioCodec Audio { get; init; } = AudioCodec.Auto;
     public int? AudioKbps { get; init; }
     public string? Source { get; init; }
+    /// <summary>Group of the destination in the pickers ("messages", "social", "video", "home"); unknown = "Other".</summary>
+    public string? Category { get; init; }
     public List<QuickLimit> Limits { get; init; } = [];
 
     public string DisplayName => L.T(Name);
     public string DisplayDescription => L.T(Description);
+}
+
+/// <summary>A group of destinations in the pickers (Messages, Social networks…).</summary>
+public sealed record QuickCategory
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string DisplayName => L.T(Name);
 }
 
 /// <summary>The destinations file (shipped, refreshed from the repository).</summary>
@@ -53,7 +63,26 @@ public sealed record QuickCatalog
     public int Schema { get; init; }
     /// <summary>Date of the last change of the limits (yyyy-MM-dd): a newer file replaces an older one.</summary>
     public string Updated { get; init; } = "";
+    public List<QuickCategory> Categories { get; init; } = [];
     public List<QuickDestination> Destinations { get; init; } = [];
+
+    /// <summary>
+    /// The destinations grouped as the pickers show them, in the file's order of categories; destinations of a
+    /// category the file does not list go under "Other" at the end.
+    /// </summary>
+    public IReadOnlyList<(string Id, string Name, IReadOnlyList<QuickDestination> Destinations)> Groups()
+    {
+        var groups = new List<(string, string, IReadOnlyList<QuickDestination>)>();
+        foreach (var c in Categories)
+        {
+            var list = Destinations.Where(d => d.Category == c.Id).ToList();
+            if (list.Count > 0) groups.Add((c.Id, c.DisplayName, list));
+        }
+        var known = Categories.Select(c => c.Id).ToHashSet();
+        var other = Destinations.Where(d => d.Category is null || !known.Contains(d.Category)).ToList();
+        if (other.Count > 0) groups.Add(("other", L.T("Other"), other));
+        return groups;
+    }
 }
 
 /// <summary>What the user chose in quick mode (remembered between sessions).</summary>

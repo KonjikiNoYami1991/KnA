@@ -21,7 +21,15 @@ public sealed class QuickModeTests : IDisposable
     {
         var c = QuickMode.BuiltIn;
         Assert.Equal(QuickMode.CurrentSchema, c.Schema);
-        Assert.Equal(["whatsapp", "telegram", "discord", "instagram", "facebook", "tiktok", "x", "linkedin", "snapchat", "youtube", "tv", "archive"], c.Destinations.Select(d => d.Id));
+        Assert.Equal(["whatsapp", "telegram", "signal", "discord", "email", "instagram", "facebook", "tiktok", "x", "threads", "bluesky",
+            "linkedin", "snapchat", "pinterest", "youtube", "twitch", "tv", "archive"], c.Destinations.Select(d => d.Id));
+        // Every destination sits in a listed category; the pickers show them grouped, in the file's order.
+        Assert.Equal(["messages", "social", "video", "home"], c.Groups().Select(g => g.Id));
+        Assert.Equal(c.Destinations.Count, c.Groups().Sum(g => g.Destinations.Count));
+        Assert.All(c.Categories, k => Assert.True(L.ItalianTable.ContainsKey(k.Name), "Italian missing: " + k.Name));
+        // A category the program does not know (a newer file) still shows its destinations, under "Other".
+        var newer = c with { Destinations = [.. c.Destinations, c.Destinations[0] with { Id = "new", Category = "future" }] };
+        Assert.Equal("other", newer.Groups()[^1].Id);
         foreach (var d in c.Destinations)
         {
             Assert.True(L.ItalianTable.ContainsKey(d.Name), "Italian missing: " + d.Name);
@@ -223,6 +231,25 @@ public sealed class QuickFitTests
         var snap = QuickFit.Assess(Quick("snapchat", "spotlight"), Film(2.5), new JobEdit(), 128);
         Assert.Equal((QuickFitKind.Split, 3), (snap.Kind, snap.Parts));
         Assert.Contains("Story or Chat", snap.Message);
+    }
+
+    [Fact]
+    public void Email_pinterest_and_twitch_limits()
+    {
+        // An email attachment grows by a third: Gmail's 25 MB leaves about 18 MB of video.
+        var gmail = Quick("email", "gmail");
+        Assert.Equal(18, gmail.Quick!.SizeMb);
+        Assert.Equal(720, gmail.Resolution);
+        Assert.Equal(QuickFitKind.Fits, QuickFit.Assess(gmail, Film(1), new JobEdit(), 128).Kind);
+        Assert.NotEqual(QuickFitKind.Fits, QuickFit.Assess(gmail, Film(5), new JobEdit(), 128).Kind);
+        // Pinterest from the web: 100 MB and 5 minutes; from the app 2 GB is offered.
+        var pin = QuickFit.Assess(Quick("pinterest", "web"), Film(12), new JobEdit(), 128);
+        Assert.Equal(QuickFitKind.Split, pin.Kind);
+        Assert.Contains("Pin from the app", pin.Message);
+        // Twitch: 10 GB is no target and there is no length limit: quality decides, nothing to check.
+        var twitch = Quick("twitch", "upload");
+        Assert.Null(twitch.Quick);
+        Assert.Equal(QualityLevel.VeryHigh, twitch.Quality);
     }
 
     [Fact]

@@ -103,23 +103,31 @@ public partial class MainWindow : Window, IDialogService
         var choice = vm.Queue.Settings.Quick;
         var catalog = QuickMode.Catalog;
         var d = QuickMode.Find(choice.Destination);
-        var grid = new UniformGrid { Columns = 3 };
-        foreach (var x in catalog.Destinations)
+        // Grouped by category (Messages, Social networks, Video and streaming, Home and archive).
+        var groups = new StackPanel { Spacing = 8 };
+        foreach (var (_, groupName, members) in catalog.Groups())
         {
-            var b = new Button
+            var grid = new UniformGrid { Columns = 3 };
+            groups.Children.Add(new TextBlock { Text = groupName.ToUpperInvariant(), Classes = { "label" }, Margin = new Thickness(0, 2, 0, 0) });
+            groups.Children.Add(grid);
+            foreach (var x in members)
             {
-                Content = new TextBlock { Text = x.DisplayName, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontWeight = FontWeight.SemiBold, FontSize = 12.5 },
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(6, 10), MinHeight = 44,
-            };
-            if (x.Id == d.Id) b.Classes.Add("primary");
-            ToolTip.SetTip(b, x.DisplayDescription);
-            b.Click += (_, _) => { vm.SetQuick(choice with { Destination = x.Id, Limit = null }); BuildQuickPanel(vm); };
-            grid.Children.Add(b);
+                var b = new Button
+                {
+                    Content = new TextBlock { Text = x.DisplayName, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontWeight = FontWeight.SemiBold, FontSize = 12.5 },
+                    HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(6, 8), MinHeight = 38,
+                };
+                if (x.Id == d.Id) b.Classes.Add("primary");
+                ToolTip.SetTip(b, x.DisplayDescription);
+                b.Click += (_, _) => { vm.SetQuick(choice with { Destination = x.Id, Limit = null }); BuildQuickPanel(vm); };
+                grid.Children.Add(b);
+            }
         }
         var panel = new StackPanel { Spacing = 10 };
         panel.Children.Add(Ui.Muted(L.T("Where is it going?")));
-        panel.Children.Add(grid);
+        panel.Children.Add(groups);
         panel.Children.Add(Ui.Muted(d.DisplayDescription));
         if (d.Limits.Count > 1)
         {

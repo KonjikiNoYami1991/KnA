@@ -120,8 +120,13 @@ async function renderQuick() {
   quickCatalog ??= await api("GET", "api/quick");
   const choice = quickChoice();
   const d = quickCatalog.destinations.find(x => x.id === choice.destination) ?? quickCatalog.destinations[0];
-  $("#quick-dests").innerHTML = quickCatalog.destinations.map(x =>
-    `<button type="button" data-id="${esc(x.id)}" class="${x.id === d.id ? "on" : ""}" title="${esc(x.description)}">${esc(x.name)}</button>`).join("");
+  // Grouped by category (Messages, Social networks, Video and streaming, Home and archive).
+  const byId = new Map(quickCatalog.destinations.map(x => [x.id, x]));
+  $("#quick-dests").innerHTML = quickCatalog.groups.map(g => `<div class="dest-group">
+      <span class="dest-cat">${esc(g.name)}</span>
+      <div class="dest-grid">${g.destinations.map(id => byId.get(id)).filter(Boolean).map(x =>
+        `<button type="button" data-id="${esc(x.id)}" class="${x.id === d.id ? "on" : ""}" title="${esc(x.description)}">${esc(x.name)}</button>`).join("")}</div>
+    </div>`).join("");
   $$("#quick-dests button").forEach(b => { b.onclick = () => setQuick({ destination: b.dataset.id, limit: null }); });
   $("#quick-desc").textContent = d.description;
   $("#quick-limit-row").hidden = d.limits.length < 2;

@@ -2,11 +2,30 @@
   "schema": 1,
   "updated": "2026-12-01",
   "notes": "Quick mode destinations. KnA ships this file and refreshes it from the repository's master branch (at most once a week), so a limit an app changes can be corrected without a new release. Sizes are decimal megabytes (1 MB = 1,000,000 bytes) as the apps state them; \"seconds\" is the longest video the app takes there (longer files are cut into parts). KnA aims below both. Each limit names the page it comes from and when it was checked.",
+  "categories": [
+    {
+      "id": "messages",
+      "name": "Messages"
+    },
+    {
+      "id": "social",
+      "name": "Social networks"
+    },
+    {
+      "id": "video",
+      "name": "Video and streaming"
+    },
+    {
+      "id": "home",
+      "name": "Home and archive"
+    }
+  ],
   "destinations": [
     {
       "id": "whatsapp",
       "name": "WhatsApp",
       "description": "MP4, H.264 and stereo AAC: plays on every phone. Sent as a video WhatsApp compresses it again; sent as a document it arrives as it is.",
+      "category": "messages",
       "profile": "Streaming",
       "codec": "H264",
       "container": "mp4",
@@ -36,6 +55,7 @@
       "id": "telegram",
       "name": "Telegram",
       "description": "MP4, H.264 and stereo AAC, streamable while it downloads.",
+      "category": "messages",
       "profile": "Streaming",
       "codec": "H264",
       "container": "mp4",
@@ -59,9 +79,32 @@
       ]
     },
     {
+      "id": "signal",
+      "name": "Signal",
+      "description": "MP4, H.264 and stereo AAC: plays on every phone.",
+      "category": "messages",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 720,
+      "quality": "Normal",
+      "limits": [
+        {
+          "id": "attachment",
+          "name": "Attachment",
+          "mb": 100,
+          "height": 720,
+          "source": "https://support.signal.org/",
+          "checked": "2026-12-01",
+          "note": "About 100 MB as reported by third-party guides."
+        }
+      ]
+    },
+    {
       "id": "discord",
       "name": "Discord",
       "description": "MP4, H.264 and stereo AAC: plays in the chat on every device.",
+      "category": "messages",
       "profile": "Streaming",
       "codec": "H264",
       "container": "mp4",
@@ -94,9 +137,41 @@
       ]
     },
     {
+      "id": "email",
+      "name": "Email",
+      "description": "MP4, H.264 and stereo AAC. An attachment grows by about a third on its way (Base64), so KnA aims at what really fits.",
+      "category": "messages",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 720,
+      "quality": "Normal",
+      "limits": [
+        {
+          "id": "gmail",
+          "name": "Gmail",
+          "mb": 18,
+          "height": 720,
+          "source": "https://support.google.com/mail/",
+          "checked": "2026-12-01",
+          "note": "Gmail sends up to 25 MB; the attachment grows by about a third on the way, so about 18 MB of video fit."
+        },
+        {
+          "id": "outlook",
+          "name": "Outlook",
+          "mb": 15,
+          "height": 720,
+          "source": "https://support.microsoft.com/outlook",
+          "checked": "2026-12-01",
+          "note": "Outlook allows 20 MB (25 MB according to some sources); with the Base64 growth about 15 MB of video fit."
+        }
+      ]
+    },
+    {
       "id": "instagram",
       "name": "Instagram",
       "description": "MP4, H.264 and stereo AAC, as Instagram asks. Stories are cut into 60-second parts, as Instagram itself does.",
+      "category": "social",
       "profile": "Streaming",
       "codec": "H264",
       "container": "mp4",
@@ -136,6 +211,7 @@
       "id": "facebook",
       "name": "Facebook",
       "description": "MP4, H.264 and stereo AAC, as Facebook recommends. Stories are cut into 60-second parts.",
+      "category": "social",
       "profile": "Streaming",
       "codec": "H264",
       "container": "mp4",
@@ -166,6 +242,7 @@
       "id": "tiktok",
       "name": "TikTok",
       "description": "MP4, H.264 and stereo AAC, as TikTok asks. From the phone app the file must be small: KnA fits it in.",
+      "category": "social",
       "profile": "Streaming",
       "codec": "H264",
       "container": "mp4",
@@ -205,6 +282,7 @@
       "id": "x",
       "name": "X (Twitter)",
       "description": "MP4, H.264 and stereo AAC, as X asks.",
+      "category": "social",
       "profile": "Streaming",
       "codec": "H264",
       "container": "mp4",
@@ -232,9 +310,54 @@
       ]
     },
     {
+      "id": "threads",
+      "name": "Threads",
+      "description": "MP4, H.264 and stereo AAC, as Meta asks.",
+      "category": "social",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 1080,
+      "quality": "High",
+      "limits": [
+        {
+          "id": "post",
+          "name": "Post",
+          "mb": 1000,
+          "seconds": 300,
+          "source": "https://help.instagram.com/",
+          "checked": "2026-12-01",
+          "note": "5 minutes as several outlets report; the size limit is not published: KnA stays within 1 GB."
+        }
+      ]
+    },
+    {
+      "id": "bluesky",
+      "name": "Bluesky",
+      "description": "MP4, H.264 and stereo AAC.",
+      "category": "social",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 1080,
+      "quality": "High",
+      "limits": [
+        {
+          "id": "post",
+          "name": "Post",
+          "mb": 300,
+          "seconds": 600,
+          "source": "https://techcrunch.com/2026/08/26/bluesky-now-lets-you-upload-10-minute-long-videos/",
+          "checked": "2026-12-01",
+          "note": "10 minutes and 300 MB since August 2026."
+        }
+      ]
+    },
+    {
       "id": "linkedin",
       "name": "LinkedIn",
       "description": "MP4, H.264 and stereo AAC, as LinkedIn asks.",
+      "category": "social",
       "profile": "Streaming",
       "codec": "H264",
       "container": "mp4",
@@ -265,6 +388,7 @@
       "id": "snapchat",
       "name": "Snapchat",
       "description": "MP4, H.264 and stereo AAC: plays on every phone.",
+      "category": "social",
       "profile": "Streaming",
       "codec": "H264",
       "container": "mp4",
@@ -292,9 +416,41 @@
       ]
     },
     {
+      "id": "pinterest",
+      "name": "Pinterest",
+      "description": "MP4, H.264 and stereo AAC, as Pinterest asks.",
+      "category": "social",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 1080,
+      "quality": "High",
+      "limits": [
+        {
+          "id": "app",
+          "name": "Pin from the app",
+          "mb": 2000,
+          "seconds": 300,
+          "source": "https://help.pinterest.com/",
+          "checked": "2026-12-01",
+          "note": "2 GB from the app; 5 minutes for a normal Pin (15 minutes is the figure of the ads)."
+        },
+        {
+          "id": "web",
+          "name": "Pin from the computer (web)",
+          "mb": 100,
+          "seconds": 300,
+          "source": "https://help.pinterest.com/",
+          "checked": "2026-12-01",
+          "note": "100 MB from the web, as a guide quoting Pinterest Help reports; 5 minutes for a normal Pin."
+        }
+      ]
+    },
+    {
       "id": "youtube",
       "name": "YouTube",
       "description": "MP4, H.264 at high quality and the original resolution, as YouTube's upload recommendations ask: YouTube encodes it again, so a good source matters more than a small file.",
+      "category": "video",
       "profile": "Streaming",
       "codec": "H264",
       "container": "mp4",
@@ -314,9 +470,31 @@
       "source": "https://support.google.com/youtube/answer/1722171"
     },
     {
+      "id": "twitch",
+      "name": "Twitch",
+      "description": "MP4, H.264 and stereo AAC at high quality, for Video Producer uploads (Affiliates and Partners).",
+      "category": "video",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 0,
+      "quality": "VeryHigh",
+      "limits": [
+        {
+          "id": "upload",
+          "name": "Upload (Video Producer)",
+          "mb": 10000,
+          "source": "https://help.twitch.tv/s/article/video-on-demand",
+          "checked": "2026-12-01",
+          "note": "Reported as 10 GB (some guides say 20 GB); uploads and highlights share 100 hours of storage."
+        }
+      ]
+    },
+    {
       "id": "tv",
       "name": "TV / media player",
       "description": "MKV with HEVC (10-bit, HDR kept): for smart TVs, Plex, Jellyfin, Kodi. Audio and subtitle tracks are kept as they are.",
+      "category": "home",
       "profile": "UniversalMkv",
       "codec": "HEVC",
       "container": "mkv",
@@ -330,6 +508,7 @@
       "id": "archive",
       "name": "Archive",
       "description": "MKV with HEVC 10-bit at high quality and the original resolution, every audio and subtitle track kept: to keep the film and save space.",
+      "category": "home",
       "profile": "UniversalMkv",
       "codec": "HEVC",
       "container": "mkv",
