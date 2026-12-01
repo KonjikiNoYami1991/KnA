@@ -115,6 +115,13 @@ public sealed class RemoteEditorEngine(KnaClient client, string cacheDirectory, 
         throw new InvalidOperationException(r.TryGetProperty("text", out var t) ? t.GetString() : L.T("The server could not estimate the size."));
     }
 
+    public async Task<QualityReport> QualityCheckAsync(QueueJob job, JobSettings settings, JobEdit edit, CancellationToken ct = default)
+    {
+        var r = await client.SendJsonAsync<JsonElement>(HttpMethod.Post, $"api/jobs/{job.Id}/quality", new { settings, edit }, ct);
+        if (r.TryGetProperty("report", out var e) && e.ValueKind == JsonValueKind.Object) return e.Deserialize<QualityReport>(SettingsStore.Json)!;
+        throw new InvalidOperationException(r.TryGetProperty("text", out var t) ? t.GetString() : L.T("The comparison gave no result."));
+    }
+
     public Task<string> CommandAsync(QueueJob job, CancellationToken ct = default) => client.CommandAsync(job.Id, ct);
 
     public async Task<IReadOnlyList<string>> ExternalFilesAsync(IReadOnlyList<string> localPaths, IProgress<string>? status = null, CancellationToken ct = default)

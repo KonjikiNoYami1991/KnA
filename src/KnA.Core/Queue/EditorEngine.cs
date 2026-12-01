@@ -40,6 +40,8 @@ public interface IEditorEngine
     EncoderOverrides ExplicitRate(JobSettings settings, VideoStream? video, string container);
     SizeBudget? SizeBudget(QueueJob job, JobSettings settings, JobEdit edit);
     Task<SizeEstimate> EstimateSizeAsync(QueueJob job, JobSettings settings, JobEdit edit, CancellationToken ct = default);
+    /// <summary>Quality check (Pro): VMAF / SSIM of a few encoded seconds against the picture before the encoder.</summary>
+    Task<QualityReport> QualityCheckAsync(QueueJob job, JobSettings settings, JobEdit edit, CancellationToken ct = default);
     Task<string> CommandAsync(QueueJob job, CancellationToken ct = default);
     /// <summary>
     /// Files of this computer the job will use (subtitles, audio, fonts, attachments): their paths as the machine that
@@ -93,6 +95,8 @@ public sealed class LocalEditorEngine(QueueService queue) : IEditorEngine
     public SizeBudget? SizeBudget(QueueJob job, JobSettings settings, JobEdit edit) => queue.SizeBudget(job, settings, edit);
     public Task<SizeEstimate> EstimateSizeAsync(QueueJob job, JobSettings settings, JobEdit edit, CancellationToken ct = default) =>
         SizeEstimator.EstimateAsync(queue, job, settings, edit, ct: ct);
+    public Task<QualityReport> QualityCheckAsync(QueueJob job, JobSettings settings, JobEdit edit, CancellationToken ct = default) =>
+        QualityCheck.RunAsync(queue, job, settings, edit, ct: ct);
     public async Task<string> CommandAsync(QueueJob job, CancellationToken ct = default) => job.CommandLine ?? await queue.PreviewCommandAsync(job);
     public Task<IReadOnlyList<string>> ExternalFilesAsync(IReadOnlyList<string> localPaths, IProgress<string>? status = null, CancellationToken ct = default) =>
         Task.FromResult(localPaths);

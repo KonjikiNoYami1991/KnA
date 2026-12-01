@@ -718,7 +718,9 @@ async function renderVideo(body) {
         <div><div class="section"><p class="muted small">${esc(t("Source"))}: ${esc(streamInfo(tracks().find(x => x.kind === "video"))?.details ?? "")}</p>
           <button class="btn sm" data-a="cmd"><svg><use href="#i-term"/></svg><span>${esc(t("Encoder command"))}</span></button>
           <button class="btn sm" data-a="estimate">${esc(t("Estimate the final size"))}</button>
-          <p class="muted small" id="estimate">${esc(t("Encodes a few seconds in several places with these settings and predicts the final size."))}</p></div></div></div>`;
+          <p class="muted small" id="estimate">${esc(t("Encodes a few seconds in several places with these settings and predicts the final size."))}</p>
+          <button class="btn sm" data-a="quality">${esc(t("Check the quality"))}</button>
+          <p class="muted small" id="quality">${esc(t("Encodes a few seconds with these settings and compares them with the picture before the encoder (VMAF, or SSIM): a number to compare presets, quality levels, sizes and filters."))}</p></div></div></div>`;
       renderSettingsForm($("#rate-form", page), ed.settings, formOpts("videoRate"));
       return;
     }
@@ -743,6 +745,12 @@ async function renderVideo(body) {
       $("#estimate").textContent = t("Encoding samples…");
       const r = await api("POST", `api/jobs/${ed.id}/estimate`, { settings: ed.settings, edit: ed.edit });
       if ($("#estimate")) $("#estimate").textContent = r.text;
+    }
+    if (b.dataset.a === "quality") {
+      await saveNow();
+      $("#quality").textContent = t("Encoding and comparing samples…");
+      const r = await api("POST", `api/jobs/${ed.id}/quality`, { settings: ed.settings, edit: ed.edit });
+      if ($("#quality")) $("#quality").textContent = r.text;
     }
   });
   if (!encodes) return;

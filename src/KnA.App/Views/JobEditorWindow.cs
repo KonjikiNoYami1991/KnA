@@ -698,6 +698,22 @@ public sealed class JobEditorWindow : Window
                 catch (Exception ex) { estimate.Text = ex.Message; }
             }));
             info.Children.Add(estimate);
+            // Quality check: the same kind of samples, compared with the picture before the encoder (VMAF / SSIM).
+            var quality = Ui.Muted(L.T("Encodes a few seconds with these settings and compares them with the picture before the encoder (VMAF, or SSIM): a number to compare presets, quality levels, sizes and filters."));
+            info.Children.Add(Ui.Button(L.T("Check the quality"), async () =>
+            {
+                await SaveNowAsync(false);
+                quality.Text = L.T("Encoding and comparing samples…");
+                try
+                {
+                    var settings = _settings; var edit = _edit;
+                    var r = await Task.Run(() => _engine.QualityCheckAsync(_job, settings, edit, _previewCts.Token));
+                    quality.Text = r.Describe();
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { quality.Text = ex.Message; }
+            }));
+            info.Children.Add(quality);
             var g = Ui.Columns(Form(FormSection.VideoRate), Ui.Card(info));
             g.ColumnSpacing = 20;
             g.ColumnDefinitions[1].Width = new GridLength(300);

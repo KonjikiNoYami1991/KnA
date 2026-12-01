@@ -864,6 +864,17 @@ app.MapPost("/api/jobs/{id:guid}/estimate", async (Guid id, SizeRequest req, Can
     }
     catch (InvalidOperationException ex) { return Results.Ok(new { text = ex.Message, Bytes = 0L }); }
 });
+// Quality check (Pro): VMAF / SSIM of a few encoded seconds against the picture before the encoder.
+app.MapPost("/api/jobs/{id:guid}/quality", async (Guid id, SizeRequest req, HttpContext ctx, CancellationToken ct) =>
+{
+    var j = JobOf(ctx, id) ?? throw new KeyNotFoundException();
+    try
+    {
+        var r = await QualityCheck.RunAsync(queue, j, req.Settings, req.Edit ?? j.Edit, ct: ct);
+        return Results.Ok(new { text = r.Describe(), report = r });
+    }
+    catch (InvalidOperationException ex) { return Results.Ok(new { text = ex.Message }); }
+});
 app.MapPut("/api/jobs/{id:guid}/edit", async (Guid id, EditRequest req, bool? full, HttpContext ctx, CancellationToken ct) =>
 {
     var j = queue.Find(id) ?? throw new KeyNotFoundException();
