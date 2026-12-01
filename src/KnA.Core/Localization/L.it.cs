@@ -2444,5 +2444,17 @@ public static partial class L
         ["Reported between 2 and 10 GB and between 30 and 60 minutes depending on the account: KnA uses 30 minutes."] = "Riportato tra 2 e 10 GB e tra 30 e 60 minuti a seconda dell'account: KnA usa 30 minuti.",
         ["140 seconds and 512 MB, as most guides report."] = "140 secondi e 512 MB, come riporta la maggior parte delle guide.",
         ["Reported as 4 hours and 16 GB on the web and iPhone (10 minutes on Android); other sources say 2 or 3 hours, or 8 GB."] = "Riportato come 4 ore e 16 GB su web e iPhone (10 minuti su Android); altre fonti dicono 2 o 3 ore, oppure 8 GB.",
+        ["LinkedIn"] = "LinkedIn",
+        ["Snapchat"] = "Snapchat",
+        ["MP4, H.264 and stereo AAC, as LinkedIn asks."] = "MP4, H.264 e AAC stereo, come chiede LinkedIn.",
+        ["MP4, H.264 and stereo AAC: plays on every phone."] = "MP4, H.264 e AAC stereo: si apre su ogni telefono.",
+        ["Post from the computer"] = "Post dal computer",
+        ["Post from the app"] = "Post dall'app",
+        ["Story or Chat"] = "Storia o chat",
+        ["Spotlight"] = "Spotlight",
+        ["5 GB and 15 minutes, as most guides quoting LinkedIn Help report."] = "5 GB e 15 minuti, come riporta la maggior parte delle guide che citano l'aiuto di LinkedIn.",
+        ["Several guides report 10 minutes from the phone app, others the same 15 minutes: KnA uses 10."] = "Diverse guide riportano 10 minuti dall'app del telefono, altre gli stessi 15 minuti: KnA usa 10.",
+        ["Uploaded videos up to 5 minutes since March 2024 (Snap Newsroom, as quoted by third-party guides); about 1 GB."] = "Video caricati fino a 5 minuti da marzo 2024 (Snap Newsroom, come citato da guide di terzi); circa 1 GB.",
+        ["Sources say 60 seconds or 3 minutes: KnA uses 60 seconds."] = "Le fonti dicono 60 secondi o 3 minuti: KnA usa 60 secondi.",
     };
 }

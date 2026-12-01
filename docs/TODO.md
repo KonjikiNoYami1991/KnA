@@ -145,9 +145,9 @@ the user provides or that may be redistributed; nothing scraped.
   20 MB come from search results quoting them — check them against the pages and correct the JSON if needed.
   Then, as the user asked: the length must fit too, for every destination (`QuickFit`, `QueueService.ApplyQuickFit`
   after the analysis and after new settings: lower resolution down to 480p, then equal parts with "part N of M", or a
-  warning with a larger limit of the same app; `QuickChoice.Split`), Instagram, Facebook, TikTok and X with length limits
+  warning with a larger limit of the same app; `QuickChoice.Split`), Instagram, Facebook, TikTok, X, LinkedIn and Snapchat with length limits
   (`QuickLimit.Seconds`). Their help pages could not be opened either: Reels 20 min, Stories 60 s, Facebook 4 GB /
-  240 min, TikTok 287 / 72 MB and 10 min from the phone app, X 140 s / 512 MB free come from search results and disagree in places (noted in the JSON) — check them.
+  240 min, TikTok 287 / 72 MB and 10 min from the phone app, X 140 s / 512 MB free, LinkedIn 5 GB / 15 (app 10) min, Snapchat 5 min Stories / 60 s Spotlight come from search results and disagree in places (noted in the JSON) — check them.
   Then the quality check (`QualityCheck`, `/api/jobs/{id}/quality`, `IEditorEngine.QualityCheckAsync`, a button under
   "Estimate the final size" on desktop and web): samples encoded as the job, reference rendered with x265 lossless
   before the encoder at the original size, VMAF (libvmaf: first input distorted, second reference — FFmpeg's

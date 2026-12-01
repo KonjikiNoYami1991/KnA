@@ -21,7 +21,7 @@ public sealed class QuickModeTests : IDisposable
     {
         var c = QuickMode.BuiltIn;
         Assert.Equal(QuickMode.CurrentSchema, c.Schema);
-        Assert.Equal(["whatsapp", "telegram", "discord", "instagram", "facebook", "tiktok", "x", "youtube", "tv", "archive"], c.Destinations.Select(d => d.Id));
+        Assert.Equal(["whatsapp", "telegram", "discord", "instagram", "facebook", "tiktok", "x", "linkedin", "snapchat", "youtube", "tv", "archive"], c.Destinations.Select(d => d.Id));
         foreach (var d in c.Destinations)
         {
             Assert.True(L.ItalianTable.ContainsKey(d.Name), "Italian missing: " + d.Name);
@@ -218,6 +218,11 @@ public sealed class QuickFitTests
         var tt = QuickFit.Assess(Quick("tiktok", "android"), Film(9), new JobEdit(), 128);
         Assert.Contains(tt.Kind, new[] { QuickFitKind.LowerResolution, QuickFitKind.Split });
         Assert.Equal(QuickFitKind.Fits, QuickFit.Assess(Quick("tiktok", "web"), Film(25), new JobEdit(), 128).Kind);
+        // LinkedIn from the app: 10 minutes; Snapchat Spotlight: 60 seconds (Story or Chat is offered).
+        Assert.Equal((QuickFitKind.Split, 2), (QuickFit.Assess(Quick("linkedin", "app"), Film(12), new JobEdit(), 128).Kind, QuickFit.Assess(Quick("linkedin", "app"), Film(12), new JobEdit(), 128).Parts));
+        var snap = QuickFit.Assess(Quick("snapchat", "spotlight"), Film(2.5), new JobEdit(), 128);
+        Assert.Equal((QuickFitKind.Split, 3), (snap.Kind, snap.Parts));
+        Assert.Contains("Story or Chat", snap.Message);
     }
 
     [Fact]

@@ -232,6 +232,66 @@
       ]
     },
     {
+      "id": "linkedin",
+      "name": "LinkedIn",
+      "description": "MP4, H.264 and stereo AAC, as LinkedIn asks.",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 1080,
+      "quality": "High",
+      "limits": [
+        {
+          "id": "computer",
+          "name": "Post from the computer",
+          "mb": 5000,
+          "seconds": 900,
+          "source": "https://www.linkedin.com/help/",
+          "checked": "2026-12-01",
+          "note": "5 GB and 15 minutes, as most guides quoting LinkedIn Help report."
+        },
+        {
+          "id": "app",
+          "name": "Post from the app",
+          "mb": 5000,
+          "seconds": 600,
+          "source": "https://www.linkedin.com/help/",
+          "checked": "2026-12-01",
+          "note": "Several guides report 10 minutes from the phone app, others the same 15 minutes: KnA uses 10."
+        }
+      ]
+    },
+    {
+      "id": "snapchat",
+      "name": "Snapchat",
+      "description": "MP4, H.264 and stereo AAC: plays on every phone.",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 1080,
+      "quality": "High",
+      "limits": [
+        {
+          "id": "story",
+          "name": "Story or Chat",
+          "mb": 1000,
+          "seconds": 300,
+          "source": "https://newsroom.snap.com/",
+          "checked": "2026-12-01",
+          "note": "Uploaded videos up to 5 minutes since March 2024 (Snap Newsroom, as quoted by third-party guides); about 1 GB."
+        },
+        {
+          "id": "spotlight",
+          "name": "Spotlight",
+          "mb": 1000,
+          "seconds": 60,
+          "source": "https://help.snapchat.com/",
+          "checked": "2026-12-01",
+          "note": "Sources say 60 seconds or 3 minutes: KnA uses 60 seconds."
+        }
+      ]
+    },
+    {
       "id": "youtube",
       "name": "YouTube",
       "description": "MP4, H.264 at high quality and the original resolution, as YouTube's upload recommendations ask: YouTube encodes it again, so a good source matters more than a small file.",
