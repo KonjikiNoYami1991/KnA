@@ -20,7 +20,8 @@ Keychain, the Windows / macOS notifications, the keep-awake on each system, a lo
 
 Still open (only for a server without room even for the result, which KnA now refuses plainly): the result sent back
 **as it is written** — elementary streams or finished segments returned and deleted on the server, the final mux /
-index / metadata done on the client — so the server keeps nothing at all. Ask the user before starting it.
+index / metadata done on the client — so the server keeps nothing at all. Ask the user before starting it. Asked on 2026-12-01: "later" —
+leave it until the user brings it up again.
 
 The original request, for reference:
 
