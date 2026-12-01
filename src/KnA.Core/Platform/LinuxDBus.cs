@@ -16,9 +16,11 @@ namespace KnA.Core.Platform;
 public static class LinuxDBus
 {
     /// <summary>The session bus is there (a desktop session); without it nothing below can be used.</summary>
+    /// <summary>A session bus is announced and the D-Bus library finds its address (both, or connecting fails).</summary>
     public static bool HasSessionBus =>
-        Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS") is { Length: > 0 }
-        || Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } run && File.Exists(Path.Combine(run, "bus"));
+        (Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS") is { Length: > 0 }
+         || Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } run && File.Exists(Path.Combine(run, "bus")))
+        && Address.Session is not null;
 
     public static bool HasSystemBus =>
         Environment.GetEnvironmentVariable("DBUS_SYSTEM_BUS_ADDRESS") is { Length: > 0 } || File.Exists("/run/dbus/system_bus_socket") || File.Exists("/var/run/dbus/system_bus_socket");
@@ -177,10 +179,18 @@ internal sealed class LinuxSecretService : Remote.ISecretStore
         {
             if (_checked) return _unavailable;
             _checked = true;
-            _unavailable = !LinuxDBus.HasSessionBus
-                ? L.T("There is no desktop session bus, so the password can't be kept in the system's keyring: type it at each start.")
-                : Run(async c => await LinuxDBus.HasServiceAsync(c, Dest)) is true ? null
-                : L.T("No keyring answers on this desktop (GNOME Keyring, KWallet or KeePassXC with the Secret Service turned on): type the password at each start.");
+            const string noBus = "There is no desktop session bus, so the password can't be kept in the system's keyring: type it at each start.";
+            try
+            {
+                _unavailable = !LinuxDBus.HasSessionBus ? L.T(noBus)
+                    : Run(async c => await LinuxDBus.HasServiceAsync(c, Dest)) is true ? null
+                    : L.T("No keyring answers on this desktop (GNOME Keyring, KWallet or KeePassXC with the Secret Service turned on): type the password at each start.");
+            }
+            // The bus could not be reached after all (a stale address, a session that ended): no keyring, not an error.
+            catch (Exception ex) when (ex is InvalidOperationException or ConnectException or DisconnectedException or IOException)
+            {
+                _unavailable = L.T(noBus);
+            }
             return _unavailable;
         }
     }

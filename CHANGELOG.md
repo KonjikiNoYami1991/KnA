@@ -36,6 +36,8 @@
   deinterlacing and HDR handling, original size): **VMAF** when the FFmpeg build has libvmaf, **SSIM** otherwise, with
   a plain verdict, the worst sample and the bitrate — a number to compare presets, quality levels, sizes and filters.
   Jobs of NVEncC / QSVEncC / VCEEncC are measured with FFmpeg's encoder of the same GPU, and the result says so.
+- **Fix**: on Linux without a desktop session bus (a server, SSH, CI) Settings → KnA server no longer fails: the
+  keyring is reported as not available and the password is typed at each start.
 - **Fix**: the size estimate now feeds VapourSynth-read encodes through vspipe, as the real job does, and measures
   rigaya jobs with FFmpeg's encoder of the same GPU.
 
@@ -432,6 +434,8 @@
   libvmaf, altrimenti **SSIM**, con un giudizio a parole, il campione peggiore e il bitrate — un numero per
   confrontare preset, livelli di qualità, dimensioni e filtri. I job di NVEncC / QSVEncC / VCEEncC vengono misurati con
   l'encoder di FFmpeg della stessa GPU, e il risultato lo dice.
+- **Correzione**: su Linux senza bus di sessione desktop (un server, SSH, la CI) Impostazioni → Server KnA non va più in
+  errore: il portachiavi risulta non disponibile e la password si scrive a ogni avvio.
 - **Correzione**: la stima della dimensione ora passa le codifiche lette da VapourSynth attraverso vspipe, come il job
   vero, e misura i job rigaya con l'encoder di FFmpeg della stessa GPU.
 
