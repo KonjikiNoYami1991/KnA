@@ -209,7 +209,7 @@ Usa **Rileva di nuovo** dopo aver cambiato GPU o driver.
 |---|---|---|
 | Intel (iGPU / Arc) | Quick Sync (oneVPL) e VA-API | l'installer aggiunge il media driver |
 | AMD (APU / Radeon) | VA-API (Mesa), Vulkan | AMF non si usa su Linux |
-| NVIDIA | NVENC | il driver user-space va installato nel container **alla stessa versione dell'host**, più i device `/dev/nvidia*`; spesso è più semplice una VM con passthrough PCIe |
+| NVIDIA | NVENC | serve il driver NVIDIA **sull'host**. `kna-lxc.sh` passa poi i dispositivi `/dev/nvidia*` (e aggiunge una regola udev perché esistano a ogni avvio dell'host), e l'installer interno scarica il driver user-space NVIDIA **alla versione dell'host** e lo installa senza modulo del kernel. Dopo un aggiornamento del driver sull'host: `kna-lxc.sh --update <id>` (oppure `kna-update` dentro) |
 
 Per passare un render node a mano (Proxmox VE 8.2+), dall'host:
 

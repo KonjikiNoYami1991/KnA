@@ -36,6 +36,15 @@
   deinterlacing and HDR handling, original size): **VMAF** when the FFmpeg build has libvmaf, **SSIM** otherwise, with
   a plain verdict, the worst sample and the bitrate — a number to compare presets, quality levels, sizes and filters.
   Jobs of NVEncC / QSVEncC / VCEEncC are measured with FFmpeg's encoder of the same GPU, and the result says so.
+- **Guided Docker install** (`deploy/install-docker.sh`): a wizard asks for the video folder (and an optional
+  read-only one), KnA's folder, port, password and network, finds the GPUs (Intel / AMD render nodes, NVIDIA's driver),
+  installs NVIDIA's Container Toolkit when Docker cannot use the GPU yet (NVIDIA's documented steps), shows a summary,
+  then writes the `compose.yaml` with only what applies — bind mounts only, files owned by the video folder's owner —
+  starts KnA and waits for it. `--update`, `--uninstall [--purge]`, `--unattended`.
+- **NVIDIA in a Proxmox container by itself**: `kna-lxc.sh` passes the `/dev/nvidia*` devices (a udev rule recreates
+  them at every boot of the host) and the installer inside downloads NVIDIA's user-space driver at the host's version
+  and installs it without kernel module (its options read from the installer itself); `kna-update` reinstalls it after
+  a driver update on the host.
 - **Installers**: the Linux installer opens the web port and UDP 8585 (desktop apps finding the server) when ufw or
   firewalld is active, the Windows one adds the UDP rule next to the web one; `--uninstall` / `-Uninstall` remove
   them (the Linux one now also removes `kna-reset-password`). Both say at the end how to sign in — or, installing a
@@ -440,6 +449,15 @@
   libvmaf, altrimenti **SSIM**, con un giudizio a parole, il campione peggiore e il bitrate — un numero per
   confrontare preset, livelli di qualità, dimensioni e filtri. I job di NVEncC / QSVEncC / VCEEncC vengono misurati con
   l'encoder di FFmpeg della stessa GPU, e il risultato lo dice.
+- **Installazione Docker guidata** (`deploy/install-docker.sh`): una procedura chiede la cartella dei video (e una
+  facoltativa in sola lettura), la cartella di KnA, porta, password e rete, trova le GPU (render node Intel / AMD, driver
+  NVIDIA), installa il Container Toolkit di NVIDIA se Docker non può ancora usare la GPU (i passi documentati da
+  NVIDIA), mostra un riepilogo, poi scrive il `compose.yaml` con solo quello che serve — solo bind mount, file del
+  proprietario della cartella dei video — avvia KnA e lo aspetta. `--update`, `--uninstall [--purge]`, `--unattended`.
+- **NVIDIA in un container Proxmox da sola**: `kna-lxc.sh` passa i dispositivi `/dev/nvidia*` (una regola udev li ricrea
+  a ogni avvio dell'host) e l'installer interno scarica il driver user-space NVIDIA alla versione dell'host e lo
+  installa senza modulo del kernel (le opzioni lette dall'installer stesso); `kna-update` lo reinstalla dopo un
+  aggiornamento del driver sull'host.
 - **Installer**: quello Linux apre la porta web e la UDP 8585 (le app desktop che trovano il server) se ufw o firewalld
   sono attivi, quello Windows aggiunge la regola UDP accanto a quella web; `--uninstall` / `-Uninstall` le tolgono
   (quello Linux ora toglie anche `kna-reset-password`). Entrambi dicono alla fine come accedere — oppure, installando

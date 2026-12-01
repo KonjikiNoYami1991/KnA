@@ -203,7 +203,7 @@ Use **Detect again** after changing GPU or driver.
 |---|---|---|
 | Intel (iGPU / Arc) | Quick Sync (oneVPL) and VA-API | the installer adds the media driver |
 | AMD (APU / Radeon) | VA-API (Mesa), Vulkan | AMF is not used on Linux |
-| NVIDIA | NVENC | the user-space driver must be installed in the container **at the same version as the host**, plus the `/dev/nvidia*` devices; a VM with PCIe passthrough is often simpler |
+| NVIDIA | NVENC | needs NVIDIA's driver **on the host**. `kna-lxc.sh` then passes the `/dev/nvidia*` devices (and adds a udev rule so they exist at every boot of the host), and the installer inside downloads NVIDIA's user-space driver **at the host's version** and installs it without kernel module. After a driver update on the host: `kna-lxc.sh --update <id>` (or `kna-update` inside) |
 
 Passing a render node by hand (Proxmox VE 8.2+), from the host:
 

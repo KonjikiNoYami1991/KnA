@@ -1,5 +1,9 @@
 # KnA web edition — open http://<host>:8585
 #
+# Easier: deploy/install-docker.sh asks a few questions, finds the GPUs and writes a compose.yaml with only what
+# applies (curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-docker.sh | sudo bash).
+# This file is the sample for doing it by hand (remove "devices:" below on a host without /dev/dri).
+#
 # Bind mounts only (no Docker volumes): every folder below is a real folder on the host,
 # so settings, presets, logs, AI models and outputs are plain files you can back up or edit.
 # Create the host folders first (Docker creates missing ones as root):

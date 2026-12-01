@@ -98,6 +98,9 @@ for d in /sys/class/drm/renderD*; do
   model=$(lspci -s "$slot" 2>/dev/null | cut -d: -f3- | sed 's/^ *//' | cut -c1-48)
   GPU_NODES+=("$node"); GPU_LABELS+=("$v ${model:-$slot}")
 done
+# NVIDIA's driver on this host (its kernel module): NVENC in a container needs it, plus the /dev/nvidia* devices and
+# NVIDIA's user-space libraries of the same version inside (the installer in the container adds those by itself).
+NVIDIA_HOST=$(cat /sys/module/nvidia/version 2>/dev/null || true)
 
 
 # Free space of a storage, in GiB (empty when unknown).
@@ -412,8 +415,8 @@ edit_gpu() {
   if ((!${#GPU_NODES[@]})); then oops "$(t "This host has no GPU render node (/dev/dri/renderD*): KnA will encode on the CPU." "Questo host non ha render node GPU (/dev/dri/renderD*): KnA codificherà su CPU.")"; return 0; fi
   if ((!DEV_PASSTHROUGH)); then oops "$(t "GPU passthrough to containers needs Proxmox VE 8.2+ (found $PVE_VER)." "Il passaggio della GPU ai container richiede Proxmox VE 8.2+ (trovato $PVE_VER).")"; return 0; fi
   for i in "${!GPU_NODES[@]}"; do items+=("${GPU_NODES[$i]}" "${GPU_LABELS[$i]}" "$([[ " $CT_GPU " == *" ${GPU_NODES[$i]} "* ]] && echo ON || echo OFF)"); done
-  sel=$(wt --checklist "$(t "GPUs to pass through (space to toggle). NVIDIA also needs its driver inside the container: see the guide." \
-                          "GPU da passare (spazio per selezionare). NVIDIA richiede anche il driver nel container: vedi la guida.")" 15 78 6 "${items[@]}") || return 0
+  sel=$(wt --checklist "$(t "GPUs to pass through (space to toggle). NVIDIA: its devices are passed and its driver is installed in the container by itself (the host's version)." \
+                          "GPU da passare (spazio per selezionare). NVIDIA: i suoi dispositivi vengono passati e il driver installato nel container da solo (la versione dell'host).")" 15 78 6 "${items[@]}") || return 0
   CT_GPU=$(echo "$sel" | tr -d '"')
 }
 
@@ -939,6 +942,32 @@ if [[ -n $CT_GPU ]]; then
   gids=$(pct exec "$CT_ID" -- sh -c 'getent group render >/dev/null || groupadd -r render; echo "$(getent group render | cut -d: -f3) $(getent group video | cut -d: -f3)"')
   render_gid=${gids%% *}; n=0
   for g in $CT_GPU; do pct set "$CT_ID" --"dev$n" "/dev/dri/$g,gid=$render_gid"; n=$((n + 1)); done
+  # NVIDIA: the render node alone gives no NVENC. Its control devices go in too (created now, and at every boot of
+  # the host by a udev rule, or the container would not start), and the installer inside gets the driver's version.
+  nv=0; for g in $CT_GPU; do [[ $(gpu_label "$g") == NVIDIA* ]] && nv=1; done
+  if ((nv)) && [[ -z $NVIDIA_HOST ]]; then
+    warn "$(t "NVIDIA: no NVIDIA driver is loaded on this host (nouveau, or none): NVENC needs NVIDIA's driver on the host. Install it, then: kna-lxc.sh --update $CT_ID" \
+              "NVIDIA: su questo host non è caricato il driver NVIDIA (nouveau, o nessuno): NVENC richiede il driver NVIDIA sull'host. Installalo, poi: kna-lxc.sh --update $CT_ID")"
+  elif ((nv)); then
+    command -v nvidia-modprobe >/dev/null && { nvidia-modprobe -c0 -u 2>/dev/null || true; }
+    nvidia-smi >/dev/null 2>&1 || true
+    smi=$(command -v nvidia-smi || true); nvmp=$(command -v nvidia-modprobe || true)
+    if [[ ! -f /etc/udev/rules.d/70-kna-nvidia.rules && -n $smi ]]; then
+      # udev runs with a minimal PATH: absolute paths of NVIDIA's tools.
+      { echo '# KnA: the NVIDIA device nodes a container needs, created at boot (otherwise the container cannot start).'
+        echo "KERNEL==\"nvidia\", RUN+=\"/bin/sh -c '$smi -L >/dev/null 2>&1; true'\""
+        [[ -n $nvmp ]] && echo "KERNEL==\"nvidia_uvm\", RUN+=\"/bin/sh -c '$nvmp -c0 -u; true'\""
+      } > /etc/udev/rules.d/70-kna-nvidia.rules
+      printf '%s\n' nvidia nvidia_uvm > /etc/modules-load.d/kna-nvidia.conf
+      log "$(t "NVIDIA: the device nodes are now created at every boot of the host (/etc/udev/rules.d/70-kna-nvidia.rules)." \
+               "NVIDIA: i nodi dei dispositivi ora vengono creati a ogni avvio dell'host (/etc/udev/rules.d/70-kna-nvidia.rules).")"
+    fi
+    for d in /dev/nvidia[0-9]* /dev/nvidiactl /dev/nvidia-uvm /dev/nvidia-uvm-tools /dev/nvidia-modeset; do
+      [[ -c $d ]] || continue
+      pct set "$CT_ID" --"dev$n" "$d,mode=0666"; n=$((n + 1))
+    done
+    log "$(t "NVIDIA: devices passed, driver $NVIDIA_HOST to be installed inside." "NVIDIA: dispositivi passati, il driver $NVIDIA_HOST verrà installato dentro.")"
+  fi
   log "$(t "GPU passed through: $CT_GPU (render gid $render_gid). Restarting…" "GPU passata: $CT_GPU (gid render $render_gid). Riavvio…")"
   pct reboot "$CT_ID"
   for _ in $(seq 1 60); do pct exec "$CT_ID" -- true 2>/dev/null && break; sleep 1; done
@@ -957,6 +986,7 @@ envs=(LANG=C.UTF-8 KNA_INSTALL_LANG="$( ((IT)) && echo it || echo en)" KNA_REPO=
       KNA_MEDIA_ROOTS="$MEDIA_ROOTS" KNA_READONLY_ROOTS="$RO_ROOTS" KNA_PORT="$KNA_PORT" KNA_GPU=auto
       KNA_COMPONENTS="$KNA_COMPONENTS")
 [[ -n ${KNA_PASSWORD:-} ]] && envs+=(KNA_PASSWORD="$KNA_PASSWORD")
+[[ -n $NVIDIA_HOST ]] && envs+=(KNA_NVIDIA_DRIVER="$NVIDIA_HOST")
 [[ -n ${KNA_FFMPEG_SOURCE:-} ]] && envs+=(KNA_FFMPEG_SOURCE="$KNA_FFMPEG_SOURCE")
 [[ -n ${KNA_VERSION:-} ]] && envs+=(KNA_VERSION="$KNA_VERSION")
 [[ -n $IDMAP_UID ]] && envs+=(KNA_UID="$IDMAP_UID" KNA_GID="$IDMAP_GID")

@@ -27,7 +27,25 @@ enabled in Control Panel → Terminal & SNMP). Without PUID/PGID the container r
 
 The settings, presets, queue, logs and AI models live in the folder mounted on `/config`: back it up like any folder.
 
-## docker compose (any Linux host)
+## Guided install (any Linux host with Docker)
+
+One command, as root. A wizard asks, step by step: the folder with your videos (and an optional read-only one), the
+folder for KnA's own files, the port, the password and the network mode; it **finds the GPUs by itself** (Intel / AMD
+render nodes, NVIDIA's driver) and installs **NVIDIA's Container Toolkit** when Docker cannot use an NVIDIA GPU yet.
+A summary comes before anything is changed. Then it **writes the `compose.yaml`** with only what applies (bind mounts
+only, no Docker volumes; files written as the owner of the video folder), starts KnA and waits until the page answers.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-docker.sh | sudo bash
+```
+
+Everything goes to `/opt/kna-docker` (changeable): `compose.yaml`, `config/` (settings, presets, logs, models) and a
+copy of the script. Run that copy again to change the settings (the old `compose.yaml` is kept as a backup), with
+`--update` to pull the newest image, `--uninstall [--purge]` to remove it (your videos are never touched). Without a
+terminal: `KNA_MEDIA=/srv/videos KNA_PASSWORD='…' bash install-docker.sh --unattended` (every variable is listed at
+the top of the script). Docker itself must be there already: [docs.docker.com/engine/install](https://docs.docker.com/engine/install/).
+
+## docker compose by hand (any Linux host)
 
 ```bash
 mkdir -p ~/kna && cd ~/kna
@@ -54,8 +72,8 @@ docker run -d --name kna --restart unless-stopped -p 8585:8585 \
 | GPU | What to add | Notes |
 |---|---|---|
 | Intel (Quick Sync), AMD (VA-API) | `--device /dev/dri:/dev/dri` (compose: `devices:`) | the device groups are joined by the container itself |
-| NVIDIA (NVENC, CUDA) | `--gpus all` (compose: the `deploy:` block) | needs the NVIDIA driver and *nvidia-container-toolkit* on the host |
-| none | nothing | CPU encoding (x264, x265, SVT-AV1) works everywhere |
+| NVIDIA (NVENC, CUDA) | `--gpus all` (compose: the `deploy:` block) | needs the NVIDIA driver and *nvidia-container-toolkit* on the host (the guided install adds the toolkit) |
+| none | nothing (remove `devices:` from the sample compose file: Docker refuses a `/dev/dri` that does not exist) | CPU encoding (x264, x265, SVT-AV1) works everywhere |
 
 After the first start, the **Hardware** card in KnA shows which encoders passed a test encode.
 

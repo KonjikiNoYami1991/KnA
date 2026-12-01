@@ -376,6 +376,15 @@ A **ready-made image** for amd64 and arm64 is published with every release: `ghc
 Bind mounts only (no Docker volumes): config, videos and uploads are real folders on the host. Inside: FFmpeg (BtbN),
 **fdkaac**, NVEncC/QSVEncC, VA-API/QSV/Vulkan drivers and Python for the AI runtime.
 
+Guided, on any Linux host with Docker: it asks for the video folder, the password and the network, finds the GPUs
+(and installs NVIDIA's Container Toolkit when needed) and writes the `compose.yaml` for you:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-docker.sh | sudo bash
+```
+
+By hand instead:
+
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/docker-compose.yml
 # edit it: your video folder, PUID/PGID (id -u / id -g), a password
