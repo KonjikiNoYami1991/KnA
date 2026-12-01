@@ -8,7 +8,7 @@ Silicon con Docker Desktop):
 
 ```
 ghcr.io/konjikinoyami1991/kna:latest      # l'ultima release
-ghcr.io/konjikinoyami1991/kna:3.3.0       # una versione fissa
+ghcr.io/konjikinoyami1991/kna:3.2.1       # una versione fissa
 ```
 
 Dentro: KnA, FFmpeg (build statica di BtbN), fdkaac, NVEncC / QSVEncC (amd64), i driver VA-API / Quick Sync / Vulkan

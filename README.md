@@ -11,6 +11,25 @@ burns subtitles with libass and encodes on the **CPU or the GPU** (NVENC, Quick 
 H.264, HEVC, AV1, VP9, VVC, MPEG-2 and the professional **ProRes, DNxHR, CineForm, FFV1, Ut Video, FFVHuff, JPEG 2000, v210**,
 with **HDR10 / HDR10+ / Dolby Vision**, resumable segmented encoding, **GPU and neural upscaling**, and a local **LLM assistant**.
 
+### Coming in 3.3 — not released yet
+
+These are on the `master` branch only: the current release packages don't have them yet.
+
+- **Quick mode**: drop the file, pick where it goes — grouped as *Messages* (WhatsApp, Telegram, Signal, Discord, email),
+  *Social networks* (Instagram, Facebook, TikTok, X, Threads, Bluesky, LinkedIn, Snapchat, Pinterest), *Video and
+  streaming* (YouTube, Twitch), *Home and archive* (TV, archive) — optionally the account and a maximum size, Start.
+  KnA picks the GPU, the codec, the resolution and the size; a file too long for the app's size or length limit gets a
+  lower resolution or is **cut into parts** that each fit. The full editor is behind the **Pro** switch.
+- **Quality check** (Pro): VMAF (or SSIM) of a few encoded seconds against the picture before the encoder, to compare
+  presets, quality levels, sizes and filters with a number.
+- **User accounts** on the web server (administrators and users, each with their own queue, presets and settings,
+  allowed folders, proxy single sign-on).
+- **The desktop app on a KnA server**: the same program, the server's GPU; uploads and results by themselves, NAS files
+  used in place, **streaming** for servers with little space.
+- **File manager** in the spirit of Explorer / Dolphin, web and desktop.
+- **Filter presets** with every level explained, a **before / after** frame for each filter, the recommended order.
+- **Golden Darkness theme**: black, gold and crimson, next to light and dark.
+
 ### New in 3.2
 - **Resumable encodes**: stop, close KnA or even crash — *Start* continues every job exactly where it was, without asking.
 - **Hardware decoding** with GPU encoders (NVDEC & co.): UHD HEVC sources no longer slow NVENC down; faster parallel encoding.
@@ -61,8 +80,32 @@ All changes: [CHANGELOG.md](CHANGELOG.md).
 
 Both use **`KnA.Core`**, which handles probing, command building, the queue, previews, presets, updates and logs.
 The UI is in **Italian** when the system (or the browser) is Italian, in **English** otherwise; it can be forced in *Settings → General*.
+Themes: same as the system, light, dark, or **Golden Darkness** (black, gold and crimson, colours only) *(3.3, not released yet)*.
 
 ## Features
+
+### Quick mode and the "Pro" switch *(3.3, not released yet)*
+For "compress this for WhatsApp, done": the side panel shows **where the file goes**, grouped by category —
+*Messages* (WhatsApp, Telegram, Signal, Discord, email: Gmail / Outlook), *Social networks* (Instagram, Facebook,
+TikTok, X, Threads, Bluesky, LinkedIn, Snapchat, Pinterest), *Video and streaming* (YouTube, Twitch), *Home and
+archive* (TV / media player, archive) — then, where the app has several, the account or way of sending (Discord free /
+Nitro, a Story or a Reel, the phone app or the web…) and an optional maximum size. Start.
+
+- KnA picks the **GPU** that makes the codec (the CPU when none does), a container and codec the destination plays,
+  the resolution worth sending and the **final size** as the target (audio, subtitles and the container counted). A
+  sentence says what it will do and where the limit comes from.
+- **The length must fit too**: once the file is analysed, KnA checks it against the app's size and length limits. If
+  the picture would not be watchable it lowers the resolution (down to 480p); if that is not enough it **cuts the file
+  into parts** ("part 1 of 5"…) that each fit — a 3-minute video becomes four Stories — and suggests a larger limit of
+  the same app (WhatsApp as a document, an Instagram Reel). "If it is too long for the limit, cut it into parts" can be
+  switched off: then KnA only warns.
+- **The apps' limits are not written in the program**: they are in
+  [`quick-destinations.json`](src/KnA.Core/Settings/quick-destinations.json), each with its source and the date it was
+  checked; KnA refreshes the file from this repository at most once a week, so a changed limit is corrected without a
+  new release.
+- The **Pro** switch in the top bar brings back the full encode form, the editor (✎, double click), the command and
+  the quality check. A new install starts in quick mode, existing settings stay Pro; on the web server each account
+  has its own switch.
 
 ### Codecs
 
@@ -135,7 +178,7 @@ validated field by field and checked against the hardware detection; nothing cha
 ### Web edition: files, uploads, downloads, watch folders
 - The **whole file system** of the machine it runs on (every drive on Windows, `/` elsewhere) or only the `KNA_MEDIA_ROOTS` roots,
   plus **read-only** roots (`KNA_READONLY_ROOTS`). Without a password KnA warns in the log.
-- **File manager** in the spirit of Windows Explorer / Dolphin (web and desktop, the desktop app's on this computer or
+- **File manager** *(3.3, not released yet)* in the spirit of Windows Explorer / Dolphin (web and desktop, the desktop app's on this computer or
   on the server): places (roots with free space, uploads, favorites, recent), address bar with back / forward / up,
   **details** (sortable columns) or **icons with video thumbnails**, multiple selection with Ctrl / Shift and the
   keyboard (F2, Del, Ctrl+C / X / V, Ctrl+Shift+N, Alt+arrows, F5…), context menu, rename, new folder, **copy / cut /
@@ -183,33 +226,41 @@ duplicates, unsupported files and huge folders are shown before anything happens
   (an AVI cannot hold HEVC, attachments need Matroska, and so on).
 
 ### Per-file editor
-Every file in the queue has an editor (✎) with five tabs:
+Every file in the queue has an editor (✎) with these tabs; a ✂ button opens the trim alone. From 3.3 (not released yet) it is
+part of the **Pro** side: quick mode hides it.
 
-1. **Tracks**: **every** stream of the file is listed (video, audio, subtitles, attachments), in every profile, Demux included;
-   use, remove or replace them and add **external audio, subtitles, fonts and other files**.
-   MKV / MKA / MP4 files are analysed and you tick the streams to import. Each track has language, title,
-   default/forced flags and its own **delay** (video, audio and subtitles). One subtitle can be burned in.
-   - **Output per track**: copy or convert each stream right from the list: video *copy* (no re-encoding, filters skipped),
-     audio *copy* or AAC / HE-AAC / Opus / AC-3 / E-AC-3 / FLAC / … with its own bitrate, subtitles *copy* or SRT / ASS / WebVTT / mov_text
-     (checked against the container: bitmap subtitles can't become text).
-   - **Attachments**: untick the file's attachments to drop them, **add** fonts, covers or any other file (✕ removes them).
-   - **Chapters**: listed with time and title; add, remove, rename, move, "every 5 minutes", or go back to the file's chapters.
-     Times are on the original timeline: cuts move them automatically.
-   - In **Demux** the ticked tracks, attachments and chapters are the files that get extracted.
+1. **Preset**: import a preset or a profile into the file: its choices become visible values in the other tabs, which
+   can then be changed one by one; what a saved preset decides for the other files (subtitle mode, audio, track rules).
 2. **Trim**: visual timeline with thumbnails and audio waveform, draggable handles, frame-accurate nudges.
    **Several segments**: add as many kept parts as you like (*Add segment at playhead*), then either **join** them into one file
    (each part is made with the same settings and the parts are joined without re-encoding; chapters follow) or
    **create N jobs in the queue**, one per segment (outputs named "… - part N").
    **The cut is always applied last**, after imported tracks, delays, filters and burned subtitles, so a subtitle
    imported with a delay stays in sync after the cut.
-3. **Filters**: orientation (rotated phone videos are detected; rotation and mirroring can be corrected),
-   deinterlace, crop (with black-border detection), denoise, deband, sharpen, frame rate, custom FFmpeg filters;
-   audio gain, loudness normalization (EBU R128), stereo downmix, sample rate.
-   **VapourSynth** and **AviSynth+** can be chosen as the frameserver, with ready-made templates; audio produced by the script is supported.
-4. **Output**: every setting of the profile, container, HDR mode, segmented encoding, image or demux options (the streams are chosen in *Tracks*), destination,
-   "save as preset" and the exact FFmpeg command.
-5. **Preview**: the final frame (filters, burned subtitles, HDR conversion) at any position, plus a 6-second clip of the result.
+3. **Video**: the video tracks (copy or encode, delay), profile, codec, encoder and its program (FFmpeg or NVEncC /
+   QSVEncC / VCEEncC), resolution, HDR. *Rate control* holds the explicit quality value, bitrate or final size, the
+   encoder command, **Estimate the final size** (a few seconds encoded in several places) and **Check the quality** *(3.3, not released yet)*
+   (VMAF, or SSIM when the FFmpeg build has no libvmaf, against the picture before the encoder). Every **parameter of
+   the encoder** is on its own pages, read from the encoder's help, nothing to type.
+4. **Audio** and **Subtitles**: one tab per track ("+" adds one, ✕ removes it, ← → reorder, a track can be duplicated
+   to have it in two formats). Each track has language, title, default / forced flags, its own **delay** and its
+   output: *copy* or AAC / HE-AAC / Opus / AC-3 / E-AC-3 / FLAC / … with its own bitrate, channels and filters (gain,
+   EBU R128 loudness, sample rate); subtitles *copy*, SRT / ASS / WebVTT / mov_text, burned in, or **text through OCR**
+   for picture subtitles. **External audio, subtitles and fonts** are added here (MKV / MKA / MP4: tick the streams to
+   import).
+5. **Filters**: orientation (rotated phone videos are detected), deinterlace (automatic: telecine and interlacing are
+   analysed), crop (black bars found by themselves), frame rate, the **filter catalogue** of VapourSynth / AviSynth+
+   (denoise, deband, sharpen, line darkening, upscaling…) and the GPU encoder's own filters. Each filter has **presets** *(3.3, not released yet)*
+   (light / medium / strong and content types, the speed cost said), every parameter explained, a **before / after**
+   frame, and the **recommended order** (a warning when a filter sits before one it should follow). A hand-written script
+   or custom FFmpeg filters stay possible.
+6. **Output**: container (only the ones that can hold every final stream), image or demux options, **attachments**
+   (untick to drop, add fonts, covers or any file), **chapters** (add, remove, rename, "every 5 minutes"; on the
+   original timeline, cuts move them), destination, "save as preset".
+7. **Preview**: the final frame (filters, burned subtitles, HDR conversion) at any position, plus a 6-second clip of the result.
    All previews (frames, thumbnails, waveform, crop detection, clips) also work with VapourSynth and AviSynth sources.
+
+In **Demux** the ticked tracks, attachments and chapters are the files that get extracted.
 
 ### Presets
 Built-in presets, your own presets saved from any file, and a **wizard** that asks only the questions that apply
@@ -363,7 +414,7 @@ dotnet run --project src/KnA.Server -c Release -- --open
 
 Frameserver decoding happens in the script, so it does not use hardware decoding; the encoder can still be a GPU one.
 
-## Accounts (web server)
+## Accounts (web server) *(3.3, not released yet)*
 
 Every person signs in with their own account. At the first start KnA asks to create the **administrator**; the
 administrator then creates, edits, disables and removes the other accounts in **Settings → Accounts**.
@@ -393,7 +444,7 @@ administrator then creates, edits, disables and removes the other accounts in **
   [docs/REVERSE-PROXY.md](docs/REVERSE-PROXY.md); with **single sign-on** (Authelia, Authentik, oauth2-proxy) KnA takes
   the user the proxy signed in, creates the account at the first visit and follows the admin group.
 
-## Desktop app on a KnA server
+## Desktop app on a KnA server *(3.3, not released yet)*
 
 The desktop app can use a KnA server as its engine: a powerful PC or a homelab server runs kna-server, a laptop runs
 the desktop app. **Settings → KnA server**: "Search the local network" finds the servers by themselves (or type the
@@ -408,7 +459,8 @@ this computer is one click.
 - Files of the laptop are **uploaded by themselves** (resumable; subtitles, audio and fonts added in the editor or
   dropped on a job too) and the **results come back by themselves** into the
   output folder (or next to the source), then the server deletes what it kept for them. Once a file is uploaded the
-  laptop may be switched off: the result comes home at the next connection.
+  laptop may be switched off: the result comes home at the next connection. Results wait in the account's **outbox**
+  for a set number of days and up to a quota (server Settings → Outbox); a system notification says when they are home.
 - Files in a folder the server reads too (the same NAS share mounted on both) are **used in place**, not uploaded:
   KnA finds them by itself (end of the path, size and a sampled checksum; nothing to type) and learns the mapping
   between the two folders for the next ones; the result the server writes in the share is already home.
@@ -426,6 +478,8 @@ announce). Broadcasts don't cross subnets, VPNs or Docker bridge networks: type 
 
 ## Environment variables
 
+Variables marked *3.3* exist from 3.3, not released yet; in 3.2.x `KNA_PASSWORD` is the HTTP Basic password of the web UI.
+
 | Variable | Use |
 |---|---|
 | `KNA_DATA_DIR` | data folder (settings, presets, queue, logs, AI models) |
@@ -433,13 +487,13 @@ announce). Broadcasts don't cross subnets, VPNs or Docker bridge networks: type 
 | `KNA_MEDIA_ROOTS` | read/write roots, `;` separated (default: the whole file system; `/media` in Docker) |
 | `KNA_READONLY_ROOTS` | read-only roots |
 | `KNA_UPLOAD_DIR` · `KNA_MAX_UPLOAD_GB` | upload destination and limit |
-| `KNA_STREAM_WAIT_MIN` | streaming mode: minutes an encode waits for a client that went away (default 20) |
-| `KNA_PASSWORD` · `KNA_ADMIN_USER` | first start only: creates the administrator (default name `admin`) with this password |
-| `KNA_AUTH` | `off` = no accounts, everybody is an administrator (trusted networks only) |
-| `KNA_TRUSTED_PROXIES` | reverse proxies whose `X-Forwarded-*` headers are believed: addresses, networks (`172.18.0.0/16`) or `private`; this machine always ([guide](docs/REVERSE-PROXY.md)) |
-| `KNA_BASE_PATH` | path KnA is published under behind a reverse proxy, e.g. `/kna` |
-| `KNA_DISCOVERY` · `KNA_DISCOVERY_PORT` · `KNA_PUBLIC_URL` | desktop apps find the server on the local network (UDP 8585; `off` to switch it off; the address to announce) |
-| `KNA_SSO` · `KNA_SSO_ADMIN_GROUP` · `KNA_SSO_USER_GROUP` · `KNA_SSO_SECRET` · … | single sign-on from the proxy: `authelia`, `authentik` or a header name ([guide](docs/REVERSE-PROXY.md#single-sign-on-authelia-authentik-oauth2-proxy)) |
+| `KNA_STREAM_WAIT_MIN` *(3.3)* | streaming mode: minutes an encode waits for a client that went away (default 20) |
+| `KNA_PASSWORD` · `KNA_ADMIN_USER` *(3.3)* | first start only: creates the administrator (default name `admin`) with this password |
+| `KNA_AUTH` *(3.3)* | `off` = no accounts, everybody is an administrator (trusted networks only) |
+| `KNA_TRUSTED_PROXIES` *(3.3)* | reverse proxies whose `X-Forwarded-*` headers are believed: addresses, networks (`172.18.0.0/16`) or `private`; this machine always ([guide](docs/REVERSE-PROXY.md)) |
+| `KNA_BASE_PATH` *(3.3)* | path KnA is published under behind a reverse proxy, e.g. `/kna` |
+| `KNA_DISCOVERY` · `KNA_DISCOVERY_PORT` · `KNA_PUBLIC_URL` *(3.3)* | desktop apps find the server on the local network (UDP 8585; `off` to switch it off; the address to announce) |
+| `KNA_SSO` · `KNA_SSO_ADMIN_GROUP` · `KNA_SSO_USER_GROUP` · `KNA_SSO_SECRET` · … *(3.3)* | single sign-on from the proxy: `authelia`, `authentik` or a header name ([guide](docs/REVERSE-PROXY.md#single-sign-on-authelia-authentik-oauth2-proxy)) |
 | `KNA_ALLOW_ADVANCED` | lets administrators edit FFmpeg paths, custom builds, extra arguments, Python from the browser |
 | `KNA_FFMPEG` · `KNA_FDKAAC` · `KNA_VSPIPE` · `KNA_AI_SCRIPT` | program paths |
 | `KNA_VULKAN_DEVICE` | Vulkan GPU for libplacebo (index or name part; `llvmpipe` = CPU) |
