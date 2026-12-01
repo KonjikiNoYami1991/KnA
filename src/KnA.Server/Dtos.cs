@@ -235,6 +235,7 @@ public static class QuickDto
     public static object Catalog(KnA.Core.Settings.QuickCatalog c) => new
     {
         c.Updated,
+        groups = c.Groups().Select(g => new { id = g.Id, name = g.Name, destinations = g.Destinations.Select(d => d.Id) }),
         destinations = c.Destinations.Select(d => new
         {
             d.Id, name = d.DisplayName, description = d.DisplayDescription,

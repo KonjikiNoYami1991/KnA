@@ -620,9 +620,12 @@ fieldset.adv-lock { border: 0; padding: 0; margin: 0; min-width: 0; opacity: .65
 .pro-toggle[aria-pressed="true"] .switch::after { left: 14px; background: var(--on-accent); }
 body.quick .pro-only, body.quick .job [data-a="edit"], body.quick .job [data-a="cmd"] { display: none !important; }
 #quick-panel { display: flex; flex-direction: column; gap: 10px; }
-.dest-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dest-groups { display: flex; flex-direction: column; gap: 10px; }
+.dest-group { display: flex; flex-direction: column; gap: 6px; }
+.dest-cat { font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.dest-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .dest-grid button {
-  font: inherit; color: var(--text); cursor: pointer; padding: 10px 6px; border-radius: 11px;
+  font: inherit; color: var(--text); cursor: pointer; padding: 8px 6px; border-radius: 10px;
   background: var(--surface-2); border: 1px solid var(--border); font-weight: 600; font-size: 12.5px;
 }
 .dest-grid button:hover { border-color: color-mix(in srgb, var(--accent-2) 55%, var(--border)); }
