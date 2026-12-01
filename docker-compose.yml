@@ -27,8 +27,9 @@ services:
       # Synology: id <user> over SSH). Remove both to run as root.
       PUID: "1000"
       PGID: "1000"
-      # Password of the administrator account "admin", created at the first start (otherwise the first person who opens
-      # KnA creates it). Afterwards accounts and passwords are managed in Settings → Accounts.
+      # From 3.3: password of the administrator account "admin", created at the first start (otherwise the first person
+      # who opens KnA creates it); afterwards accounts and passwords are managed in Settings → Accounts.
+      # Up to 3.2.x (no accounts): the password of the page, any user name — set it, or anyone on the network can use KnA.
       # KNA_PASSWORD: "change-me"
       # Read/write roots (browse, upload, outputs), ';' separated: the container side of the bind mounts below.
       KNA_MEDIA_ROOTS: /media
@@ -42,11 +43,13 @@ services:
       # KNA_MAX_UPLOAD_GB: "200"
       # Vulkan device for libplacebo / Anime4K (index or name part); "llvmpipe" = CPU fallback.
       # KNA_VULKAN_DEVICE: "0"
-      # Behind a reverse proxy (docs/REVERSE-PROXY.md): the proxy's network, whose X-Forwarded-* headers are believed,
+      # The desktop apps (3.3+) find a server by a UDP broadcast, which does not reach a container on Docker's bridge
+      # network: type the address in the app (Settings → KnA server), or use network_mode: host instead of "ports".
+      # Behind a reverse proxy (docs/REVERSE-PROXY.md, 3.3+): the proxy's network, whose X-Forwarded-* headers are believed,
       # and the path KnA is published under, if not a domain of its own.
       # KNA_TRUSTED_PROXIES: "private"
       # KNA_BASE_PATH: "/kna"
-      # Single sign-on from the proxy (Authelia / Authentik / a header name) and the group of KnA's administrators.
+      # Single sign-on from the proxy (3.3+) (Authelia / Authentik / a header name) and the group of KnA's administrators.
       # KNA_SSO: "authelia"
       # KNA_SSO_ADMIN_GROUP: "admins"
     volumes:

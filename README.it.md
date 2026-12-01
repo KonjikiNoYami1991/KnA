@@ -355,19 +355,25 @@ Su Debian 12+ / Ubuntu 22.04+ (amd64, arm64), da root. Il wizard chiede cartelle
 curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-linux.sh | bash
 ```
 
+Se ufw o firewalld sono attivi l'installer apre la porta web e la UDP 8585 (da cui le app desktop della 3.3 trovano il
+server); il riepilogo finale dice come accedere oppure, con una release senza account, se la pagina è protetta.
 Si aggiorna con `kna-update`. I due script, la modalità senza domande e i permessi dei bind mount sono spiegati in
 **[docs/PROXMOX.it.md](docs/PROXMOX.it.md)**.
 
 ### Server Windows (servizio)
 
 In un PowerShell da amministratore: scarica il pacchetto server, registra il servizio **KnA** (parte con Windows,
-si riavvia dopo un crash) e apre la porta nel firewall. Rieseguilo per aggiornare o cambiare le impostazioni.
+si riavvia dopo un crash) e apre nel firewall di Windows la porta web e la UDP 8585 (le app desktop che trovano il
+server, 3.3+). Rieseguilo per aggiornare o cambiare le impostazioni; `-Uninstall` rimuove il servizio e le regole del
+firewall.
 
 ```powershell
 irm https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-windows-server.ps1 | iex
 ```
 
 Con opzioni: salva lo script, poi `.\install-windows-server.ps1 -MediaRoots "D:\Video;\\nas\film" -Password "segreta"`.
+`-Password` è la password dell'amministratore dalla 3.3; fino alla 3.2.x protegge la pagina (qualsiasi nome utente), e lo
+script avvisa quando installa senza password una release senza account.
 Cartelle del NAS: usa percorsi UNC e `-ServiceUser "PC\nome"` (un servizio non vede le lettere di unità mappate).
 
 ### Docker (server senza interfaccia)

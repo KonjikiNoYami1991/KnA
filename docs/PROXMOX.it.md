@@ -129,7 +129,11 @@ Cosa installa:
 - FFmpeg: di base KnA scarica da sé l'ultima build statica, poi la aggiorna da *Impostazioni → Aggiornamenti e componenti*.
   L'alternativa è il pacchetto della distribuzione, usato anche come ripiego se il download non riesce;
 - il servizio systemd `kna`, che gira come utente `kna` (nei gruppi `render` e `video`);
-- il comando `kna-update`.
+- il comando `kna-update`, e `kna-reset-password [nome]` per una password persa (3.3+: con una release più vecchia lo
+  dice chiaramente, e la password è `KNA_PASSWORD` in `/etc/kna/kna.env`);
+- se ufw o firewalld sono attivi: la porta web (TCP) e la UDP 8585, da cui le app desktop (3.3+) trovano il server nella
+  rete locale (`KNA_DISCOVERY_PORT`; nulla con `KNA_DISCOVERY=off`). `--uninstall` le richiude. Il firewall di Proxmox non
+  viene attivato da `kna-lxc.sh` sulla scheda di rete del container; se lo attivi, consenti le stesse due porte.
 
 Senza domande, con valori di esempio presi da un ambiente di prova:
 
@@ -146,7 +150,7 @@ bash install-linux.sh --unattended
 | `KNA_MEDIA_ROOTS` | `/srv/kna/videos` | Cartelle video in lettura/scrittura, separate da `;` |
 | `KNA_READONLY_ROOTS` | – | Cartelle in sola lettura |
 | `KNA_UPLOAD_DIR` | cartella dati | Destinazione degli upload dal browser |
-| `KNA_PASSWORD` | – | Password dell'amministratore `admin` creato al primo avvio (senza apici singoli) |
+| `KNA_PASSWORD` | – | Dalla 3.3: password dell'amministratore `admin` creato al primo avvio; fino alla 3.2.x: la password della pagina, con qualsiasi nome utente (senza apici singoli) |
 | `KNA_GPU` | `auto` | `auto`, `none`, oppure uno o più tra `intel amd nvidia` |
 | `KNA_FFMPEG_SOURCE` | `btbn` | `btbn` (build statica più recente) o `distro` |
 | `KNA_COMPONENTS` | `anime4k fsrcnnx dovi_tool hdr10plus_tool` | Anche `ai-runtime` (Python + PyTorch, diversi GB: il Python 3.11–3.14 del container, oppure uno portabile che KnA scarica); vuoto per nessuno |
@@ -234,7 +238,7 @@ Il servizio le legge da `/etc/kna/kna.env`.
 | `KNA_UPLOAD_DIR` | cartella dati | Destinazione predefinita degli upload dal browser |
 | `KNA_MAX_UPLOAD_GB` | nessun limite | Upload più grande accettato |
 | `KNA_DATA_DIR` | `/var/lib/kna` | Impostazioni, log, file temporanei, componenti scaricati |
-| `KNA_PASSWORD` | – | Solo al primo avvio: l'amministratore `admin` riceve questa password (poi: Impostazioni → Account) |
+| `KNA_PASSWORD` | – | 3.3+: solo al primo avvio, l'amministratore `admin` riceve questa password (poi: Impostazioni → Account). Fino alla 3.2.x: la password della pagina (HTTP Basic, qualsiasi nome utente) |
 | `KNA_FFMPEG` | auto | Percorso di un ffmpeg specifico |
 | `KNA_FDKAAC` | auto | Percorso dell'encoder `fdkaac` (incluso nel pacchetto) |
 | `KNA_VULKAN_DEVICE` | auto | GPU Vulkan per libplacebo / Anime4K (indice o parte del nome; `llvmpipe` = CPU) |

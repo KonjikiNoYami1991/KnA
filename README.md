@@ -350,19 +350,24 @@ On Debian 12+ / Ubuntu 22.04+ (amd64, arm64), as root. The wizard asks for the v
 curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-linux.sh | bash
 ```
 
+When ufw or firewalld is active the installer opens the web port and UDP 8585 (where the desktop apps of 3.3 find the
+server); the summary at the end says how to sign in, or, on a release without accounts, whether the page is protected.
 Update with `kna-update`. Both scripts, their unattended mode and the permissions of bind mounts are explained in
 **[docs/PROXMOX.md](docs/PROXMOX.md)** ([italiano](docs/PROXMOX.it.md)).
 
 ### Windows server (service)
 
 In an administrator PowerShell: downloads the server package, registers the **KnA** service (starts with Windows,
-restarts after a crash), opens the port in the firewall. Run it again to update or change settings.
+restarts after a crash), opens the web port and UDP 8585 (desktop apps finding the server, 3.3+) in the Windows
+firewall. Run it again to update or change settings; `-Uninstall` removes the service and the firewall rules.
 
 ```powershell
 irm https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-windows-server.ps1 | iex
 ```
 
 With options: save the script, then `.\install-windows-server.ps1 -MediaRoots "D:\Video;\\nas\film" -Password "secret"`.
+`-Password` is the administrator's password from 3.3; up to 3.2.x it protects the page (any user name), and the script
+warns when a release without accounts is installed without one.
 NAS shares: use UNC paths and `-ServiceUser "PC\name"` (a service cannot see mapped drive letters).
 
 ### Docker (headless server)
