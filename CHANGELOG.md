@@ -36,6 +36,10 @@
   deinterlacing and HDR handling, original size): **VMAF** when the FFmpeg build has libvmaf, **SSIM** otherwise, with
   a plain verdict, the worst sample and the bitrate — a number to compare presets, quality levels, sizes and filters.
   Jobs of NVEncC / QSVEncC / VCEEncC are measured with FFmpeg's encoder of the same GPU, and the result says so.
+- **Installers**: the Linux installer opens the web port and UDP 8585 (desktop apps finding the server) when ufw or
+  firewalld is active, the Windows one adds the UDP rule next to the web one; `--uninstall` / `-Uninstall` remove
+  them (the Linux one now also removes `kna-reset-password`). Both say at the end how to sign in — or, installing a
+  release without accounts, whether the page is protected — and `kna-reset-password` explains itself on such a release.
 - **Fix**: a download from GitHub (components, models, updates) is tried again when it fails for a passing reason
   (server errors, rate limits, an expired signed link: GitHub's "618 jwt:expired").
 - **Fix**: on Linux without a desktop session bus (a server, SSH, CI) Settings → KnA server no longer fails: the
@@ -436,6 +440,10 @@
   libvmaf, altrimenti **SSIM**, con un giudizio a parole, il campione peggiore e il bitrate — un numero per
   confrontare preset, livelli di qualità, dimensioni e filtri. I job di NVEncC / QSVEncC / VCEEncC vengono misurati con
   l'encoder di FFmpeg della stessa GPU, e il risultato lo dice.
+- **Installer**: quello Linux apre la porta web e la UDP 8585 (le app desktop che trovano il server) se ufw o firewalld
+  sono attivi, quello Windows aggiunge la regola UDP accanto a quella web; `--uninstall` / `-Uninstall` le tolgono
+  (quello Linux ora toglie anche `kna-reset-password`). Entrambi dicono alla fine come accedere — oppure, installando
+  una release senza account, se la pagina è protetta — e `kna-reset-password` lo spiega su una release così.
 - **Correzione**: un download da GitHub (componenti, modelli, aggiornamenti) viene ritentato quando fallisce per un
   motivo passeggero (errori del server, limiti di richieste, un link firmato scaduto: il "618 jwt:expired" di GitHub).
 - **Correzione**: su Linux senza bus di sessione desktop (un server, SSH, la CI) Impostazioni → Server KnA non va più in

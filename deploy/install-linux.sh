@@ -10,6 +10,8 @@
 # It downloads the self-contained server package of a KnA release (no .NET SDK, no build), installs the GPU
 # runtime for the vendors it finds (Intel / AMD VA-API, Vulkan), creates the "kna" systemd service and lets
 # KnA itself install FFmpeg and the optional components. Settings live in /etc/kna/kna.env.
+# When ufw or firewalld is active it opens the web port (TCP) and, from 3.3, the port the desktop apps use to find
+# the server on the local network (UDP 8585, KNA_DISCOVERY_PORT); --uninstall closes them again.
 #
 # Unattended settings (environment variables, all optional):
 #   KNA_VERSION        latest | 3.0.0 …                   KNA_PORT          8585
@@ -84,11 +86,47 @@ esac
 export DEBIAN_FRONTEND=noninteractive
 HAVE_SYSTEMD=0; [[ -d /run/systemd/system ]] && HAVE_SYSTEMD=1
 
+# ---------------------------------------------------------------- firewall (ufw / firewalld, only when active)
+# The web page (TCP, the chosen port) and the desktop apps' search on the local network (UDP 8585 or
+# KNA_DISCOVERY_PORT; nothing to open with KNA_DISCOVERY=off). A firewall that is not running is left alone.
+fw_ports() {
+  local p=("${1:-8585}/tcp")
+  [[ ${KNA_DISCOVERY:-} == off ]] || p+=("${KNA_DISCOVERY_PORT:-8585}/udp")
+  printf '%s\n' "${p[@]}"
+}
+fw_open() { # $1 = web port
+  local p
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+    for p in $(fw_ports "$1"); do ufw allow "$p" comment KnA >/dev/null && log "$(t "Firewall (ufw): $p open" "Firewall (ufw): $p aperta")"; done
+  elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+    for p in $(fw_ports "$1"); do firewall-cmd --quiet --permanent --add-port="$p" && log "$(t "Firewall (firewalld): $p open" "Firewall (firewalld): $p aperta")"; done
+    firewall-cmd --quiet --reload || true
+  fi
+}
+fw_close() { # $1 = web port
+  local p
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+    for p in $(fw_ports "$1"); do ufw delete allow "$p" >/dev/null 2>&1 || true; done
+  elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+    for p in $(fw_ports "$1"); do firewall-cmd --quiet --permanent --remove-port="$p" 2>/dev/null || true; done
+    firewall-cmd --quiet --reload || true
+  fi
+}
+# From 3.3 the web server has user accounts (KNA_PASSWORD = the administrator's password at the first start,
+# kna-reset-password); up to 3.2.x KNA_PASSWORD is the password of the page (HTTP Basic, any user name).
+has_accounts() { # $1 = tag (v3.3.0…)
+  local v=${1#v}; [[ $(printf '%s\n%s\n' "3.3" "${v%%-*}" | sort -V | head -1) == 3.3 ]]
+}
+
 # ---------------------------------------------------------------- uninstall
 if [[ $MODE == uninstall ]]; then
   log "$(t "Removing KnA…" "Rimozione di KnA…")"
   if ((HAVE_SYSTEMD)); then systemctl disable --now kna.service 2>/dev/null || true; fi
-  rm -f "$UNIT" /usr/local/sbin/kna-update /usr/local/sbin/kna-install
+  old_port=8585
+  if [[ -f $ENV_FILE ]]; then old_port=$(set -a; . "$ENV_FILE"; set +a; u=${KNA_URLS:-}; echo "${u##*:}"); fi
+  [[ $old_port =~ ^[0-9]+$ ]] || old_port=8585
+  fw_close "$old_port"
+  rm -f "$UNIT" /usr/local/sbin/kna-update /usr/local/sbin/kna-install /usr/local/sbin/kna-reset-password
   ((HAVE_SYSTEMD)) && systemctl daemon-reload
   rm -rf "$INSTALL_DIR" "$INSTALL_DIR.old"
   if ((PURGE)); then
@@ -604,11 +642,17 @@ cat > /usr/local/sbin/kna-reset-password <<EOF
 #!/usr/bin/env bash
 # New password for a KnA account (default: admin); the account is enabled again and signed out everywhere.
 set -a; . "$ENV_FILE"; set +a
+v=\$(cat "$INSTALL_DIR/.kna-version" 2>/dev/null); v=\${v#v}
+if [[ -n \$v && \$(printf '%s\\n%s\\n' 3.3 "\${v%%-*}" | sort -V | head -1) != 3.3 ]]; then
+  echo "KnA \$v has no user accounts (they come with 3.3): the password of the page is KNA_PASSWORD in $ENV_FILE (then: systemctl restart kna)." >&2
+  exit 1
+fi
 exec runuser -u "$SERVICE_USER" -- "$INSTALL_DIR/kna-server" --reset-password "\${1:-admin}"
 EOF
 chmod 755 /usr/local/sbin/kna-reset-password
 
 # ---------------------------------------------------------------- start, components
+fw_open "$KNA_PORT"
 # Before the first account exists KnA lets this machine install components; KNA_PASSWORD is the administrator's password.
 auth=(); [[ -n ${KNA_PASSWORD:-} ]] && auth=(-u "${KNA_ADMIN_USER:-admin}:$KNA_PASSWORD")
 api="http://127.0.0.1:$KNA_PORT"
@@ -670,6 +714,23 @@ echo
 log "$(t "Done!" "Fatto!")  →  http://${ip:-<ip>}:$KNA_PORT"
 log "$(t "Video folders" "Cartelle video"): ${KNA_MEDIA_ROOTS}${KNA_READONLY_ROOTS:+  ·  $(t "read-only" "sola lettura"): $KNA_READONLY_ROOTS}"
 log "$(t "Settings" "Impostazioni"): $ENV_FILE  ·  Log: journalctl -u kna -f  ·  $(t "Update" "Aggiornamento"): kna-update"
+if has_accounts "$(cat "$INSTALL_DIR/.kna-version" 2>/dev/null || echo "$TAG")"; then
+  if [[ -n $KNA_PASSWORD ]]; then
+    log "$(t "Sign in as admin with the password you chose; accounts: Settings → Accounts; lost password: kna-reset-password" \
+             "Accedi come admin con la password scelta; account: Impostazioni → Account; password persa: kna-reset-password")"
+  else
+    log "$(t "The first person who opens the page creates the administrator account; lost password: kna-reset-password" \
+             "Il primo che apre la pagina crea l'account amministratore; password persa: kna-reset-password")"
+  fi
+  log "$(t "Desktop app: Settings → KnA server finds this server on the local network (UDP 8585)." \
+           "App desktop: Impostazioni → Server KnA trova questo server nella rete locale (UDP 8585).")"
+elif [[ -n $KNA_PASSWORD ]]; then
+  log "$(t "This release protects the page with KNA_PASSWORD (any user name); user accounts come with KnA 3.3." \
+           "Questa release protegge la pagina con KNA_PASSWORD (qualsiasi nome utente); gli account utente arrivano con KnA 3.3.")"
+else
+  warn "$(t "This release has no accounts and no password was set: anyone on the network can use the page. Set KNA_PASSWORD in $ENV_FILE (then systemctl restart kna)." \
+            "Questa release non ha account e non è stata impostata una password: chiunque in rete può usare la pagina. Imposta KNA_PASSWORD in $ENV_FILE (poi systemctl restart kna).")"
+fi
 if compgen -G "/dev/dri/renderD*" >/dev/null; then
   log "$(t "GPU render node found: KnA tests every encoder at the first start (Hardware card)." \
            "Render node GPU trovato: KnA prova ogni encoder al primo avvio (scheda Hardware).")"

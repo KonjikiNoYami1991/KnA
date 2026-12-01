@@ -972,6 +972,11 @@ log "$(t "KnA is ready" "KnA è pronto"):  http://${ip:-<ip>}:$KNA_PORT"
 log "$(t "Container" "Container"): $CT_ID ($CT_HOSTNAME)  ·  $(t "shell" "shell"): pct enter $CT_ID"
 log "$(t "Update KnA" "Aggiorna KnA"): pct exec $CT_ID -- kna-update"
 log "$(t "Settings" "Impostazioni"): /etc/kna/kna.env $(t "inside the container" "nel container") (systemctl restart kna)"
+# User accounts from 3.3: a lost administrator password is reset from the host too.
+ver=$(pct exec "$CT_ID" -- cat /opt/kna/.kna-version 2>/dev/null || true); ver=${ver#v}
+if [[ -n $ver && $(printf '%s\n%s\n' 3.3 "${ver%%-*}" | sort -V | head -1) == 3.3 ]]; then
+  log "$(t "Lost the administrator's password" "Password dell'amministratore persa"): pct exec $CT_ID -- kna-reset-password"
+fi
 if ((CT_UNPRIV && RW_BINDS)) && [[ -z $IDMAP_UID ]]; then
   warn "$(t "Writable host folders without user mapping: KnA writes there as host uid 100000 + the uid of 'kna' inside (pct exec $CT_ID -- id kna). The installer above warned if it cannot write." \
             "Cartelle host scrivibili senza mappatura: KnA ci scrive come uid 100000 + l'uid di 'kna' nel container (pct exec $CT_ID -- id kna). L'installer qui sopra ha avvisato se non può scrivere.")"

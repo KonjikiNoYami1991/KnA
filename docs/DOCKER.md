@@ -20,7 +20,7 @@ and Python for the AI upscaler. 32-bit ARM devices (armv7) are not supported.
 |---|---|---|
 | **Your video folder** | bind mount → `/media` | KnA reads the sources and writes the results there |
 | **PUID / PGID** | environment | KnA writes files as this user: they stay yours on the share |
-| **KNA_PASSWORD** | environment | password of the administrator `admin` created at the first start; without it the first person who opens KnA creates the administrator |
+| **KNA_PASSWORD** | environment | from 3.3: password of the administrator `admin` created at the first start (without it the first person who opens KnA creates the administrator); up to 3.2.x: the password of the page, any user name — set it, or anyone on the network can use KnA |
 
 Find PUID/PGID: `id -u` and `id -g` on Linux; on a NAS, `id <your user>` in an SSH session (Synology: SSH must be
 enabled in Control Panel → Terminal & SNMP). Without PUID/PGID the container runs as root (files owned by root).
@@ -113,7 +113,7 @@ LXC works too but needs nesting and the device passthrough done twice.
 nginx, Caddy, Traefik or Nginx Proxy Manager in front of KnA (on a domain or under `/kna`): set
 `KNA_TRUSTED_PROXIES` to the proxy's Docker network (or `private`), see [REVERSE-PROXY.md](REVERSE-PROXY.md).
 
-## Desktop app on this server
+## Desktop app on this server (3.3, not released yet)
 
 The desktop app finds kna-server on the local network by a UDP broadcast on port 8585: broadcasts don't reach a
 container on a bridge network, so in Docker type the server's address in Settings → KnA server (or use
@@ -125,7 +125,7 @@ container on a bridge network, so in Docker type the server's address in Setting
 |---|---|
 | "Permission denied" writing outputs | PUID/PGID must be a user that can write the video share; check with `ls -ln` on the host |
 | No hardware encoder in the Hardware card | `/dev/dri` not passed (Intel/AMD), or `--gpus all` / nvidia-container-toolkit missing (NVIDIA) |
-| The page asks for a password you don't know | user `admin` and `KNA_PASSWORD` of the first start; lost: `docker exec -it kna dotnet /app/kna-server.dll --reset-password admin` |
+| The page asks for a password you don't know | 3.3+: user `admin` and `KNA_PASSWORD` of the first start; lost: `docker exec -it kna dotnet /app/kna-server.dll --reset-password admin`. Up to 3.2.x: any user name and `KNA_PASSWORD` (change it in the compose file, then `docker compose up -d`) |
 | `exec format error` | 32-bit ARM host: not supported |
 | Everything else | `docker logs kna` and the job's log (📄 in the queue) |
 

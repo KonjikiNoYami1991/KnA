@@ -7,7 +7,8 @@ KnA web edition on Windows as a service (starts with Windows, no user logged in,
   Remove:            .\install-windows-server.ps1 -Uninstall          (keeps settings and data unless -Purge)
 
 It downloads the complete server package (KnA-Server-Windows-x64.zip: FFmpeg, fdkaac, GPU encoders included),
-installs it in -InstallDir, registers the "KnA" service, opens the port in the Windows firewall and starts it.
+installs it in -InstallDir, registers the "KnA" service, opens the port in the Windows firewall and starts it; from
+3.3 it also opens UDP 8585 (KNA_DISCOVERY_PORT), where the desktop apps find the server on the local network.
 An update keeps tools, models and data (the program files only are replaced).
 
 Network shares: a service running as LocalSystem cannot see mapped drive letters (Z:) and usually has no rights on
@@ -47,7 +48,7 @@ if ($Uninstall) {
         if ($existing.Status -ne 'Stopped') { Stop-Service $Service -Force }
         sc.exe delete $Service | Out-Null
     }
-    Get-NetFirewallRule -DisplayName 'KnA web' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    Get-NetFirewallRule -DisplayName 'KnA web', 'KnA discovery' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     if (Test-Path $InstallDir) {
         if ($Purge) { Remove-Item $InstallDir -Recurse -Force }
         else { Get-ChildItem $InstallDir -Exclude data, tools, ai | Remove-Item -Recurse -Force }
@@ -121,10 +122,30 @@ if (-not (Get-NetFirewallRule -DisplayName 'KnA web' -ErrorAction SilentlyContin
 } else {
     Set-NetFirewallRule -DisplayName 'KnA web' -LocalPort $Port
 }
+# The desktop apps find the server by a UDP broadcast (3.3+); nothing to open with KNA_DISCOVERY=off.
+$discovery = if ($envs['KNA_DISCOVERY_PORT']) { [int]$envs['KNA_DISCOVERY_PORT'] } else { 8585 }
+if ($envs['KNA_DISCOVERY'] -eq 'off') {
+    Get-NetFirewallRule -DisplayName 'KnA discovery' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+} elseif (-not (Get-NetFirewallRule -DisplayName 'KnA discovery' -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -DisplayName 'KnA discovery' -Direction Inbound -Protocol UDP -LocalPort $discovery -Action Allow -Profile Private, Domain | Out-Null
+} else {
+    Set-NetFirewallRule -DisplayName 'KnA discovery' -LocalPort $discovery
+}
 
 Start-Service $Service
 $ip = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.PrefixOrigin -ne 'WellKnown' } | Select-Object -First 1).IPAddress
 Log ((T 'Done!' 'Fatto!') + "  →  http://$(if ($ip) { $ip } else { 'localhost' }):$Port")
 Log ((T 'Video folders' 'Cartelle video') + ": $($envs['KNA_MEDIA_ROOTS'])")
-if (-not $envs.ContainsKey('KNA_PASSWORD')) { Log (T 'No -Password: the first person who opens KnA creates the administrator account.' "Nessuna -Password: il primo che apre KnA crea l'account amministratore.") }
+# From 3.3 the web server has user accounts; up to 3.2.x KNA_PASSWORD is the password of the page (any user name).
+$installed = [version](($release.tag_name.TrimStart('v') -split '-')[0])
+if ($installed -ge [version]'3.3') {
+    if ($envs.ContainsKey('KNA_PASSWORD')) { Log (T 'Sign in as admin with the -Password you chose; accounts: Settings → Accounts.' "Accedi come admin con la -Password scelta; account: Impostazioni → Account.") }
+    else { Log (T 'No -Password: the first person who opens KnA creates the administrator account.' "Nessuna -Password: il primo che apre KnA crea l'account amministratore.") }
+    Log ((T 'Lost password' 'Password persa') + ": & `"$(Join-Path $InstallDir 'kna-server.exe')`" --reset-password admin")
+    Log (T 'Desktop app: Settings → KnA server finds this server on the local network (UDP 8585).' 'App desktop: Impostazioni → Server KnA trova questo server nella rete locale (UDP 8585).')
+} elseif ($envs.ContainsKey('KNA_PASSWORD')) {
+    Log (T 'This release protects the page with -Password (any user name); user accounts come with KnA 3.3.' 'Questa release protegge la pagina con -Password (qualsiasi nome utente); gli account utente arrivano con KnA 3.3.')
+} else {
+    Write-Warning (T 'This release has no accounts and no -Password was given: anyone on the network can use the page. Run the script again with -Password.' "Questa release non ha account e non è stata data una -Password: chiunque in rete può usare la pagina. Riesegui lo script con -Password.")
+}
 Log (T 'Update: run this script again. Settings: run it again with other parameters.' 'Aggiornamento: riesegui lo script. Impostazioni: rieseguilo con altri parametri.')
