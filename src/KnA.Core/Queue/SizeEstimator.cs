@@ -31,7 +31,7 @@ public static class SizeEstimator
     {
         var tools = queue.Tools ?? throw new InvalidOperationException(L.T("FFmpeg was not found. Configure it in Settings."));
         if (job.Media is null) throw new InvalidOperationException(L.T("The file has not been analysed yet."));
-        var baseCtx = JobRunner.BuildContext(job, queue.Settings, tools, queue.Store.DataDirectory) with { Settings = settings, Edit = edit };
+        var baseCtx = JobRunner.BuildContext(job, queue.Settings, tools, queue.Store.DataDirectory) with { Settings = ForSamples(settings).Settings, Edit = edit };
         baseCtx = SizePlanner.Resolve(baseCtx);
         var parts = edit.KeptParts(job.Media.Duration.TotalSeconds);
         if (parts.Count == 0) parts = [(0, job.Media.Duration.TotalSeconds)];
@@ -55,8 +55,9 @@ public static class SizeEstimator
                 var c = CommandBuilder.Compile(baseCtx with { Chunk = new ChunkRequest(start, end), ForcedOutputPath = output });
                 if (c.HasErrors) throw new InvalidOperationException(c.Issues.First(x => x.IsError).Message);
                 var err = new System.Text.StringBuilder();
-                int exit = await JobRunner.RunStreamingAsync(tools.Ffmpeg, c.Plan.Arguments, dir, group, queue.Settings.Priority, null,
-                    line => { if (err.Length < 4000) err.AppendLine(line); }, ct);
+                // VapourSynth-read encodes: vspipe feeds FFmpeg, as in the real job.
+                int exit = await JobRunner.RunStreamingAsync(tools.Ffmpeg, c.Plan.Arguments, dir, group, queue.Settings.Priority, c.Pipe, tools.VsPipe,
+                    null, line => { if (err.Length < 4000) err.AppendLine(line); }, ct);
                 if (exit != 0 || !File.Exists(output)) throw new InvalidOperationException(JobRunner.LastError(err.ToString()) ?? $"FFmpeg exit {exit}");
                 bytes += new FileInfo(output).Length;
                 seconds += end - start;
@@ -72,8 +73,18 @@ public static class SizeEstimator
         return new SizeEstimate(estimate, videoKbps, audioKbps, samples, sampleSeconds, total);
     }
 
+    /// <summary>
+    /// Settings for encoded samples: pieces are encoded by FFmpeg, so a job of NVEncC / QSVEncC / VCEEncC is measured
+    /// with FFmpeg's encoder of the same GPU (same hardware, same quality level; rigaya's own options are not applied).
+    /// </summary>
+    internal static (JobSettings Settings, string? Note) ForSamples(JobSettings s) =>
+        RigayaEncoders.Wanted(s)
+            ? (s with { Encoder = s.Encoder with { Program = EncoderProgram.FFmpeg, GpuFilters = null } },
+               L.T("Measured with FFmpeg's encoder of the same GPU ({0} itself cannot encode a piece of the file).", RigayaEncoders.DisplayName(s.Backend)))
+            : (s, null);
+
     /// <summary>Source time of a position on the kept timeline (segments joined).</summary>
-    private static double At(IReadOnlyList<(double Start, double End)> parts, double t)
+    internal static double At(IReadOnlyList<(double Start, double End)> parts, double t)
     {
         foreach (var (s, e) in parts)
         {

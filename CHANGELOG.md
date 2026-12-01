@@ -16,6 +16,13 @@
   limit is corrected without a new release. A broken or older file is ignored.
 - **"Pro" switch** in the top bar: quick mode hides the full editor (pencil, double click), the command and the encode
   form; trim stays. A new install starts in quick mode; existing settings stay Pro. Kept per account on the web server.
+- **Quality check** (Pro, editor → Video → Rate control): a few seconds spread over the kept part are encoded exactly
+  as the job will be and compared with the same seconds rendered losslessly before the encoder (same filters, crop,
+  deinterlacing and HDR handling, original size): **VMAF** when the FFmpeg build has libvmaf, **SSIM** otherwise, with
+  a plain verdict, the worst sample and the bitrate — a number to compare presets, quality levels, sizes and filters.
+  Jobs of NVEncC / QSVEncC / VCEEncC are measured with FFmpeg's encoder of the same GPU, and the result says so.
+- **Fix**: the size estimate now feeds VapourSynth-read encodes through vspipe, as the real job does, and measures
+  rigaya jobs with FFmpeg's encoder of the same GPU.
 
 **User accounts on the web server** (replace the single shared password)
 - At the first start KnA asks to **create the administrator**; administrators create, edit, disable and remove the
@@ -387,6 +394,14 @@
 - **Interruttore "Pro"** nella barra in alto: la modalità rapida nasconde l'editor completo (matita, doppio clic), il
   comando e il modulo di codifica; il taglio resta. Una nuova installazione parte in modalità rapida; le impostazioni
   esistenti restano Pro. Salvato per account nel server web.
+- **Controllo qualità** (Pro, editor → Video → Controllo del bitrate): qualche secondo sparso sulla parte tenuta viene
+  codificato esattamente come farà il job e confrontato con gli stessi secondi resi senza perdite prima dell'encoder
+  (stessi filtri, crop, deinterlacciamento e gestione HDR, dimensione originale): **VMAF** se la build di FFmpeg ha
+  libvmaf, altrimenti **SSIM**, con un giudizio a parole, il campione peggiore e il bitrate — un numero per
+  confrontare preset, livelli di qualità, dimensioni e filtri. I job di NVEncC / QSVEncC / VCEEncC vengono misurati con
+  l'encoder di FFmpeg della stessa GPU, e il risultato lo dice.
+- **Correzione**: la stima della dimensione ora passa le codifiche lette da VapourSynth attraverso vspipe, come il job
+  vero, e misura i job rigaya con l'encoder di FFmpeg della stessa GPU.
 
 **Account utente nel server web** (al posto dell'unica password condivisa)
 - Al primo avvio KnA chiede di **creare l'amministratore**; gli amministratori creano, modificano, disattivano ed

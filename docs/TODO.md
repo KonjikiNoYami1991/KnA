@@ -75,7 +75,7 @@ Done (see "Done" below).
 
 ## 4. Quick use first, "Pro" for the rest
 
-Quick mode and the global "Pro" switch: done (see "Done" below). Still open: the quality check.
+Done (see "Done" below): quick mode, the global "Pro" switch, the quality check.
 
 Users often just want something fast ("compress this for WhatsApp, done"), but KnA must also have a Pro side that can
 one day match StaxRip (which doesn't exist for Linux/macOS; there the reference is Hybrid).
@@ -107,6 +107,8 @@ user's machines are available.
   Linux logind's inhibitor lock — no system bus in the container), a locked GNOME Keyring / KWallet / KeePassXC prompt,
   rigaya's encoders fed by the FFmpeg pipe from a streamed source, streaming over Wi-Fi and through a reverse proxy
   with a small body limit (blocks shrinking by themselves).
+- The quality check with VMAF: whether the packaged FFmpeg builds (BtbN gpl, Homebrew) have the libvmaf filter, and the
+  JSON log read (`pooled_metrics.vmaf.mean`, per-frame `metrics.vmaf`) on a real run.
 - KNLMeansCL (OpenCL) and placebo.Deband (Vulkan) in the portable VapourSynth with a GPU driver present.
 - HDR with real HDR10 / HDR10+ / Dolby Vision samples (through a catalogue chain, a trim, a crop, chunked encoding,
   hevc_nvenc and NVEncC): RPU / JSON extraction, the editor's frame ranges, `inject-rpu` / `inject` and the remux;
@@ -134,6 +136,11 @@ the user provides or that may be redistributed; nothing scraped.
   and headless on the desktop. The official help pages of WhatsApp, Discord and YouTube could not be opened from the
   development container: WhatsApp's chat-video limit (64 MB, the lower of the reported 64 / 100 MB) and Discord's
   20 MB come from search results quoting them — check them against the pages and correct the JSON if needed.
+  Then the quality check (`QualityCheck`, `/api/jobs/{id}/quality`, `IEditorEngine.QualityCheckAsync`, a button under
+  "Estimate the final size" on desktop and web): samples encoded as the job, reference rendered with x265 lossless
+  before the encoder at the original size, VMAF (libvmaf: first input distorted, second reference — FFmpeg's
+  doc/filters.texi) or SSIM. Checked live in the container with SSIM only: Ubuntu's FFmpeg has no libvmaf and the
+  BtbN build could not be run here (point 5).
 
 - Desktop app on a KnA server, fifth part (point 2 finished): **streaming mode** — `/api/space`, `TransferPlanner`
   (Automatic / Whole upload / Streaming, desktop Settings → KnA server and the web upload dialog), `StreamRelay` (the

@@ -2388,5 +2388,22 @@ public static partial class L
         ["Third-party summaries of WhatsApp's help pages report 64 MB or 100 MB for videos sent in a chat: KnA uses the lower one."] = "I riassunti di terzi delle pagine di aiuto di WhatsApp riportano 64 MB o 100 MB per i video inviati in chat: KnA usa il valore più basso.",
         ["Raised from 10 MB to 20 MB in August 2026."] = "Portato da 10 MB a 20 MB ad agosto 2026.",
         ["256 GB or 12 hours, whichever is less."] = "256 GB o 12 ore, il limite che si raggiunge prima.",
+        // ------------------------------------------------------------ quality check (VMAF / SSIM)
+        ["Check the quality"] = "Controlla la qualità",
+        ["Encoding and comparing samples…"] = "Codifico e confronto i campioni…",
+        ["Encodes a few seconds with these settings and compares them with the picture before the encoder (VMAF, or SSIM): a number to compare presets, quality levels, sizes and filters."] = "Codifica qualche secondo con queste impostazioni e lo confronta con l'immagine prima dell'encoder (VMAF, oppure SSIM): un numero per confrontare preset, livelli di qualità, dimensioni e filtri.",
+        ["indistinguishable from the source"] = "indistinguibile dalla sorgente",
+        ["excellent"] = "eccellente",
+        ["good"] = "buona",
+        ["fair: visible losses"] = "discreta: perdite visibili",
+        ["poor: clearly damaged"] = "scarsa: chiaramente rovinata",
+        ["{0} {1} ({2}); worst sample {3}; video ≈ {4} kb/s, measured on {5} samples of {6} s."] = "{0} {1} ({2}); campione peggiore {3}; video ≈ {4} kb/s, misurato su {5} campioni da {6} s.",
+        ["This FFmpeg build has no libvmaf: SSIM is measured instead (1 = identical)."] = "Questa build di FFmpeg non ha libvmaf: misuro invece l'SSIM (1 = identico).",
+        ["Measured with FFmpeg's encoder of the same GPU ({0} itself cannot encode a piece of the file)."] = "Misurato con l'encoder di FFmpeg della stessa GPU ({0} non può codificare solo un pezzo del file).",
+        ["Sample {0} of {1}: encoding…"] = "Campione {0} di {1}: codifica…",
+        ["Sample {0} of {1}: reference…"] = "Campione {0} di {1}: riferimento…",
+        ["Sample {0} of {1}: comparing…"] = "Campione {0} di {1}: confronto…",
+        ["The reference sample could not be read."] = "Non riesco a leggere il campione di riferimento.",
+        ["The comparison gave no result."] = "Il confronto non ha dato risultati.",
     };
 }
