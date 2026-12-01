@@ -357,7 +357,10 @@ Update with `kna-update`. Both scripts, their unattended mode and the permission
 
 ### Windows server (service)
 
-In an administrator PowerShell: downloads the server package, registers the **KnA** service (starts with Windows,
+In an administrator PowerShell. A **guided procedure** asks, step by step, for the video folders (typed, or picked in a
+window), the port, the password and — for NAS folders — the Windows account the service runs as; it lists the GPUs
+found (and says when one has no driver), shows a summary and changes nothing before you confirm. Then it downloads the
+server package, registers the **KnA** service (starts with Windows,
 restarts after a crash), opens the web port and UDP 8585 (desktop apps finding the server, 3.3+) in the Windows
 firewall. Run it again to update or change settings; `-Uninstall` removes the service and the firewall rules.
 
@@ -366,7 +369,7 @@ irm https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/instal
 ```
 
 With options: save the script, then `.\install-windows-server.ps1 -MediaRoots "D:\Video;\\nas\film" -Password "secret"`.
-`-Password` is the administrator's password from 3.3; up to 3.2.x it protects the page (any user name), and the script
+Any parameter (or `-Unattended`) skips the questions. `-Password` is the administrator's password from 3.3; up to 3.2.x it protects the page (any user name), and the script
 warns when a release without accounts is installed without one.
 NAS shares: use UNC paths and `-ServiceUser "PC\name"` (a service cannot see mapped drive letters).
 

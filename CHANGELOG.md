@@ -41,6 +41,12 @@
   installs NVIDIA's Container Toolkit when Docker cannot use the GPU yet (NVIDIA's documented steps), shows a summary,
   then writes the `compose.yaml` with only what applies — bind mounts only, files owned by the video folder's owner —
   starts KnA and waits for it. `--update`, `--uninstall [--purge]`, `--unattended`.
+- **Guided Windows install**: `install-windows-server.ps1` run without parameters asks step by step (video folders
+  typed or picked in a window, created when missing; read-only folders; port and folder; password, kept or removed on
+  a reconfiguration; for NAS folders the Windows account of the service), lists the GPUs with their driver, shows a
+  summary and changes nothing before the confirmation; the current settings are the proposed answers. Any parameter
+  or `-Unattended` keeps it without questions. Fixed on the way: the script always spoke Italian (in PowerShell the
+  Italian text `$it` hid the language choice `$It`).
 - **NVIDIA in a Proxmox container by itself**: `kna-lxc.sh` passes the `/dev/nvidia*` devices (a udev rule recreates
   them at every boot of the host) and the installer inside downloads NVIDIA's user-space driver at the host's version
   and installs it without kernel module (its options read from the installer itself); `kna-update` reinstalls it after
@@ -454,6 +460,12 @@
   NVIDIA), installa il Container Toolkit di NVIDIA se Docker non può ancora usare la GPU (i passi documentati da
   NVIDIA), mostra un riepilogo, poi scrive il `compose.yaml` con solo quello che serve — solo bind mount, file del
   proprietario della cartella dei video — avvia KnA e lo aspetta. `--update`, `--uninstall [--purge]`, `--unattended`.
+- **Installazione Windows guidata**: `install-windows-server.ps1` senza parametri chiede passo per passo (cartelle dei
+  video scritte o scelte in una finestra, create se mancano; cartelle in sola lettura; porta e cartella; password,
+  tenuta o tolta in una riconfigurazione; per le cartelle del NAS l'account di Windows del servizio), elenca le GPU con
+  il loro driver, mostra un riepilogo e non cambia nulla prima della conferma; le impostazioni attuali sono le risposte
+  proposte. Un parametro qualsiasi o `-Unattended` lo lascia senza domande. Corretto strada facendo: lo script parlava
+  sempre italiano (in PowerShell il testo italiano `$it` nascondeva la scelta della lingua `$It`).
 - **NVIDIA in un container Proxmox da sola**: `kna-lxc.sh` passa i dispositivi `/dev/nvidia*` (una regola udev li ricrea
   a ogni avvio dell'host) e l'installer interno scarica il driver user-space NVIDIA alla versione dell'host e lo
   installa senza modulo del kernel (le opzioni lette dall'installer stesso); `kna-update` lo reinstalla dopo un
