@@ -89,8 +89,32 @@ public static class GitHubReleases
         return new ReleaseInfo(S(r, "tag_name"), S(r, "name"), S(r, "body"), S(r, "html_url"), published, assets);
     }
 
-    /// <summary>Downloads a file with progress (0..100).</summary>
+    /// <summary>
+    /// A failure worth one more try: the server's own trouble (5xx, 408, 429) or GitHub's non-standard codes, such as
+    /// 618 "jwt:expired" when the signed download link it redirected to expired on the way. A new request gets a new link.
+    /// </summary>
+    internal static bool Transient(HttpStatusCode code) => (int)code >= 500 || code is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests;
+
+    /// <summary>Downloads a file with progress (0..100); a transient failure is tried again (three attempts in all).</summary>
     public static async Task DownloadAsync(string url, string target, IProgress<double>? progress, CancellationToken ct)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await DownloadOnceAsync(url, target, progress, ct);
+                return;
+            }
+            catch (Exception ex) when (attempt < 3 && !ct.IsCancellationRequested
+                                       && (ex is HttpRequestException { StatusCode: null } or IOException
+                                           || ex is HttpRequestException { StatusCode: { } sc } && Transient(sc)))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(attempt * 3), ct);
+            }
+        }
+    }
+
+    private static async Task DownloadOnceAsync(string url, string target, IProgress<double>? progress, CancellationToken ct)
     {
         using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
