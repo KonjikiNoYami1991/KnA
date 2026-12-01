@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "updated": "2026-12-01",
-  "notes": "Quick mode destinations. KnA ships this file and refreshes it from the repository's master branch (at most once a week), so a limit an app changes can be corrected without a new release. Sizes are decimal megabytes (1 MB = 1,000,000 bytes) as the apps state them; KnA aims below them. Each limit names the page it comes from and when it was checked.",
+  "notes": "Quick mode destinations. KnA ships this file and refreshes it from the repository's master branch (at most once a week), so a limit an app changes can be corrected without a new release. Sizes are decimal megabytes (1 MB = 1,000,000 bytes) as the apps state them; \"seconds\" is the longest video the app takes there (longer files are cut into parts). KnA aims below both. Each limit names the page it comes from and when it was checked.",
   "destinations": [
     {
       "id": "whatsapp",
@@ -13,11 +13,23 @@
       "height": 720,
       "quality": "Normal",
       "limits": [
-        { "id": "video", "name": "Video in the chat", "mb": 64, "height": 720,
-          "source": "https://faq.whatsapp.com/", "checked": "2026-12-01",
-          "note": "Third-party summaries of WhatsApp's help pages report 64 MB or 100 MB for videos sent in a chat: KnA uses the lower one." },
-        { "id": "document", "name": "Sent as a document", "mb": 2000, "height": 1080,
-          "source": "https://faq.whatsapp.com/", "checked": "2026-12-01" }
+        {
+          "id": "video",
+          "name": "Video in the chat",
+          "mb": 64,
+          "height": 720,
+          "source": "https://faq.whatsapp.com/",
+          "checked": "2026-12-01",
+          "note": "Third-party summaries of WhatsApp's help pages report 64 MB or 100 MB for videos sent in a chat: KnA uses the lower one."
+        },
+        {
+          "id": "document",
+          "name": "Sent as a document",
+          "mb": 2000,
+          "height": 1080,
+          "source": "https://faq.whatsapp.com/",
+          "checked": "2026-12-01"
+        }
       ]
     },
     {
@@ -30,10 +42,20 @@
       "height": 1080,
       "quality": "Normal",
       "limits": [
-        { "id": "free", "name": "Free account", "mb": 2000,
-          "source": "https://telegram.org/blog/700-million-and-premium", "checked": "2026-12-01" },
-        { "id": "premium", "name": "Telegram Premium", "mb": 4000,
-          "source": "https://telegram.org/blog/700-million-and-premium", "checked": "2026-12-01" }
+        {
+          "id": "free",
+          "name": "Free account",
+          "mb": 2000,
+          "source": "https://telegram.org/blog/700-million-and-premium",
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "premium",
+          "name": "Telegram Premium",
+          "mb": 4000,
+          "source": "https://telegram.org/blog/700-million-and-premium",
+          "checked": "2026-12-01"
+        }
       ]
     },
     {
@@ -46,13 +68,98 @@
       "height": 1080,
       "quality": "Normal",
       "limits": [
-        { "id": "free", "name": "Free account", "mb": 20, "height": 720,
-          "source": "https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ", "checked": "2026-12-01",
-          "note": "Raised from 10 MB to 20 MB in August 2026." },
-        { "id": "nitro-basic", "name": "Nitro Basic", "mb": 50,
-          "source": "https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ", "checked": "2026-12-01" },
-        { "id": "nitro", "name": "Nitro", "mb": 500,
-          "source": "https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ", "checked": "2026-12-01" }
+        {
+          "id": "free",
+          "name": "Free account",
+          "mb": 20,
+          "height": 720,
+          "source": "https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ",
+          "checked": "2026-12-01",
+          "note": "Raised from 10 MB to 20 MB in August 2026."
+        },
+        {
+          "id": "nitro-basic",
+          "name": "Nitro Basic",
+          "mb": 50,
+          "source": "https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ",
+          "checked": "2026-12-01"
+        },
+        {
+          "id": "nitro",
+          "name": "Nitro",
+          "mb": 500,
+          "source": "https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ",
+          "checked": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "id": "instagram",
+      "name": "Instagram",
+      "description": "MP4, H.264 and stereo AAC, as Instagram asks. Stories are cut into 60-second parts, as Instagram itself does.",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 1080,
+      "quality": "High",
+      "limits": [
+        {
+          "id": "reel",
+          "name": "Reel",
+          "mb": 4000,
+          "seconds": 1200,
+          "source": "https://help.instagram.com/",
+          "checked": "2026-12-01",
+          "note": "Reels up to 20 minutes since late 2025 (several sources still say 3 minutes); file size reported between 650 MB and 4 GB."
+        },
+        {
+          "id": "story",
+          "name": "Story",
+          "mb": 4000,
+          "seconds": 60,
+          "source": "https://help.instagram.com/",
+          "checked": "2026-12-01",
+          "note": "60 seconds per story."
+        },
+        {
+          "id": "post",
+          "name": "Post in the feed",
+          "mb": 4000,
+          "seconds": 3600,
+          "source": "https://help.instagram.com/",
+          "checked": "2026-12-01",
+          "note": "Reported as 60 minutes (uploaded from a computer)."
+        }
+      ]
+    },
+    {
+      "id": "facebook",
+      "name": "Facebook",
+      "description": "MP4, H.264 and stereo AAC, as Facebook recommends. Stories are cut into 60-second parts.",
+      "profile": "Streaming",
+      "codec": "H264",
+      "container": "mp4",
+      "height": 1080,
+      "quality": "High",
+      "limits": [
+        {
+          "id": "video",
+          "name": "Video or Reel",
+          "mb": 4000,
+          "seconds": 14400,
+          "source": "https://www.facebook.com/help/",
+          "checked": "2026-12-01",
+          "note": "4 GB and 240 minutes for videos; Meta announced Reels without a length limit. Some sources report 10 GB."
+        },
+        {
+          "id": "story",
+          "name": "Story",
+          "mb": 4000,
+          "seconds": 60,
+          "source": "https://www.facebook.com/help/",
+          "checked": "2026-12-01",
+          "note": "60 seconds per story (some sources say 20)."
+        }
       ]
     },
     {
@@ -66,9 +173,14 @@
       "quality": "VeryHigh",
       "audioKbps": 384,
       "limits": [
-        { "id": "upload", "name": "Upload", "mb": 256000,
-          "source": "https://support.google.com/youtube/answer/71673", "checked": "2026-12-01",
-          "note": "256 GB or 12 hours, whichever is less." }
+        {
+          "id": "upload",
+          "name": "Upload",
+          "mb": 256000,
+          "source": "https://support.google.com/youtube/answer/71673",
+          "checked": "2026-12-01",
+          "note": "256 GB or 12 hours, whichever is less."
+        }
       ],
       "source": "https://support.google.com/youtube/answer/1722171"
     },

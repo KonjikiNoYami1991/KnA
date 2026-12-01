@@ -263,6 +263,23 @@ public sealed record TrackRules
             .Any(w => title.Contains(w, StringComparison.OrdinalIgnoreCase));
 }
 
+/// <summary>
+/// Quick mode: where an encode goes, so KnA can check that the file's length fits the destination's size (see
+/// <see cref="Settings.QuickFit"/>): lower resolution, parts, or a plain warning.
+/// </summary>
+public sealed record QuickTarget
+{
+    public string Destination { get; init; } = "";
+    /// <summary>The size limit in decimal megabytes, as the app states it (0 = only a length limit).</summary>
+    public double SizeMb { get; init; }
+    /// <summary>The longest video the app takes, seconds (null = no length limit).</summary>
+    public double? MaxSeconds { get; init; }
+    /// <summary>The destination's picture height before any lowering (0 = the source's).</summary>
+    public int Height { get; init; }
+    /// <summary>A file too long for the limit is cut into parts that each fit.</summary>
+    public bool Split { get; init; } = true;
+}
+
 /// <summary>Parts of the settings a preset can be applied to, leaving the others as they are.</summary>
 [Flags]
 public enum PresetParts
@@ -328,6 +345,8 @@ public sealed record JobSettings
     public ToolArguments Arguments { get; init; } = new();
     /// <summary>Name of the preset these settings came from (informative).</summary>
     public string? PresetName { get; init; }
+    /// <summary>Quick mode's destination and size limit (null = not a quick-mode encode).</summary>
+    public QuickTarget? Quick { get; init; }
 
     /// <summary>These settings with the chosen <paramref name="parts"/> taken from <paramref name="preset"/>.</summary>
     public JobSettings Merge(JobSettings preset, PresetParts parts)
@@ -340,6 +359,7 @@ public sealed record JobSettings
                 Profile = preset.Profile, Codec = preset.Codec, Backend = preset.Backend, Quality = preset.Quality, Resolution = preset.Resolution,
                 TenBit = preset.TenBit, Container = preset.Container, Hdr = preset.Hdr, ToneMap = preset.ToneMap, ToneMapDynamic = preset.ToneMapDynamic,
                 Pro = preset.Pro, Upscale = preset.Upscale, Encoder = preset.Encoder, Chunks = preset.Chunks, Images = preset.Images, Demux = preset.Demux,
+                Quick = preset.Quick,
             };
         if (parts.HasFlag(PresetParts.Audio))
             r = r with

@@ -238,7 +238,7 @@ public static class QuickDto
         destinations = c.Destinations.Select(d => new
         {
             d.Id, name = d.DisplayName, description = d.DisplayDescription,
-            limits = d.Limits.Select(l => new { l.Id, name = KnA.Core.Localization.L.T(l.Name), l.Mb, source = KnA.Core.Settings.QuickMode.LimitSource(l), url = l.Source }),
+            limits = d.Limits.Select(l => new { l.Id, name = KnA.Core.Localization.L.T(l.Name), label = KnA.Core.Settings.QuickMode.LimitLabel(l), l.Mb, l.Seconds, source = KnA.Core.Settings.QuickMode.LimitSource(l), url = l.Source }),
         }),
     };
 }

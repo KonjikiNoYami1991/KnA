@@ -364,6 +364,77 @@ public sealed class QueueService : IDisposable, IQueueEngine
             _probeGate.Release();
         }
         JobChanged?.Invoke(job);
+        ApplyQuickFit(job);
+    }
+
+    /// <summary>
+    /// Quick mode with a size limit: checks that the file's length fits (see <see cref="QuickFit"/>) and lowers the
+    /// resolution or cuts the file into parts, saying so on the job. Parts already cut are only checked.
+    /// </summary>
+    public void ApplyQuickFit(QueueJob job)
+    {
+        if (job.Settings.Quick is null || job.Media is not { } media || job.Status != JobStatus.Ready || job == CurrentJob) return;
+        var s = job.Settings;
+        double audio;
+        try
+        {
+            var encoders = JobRunner.AudioEncodersFor(Settings.Capabilities, Tools);
+            var all = new Dictionary<string, MediaInfo>(job.ExternalMedia) { [media.Path] = media };
+            audio = SizePlanner.AudioKbps(job.Edit.Tracks ?? TrackPlanner.Default(media, s), all, s, s.EffectiveContainer, encoders).Sum();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException) { audio = 128; }
+        var fit = QuickFit.Assess(s, media, job.Edit, audio);
+        if (fit.Kind == QuickFitKind.Split && job.Edit.PartLabel is null && !job.Edit.IsTrimmed)
+        {
+            SplitEvenly(job, fit);
+            return;
+        }
+        if (fit.Kind == QuickFitKind.Split)   // a part, or a trimmed job: never cut twice
+            fit = fit with { Kind = QuickFitKind.TooLong, Message = QuickFit.Assess(s with { Quick = s.Quick with { Split = false } }, media, job.Edit, audio).Message };
+        if (fit.Kind != QuickFitKind.Fits && s.Resolution != fit.Height && fit.Height > 0) job.Settings = s with { Resolution = fit.Height };
+        job.Message = fit.Message.Length > 0 ? fit.Message : null;
+        JobChanged?.Invoke(job);
+    }
+
+    /// <summary>Cuts a quick-mode job into equal parts placed one after the other ("part 1 of 3"…), each with the note.</summary>
+    private void SplitEvenly(QueueJob j, QuickFitResult fit)
+    {
+        var result = new List<QueueJob>();
+        double total = j.Media!.Duration.TotalSeconds;
+        lock (_lock)
+        {
+            int at = _jobs.IndexOf(j);
+            if (at < 0) return;
+            for (int i = 0; i < fit.Parts; i++)
+            {
+                double start = total * i / fit.Parts, end = i == fit.Parts - 1 ? total : total * (i + 1) / fit.Parts;
+                var edit = j.Edit with
+                {
+                    TrimStart = start > 0.0005 ? start : null,
+                    TrimEnd = i == fit.Parts - 1 ? null : end,
+                    PartLabel = L.T("part {0} of {1}", i + 1, fit.Parts),
+                    Tracks = j.Edit.Tracks?.ToList(),
+                    ExternalFiles = [.. j.Edit.ExternalFiles],
+                    Chapters = j.Edit.Chapters?.ToList(),
+                };
+                var settings = j.Settings with { Resolution = fit.Height };
+                if (i == 0)
+                {
+                    j.Edit = edit;
+                    j.Settings = settings;
+                    j.Message = fit.Message;
+                    result.Add(j);
+                    continue;
+                }
+                var copy = new QueueJob { SourcePath = j.SourcePath, Settings = settings, Edit = edit, Media = j.Media, Owner = j.Owner, ForClient = j.ForClient };
+                copy.Message = fit.Message;
+                foreach (var (k, v) in j.ExternalMedia) copy.ExternalMedia[k] = v;
+                _jobs.Insert(at + i, copy);
+                result.Add(copy);
+            }
+        }
+        foreach (var x in result) JobChanged?.Invoke(x);
+        QueueChanged?.Invoke();
     }
 
     public void Remove(IEnumerable<Guid> ids)
@@ -395,6 +466,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
             j.Settings = update(j.Settings);
             if (j.Status != JobStatus.Running) j.ResetForRun();
             JobChanged?.Invoke(j);
+            ApplyQuickFit(j);
         }
     }
 

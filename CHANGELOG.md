@@ -15,6 +15,14 @@
   GPU has no 10-bit), a container and codec the destination plays, the resolution worth sending at that size, and the
   final size as the target (audio, subtitles and the container counted). A sentence says what it will do, and where
   the limit comes from.
+- **Instagram** (Reel, Story, feed post) and **Facebook** (video / Reel, Story) as destinations, with their length
+  limits next to the size ones.
+- **The length must fit too**: once a file is analysed KnA checks that it fits the limit with a watchable picture
+  (its rule of thumb: about 0.045 bits per pixel per frame for H.264, less for HEVC / AV1). If not, it first lowers
+  the resolution (down to 480p), then **cuts the file into parts** ("part 1 of 5"…) that each fit the size and the
+  length (a 3-minute video becomes four Stories), and says so on the job together with a larger limit of the same app
+  (e.g. WhatsApp "sent as a document", Instagram "Reel"). "If it is too long for the size, cut it into parts" can be
+  switched off: then KnA only warns. When even 20 parts would not do, it says so and suggests a larger limit or a trim.
 - **The apps' limits are not hard-coded**: they live in `quick-destinations.json`, each with its source and the date it
   was checked; KnA refreshes the file from the repository at most once a week (with "check for updates"), so a changed
   limit is corrected without a new release. A broken or older file is ignored.
@@ -395,6 +403,15 @@
   8 bit se la GPU non ha i 10 bit), un contenitore e un codec che la destinazione riproduce, la risoluzione che vale la
   pena a quella dimensione e la dimensione finale come obiettivo (audio, sottotitoli e contenitore compresi). Una frase
   dice cosa farà e da dove viene il limite.
+- **Instagram** (Reel, Storia, post nel feed) e **Facebook** (video / Reel, Storia) come destinazioni, con i limiti di
+  durata accanto a quelli di dimensione.
+- **Anche la durata deve starci**: quando il file è analizzato KnA controlla che stia nel limite con un'immagine
+  guardabile (la sua regola pratica: circa 0,045 bit per pixel per fotogramma in H.264, meno per HEVC / AV1). Se non
+  ci sta, prima abbassa la risoluzione (fino a 480p), poi **divide il file in parti** ("parte 1 di 5"…) che rispettano
+  ognuna dimensione e durata (un video di 3 minuti diventa quattro Storie), e lo scrive sul job insieme a un limite più
+  grande della stessa app (per esempio WhatsApp "inviato come documento", Instagram "Reel"). "Se è troppo lungo per la
+  dimensione, dividilo in parti" si può spegnere: allora KnA si limita ad avvisare. Quando non basterebbero nemmeno 20
+  parti lo dice e propone un limite più grande o un taglio.
 - **I limiti delle app non sono scritti nel codice**: stanno in `quick-destinations.json`, ognuno con la sua fonte e la
   data in cui è stato verificato; KnA aggiorna il file dal repository al massimo una volta a settimana (con "controlla
   aggiornamenti"), così un limite cambiato si corregge senza una nuova release. Un file rovinato o più vecchio viene

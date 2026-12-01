@@ -109,14 +109,13 @@ $("#btn-pro").onclick = guard(async () => {
   else await renderQuick();
   await api("PUT", "api/settings", { pro });
 });
-const quickChoice = () => ({ destination: "whatsapp", limit: null, maxSizeMb: null, ...(state.settings.quick ?? {}) });
+const quickChoice = () => ({ destination: "whatsapp", limit: null, maxSizeMb: null, split: true, ...(state.settings.quick ?? {}) });
 function setQuick(change) {
   state.settings.quick = { ...quickChoice(), ...change };
   renderQuick().catch(e => toast(e.message, "err"));
   clearTimeout(quickSaveTimer);
   quickSaveTimer = setTimeout(() => api("PUT", "api/settings", { quick: state.settings.quick }).catch(() => {}), 600);
 }
-const fmtMb = mb => mb >= 1000 ? (mb / 1000).toLocaleString() + " GB" : mb + " MB";
 async function renderQuick() {
   quickCatalog ??= await api("GET", "api/quick");
   const choice = quickChoice();
@@ -126,7 +125,7 @@ async function renderQuick() {
   $$("#quick-dests button").forEach(b => { b.onclick = () => setQuick({ destination: b.dataset.id, limit: null }); });
   $("#quick-desc").textContent = d.description;
   $("#quick-limit-row").hidden = d.limits.length < 2;
-  fillSelect($("#quick-limit"), d.limits.map(l => ({ value: l.id, label: `${l.name} (${fmtMb(l.mb)})` })),
+  fillSelect($("#quick-limit"), d.limits.map(l => ({ value: l.id, label: l.label })),
     d.limits.some(l => l.id === choice.limit) ? choice.limit : d.limits[0]?.id ?? "");
   $("#quick-limit").onchange = e => setQuick({ limit: e.target.value });
   const size = $("#quick-size");
@@ -135,6 +134,11 @@ async function renderQuick() {
     clearTimeout(quickSizeTimer);
     quickSizeTimer = setTimeout(() => setQuick({ maxSizeMb: Number(size.value) > 0 ? Number(size.value) : null }), 450);
   };
+  // Only a size limit can be too small for a long file.
+  $("#quick-split-row").hidden = !(d.limits.some(l => l.mb <= 4000 || l.seconds)) && !(choice.maxSizeMb > 0);
+  $("#quick-split").checked = choice.split !== false;
+  $("#quick-split").onchange = e => setQuick({ split: e.target.checked });
+  $("#quick-split-row").title = t("Otherwise KnA lowers the resolution down to 480p, then only warns.");
   const plan = await post("api/quick/plan", { ...choice, destination: d.id });
   state.form = { ...plan.settings, presetName: null };
   $("#quick-summary").textContent = plan.summary;
@@ -277,7 +281,7 @@ function jobHtml(j) {
         <span>${esc(t("elapsed"))} <b>${fmtTime(j.elapsedSeconds)}</b></span>
       </div>` : (j.elapsedSeconds && !running ? `<div class="stats"><span>${esc(t("took"))} <b>${fmtTime(j.elapsedSeconds)}</b></span>${j.outputPath ? `<span title="${esc(j.outputPath)}">→ ${esc(j.outputPath.split(/[\\/]/).pop())}</span>` : ""}</div>` : "");
 
-  const msgKind = j.status === "Error" || j.status === "Stopped" ? "err" : j.status === "Warning" ? "warn" : "";
+  const msgKind = j.status === "Error" || j.status === "Stopped" ? "err" : j.status === "Warning" || j.status === "Ready" ? "warn" : "";
   return `
     <input type="checkbox" class="sel" ${state.selected.has(j.id) ? "checked" : ""} aria-label="${esc(t("Select"))}">
     <div>

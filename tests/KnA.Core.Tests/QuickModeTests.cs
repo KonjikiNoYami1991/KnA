@@ -21,7 +21,7 @@ public sealed class QuickModeTests : IDisposable
     {
         var c = QuickMode.BuiltIn;
         Assert.Equal(QuickMode.CurrentSchema, c.Schema);
-        Assert.Equal(["whatsapp", "telegram", "discord", "youtube", "tv", "archive"], c.Destinations.Select(d => d.Id));
+        Assert.Equal(["whatsapp", "telegram", "discord", "instagram", "facebook", "youtube", "tv", "archive"], c.Destinations.Select(d => d.Id));
         foreach (var d in c.Destinations)
         {
             Assert.True(L.ItalianTable.ContainsKey(d.Name), "Italian missing: " + d.Name);
@@ -140,5 +140,97 @@ public sealed class QuickModeTests : IDisposable
         var back = data.SettingsOf(id);
         Assert.True(back.Pro);
         Assert.Equal("youtube", back.Quick!.Destination);
+    }
+}
+
+/// <summary>Quick mode against the length of the file: lower resolution, parts, or a warning.</summary>
+public sealed class QuickFitTests
+{
+    private static KnA.Core.Media.MediaInfo Film(double minutes) => new()
+    {
+        Path = "/films/film.mkv",
+        Duration = TimeSpan.FromMinutes(minutes),
+        Video = [new KnA.Core.Media.VideoStream { Index = 0, Kind = "video", CodecName = "h264", Width = 1920, Height = 1080, FrameRate = 24 }],
+    };
+
+    private static JobSettings Quick(string destination, string limit, bool split = true) =>
+        QuickMode.Build(new QuickChoice { Destination = destination, Limit = limit, Split = split }, null).Settings;
+
+    [Fact]
+    public void A_short_clip_fits_a_longer_one_gets_a_lower_resolution()
+    {
+        var s = Quick("whatsapp", "video");
+        Assert.Equal(64, s.Quick!.SizeMb);
+        Assert.Equal(QuickFitKind.Fits, QuickFit.Assess(s, Film(2), new JobEdit(), 128).Kind);
+        var ten = QuickFit.Assess(s, Film(10), new JobEdit(), 128);
+        Assert.Equal((QuickFitKind.LowerResolution, 540), (ten.Kind, ten.Height));
+        Assert.Contains("540p", ten.Message);
+    }
+
+    [Fact]
+    public void An_hour_is_cut_into_parts_that_each_fit_or_only_warned_about()
+    {
+        var hour = QuickFit.Assess(Quick("whatsapp", "video"), Film(60), new JobEdit(), 128);
+        Assert.Equal(QuickFitKind.Split, hour.Kind);
+        Assert.InRange(hour.Parts, 4, 6);
+        Assert.InRange(hour.Height, 480, 720);
+        Assert.Contains("Sent as a document", hour.Message);   // the larger limit of the same app is offered
+        // Each part, on its own, fits at that resolution.
+        var part = new JobEdit { TrimStart = 0, TrimEnd = hour.PartSeconds };
+        Assert.Equal(QuickFitKind.Fits, QuickFit.Assess(Quick("whatsapp", "video") with { Quick = Quick("whatsapp", "video").Quick! with { Height = hour.Height } }, Film(60), part, 128).Kind);
+
+        var warned = QuickFit.Assess(Quick("whatsapp", "video", split: false), Film(60), new JobEdit(), 128);
+        Assert.Equal(QuickFitKind.TooLong, warned.Kind);
+        Assert.Contains(hour.Parts.ToString(System.Globalization.CultureInfo.InvariantCulture), warned.Message);
+        var absurd = QuickFit.Assess(Quick("discord", "free"), Film(180), new JobEdit(), 128);
+        Assert.Equal(QuickFitKind.TooLong, absurd.Kind);
+        Assert.Contains("Nitro Basic", absurd.Message);
+        // No size and no length limit: nothing to check.
+        Assert.Null(QuickMode.Build(new QuickChoice { Destination = "archive" }, null).Settings.Quick);
+    }
+
+    [Fact]
+    public void Length_limits_cut_stories_into_parts_at_full_resolution()
+    {
+        var story = Quick("instagram", "story");
+        Assert.Equal((0.0, 60.0), (story.Quick!.SizeMb, story.Quick.MaxSeconds!.Value));
+        Assert.NotEqual(RateControl.TargetSize, story.Encoder.RateControl);   // 4 GB is no target: quality decides
+        Assert.Equal(QuickFitKind.Fits, QuickFit.Assess(story, Film(0.9), new JobEdit(), 128).Kind);
+        var r = QuickFit.Assess(story, Film(3.5), new JobEdit(), 128);
+        Assert.Equal((QuickFitKind.Split, 4, 1080), (r.Kind, r.Parts, r.Height));
+        Assert.Contains("Reel", r.Message);   // a longer limit of the same app is offered
+        var fb = QuickFit.Assess(Quick("facebook", "story", split: false), Film(5), new JobEdit(), 128);
+        Assert.Equal(QuickFitKind.TooLong, fb.Kind);
+        Assert.Equal(1080, Quick("facebook", "story").Resolution);
+        Assert.Contains("Story (1 min, 4 GB)", QuickMode.LimitLabel(QuickMode.Find("instagram").Limits.Single(l => l.Id == "story")));
+    }
+
+    [Fact]
+    public void The_queue_cuts_a_long_quick_job_into_parts_after_the_analysis()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-fit-").FullName;
+        try
+        {
+            using var q = new KnA.Core.Queue.QueueService(new SettingsStore(dir), restoreQueue: false);
+            var settings = Quick("whatsapp", "video");
+            var job = new KnA.Core.Queue.QueueJob { SourcePath = "/films/film.mkv", Settings = settings };
+            typeof(KnA.Core.Queue.QueueJob).GetProperty("Media")!.SetValue(job, Film(60));
+            var list = (List<KnA.Core.Queue.QueueJob>)typeof(KnA.Core.Queue.QueueService).GetField("_jobs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(q)!;
+            list.Add(job);
+            var expected = QuickFit.Assess(settings, Film(60), new JobEdit(), 0);   // the film has no audio
+            q.ApplyQuickFit(job);
+            var jobs = q.Jobs;
+            Assert.Equal(expected.Parts, jobs.Count);
+            Assert.All(jobs, j => Assert.Equal(expected.Height, j.Settings.Resolution));
+            Assert.Equal(Enumerable.Range(1, expected.Parts).Select(i => $"part {i} of {expected.Parts}"), jobs.Select(j => j.Edit.PartLabel));
+            Assert.Null(jobs[0].Edit.TrimStart);
+            Assert.Equal(3600.0 / expected.Parts, jobs[0].Edit.TrimEnd!.Value, 3);
+            Assert.Null(jobs[^1].Edit.TrimEnd);
+            Assert.All(jobs, j => Assert.Equal(expected.Message, j.Message));
+            // A part is never cut again.
+            q.ApplyQuickFit(jobs[1]);
+            Assert.Equal(expected.Parts, q.Jobs.Count);
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
 }
