@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:KnA.App"
              x:Class="KnA.App.App"
              RequestedThemeVariant="Default">
   <Application.Resources>
@@ -11,6 +12,18 @@
           <SolidColorBrush x:Key="CardBackground2" Color="#201C2B" />
           <SolidColorBrush x:Key="CardBorder" Color="#2F2A3C" />
           <SolidColorBrush x:Key="MutedText" Color="#8D95A8" />
+        </ResourceDictionary>
+        <!-- Golden Darkness: a theme of its own (black, gold, deep crimson), built on the dark one. Colours only. -->
+        <ResourceDictionary x:Key="{x:Static local:App.GoldenDarkness}">
+          <LinearGradientBrush x:Key="AppBackground" StartPoint="0%,0%" EndPoint="100%,100%">
+            <GradientStop Offset="0" Color="#0B0609" />
+            <GradientStop Offset="0.55" Color="#070509" />
+            <GradientStop Offset="1" Color="#22070D" />
+          </LinearGradientBrush>
+          <SolidColorBrush x:Key="CardBackground" Color="#130D10" />
+          <SolidColorBrush x:Key="CardBackground2" Color="#1C1317" />
+          <SolidColorBrush x:Key="CardBorder" Color="#5C2229" />
+          <SolidColorBrush x:Key="MutedText" Color="#B39D7F" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="AppBackground" Color="#F4F5FA" />

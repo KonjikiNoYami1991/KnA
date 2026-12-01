@@ -13,14 +13,16 @@ function applyTheme(theme) {
   const root = document.documentElement;
   if (theme === "Light") root.dataset.theme = "light";
   else if (theme === "Dark") root.dataset.theme = "dark";
+  else if (theme === "GoldenDarkness") root.dataset.theme = "golden";
   else delete root.dataset.theme;
-  const dark = theme === "Dark" || (theme !== "Light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = theme === "Dark" || theme === "GoldenDarkness" || (theme !== "Light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "GoldenDarkness" ? "#070509" : "#120b1c");
   $("#btn-theme use").setAttribute("href", dark ? "#i-sun" : "#i-moon");
   try { localStorage.setItem("kna-theme", theme); } catch { /* private mode */ }
 }
 $("#btn-theme").onclick = () => {
   const cur = document.documentElement.dataset.theme;
-  const dark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = cur === "dark" || cur === "golden" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
   const next = dark ? "Light" : "Dark";
   applyTheme(next);
   state.settings.theme = next;
@@ -429,7 +431,7 @@ function renderToolsBox(info) {
 $("#btn-settings").onclick = guard(async () => {
   const s = state.settings;
   fillSelect($("#s-lang"), [{ value: "Auto", label: t("Automatic") }, { value: "it", label: "Italiano" }, { value: "en", label: "English" }], s.language ?? "Auto");
-  fillSelect($("#s-theme"), [{ value: "System", label: t("Same as the system") }, { value: "Light", label: t("Light theme") }, { value: "Dark", label: t("Dark theme") }], s.theme ?? "System");
+  fillSelect($("#s-theme"), [{ value: "System", label: t("Same as the system") }, { value: "Light", label: t("Light theme") }, { value: "Dark", label: t("Dark theme") }, { value: "GoldenDarkness", label: t("Golden Darkness (black, gold and crimson)") }], s.theme ?? "System");
   $("#s-autoupd").checked = s.checkUpdatesOnStart;
   $("#s-autoinstall").checked = s.autoInstallUpdates !== false;
   $("#s-restore").checked = s.restoreQueue;
