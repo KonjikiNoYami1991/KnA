@@ -38,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: ShellCheck (installers)
-        run: shellcheck -S warning deploy/install-linux.sh deploy/proxmox/kna-lxc.sh build/*.sh
+        run: shellcheck -S warning deploy/install-linux.sh deploy/install-docker.sh deploy/proxmox/kna-lxc.sh build/*.sh
 
   docker:
     runs-on: ubuntu-24.04

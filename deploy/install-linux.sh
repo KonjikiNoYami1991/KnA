@@ -22,6 +22,8 @@
 #   KNA_RIGAYA         auto | no — auto adds NVEncC / QSVEncC / VCEEncC for the GPUs found (x86-64)
 #   KNA_UID / KNA_GID  ids of the service user (match the owner of your video files / bind mounts)
 #   KNA_RPMFUSION      Fedora only: auto | yes | no — RPM Fusion for the full AMD/Intel VA-API drivers (H.264/HEVC)
+#   KNA_NVIDIA_USERSPACE  auto | no — in a container (LXC) with NVIDIA devices: install NVIDIA's user-space driver at
+#                      the version of the host's kernel module (KNA_NVIDIA_DRIVER, else read from /sys/module/nvidia)
 # shellcheck disable=SC1090  # settings files are read at run time
 set -euo pipefail
 
@@ -466,9 +468,65 @@ if [[ $KNA_FFMPEG_SOURCE == distro ]]; then
   pm_install "$(pick_pkg ffmpeg ffmpeg-free)"
 fi
 [[ " $KNA_COMPONENTS " == *" ai-runtime "* ]] && pm_install "${PY_PKGS[@]}"
-has_gpu nvidia && ! command -v nvidia-smi >/dev/null && warn "$(t \
-  "NVIDIA: the user-space driver (same version as the host) must be installed here by hand; see docs/PROXMOX.md." \
-  "NVIDIA: il driver user-space (stessa versione dell'host) va installato qui a mano; vedi docs/PROXMOX.it.md.")"
+# ---------------------------------------------------------------- NVIDIA user-space driver
+# NVENC needs NVIDIA's libraries at exactly the version of the kernel module. On a host they come with the driver; in a
+# container (LXC) the kernel module is the host's and the libraries must be installed here at its version: KnA does it
+# with NVIDIA's own installer, without kernel module. A host driver update leaves them behind (nvidia-smi then fails):
+# kna-update installs the matching ones again.
+nvidia_module_version() {
+  local v=${KNA_NVIDIA_DRIVER:-}
+  [[ -z $v && -r /sys/module/nvidia/version ]] && v=$(</sys/module/nvidia/version)
+  [[ -z $v && -r /proc/driver/nvidia/version ]] && v=$(grep -oE 'Kernel Module[^0-9]*[0-9]+(\.[0-9]+)+' /proc/driver/nvidia/version | grep -oE '[0-9]+(\.[0-9]+)+$' | head -1)
+  printf '%s' "$v"
+}
+in_container() {
+  local c; c=$(systemd-detect-virt --container 2>/dev/null || true)
+  [[ -n $c && $c != none ]] || [[ -f /.dockerenv || -f /run/.containerenv ]] || grep -qa 'container=' /proc/1/environ 2>/dev/null
+}
+install_nvidia_userspace() {
+  local ver arch dir run url opts flags=()
+  ver=$(nvidia_module_version)
+  if [[ -z $ver ]]; then
+    warn "$(t "NVIDIA: no driver is loaded on the host (no /sys/module/nvidia): install the NVIDIA driver on the host, then run kna-update here." \
+              "NVIDIA: sull'host non è caricato nessun driver (manca /sys/module/nvidia): installa il driver NVIDIA sull'host, poi esegui kna-update qui.")"
+    return 1
+  fi
+  case $(uname -m) in x86_64) arch=x86_64; dir=Linux-x86_64 ;; aarch64) arch=aarch64; dir=aarch64 ;; *) return 1 ;; esac
+  log "$(t "NVIDIA: installing the user-space driver $ver (the host's version)…" "NVIDIA: installazione del driver user-space $ver (la versione dell'host)…")"
+  run="$(mktemp -d)/NVIDIA-Linux-$arch-$ver.run"
+  for url in "https://us.download.nvidia.com/XFree86/$dir/$ver/NVIDIA-Linux-$arch-$ver.run" \
+             "https://download.nvidia.com/XFree86/$dir/$ver/NVIDIA-Linux-$arch-$ver.run"; do
+    curl -fL --retry 3 --progress-bar -o "$run" "$url" 2>/dev/null && break
+  done
+  if [[ ! -s $run ]]; then
+    warn "$(t "NVIDIA: driver $ver could not be downloaded from download.nvidia.com (a data-center or beta driver?): install its user-space part here by hand, with the same version as the host." \
+              "NVIDIA: il driver $ver non si scarica da download.nvidia.com (driver data center o beta?): installane qui a mano la parte user-space, alla stessa versione dell'host.")"
+    rm -rf "$(dirname "$run")"; return 1
+  fi
+  chmod +x "$run"
+  # The installer's own list of options: their spelling changed across versions (--no-kernel-module(s)).
+  opts=$("$run" --advanced-options 2>/dev/null || true)
+  if grep -qE -- '--no-kernel-modules([^-a-z]|$)' <<<"$opts"; then flags+=(--no-kernel-modules)
+  elif grep -qE -- '--no-kernel-module([^-a-z]|$)' <<<"$opts"; then flags+=(--no-kernel-module)
+  else warn "$(t "NVIDIA: this installer has no option to leave out the kernel module." "NVIDIA: questo installer non ha un'opzione per escludere il modulo del kernel.")"; rm -rf "$(dirname "$run")"; return 1; fi
+  if grep -qE -- '--silent([^-a-z]|$)' <<<"$opts"; then flags+=(--silent); else flags+=(--ui=none --no-questions); fi
+  local o; for o in --no-nouveau-check --no-x-check --no-systemd; do grep -qE -- "$o([^-a-z]|\$)" <<<"$opts" && flags+=("$o"); done
+  "$run" "${flags[@]}" || warn "$(t "NVIDIA: the driver installer failed (log: /var/log/nvidia-installer.log)." "NVIDIA: l'installer del driver non è riuscito (log: /var/log/nvidia-installer.log).")"
+  rm -rf "$(dirname "$run")"
+  if nvidia-smi >/dev/null 2>&1; then log "  ✓ NVIDIA $ver ($(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -1))"; return 0; fi
+  return 1
+}
+if has_gpu nvidia && ! nvidia-smi >/dev/null 2>&1; then
+  if [[ -e /dev/nvidiactl ]] && in_container && [[ ${KNA_NVIDIA_USERSPACE:-auto} != no ]]; then
+    install_nvidia_userspace || true
+  elif [[ ! -e /dev/nvidiactl ]] && in_container; then
+    warn "$(t "NVIDIA: the container has no /dev/nvidia* devices: pass them from the host (kna-lxc.sh does it), then run kna-update here." \
+              "NVIDIA: il container non ha i dispositivi /dev/nvidia*: passali dall'host (kna-lxc.sh lo fa da solo), poi esegui kna-update qui.")"
+  elif ! in_container; then
+    warn "$(t "NVIDIA: install your distribution's NVIDIA driver (nvidia-smi must work), then run kna-update." \
+              "NVIDIA: installa il driver NVIDIA della tua distribuzione (nvidia-smi deve funzionare), poi esegui kna-update.")"
+  fi
+fi
 
 # ---------------------------------------------------------------- download the release
 if [[ $KNA_VERSION == latest ]]; then

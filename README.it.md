@@ -382,6 +382,15 @@ Un'**immagine pronta** per amd64 e arm64 viene pubblicata a ogni release: `ghcr.
 Solo bind mount (nessun volume Docker): config, video e upload sono cartelle vere sull'host. Dentro: FFmpeg (BtbN),
 **fdkaac**, NVEncC/QSVEncC, driver VA-API/QSV/Vulkan e Python per il runtime AI.
 
+Guidata, su qualsiasi host Linux con Docker: chiede la cartella dei video, la password e la rete, trova le GPU (e
+installa il Container Toolkit di NVIDIA se serve) e scrive il `compose.yaml` per te:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-docker.sh | sudo bash
+```
+
+Oppure a mano:
+
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/docker-compose.yml
 # modificalo: cartella dei video, PUID/PGID (id -u / id -g), una password
