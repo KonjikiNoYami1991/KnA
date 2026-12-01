@@ -21,7 +21,7 @@ public sealed class QuickModeTests : IDisposable
     {
         var c = QuickMode.BuiltIn;
         Assert.Equal(QuickMode.CurrentSchema, c.Schema);
-        Assert.Equal(["whatsapp", "telegram", "discord", "instagram", "facebook", "youtube", "tv", "archive"], c.Destinations.Select(d => d.Id));
+        Assert.Equal(["whatsapp", "telegram", "discord", "instagram", "facebook", "tiktok", "x", "youtube", "tv", "archive"], c.Destinations.Select(d => d.Id));
         foreach (var d in c.Destinations)
         {
             Assert.True(L.ItalianTable.ContainsKey(d.Name), "Italian missing: " + d.Name);
@@ -203,6 +203,21 @@ public sealed class QuickFitTests
         Assert.Equal(QuickFitKind.TooLong, fb.Kind);
         Assert.Equal(1080, Quick("facebook", "story").Resolution);
         Assert.Contains("Story (1 min, 4 GB)", QuickMode.LimitLabel(QuickMode.Find("instagram").Limits.Single(l => l.Id == "story")));
+    }
+
+    [Fact]
+    public void Tiktok_and_x_limits_cut_long_videos_by_size_and_length()
+    {
+        // X free: 140 s and 512 MB — five minutes become three parts.
+        var x = Quick("x", "free");
+        Assert.Equal((512.0, 140.0), (x.Quick!.SizeMb, x.Quick.MaxSeconds!.Value));
+        var r = QuickFit.Assess(x, Film(5), new JobEdit(), 128);
+        Assert.Equal((QuickFitKind.Split, 3), (r.Kind, r.Parts));
+        Assert.Contains("X Premium", r.Message);
+        // TikTok from an Android phone: 72 MB in 10 minutes needs a lower resolution.
+        var tt = QuickFit.Assess(Quick("tiktok", "android"), Film(9), new JobEdit(), 128);
+        Assert.Contains(tt.Kind, new[] { QuickFitKind.LowerResolution, QuickFitKind.Split });
+        Assert.Equal(QuickFitKind.Fits, QuickFit.Assess(Quick("tiktok", "web"), Film(25), new JobEdit(), 128).Kind);
     }
 
     [Fact]

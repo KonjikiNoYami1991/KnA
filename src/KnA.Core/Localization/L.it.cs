@@ -2407,7 +2407,7 @@ public static partial class L
         // ------------------------------------------------------------ Golden Darkness theme
         ["Golden Darkness (black, gold and crimson)"] = "Golden Darkness (nero, oro e cremisi)",
         // ------------------------------------------------------------ quick mode: length against the size limit
-        ["If it is too long for the size, cut it into parts"] = "Se è troppo lungo per la dimensione, dividilo in parti",
+        ["If it is too long for the limit, cut it into parts"] = "Se è troppo lungo per il limite, dividilo in parti",
         ["Otherwise KnA lowers the resolution down to 480p, then only warns."] = "Altrimenti KnA abbassa la risoluzione fino a 480p, poi si limita ad avvisare.",
         ["{0} in {1}: the resolution is lowered to {2}p so the picture stays watchable."] = "{0} in {1}: abbasso la risoluzione a {2}p perché l'immagine resti guardabile.",
         ["{0} does not fit in {1} with a watchable picture: cut into {2} parts of about {3}, each up to {1} ({4}p)."] = "{0} non sta in {1} con un'immagine guardabile: diviso in {2} parti da circa {3}, ognuna fino a {1} ({4}p).",
@@ -2431,5 +2431,18 @@ public static partial class L
         ["Reported as 60 minutes (uploaded from a computer)."] = "Riportato come 60 minuti (caricando da computer).",
         ["4 GB and 240 minutes for videos; Meta announced Reels without a length limit. Some sources report 10 GB."] = "4 GB e 240 minuti per i video; Meta ha annunciato i Reel senza limite di durata. Alcune fonti riportano 10 GB.",
         ["60 seconds per story (some sources say 20)."] = "60 secondi per storia (alcune fonti dicono 20).",
+        ["TikTok"] = "TikTok",
+        ["X (Twitter)"] = "X (Twitter)",
+        ["MP4, H.264 and stereo AAC, as TikTok asks. From the phone app the file must be small: KnA fits it in."] = "MP4, H.264 e AAC stereo, come chiede TikTok. Dall'app del telefono il file deve essere piccolo: KnA lo fa stare nel limite.",
+        ["MP4, H.264 and stereo AAC, as X asks."] = "MP4, H.264 e AAC stereo, come chiede X.",
+        ["App on iPhone"] = "App su iPhone",
+        ["App on Android"] = "App su Android",
+        ["From the computer (web)"] = "Dal computer (web)",
+        ["X Premium (web and iPhone)"] = "X Premium (web e iPhone)",
+        ["287 MB and 10 minutes as reported by third-party guides; some accounts may upload up to 60 minutes."] = "287 MB e 10 minuti secondo le guide di terzi; alcuni account possono caricare fino a 60 minuti.",
+        ["72 MB and 10 minutes as reported by third-party guides; some accounts may upload up to 60 minutes."] = "72 MB e 10 minuti secondo le guide di terzi; alcuni account possono caricare fino a 60 minuti.",
+        ["Reported between 2 and 10 GB and between 30 and 60 minutes depending on the account: KnA uses 30 minutes."] = "Riportato tra 2 e 10 GB e tra 30 e 60 minuti a seconda dell'account: KnA usa 30 minuti.",
+        ["140 seconds and 512 MB, as most guides report."] = "140 secondi e 512 MB, come riporta la maggior parte delle guide.",
+        ["Reported as 4 hours and 16 GB on the web and iPhone (10 minutes on Android); other sources say 2 or 3 hours, or 8 GB."] = "Riportato come 4 ore e 16 GB su web e iPhone (10 minuti su Android); altre fonti dicono 2 o 3 ore, oppure 8 GB.",
     };
 }
