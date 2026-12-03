@@ -175,9 +175,10 @@ should then know the new file.
 - **Configuration in KnA** (desktop and web, Settings): one entry per *arr instance (URL, API key, test button), its
   rules (above), and the webhook URL to paste in the *arr with a
   "copy" button; optionally KnA adds the webhook to the *arr by itself through its API (Settings → Connect).
-- **Lidarr is music**: KnA has no audio-only profile today (every profile has a picture side or is remux/demux): an
-  audio-only encode path (FLAC → Opus / AAC / MP3, tags and cover art kept) is needed first, or Lidarr only gets
-  remux/normalisation. Ask the user which.
+- **Lidarr is music** (decided by the user, 2026-12-03): by default an image + CUE is **split into tracks and
+  copied** — the audio is not re-encoded, every sample stays as it was (see the CUE item below for what "copy" means
+  for each format); an encode (FLAC → Opus / AAC / MP3…) happens only where a rule asks for it. Both use point 8's
+  audio engine (KnA has no audio-only path today).
 - **Music with a CUE sheet** (asked by the user, 2026-12-03): Lidarr sometimes gets a whole album as one file plus a
   CUE — `flac+cue`, `wav+cue`, `ape+cue`, `wv+cue`, anything+cue — and **the CUE often points to the wrong file**. KnA
   must understand it by itself and never ask the user to fix the sheet:
@@ -195,8 +196,13 @@ should then know the new file.
     and a second CUE of the same rip (e.g. one for the image, one for split files: pick the one that matches).
   - **What to do with it**: split the image into tracks, **sample-exact** (no lost or doubled samples at the cuts,
     gapless kept; pregaps where the sheet puts them), each track tagged from the CUE and the *arr's metadata (album,
-    artist, track and disc numbers, cover art) in the chosen format; or keep one file with chapters / an embedded
-    CUE when the rule says so. Lidarr is then made to rescan the album so it sees the tracks. What Lidarr itself does
+    artist, track and disc numbers, cover art). **Default: copy** — lossless sources keep their samples bit for bit:
+    WAV / AIFF are cut as they are, FLAC is cut and written again as FLAC (a cut falls inside a FLAC frame, so the
+    frames are rebuilt; the decoded samples are identical — checked with a sample hash per track), WavPack likewise
+    where FFmpeg's encoder exists; formats FFmpeg cannot write (APE, TAK, OptimFROG) become FLAC, still lossless, and
+    KnA says so. Lossy images (MP3 / AAC + CUE) cannot be cut sample-exact without re-encoding: copied at the nearest
+    frame (≈ 20–26 ms) and said, or re-encoded if a rule asks. A rule may instead encode the tracks, or keep one file
+    with chapters / an embedded CUE. Lidarr is then made to rescan the album so it sees the tracks. What Lidarr itself does
     with image+CUE releases (import, reject, partial) must be checked in its sources before deciding the flow.
   - **When it really can't**: a sheet that matches no file (durations differ, track count impossible) or a damaged
     image — KnA says so plainly, leaves the files untouched and marks the job, instead of splitting at wrong places.
@@ -204,9 +210,45 @@ should then know the new file.
     multi-file EAC sheets, two CUEs for one rip, CUE embedded in FLAC.
 - **Safety**: the endpoint is reachable only with its secret; only files inside KnA's media roots are touched; an
   upgrade (`IsUpgrade`) that replaces a file KnA is encoding cancels or requeues that job.
-- **Open questions for the user before starting**: which rules KnA should propose first; what Lidarr should do with
-  music (format, split image+CUE into tracks or keep one file); whether KnA may configure the webhook in the *arr
-  itself. (Decided: the default for the file is to replace it.)
+- **Open questions for the user before starting**: which rules KnA should propose first; whether KnA may configure
+  the webhook in the *arr itself. (Decided: the default for the file is to replace it; Lidarr splits image + CUE into
+  tracks and copies them, encodes only through rules.)
+
+## 8. A plain audio converter, but smart and robust
+
+Asked by the user (2026-12-03): besides video, KnA converts music — as simply as "drop the album, pick the format,
+Start" — and gets the hard cases right by itself, CUE sheets included (also the wrong ones). The same engine serves
+Lidarr (point 7). Desktop and web, quick mode and Pro.
+
+- **Input**: single files, folders, whole albums and discographies (recursive), any format FFmpeg reads (FLAC, WAV,
+  AIFF, ALAC, APE, WavPack, TAK, DSD (DSF/DFF), MP3, AAC/M4A, Opus, Vorbis, WMA…), audio tracks of video files, and
+  **image + CUE** with the wrong-reference handling of point 7 (wrong extension, stale paths, encodings, HTOA,
+  multi-file sheets, embedded CUE, two sheets for one rip). Smart drop: a CUE dropped alone finds its audio; an image
+  dropped alone finds its CUE.
+- **Output**: FLAC (level), ALAC, WAV/AIFF, WavPack, Opus, AAC (qaac / fdkaac / FFmpeg, as for video: the best one
+  present), MP3 (LAME, CBR/VBR), Vorbis; **copy** (split / retag / re-mux without re-encoding). Quick mode
+  destinations for audio too (phone, car stereo / USB stick, archive, streaming-friendly), with the formats and limits
+  each one needs.
+- **Smart by itself** (autoencoder rule):
+  - **Tags and cover art** carried over (Vorbis comments ⇄ ID3v2 ⇄ MP4 atoms ⇄ APE tags), multi-value fields, disc /
+    track numbers with totals, embedded and folder art (`cover.jpg`, `folder.jpg`), resized where a device needs it.
+  - **Gapless**: encoder delay and padding written so live albums and DJ mixes play without clicks (LAME / iTunSMPB /
+    Opus pre-skip); split tracks keep the joins exact.
+  - **Sample rate and bit depth**: kept when the target can hold them; lowered with proper resampling (SoX-quality)
+    and **dither** when it can't (e.g. 24/96 → 16/44.1 for a car stereo); DSD converted to PCM at a sensible rate.
+  - **Lossy → lossy** said plainly (quality is lost twice), and lossless → same lossless offered as "copy";
+    a "transcode" that would make the file bigger for nothing is pointed out.
+  - **ReplayGain / R128** computed per track and album when asked, or carried over; loudness normalisation optional.
+  - **Channels**: multichannel → stereo downmix with the standard coefficients when the target is stereo.
+  - **Names and folders** from a template (`{albumartist}/{year} - {album}/{disc}{track} - {title}`), safe on every
+    file system (FAT32 / exFAT for car sticks: forbidden characters, path lengths).
+  - **Verification**: lossless outputs checked against the source samples (hash), damaged inputs (bad FLAC frames,
+    truncated files) found before converting and reported track by track.
+- **Speed**: many tracks in parallel (one per core), resumable like the video queue; an album is one job with a
+  progress bar per track.
+- **Checks to do when implementing**: FFmpeg's support for each codec in the packaged builds (WavPack/ALAC encoders,
+  APE/TAK/DSD decoders), qaac / fdkaac for AAC, a CUE parser tested on a corpus of real broken sheets, gapless and
+  sample-exact cuts verified by decoding and comparing samples.
 
 ## Done (details in CHANGELOG)
 
