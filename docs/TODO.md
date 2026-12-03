@@ -142,25 +142,45 @@ should then know the new file.
   (`src/NzbDrone.Core/Notifications/Webhook/`, 2026-12-03): Radarr sends `movie`, `movieFile.path` / `relativePath`,
   `deletedFiles`; Sonarr `series`, `episodes`, `episodeFile.path`; Lidarr `artist`, `album`, `trackFiles[].path`. KnA
   gets an endpoint for it (e.g. `/api/hooks/radarr`, a per-hook secret in the URL or a header, as the *arr webhook
-  sends only fixed headers/basic auth), queues the file with the preset chosen for that app (like a watch folder),
-  maps the *arr's path to KnA's (different container mounts: path mapping, as in client mode) and answers the
+  sends only fixed headers/basic auth), runs the **automation rules** below on the file, maps the *arr's path to KnA's (different container mounts: path mapping, as in client mode) and answers the
   *arr's **Test** event.
+- **Automation rules, decided by the user and proposed by the integration.** Not one fixed preset per app: an ordered
+  list of rules per *arr instance, the first that matches decides, and "do nothing" when none does (nothing is encoded
+  until the user has confirmed at least one rule).
+  - **Conditions** (all of a rule must hold) on what the *arr sends — checked in the payload classes of the three
+    sources (2026-12-03): new import or upgrade (`IsUpgrade`); the item's **tags** (the simplest way to steer single
+    films / series / artists from the *arr itself), **genres**, year, original language / country; Sonarr's series
+    type (standard / daily / **anime**); the file's **quality** name (e.g. `Bluray-2160p`, `WEBDL-1080p`, `FLAC`),
+    release group, size, **custom formats** and their score; its media info: resolution, video codec,
+    **dynamic range** (SDR / HDR and its type: HDR10, HDR10+, Dolby Vision), audio codec / channels / languages,
+    subtitle languages; Lidarr: album type, genres, artist tags. KnA also analyses the file itself, so the same
+    conditions can use its own probe (bitrate, interlacing, Dolby Vision profile…) where the *arr's is missing or rough.
+  - **Actions**: a preset or a quick-mode destination; "leave it as it is"; what to do with the file (replace, keep
+    both, write elsewhere); optionally a job priority and a notification.
+  - **Proposed by the integration**: when an instance is added, KnA reads what it has (tags, quality profiles, root
+    folders, through its API) and its library's files, and proposes rules with what they would do, e.g. "anime series
+    → anime preset", "H.264 1080p over 8 GB → HEVC 10-bit (about −55 % on 112 films)", "Dolby Vision / HDR remuxes →
+    leave as they are", "tag `kna-skip` → never". The user accepts, edits or drops each one; nothing is active before.
+  - **Before turning a rule on**: a dry run on the library ("these 37 films would be encoded, about 410 GB saved") and
+    on the last imports; later, a log of what each rule did. Optionally the rules can be applied once to the existing
+    library, in the background, with the same rules.
+  - Same rule editor on desktop and web, also for the quick-mode users (rules with destinations instead of presets).
 - **After the encode**: what happens to the file the *arr manages — replace it in place (same name or new extension),
   keep both, or write elsewhere — and then make the *arr see it: its API command to rescan the item (Radarr
   `RescanMovie`, Sonarr `RescanSeries`, Lidarr a refresh/rescan of the artist — **to check against their API docs**
   before relying on the names), with the *arr's URL and API key stored in KnA's settings (never in logs). A file still
   being seeded by the download client must not be touched (the *arr imports by hardlink/copy: KnA works on the
   imported copy only).
-- **Configuration in KnA** (desktop and web, Settings): one entry per *arr instance (URL, API key, test button), the
-  preset per app (films / episodes / music), the after-encode action, and the webhook URL to paste in the *arr with a
+- **Configuration in KnA** (desktop and web, Settings): one entry per *arr instance (URL, API key, test button), its
+  rules (above), and the webhook URL to paste in the *arr with a
   "copy" button; optionally KnA adds the webhook to the *arr by itself through its API (Settings → Connect).
 - **Lidarr is music**: KnA has no audio-only profile today (every profile has a picture side or is remux/demux): an
   audio-only encode path (FLAC → Opus / AAC / MP3, tags and cover art kept) is needed first, or Lidarr only gets
   remux/normalisation. Ask the user which.
 - **Safety**: the endpoint is reachable only with its secret; only files inside KnA's media roots are touched; an
   upgrade (`IsUpgrade`) that replaces a file KnA is encoding cancels or requeues that job.
-- **Open questions for the user before starting**: replace the *arr's file or keep the original; which preset per app;
-  what Lidarr should do; whether KnA may configure the webhook in the *arr itself.
+- **Open questions for the user before starting**: the default for the file (replace or keep the original); which
+  rules KnA should propose first; what Lidarr should do; whether KnA may configure the webhook in the *arr itself.
 
 ## Done (details in CHANGELOG)
 
