@@ -221,7 +221,8 @@ Start" — and gets the hard cases right by itself, CUE sheets included (also th
 Lidarr (point 7). Desktop and web, quick mode and Pro.
 
 - **Input**: single files, folders, whole albums and discographies (recursive), any format FFmpeg reads (FLAC, WAV,
-  AIFF, ALAC, APE, WavPack, TAK, DSD (DSF/DFF), MP3, AAC/M4A, Opus, Vorbis, WMA…), audio tracks of video files, and
+  AIFF, ALAC, APE, WavPack, TAK, DSD (DSF/DFF and SACD ISO, below), MP3, AAC/M4A, Opus, Vorbis, WMA…), audio tracks of
+  video files, and
   **image + CUE** with the wrong-reference handling of point 7 (wrong extension, stale paths, encodings, HTOA,
   multi-file sheets, embedded CUE, two sheets for one rip). Smart drop: a CUE dropped alone finds its audio; an image
   dropped alone finds its CUE.
@@ -246,9 +247,41 @@ Lidarr (point 7). Desktop and web, quick mode and Pro.
     truncated files) found before converting and reported track by track.
 - **Speed**: many tracks in parallel (one per core), resumable like the video queue; an album is one job with a
   progress bar per track.
+- **SACD ISO images (DSD)** (asked by the user, 2026-12-03): FFmpeg reads DSF / DFF but not a SACD ISO, so KnA needs a
+  reader for it (e.g. `sacd_extract` of the sacd-ripper project — licence, maintained fork and builds for every package
+  to check; by CLAUDE.md it must be **inside every package**, nothing to install). By itself: list the ISO's areas
+  (**stereo** and **multichannel**) and take the stereo one unless a rule or the user says otherwise; DST-compressed
+  discs decoded; one track per SACD track with the disc's text (album, artist, titles) as tags; output **DSF / DFF**
+  (DSD kept, "copy") or **PCM** (FLAC / WAV… at 88.2 or 176.4 kHz, 24-bit, with the low-pass and level DSD needs —
+  values to take from the tools' documentation, not guessed); a damaged or non-SACD ISO said plainly. The same
+  DSD → PCM path serves DSF / DFF files.
+- **Subsonic servers** (asked by the user, 2026-12-03 — Navidrome, Airsonic-Advanced, gonic, Ampache… through the
+  Subsonic / OpenSubsonic API): to agree with the user, proposed:
+  - **Deliver**: converted albums written into the server's music folder (a destination like the *arr ones), then the
+    server told to rescan (`startScan` / `getScanStatus` of the Subsonic API — to check in the API docs and per server).
+  - **Pick from the server**: browse its library, playlists and starred albums through the API (or its folders when
+    KnA reaches them) and convert from there — e.g. "this playlist in Opus for the phone", "starred albums to a USB
+    stick for the car", with the folder template and device limits of quick mode.
+  - **Rules** like point 7 for albums added to the server (e.g. hi-res FLAC → a lossy copy for mobile in a second
+    library), if the user wants them.
+  - Account (URL, user, token-based auth of the API, password in the keychain / server secrets), test button.
+- **foobar2000 components** (asked by the user, 2026-12-03 — what is meant must be agreed before starting):
+  - **Using them as decoders**: many people keep foobar2000 components for formats FFmpeg lacks or handles worse
+    (`foo_input_sacd` for SACD ISO / DSD, TAK, OptimFROG, game and tracker formats, `foo_input_vgmstream`…). On Windows,
+    when foobar2000 and its components are installed, KnA could decode through them (foobar2000's own command line /
+    its converter, or a small companion component) and encode with its own encoders — to check what foobar2000 really
+    exposes for this, and how on Linux / macOS (no foobar2000 there: KnA's own decoders only).
+  - **A KnA component for foobar2000**: "Send to KnA" in foobar2000's context menu (files, playlists, album + CUE),
+    the job queued with a preset or a quick destination — like Windows' "Send to".
+  - **Importing foobar2000's converter presets** (format, encoder command line, naming pattern) into KnA presets.
+  - Ask the user which of these he means (one, several, or something else).
 - **Checks to do when implementing**: FFmpeg's support for each codec in the packaged builds (WavPack/ALAC encoders,
   APE/TAK/DSD decoders), qaac / fdkaac for AAC, a CUE parser tested on a corpus of real broken sheets, gapless and
-  sample-exact cuts verified by decoding and comparing samples.
+  sample-exact cuts verified by decoding and comparing samples. The SACD reader in every package (Windows x64 / ARM64,
+  macOS, Linux x64 / ARM64), tested on real ISOs (stereo-only, multichannel, DST); the Subsonic API against
+  Navidrome and gonic at least; foobar2000 on a real Windows install.
+- **Open questions for the user**: what "integration with foobar2000's plugins" means (above); which Subsonic server(s)
+  and which of the proposed uses; for SACD ISO, DSD kept or PCM by default.
 
 ## Done (details in CHANGELOG)
 
