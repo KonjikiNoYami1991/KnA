@@ -131,6 +131,37 @@ The original request: a UI theme dedicated to Golden Darkness (Yami) from *To LO
 suitable backgrounds, desktop and web, next to the current light/dark themes. Mind the artwork's rights: use images
 the user provides or that may be redistributed; nothing scraped.
 
+## 7. Integration with Radarr, Sonarr and Lidarr
+
+Requested by the user (2026-12-03). The *arr apps download and import films (Radarr), series (Sonarr) and music
+(Lidarr); KnA should encode what they import by itself, with no step for the user (autoencoder rule), and the *arr app
+should then know the new file.
+
+- **Trigger**: the *arr's own webhook (Settings → Connect → Webhook, event *On Import*, which the payload calls
+  `Download`; `IsUpgrade` says when a better release replaced an older one). Checked in their sources
+  (`src/NzbDrone.Core/Notifications/Webhook/`, 2026-12-03): Radarr sends `movie`, `movieFile.path` / `relativePath`,
+  `deletedFiles`; Sonarr `series`, `episodes`, `episodeFile.path`; Lidarr `artist`, `album`, `trackFiles[].path`. KnA
+  gets an endpoint for it (e.g. `/api/hooks/radarr`, a per-hook secret in the URL or a header, as the *arr webhook
+  sends only fixed headers/basic auth), queues the file with the preset chosen for that app (like a watch folder),
+  maps the *arr's path to KnA's (different container mounts: path mapping, as in client mode) and answers the
+  *arr's **Test** event.
+- **After the encode**: what happens to the file the *arr manages — replace it in place (same name or new extension),
+  keep both, or write elsewhere — and then make the *arr see it: its API command to rescan the item (Radarr
+  `RescanMovie`, Sonarr `RescanSeries`, Lidarr a refresh/rescan of the artist — **to check against their API docs**
+  before relying on the names), with the *arr's URL and API key stored in KnA's settings (never in logs). A file still
+  being seeded by the download client must not be touched (the *arr imports by hardlink/copy: KnA works on the
+  imported copy only).
+- **Configuration in KnA** (desktop and web, Settings): one entry per *arr instance (URL, API key, test button), the
+  preset per app (films / episodes / music), the after-encode action, and the webhook URL to paste in the *arr with a
+  "copy" button; optionally KnA adds the webhook to the *arr by itself through its API (Settings → Connect).
+- **Lidarr is music**: KnA has no audio-only profile today (every profile has a picture side or is remux/demux): an
+  audio-only encode path (FLAC → Opus / AAC / MP3, tags and cover art kept) is needed first, or Lidarr only gets
+  remux/normalisation. Ask the user which.
+- **Safety**: the endpoint is reachable only with its secret; only files inside KnA's media roots are touched; an
+  upgrade (`IsUpgrade`) that replaces a file KnA is encoding cancels or requeues that job.
+- **Open questions for the user before starting**: replace the *arr's file or keep the original; which preset per app;
+  what Lidarr should do; whether KnA may configure the webhook in the *arr itself.
+
 ## Done (details in CHANGELOG)
 
 - Golden Darkness theme (point 6): "GoldenDarkness" next to System / Light / Dark — desktop `App.GoldenDarkness`
