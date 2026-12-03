@@ -131,7 +131,114 @@ The original request: a UI theme dedicated to Golden Darkness (Yami) from *To LO
 suitable backgrounds, desktop and web, next to the current light/dark themes. Mind the artwork's rights: use images
 the user provides or that may be redistributed; nothing scraped.
 
-## 7. Integration with Radarr, Sonarr and Lidarr
+## 7. A plain audio converter, but smart and robust
+
+Asked by the user (2026-12-03): besides video, KnA converts music — as simply as "drop the album, pick the format,
+Start" — and gets the hard cases right by itself, CUE sheets included (also the wrong ones). The same engine serves
+Lidarr (point 8). Desktop and web, quick mode and Pro.
+
+- **Input**: single files, folders, whole albums and discographies (recursive), any format FFmpeg reads (FLAC, WAV,
+  AIFF, ALAC, APE, WavPack, TAK, DSD (DSF/DFF and SACD ISO, below), MP3, AAC/M4A, Opus, Vorbis, WMA…), audio tracks of
+  video files, and **image + CUE** with the CUE handling below (wrong extension, stale paths, encodings, HTOA,
+  multi-file sheets, embedded CUE, two sheets for one rip). Smart drop: a CUE dropped alone finds its audio; an image
+  dropped alone finds its CUE.
+- **Music with a CUE sheet** (asked by the user, 2026-12-03): an album often comes as one file plus a CUE (Lidarr
+  downloads them too) — `flac+cue`, `wav+cue`, `ape+cue`, `wv+cue`, anything+cue — and **the CUE often points to the
+  wrong file**. KnA must understand it by itself and never ask the user to fix the sheet:
+  - **Finding the real file** when `FILE "…"` does not exist: the same name with another extension (the CUE says
+    `.wav`, the rip was compressed to `.flac` afterwards — the most common case), a different case, a stale or absolute
+    path from the ripping PC (`C:\Users\…\Album.wav`), the CUE's own name with an audio extension, the only audio
+    file in the folder; several candidates → the one whose **duration** covers the last `INDEX` of the sheet (and the
+    track count matches). Several `FILE` entries (one file per track, "noncompliant" EAC sheets) are resolved the same
+    way, one by one. KnA says what it matched ("the CUE names Album.wav: using Album.flac").
+  - **Reading the sheet right**: its text encoding (UTF-8 with or without BOM, Windows-1252, Shift-JIS, GBK, CP1251…
+    detected, not assumed: the titles must not come out garbled), `INDEX 00` pregaps and hidden track one audio
+    (HTOA), `PREGAP` / `POSTGAP`, frames as 1/75 s, `REM` lines (genre, date, disc number, ReplayGain), `PERFORMER` /
+    `TITLE` / `SONGWRITER` / `ISRC` per track, `CATALOG`, multi-disc sets (`CD1`/`CD2` folders or `DISCNUMBER`), a CUE
+    embedded in the FLAC itself (the `CUESHEET` metadata block or a `CUESHEET` tag) when there is no separate file,
+    and a second CUE of the same rip (e.g. one for the image, one for split files: pick the one that matches).
+  - **What to do with it**: split the image into tracks, **sample-exact** (no lost or doubled samples at the cuts,
+    gapless kept; pregaps where the sheet puts them), each track tagged from the CUE (and from Lidarr's metadata when it
+    comes from there: album, artist, track and disc numbers, cover art). **Default: copy** — lossless sources keep their samples bit for bit:
+    WAV / AIFF are cut as they are, FLAC is cut and written again as FLAC (a cut falls inside a FLAC frame, so the
+    frames are rebuilt; the decoded samples are identical — checked with a sample hash per track), WavPack likewise
+    where FFmpeg's encoder exists; formats FFmpeg cannot write (APE, TAK, OptimFROG) become FLAC, still lossless, and
+    KnA says so. Lossy images (MP3 / AAC + CUE) cannot be cut sample-exact without re-encoding: copied at the nearest
+    frame (≈ 20–26 ms) and said, or re-encoded if the preset / rule asks. A preset or rule may instead encode the
+    tracks, or keep one file with chapters / an embedded CUE.
+  - **When it really can't**: a sheet that matches no file (durations differ, track count impossible) or a damaged
+    image — KnA says so plainly, leaves the files untouched and marks the job, instead of splitting at wrong places.
+  - Tests with real-world broken sheets: wrong extension, absolute path, Windows-1252 and Shift-JIS titles, HTOA,
+    multi-file EAC sheets, two CUEs for one rip, CUE embedded in FLAC.
+- **Output**: FLAC (level), ALAC, WAV/AIFF, WavPack, Opus, AAC (qaac / fdkaac / FFmpeg, as for video: the best one
+  present), MP3 (LAME, CBR/VBR), Vorbis; **copy** (split / retag / re-mux without re-encoding). Quick mode
+  destinations for audio too (phone, car stereo / USB stick, archive, streaming-friendly), with the formats and limits
+  each one needs.
+- **Smart by itself** (autoencoder rule):
+  - **Tags and cover art** carried over (Vorbis comments ⇄ ID3v2 ⇄ MP4 atoms ⇄ APE tags), multi-value fields, disc /
+    track numbers with totals, embedded and folder art (`cover.jpg`, `folder.jpg`), resized where a device needs it.
+  - **Gapless**: encoder delay and padding written so live albums and DJ mixes play without clicks (LAME / iTunSMPB /
+    Opus pre-skip); split tracks keep the joins exact.
+  - **Sample rate and bit depth**: kept when the target can hold them; lowered with proper resampling (SoX-quality)
+    and **dither** when it can't (e.g. 24/96 → 16/44.1 for a car stereo); DSD converted to PCM at a sensible rate.
+  - **Lossy → lossy** said plainly (quality is lost twice), and lossless → same lossless offered as "copy";
+    a "transcode" that would make the file bigger for nothing is pointed out.
+  - **ReplayGain / R128** computed per track and album when asked, or carried over; loudness normalisation optional.
+  - **Channels**: multichannel → stereo downmix with the standard coefficients when the target is stereo.
+  - **Names and folders** from a template (`{albumartist}/{year} - {album}/{disc}{track} - {title}`), safe on every
+    file system (FAT32 / exFAT for car sticks: forbidden characters, path lengths).
+  - **Verification**: lossless outputs checked against the source samples (hash), damaged inputs (bad FLAC frames,
+    truncated files) found before converting and reported track by track.
+- **Speed**: many tracks in parallel (one per core), resumable like the video queue; an album is one job with a
+  progress bar per track.
+- **SACD ISO images (DSD)** (asked by the user, 2026-12-03): FFmpeg reads DSF / DFF but not a SACD ISO, so KnA needs a
+  reader for it (e.g. `sacd_extract` of the sacd-ripper project — licence, maintained fork and builds for every package
+  to check; by CLAUDE.md it must be **inside every package**, nothing to install). By itself: list the ISO's areas
+  (**stereo** and **multichannel**) and take the stereo one unless a rule or the user says otherwise; DST-compressed
+  discs decoded; one track per SACD track with the disc's text (album, artist, titles) as tags; output **DSF / DFF**
+  (DSD kept, "copy") or **PCM** (FLAC / WAV… at 88.2 or 176.4 kHz, 24-bit, with the low-pass and level DSD needs —
+  values to take from the tools' documentation, not guessed); a damaged or non-SACD ISO said plainly. The same
+  DSD → PCM path serves DSF / DFF files.
+- **Subsonic servers** (asked by the user, 2026-12-03 — Navidrome, Airsonic-Advanced, gonic, Ampache… through the
+  Subsonic / OpenSubsonic API): to agree with the user, proposed:
+  - **Deliver**: converted albums written into the server's music folder (a destination like the *arr ones), then the
+    server told to rescan (`startScan` / `getScanStatus` of the Subsonic API — to check in the API docs and per server).
+  - **Pick from the server**: browse its library, playlists and starred albums through the API (or its folders when
+    KnA reaches them) and convert from there — e.g. "this playlist in Opus for the phone", "starred albums to a USB
+    stick for the car", with the folder template and device limits of quick mode.
+  - **Rules** like point 8 for albums added to the server (e.g. hi-res FLAC → a lossy copy for mobile in a second
+    library), if the user wants them.
+  - Account (URL, user, token-based auth of the API, password in the keychain / server secrets), test button.
+- **foobar2000 and its components — all of it** (asked by the user, 2026-12-03: many components are excellent, for
+  SACD ISO decoding, dithering and resampling, tagging and more). KnA works with the user's foobar2000, never ships it
+  (its licence and the components' ones to check; an optional integration like PaddleOCR, said plainly when missing):
+  - **Decoding** through foobar2000's input components where they beat FFmpeg or FFmpeg lacks the format: SACD ISO /
+    DSD (`foo_input_sacd`), TAK, OptimFROG, tracker / game formats (`foo_input_vgmstream`…), and whatever the user has
+    installed — KnA lists the inputs it finds and uses them for those formats, its own decoders for the rest.
+  - **DSP**: foobar2000's resamplers and dither (and other DSP components the user trusts) usable as a step of the
+    conversion, chosen per preset, next to KnA's own (SoX-quality resampling, dither).
+  - **Tagging**: foobar2000's tagging components (e.g. MusicBrainz / Discogs taggers) and its tag engine available to
+    KnA's jobs — tags looked up and written the way the user already does in foobar2000; KnA keeps its own tag handling
+    when foobar2000 is not there.
+  - **From foobar2000 to KnA**: a KnA component for foobar2000 — "Send to KnA" on files, playlists, album + CUE, with
+    a preset or a quick destination.
+  - **Presets**: foobar2000's converter presets (format, encoder command line, DSP chain, naming pattern) imported as
+    KnA presets.
+  - **How, to check before designing**: what foobar2000 exposes to other programs (its command line, e.g.
+    `/runcmd-files`, the converter, a companion component written with its SDK that decodes / runs DSP / tags on
+    KnA's request); 64-bit foobar2000 v2 and which components exist for it; foobar2000 for Mac (fewer components);
+    Linux only through Wine (said, not assumed). Where foobar2000 is not available, every feature still works with
+    KnA's own engine.
+- **Checks to do when implementing**: FFmpeg's support for each codec in the packaged builds (WavPack/ALAC encoders,
+  APE/TAK/DSD decoders), qaac / fdkaac for AAC, a CUE parser tested on a corpus of real broken sheets, gapless and
+  sample-exact cuts verified by decoding and comparing samples. The SACD reader in every package (Windows x64 / ARM64,
+  macOS, Linux x64 / ARM64), tested on real ISOs (stereo-only, multichannel, DST); the Subsonic API against
+  Navidrome and gonic at least; foobar2000 on a real Windows install.
+- **Open questions for the user**: which Subsonic server(s) and which of the proposed uses; for SACD ISO, DSD kept or
+  PCM by default; which foobar2000 components he uses most (the first to support). (Decided: foobar2000 integration
+  means all of the above.)
+
+## 8. Integration with Radarr, Sonarr and Lidarr
 
 Requested by the user (2026-12-03). The *arr apps download and import films (Radarr), series (Sonarr) and music
 (Lidarr); KnA should encode what they import by itself, with no step for the user (autoencoder rule), and the *arr app
@@ -177,111 +284,17 @@ should then know the new file.
   "copy" button; optionally KnA adds the webhook to the *arr by itself through its API (Settings → Connect).
 - **Lidarr is music** (decided by the user, 2026-12-03): by default an image + CUE is **split into tracks and
   copied** — the audio is not re-encoded, every sample stays as it was (see the CUE item below for what "copy" means
-  for each format); an encode (FLAC → Opus / AAC / MP3…) happens only where a rule asks for it. Both use point 8's
+  for each format); an encode (FLAC → Opus / AAC / MP3…) happens only where a rule asks for it. Both use point 7's
   audio engine (KnA has no audio-only path today).
-- **Music with a CUE sheet** (asked by the user, 2026-12-03): Lidarr sometimes gets a whole album as one file plus a
-  CUE — `flac+cue`, `wav+cue`, `ape+cue`, `wv+cue`, anything+cue — and **the CUE often points to the wrong file**. KnA
-  must understand it by itself and never ask the user to fix the sheet:
-  - **Finding the real file** when `FILE "…"` does not exist: the same name with another extension (the CUE says
-    `.wav`, the rip was compressed to `.flac` afterwards — the most common case), a different case, a stale or absolute
-    path from the ripping PC (`C:\Users\…\Album.wav`), the CUE's own name with an audio extension, the only audio
-    file in the folder; several candidates → the one whose **duration** covers the last `INDEX` of the sheet (and the
-    track count matches). Several `FILE` entries (one file per track, "noncompliant" EAC sheets) are resolved the same
-    way, one by one. KnA says what it matched ("the CUE names Album.wav: using Album.flac").
-  - **Reading the sheet right**: its text encoding (UTF-8 with or without BOM, Windows-1252, Shift-JIS, GBK, CP1251…
-    detected, not assumed: the titles must not come out garbled), `INDEX 00` pregaps and hidden track one audio
-    (HTOA), `PREGAP` / `POSTGAP`, frames as 1/75 s, `REM` lines (genre, date, disc number, ReplayGain), `PERFORMER` /
-    `TITLE` / `SONGWRITER` / `ISRC` per track, `CATALOG`, multi-disc sets (`CD1`/`CD2` folders or `DISCNUMBER`), a CUE
-    embedded in the FLAC itself (the `CUESHEET` metadata block or a `CUESHEET` tag) when there is no separate file,
-    and a second CUE of the same rip (e.g. one for the image, one for split files: pick the one that matches).
-  - **What to do with it**: split the image into tracks, **sample-exact** (no lost or doubled samples at the cuts,
-    gapless kept; pregaps where the sheet puts them), each track tagged from the CUE and the *arr's metadata (album,
-    artist, track and disc numbers, cover art). **Default: copy** — lossless sources keep their samples bit for bit:
-    WAV / AIFF are cut as they are, FLAC is cut and written again as FLAC (a cut falls inside a FLAC frame, so the
-    frames are rebuilt; the decoded samples are identical — checked with a sample hash per track), WavPack likewise
-    where FFmpeg's encoder exists; formats FFmpeg cannot write (APE, TAK, OptimFROG) become FLAC, still lossless, and
-    KnA says so. Lossy images (MP3 / AAC + CUE) cannot be cut sample-exact without re-encoding: copied at the nearest
-    frame (≈ 20–26 ms) and said, or re-encoded if a rule asks. A rule may instead encode the tracks, or keep one file
-    with chapters / an embedded CUE. Lidarr is then made to rescan the album so it sees the tracks. What Lidarr itself does
-    with image+CUE releases (import, reject, partial) must be checked in its sources before deciding the flow.
-  - **When it really can't**: a sheet that matches no file (durations differ, track count impossible) or a damaged
-    image — KnA says so plainly, leaves the files untouched and marks the job, instead of splitting at wrong places.
-  - Tests with real-world broken sheets: wrong extension, absolute path, Windows-1252 and Shift-JIS titles, HTOA,
-    multi-file EAC sheets, two CUEs for one rip, CUE embedded in FLAC.
+- **Music with a CUE sheet**: Lidarr's image + CUE releases go through point 7's CUE handling (wrong references
+  found by themselves, sample-exact split); by default split into tracks and copied, then Lidarr rescans the album.
+  What Lidarr itself does with image + CUE releases (import, reject, partial) must be checked in its sources before
+  deciding the flow.
 - **Safety**: the endpoint is reachable only with its secret; only files inside KnA's media roots are touched; an
   upgrade (`IsUpgrade`) that replaces a file KnA is encoding cancels or requeues that job.
 - **Open questions for the user before starting**: which rules KnA should propose first; whether KnA may configure
   the webhook in the *arr itself. (Decided: the default for the file is to replace it; Lidarr splits image + CUE into
   tracks and copies them, encodes only through rules.)
-
-## 8. A plain audio converter, but smart and robust
-
-Asked by the user (2026-12-03): besides video, KnA converts music — as simply as "drop the album, pick the format,
-Start" — and gets the hard cases right by itself, CUE sheets included (also the wrong ones). The same engine serves
-Lidarr (point 7). Desktop and web, quick mode and Pro.
-
-- **Input**: single files, folders, whole albums and discographies (recursive), any format FFmpeg reads (FLAC, WAV,
-  AIFF, ALAC, APE, WavPack, TAK, DSD (DSF/DFF and SACD ISO, below), MP3, AAC/M4A, Opus, Vorbis, WMA…), audio tracks of
-  video files, and
-  **image + CUE** with the wrong-reference handling of point 7 (wrong extension, stale paths, encodings, HTOA,
-  multi-file sheets, embedded CUE, two sheets for one rip). Smart drop: a CUE dropped alone finds its audio; an image
-  dropped alone finds its CUE.
-- **Output**: FLAC (level), ALAC, WAV/AIFF, WavPack, Opus, AAC (qaac / fdkaac / FFmpeg, as for video: the best one
-  present), MP3 (LAME, CBR/VBR), Vorbis; **copy** (split / retag / re-mux without re-encoding). Quick mode
-  destinations for audio too (phone, car stereo / USB stick, archive, streaming-friendly), with the formats and limits
-  each one needs.
-- **Smart by itself** (autoencoder rule):
-  - **Tags and cover art** carried over (Vorbis comments ⇄ ID3v2 ⇄ MP4 atoms ⇄ APE tags), multi-value fields, disc /
-    track numbers with totals, embedded and folder art (`cover.jpg`, `folder.jpg`), resized where a device needs it.
-  - **Gapless**: encoder delay and padding written so live albums and DJ mixes play without clicks (LAME / iTunSMPB /
-    Opus pre-skip); split tracks keep the joins exact.
-  - **Sample rate and bit depth**: kept when the target can hold them; lowered with proper resampling (SoX-quality)
-    and **dither** when it can't (e.g. 24/96 → 16/44.1 for a car stereo); DSD converted to PCM at a sensible rate.
-  - **Lossy → lossy** said plainly (quality is lost twice), and lossless → same lossless offered as "copy";
-    a "transcode" that would make the file bigger for nothing is pointed out.
-  - **ReplayGain / R128** computed per track and album when asked, or carried over; loudness normalisation optional.
-  - **Channels**: multichannel → stereo downmix with the standard coefficients when the target is stereo.
-  - **Names and folders** from a template (`{albumartist}/{year} - {album}/{disc}{track} - {title}`), safe on every
-    file system (FAT32 / exFAT for car sticks: forbidden characters, path lengths).
-  - **Verification**: lossless outputs checked against the source samples (hash), damaged inputs (bad FLAC frames,
-    truncated files) found before converting and reported track by track.
-- **Speed**: many tracks in parallel (one per core), resumable like the video queue; an album is one job with a
-  progress bar per track.
-- **SACD ISO images (DSD)** (asked by the user, 2026-12-03): FFmpeg reads DSF / DFF but not a SACD ISO, so KnA needs a
-  reader for it (e.g. `sacd_extract` of the sacd-ripper project — licence, maintained fork and builds for every package
-  to check; by CLAUDE.md it must be **inside every package**, nothing to install). By itself: list the ISO's areas
-  (**stereo** and **multichannel**) and take the stereo one unless a rule or the user says otherwise; DST-compressed
-  discs decoded; one track per SACD track with the disc's text (album, artist, titles) as tags; output **DSF / DFF**
-  (DSD kept, "copy") or **PCM** (FLAC / WAV… at 88.2 or 176.4 kHz, 24-bit, with the low-pass and level DSD needs —
-  values to take from the tools' documentation, not guessed); a damaged or non-SACD ISO said plainly. The same
-  DSD → PCM path serves DSF / DFF files.
-- **Subsonic servers** (asked by the user, 2026-12-03 — Navidrome, Airsonic-Advanced, gonic, Ampache… through the
-  Subsonic / OpenSubsonic API): to agree with the user, proposed:
-  - **Deliver**: converted albums written into the server's music folder (a destination like the *arr ones), then the
-    server told to rescan (`startScan` / `getScanStatus` of the Subsonic API — to check in the API docs and per server).
-  - **Pick from the server**: browse its library, playlists and starred albums through the API (or its folders when
-    KnA reaches them) and convert from there — e.g. "this playlist in Opus for the phone", "starred albums to a USB
-    stick for the car", with the folder template and device limits of quick mode.
-  - **Rules** like point 7 for albums added to the server (e.g. hi-res FLAC → a lossy copy for mobile in a second
-    library), if the user wants them.
-  - Account (URL, user, token-based auth of the API, password in the keychain / server secrets), test button.
-- **foobar2000 components** (asked by the user, 2026-12-03 — what is meant must be agreed before starting):
-  - **Using them as decoders**: many people keep foobar2000 components for formats FFmpeg lacks or handles worse
-    (`foo_input_sacd` for SACD ISO / DSD, TAK, OptimFROG, game and tracker formats, `foo_input_vgmstream`…). On Windows,
-    when foobar2000 and its components are installed, KnA could decode through them (foobar2000's own command line /
-    its converter, or a small companion component) and encode with its own encoders — to check what foobar2000 really
-    exposes for this, and how on Linux / macOS (no foobar2000 there: KnA's own decoders only).
-  - **A KnA component for foobar2000**: "Send to KnA" in foobar2000's context menu (files, playlists, album + CUE),
-    the job queued with a preset or a quick destination — like Windows' "Send to".
-  - **Importing foobar2000's converter presets** (format, encoder command line, naming pattern) into KnA presets.
-  - Ask the user which of these he means (one, several, or something else).
-- **Checks to do when implementing**: FFmpeg's support for each codec in the packaged builds (WavPack/ALAC encoders,
-  APE/TAK/DSD decoders), qaac / fdkaac for AAC, a CUE parser tested on a corpus of real broken sheets, gapless and
-  sample-exact cuts verified by decoding and comparing samples. The SACD reader in every package (Windows x64 / ARM64,
-  macOS, Linux x64 / ARM64), tested on real ISOs (stereo-only, multichannel, DST); the Subsonic API against
-  Navidrome and gonic at least; foobar2000 on a real Windows install.
-- **Open questions for the user**: what "integration with foobar2000's plugins" means (above); which Subsonic server(s)
-  and which of the proposed uses; for SACD ISO, DSD kept or PCM by default.
 
 ## Done (details in CHANGELOG)
 
