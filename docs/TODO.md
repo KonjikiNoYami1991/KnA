@@ -155,8 +155,9 @@ should then know the new file.
     **dynamic range** (SDR / HDR and its type: HDR10, HDR10+, Dolby Vision), audio codec / channels / languages,
     subtitle languages; Lidarr: album type, genres, artist tags. KnA also analyses the file itself, so the same
     conditions can use its own probe (bitrate, interlacing, Dolby Vision profile…) where the *arr's is missing or rough.
-  - **Actions**: a preset or a quick-mode destination; "leave it as it is"; what to do with the file (replace, keep
-    both, write elsewhere); optionally a job priority and a notification.
+  - **Actions**: a preset or a quick-mode destination; "leave it as it is"; what to do with the file — **replace it
+    (the default, decided by the user on 2026-12-03)**, keep both, or write elsewhere; optionally a job priority and a
+    notification.
   - **Proposed by the integration**: when an instance is added, KnA reads what it has (tags, quality profiles, root
     folders, through its API) and its library's files, and proposes rules with what they would do, e.g. "anime series
     → anime preset", "H.264 1080p over 8 GB → HEVC 10-bit (about −55 % on 112 films)", "Dolby Vision / HDR remuxes →
@@ -165,8 +166,8 @@ should then know the new file.
     on the last imports; later, a log of what each rule did. Optionally the rules can be applied once to the existing
     library, in the background, with the same rules.
   - Same rule editor on desktop and web, also for the quick-mode users (rules with destinations instead of presets).
-- **After the encode**: what happens to the file the *arr manages — replace it in place (same name or new extension),
-  keep both, or write elsewhere — and then make the *arr see it: its API command to rescan the item (Radarr
+- **After the encode**: the file the *arr manages is **replaced** by default (same name, or the new extension; a rule
+  may keep both or write elsewhere), and the *arr is made to see it: its API command to rescan the item (Radarr
   `RescanMovie`, Sonarr `RescanSeries`, Lidarr a refresh/rescan of the artist — **to check against their API docs**
   before relying on the names), with the *arr's URL and API key stored in KnA's settings (never in logs). A file still
   being seeded by the download client must not be touched (the *arr imports by hardlink/copy: KnA works on the
@@ -177,10 +178,35 @@ should then know the new file.
 - **Lidarr is music**: KnA has no audio-only profile today (every profile has a picture side or is remux/demux): an
   audio-only encode path (FLAC → Opus / AAC / MP3, tags and cover art kept) is needed first, or Lidarr only gets
   remux/normalisation. Ask the user which.
+- **Music with a CUE sheet** (asked by the user, 2026-12-03): Lidarr sometimes gets a whole album as one file plus a
+  CUE — `flac+cue`, `wav+cue`, `ape+cue`, `wv+cue`, anything+cue — and **the CUE often points to the wrong file**. KnA
+  must understand it by itself and never ask the user to fix the sheet:
+  - **Finding the real file** when `FILE "…"` does not exist: the same name with another extension (the CUE says
+    `.wav`, the rip was compressed to `.flac` afterwards — the most common case), a different case, a stale or absolute
+    path from the ripping PC (`C:\Users\…\Album.wav`), the CUE's own name with an audio extension, the only audio
+    file in the folder; several candidates → the one whose **duration** covers the last `INDEX` of the sheet (and the
+    track count matches). Several `FILE` entries (one file per track, "noncompliant" EAC sheets) are resolved the same
+    way, one by one. KnA says what it matched ("the CUE names Album.wav: using Album.flac").
+  - **Reading the sheet right**: its text encoding (UTF-8 with or without BOM, Windows-1252, Shift-JIS, GBK, CP1251…
+    detected, not assumed: the titles must not come out garbled), `INDEX 00` pregaps and hidden track one audio
+    (HTOA), `PREGAP` / `POSTGAP`, frames as 1/75 s, `REM` lines (genre, date, disc number, ReplayGain), `PERFORMER` /
+    `TITLE` / `SONGWRITER` / `ISRC` per track, `CATALOG`, multi-disc sets (`CD1`/`CD2` folders or `DISCNUMBER`), a CUE
+    embedded in the FLAC itself (the `CUESHEET` metadata block or a `CUESHEET` tag) when there is no separate file,
+    and a second CUE of the same rip (e.g. one for the image, one for split files: pick the one that matches).
+  - **What to do with it**: split the image into tracks, **sample-exact** (no lost or doubled samples at the cuts,
+    gapless kept; pregaps where the sheet puts them), each track tagged from the CUE and the *arr's metadata (album,
+    artist, track and disc numbers, cover art) in the chosen format; or keep one file with chapters / an embedded
+    CUE when the rule says so. Lidarr is then made to rescan the album so it sees the tracks. What Lidarr itself does
+    with image+CUE releases (import, reject, partial) must be checked in its sources before deciding the flow.
+  - **When it really can't**: a sheet that matches no file (durations differ, track count impossible) or a damaged
+    image — KnA says so plainly, leaves the files untouched and marks the job, instead of splitting at wrong places.
+  - Tests with real-world broken sheets: wrong extension, absolute path, Windows-1252 and Shift-JIS titles, HTOA,
+    multi-file EAC sheets, two CUEs for one rip, CUE embedded in FLAC.
 - **Safety**: the endpoint is reachable only with its secret; only files inside KnA's media roots are touched; an
   upgrade (`IsUpgrade`) that replaces a file KnA is encoding cancels or requeues that job.
-- **Open questions for the user before starting**: the default for the file (replace or keep the original); which
-  rules KnA should propose first; what Lidarr should do; whether KnA may configure the webhook in the *arr itself.
+- **Open questions for the user before starting**: which rules KnA should propose first; what Lidarr should do with
+  music (format, split image+CUE into tracks or keep one file); whether KnA may configure the webhook in the *arr
+  itself. (Decided: the default for the file is to replace it.)
 
 ## Done (details in CHANGELOG)
 
