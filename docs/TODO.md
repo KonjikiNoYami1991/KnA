@@ -196,13 +196,15 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
   to check; by CLAUDE.md it must be **inside every package**, nothing to install). By itself: list the ISO's areas
   (**stereo** and **multichannel**) and take the stereo one unless a rule or the user says otherwise; DST-compressed
   discs decoded; one track per SACD track with the disc's text (album, artist, titles) as tags; output **DSF / DFF**
-  (DSD kept, "copy") or **PCM** (FLAC / WAV… at 88.2 or 176.4 kHz, 24-bit, with the low-pass and level DSD needs —
+  (DSD kept, "copy": **the default, decided by the user on 2026-12-06**) or, when a preset or rule asks, **PCM** (FLAC / WAV… at 88.2 or 176.4 kHz, 24-bit, with the low-pass and level DSD needs —
   values to take from the tools' documentation, not guessed); a damaged or non-SACD ISO said plainly. The same
   DSD → PCM path serves DSF / DFF files.
-- **Subsonic servers** (asked by the user, 2026-12-03 — Navidrome, Airsonic-Advanced, gonic, Ampache… through the
-  Subsonic / OpenSubsonic API): to agree with the user, proposed:
+- **Subsonic servers** (asked by the user, 2026-12-03; **the user's server is Navidrome**, so it comes first —
+  Airsonic-Advanced, gonic, Ampache… later, through the same Subsonic / OpenSubsonic API): proposed, to agree with the
+  user on which uses he wants:
   - **Deliver**: converted albums written into the server's music folder (a destination like the *arr ones), then the
-    server told to rescan (`startScan` / `getScanStatus` of the Subsonic API — to check in the API docs and per server).
+    server told to rescan (`startScan` / `getScanStatus` of the Subsonic API — to check in Navidrome's docs and code
+    which it implements, and whether its own folder watcher already sees new files by itself).
   - **Pick from the server**: browse its library, playlists and starred albums through the API (or its folders when
     KnA reaches them) and convert from there — e.g. "this playlist in Opus for the phone", "starred albums to a USB
     stick for the car", with the folder template and device limits of quick mode.
@@ -210,7 +212,8 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
     library), if the user wants them.
   - Account (URL, user, token-based auth of the API, password in the keychain / server secrets), test button.
 - **foobar2000 and its components — all of it** (asked by the user, 2026-12-03: many components are excellent, for
-  SACD ISO decoding, dithering and resampling, tagging and more). KnA works with the user's foobar2000, never ships it
+  SACD ISO decoding, dithering and resampling, tagging and more; **the ones he uses, 2026-12-06: DSP plugins,
+  resamplers and some decoders such as the SACD one** — these come first, tagging and the rest after). KnA works with the user's foobar2000, never ships it
   (its licence and the components' ones to check; an optional integration like PaddleOCR, said plainly when missing):
   - **Decoding** through foobar2000's input components where they beat FFmpeg or FFmpeg lacks the format: SACD ISO /
     DSD (`foo_input_sacd`), TAK, OptimFROG, tracker / game formats (`foo_input_vgmstream`…), and whatever the user has
@@ -233,10 +236,10 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
   APE/TAK/DSD decoders), qaac / fdkaac for AAC, a CUE parser tested on a corpus of real broken sheets, gapless and
   sample-exact cuts verified by decoding and comparing samples. The SACD reader in every package (Windows x64 / ARM64,
   macOS, Linux x64 / ARM64), tested on real ISOs (stereo-only, multichannel, DST); the Subsonic API against
-  Navidrome and gonic at least; foobar2000 on a real Windows install.
-- **Open questions for the user**: which Subsonic server(s) and which of the proposed uses; for SACD ISO, DSD kept or
-  PCM by default; which foobar2000 components he uses most (the first to support). (Decided: foobar2000 integration
-  means all of the above.)
+  Navidrome first (the user's server), gonic after; foobar2000 on a real Windows install.
+- **Open questions for the user**: which of the proposed Navidrome uses he wants (deliver, pick from the server,
+  rules). (Decided: foobar2000 integration means all of it, starting with DSP plugins, resamplers and decoders such
+  as the SACD one; the Subsonic server is Navidrome; SACD ISO keeps DSD by default.)
 
 ## 8. Integration with Radarr, Sonarr and Lidarr
 
