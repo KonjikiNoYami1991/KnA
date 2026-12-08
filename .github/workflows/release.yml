@@ -97,26 +97,32 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14, rid: osx-arm64 }
-          - { os: macos-15-intel, rid: osx-x64 }
+          - { os: macos-15, rid: osx-arm64, pkg: macOS-AppleSilicon }
+          - { os: macos-15-intel, rid: osx-x64, pkg: macOS-Intel }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
+    env:
+      # a test run of one package builds only its own FFmpeg
+      WANTED: ${{ github.event_name != 'workflow_dispatch' || inputs.test_package == '' || inputs.test_package == matrix.pkg }}
     steps:
       - uses: actions/checkout@v7
+        if: env.WANTED == 'true'
       - id: cache
+        if: env.WANTED == 'true'
         uses: actions/cache@v6
         with:
           path: out
           key: ffmpeg-${{ matrix.rid }}-${{ hashFiles('build/build-ffmpeg-macos.sh') }}
       - name: Build tools
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: env.WANTED == 'true' && steps.cache.outputs.cache-hit != 'true'
         run: |
           pip3 install --break-system-packages meson ninja cmake || pip3 install meson ninja cmake
           brew install pkgconf autoconf automake libtool || true
       - name: Build
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: env.WANTED == 'true' && steps.cache.outputs.cache-hit != 'true'
         run: bash build/build-ffmpeg-macos.sh out
       - uses: actions/upload-artifact@v7
+        if: env.WANTED == 'true'
         with:
           name: ffmpeg-${{ matrix.rid }}
           path: out/
@@ -125,7 +131,8 @@ jobs:
   # ---------------------------------------------------------------- which packages
   # name = package suffix; server = also the server edition (Windows on Arm and Macs: desktop only, a Mac or Arm PC
   # used as a server runs the Docker image or the Linux package in a VM). fdk: fdkaac build (Windows on Arm: x64,
-  # emulated). macos-14: the Homebrew tools bundled in KnA.app then run on macOS 14+; macos-15-intel: x86_64 builds.
+  # emulated). macos-15 (macos-14 was retired by GitHub): FFmpeg is built for macOS 14+ (MACOSX_DEPLOYMENT_TARGET), the
+  # Homebrew bottles of Tesseract / mkvmerge need macOS 15; macos-15-intel: x86_64 builds.
   # A test run (input test_package) builds that one package only and leaves it as a workflow artifact.
   plan:
     runs-on: ubuntu-24.04
@@ -139,7 +146,7 @@ jobs:
           all='[
             {"os":"windows-latest","rid":"win-x64","fdk":"win-x64","name":"Windows-x64","server":true},
             {"os":"windows-latest","rid":"win-arm64","fdk":"win-x64","name":"Windows-ARM64","server":false},
-            {"os":"macos-14","rid":"osx-arm64","fdk":"osx","name":"macOS-AppleSilicon","server":false},
+            {"os":"macos-15","rid":"osx-arm64","fdk":"osx","name":"macOS-AppleSilicon","server":false},
             {"os":"macos-15-intel","rid":"osx-x64","fdk":"osx","name":"macOS-Intel","server":false},
             {"os":"ubuntu-24.04","rid":"linux-x64","fdk":"linux-x64","name":"Linux-x64","server":true},
             {"os":"ubuntu-24.04-arm","rid":"linux-arm64","fdk":"linux-arm64","name":"Linux-ARM64","server":true}]'
