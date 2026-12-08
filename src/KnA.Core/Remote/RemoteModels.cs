@@ -78,7 +78,13 @@ public sealed record RemoteJob
     public double? StagePercent { get; init; }
     /// <summary>The source is streamed from a client computer (null: uploaded or the server's own file).</summary>
     public StreamState? Stream { get; init; }
+    /// <summary>A music job (an album converted track by track); null for video jobs.</summary>
+    public RemoteMusic? Music { get; init; }
 }
+
+/// <summary>A music job as the API sends it.</summary>
+public sealed record RemoteMusic(Music.MusicSettings Settings, string Root, string? OutputRoot, List<RemoteMusicTrack> Tracks);
+public sealed record RemoteMusicTrack(string Name, Music.MusicTrackStatus Status, double Percent, string? Message, string? Summary, double Duration, string? Output);
 
 /// <summary>A job's source read from the client while the server encodes (streaming mode).</summary>
 /// <param name="BytesPerSecond">How fast the client sends it (0: not measured yet).</param>

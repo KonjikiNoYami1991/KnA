@@ -21,11 +21,16 @@ public sealed class QueueJob
     /// outbox on the server (kept for a set time / up to a quota, see the server's Outbox).
     /// </summary>
     public bool ForClient { get; set; }
-    public string FileName => KnA.Core.Media.Discs.DiscSource.IsTitlePath(SourcePath)
+    public string FileName => Music is not null ? Path.GetFileName(SourcePath.TrimEnd(Path.DirectorySeparatorChar, '/'))
+        : KnA.Core.Media.Discs.DiscSource.IsTitlePath(SourcePath)
         ? KnA.Core.Media.Discs.DiscSource.Label(SourcePath) : Path.GetFileName(SourcePath);
-    public string Folder => KnA.Core.Media.Discs.DiscSource.ContainingFolder(SourcePath) ?? "";
+    public string Folder => Music is not null ? Path.GetDirectoryName(SourcePath.TrimEnd(Path.DirectorySeparatorChar, '/')) ?? ""
+        : KnA.Core.Media.Discs.DiscSource.ContainingFolder(SourcePath) ?? "";
 
     public JobSettings Settings { get; set; } = new();
+    /// <summary>A music job (an album converted track by track, see <see cref="KnA.Core.Music.MusicRunner"/>); null for video jobs.</summary>
+    public KnA.Core.Music.MusicJob? Music { get; set; }
+    public bool IsMusic => Music is not null;
     /// <summary>Per-file edits (trim, external files, track plan).</summary>
     public JobEdit Edit { get; set; } = new();
     /// <summary>Probe results of the external files used by <see cref="Edit"/>.</summary>

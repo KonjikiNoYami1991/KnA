@@ -4,6 +4,27 @@
 
 ### English
 
+**Audio converter, first part** (desktop and web)
+- **Drop an album, a folder or a whole discography**: each album becomes one job (multi-disc `CD1` / `Disc 2` folders
+  kept together, tracks in natural order), its tracks converted side by side (one per core) with **a bar per track**.
+  A folder with music and no video, or an audio file that belongs to no video, is music by itself; the "Music" button
+  opens the settings (of the selected albums, or of new music) and adds music.
+- **Formats**: FLAC (level 0–12), ALAC, WAV (RF64 past 4 GB), AIFF, WavPack, Opus, AAC (qaac / fdkaac when present,
+  FFmpeg otherwise), MP3 (LAME VBR V0–V5 or CBR), Vorbis, and **copy**.
+- **By itself**: tags carried over (Ogg's stream tags too), cover art embedded where the format holds it (Opus / Vorbis
+  through a `METADATA_BLOCK_PICTURE`) or taken from the folder (`cover.jpg`, `folder.jpg`…, also for disc folders) and
+  copied next to the album; sample rate / bit depth / channels kept when the format holds them, lowered otherwise with
+  **SoX resampling** (when the FFmpeg build has libsoxr) and **triangular dither** to 16-bit; DSD to 88.2 kHz PCM;
+  lossy → lossy and lossy → lossless said plainly.
+- **Robust**: lossless outputs **verified sample by sample** (MD5 of the decoded PCM), written under a temporary name and
+  renamed only when complete, room and write access checked first, decoding errors reported per track; a stopped
+  album resumes from the tracks still missing; existing files are never replaced unless asked.
+- **Names**: next to the album as "Album [FLAC]", into an output folder, or from a template
+  (`{albumartist}/{year} - {album}/{disc}{track} - {title}`) made safe for FAT32 / exFAT sticks.
+- **Client mode**: albums of the computer are converted where they are when the server shares the folder, otherwise
+  uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
+  uploaded album once it is home.
+
 **Golden Darkness theme** (desktop and web)
 - A theme of its own next to System / Light / Dark (Settings → Theme): black, gold and deep crimson, built on the dark
   theme. Colours only — it needs no picture; the light/dark button counts it as dark.
@@ -417,6 +438,28 @@
   (deploy/install-windows-server.ps1).
 
 ### Italiano
+
+**Convertitore audio, prima parte** (desktop e web)
+- **Trascina un album, una cartella o un'intera discografia**: ogni album diventa un job (le cartelle `CD1` / `Disc 2`
+  restano insieme, tracce in ordine naturale) e le tracce vengono convertite in parallelo (una per core) con **una barra
+  per traccia**. Una cartella con musica e senza video, o un file audio che non appartiene a nessun video, è musica da
+  sé; il pulsante "Musica" apre le impostazioni (degli album selezionati o della nuova musica) e aggiunge musica.
+- **Formati**: FLAC (livello 0–12), ALAC, WAV (RF64 oltre 4 GB), AIFF, WavPack, Opus, AAC (qaac / fdkaac se presenti,
+  altrimenti FFmpeg), MP3 (LAME VBR V0–V5 o CBR), Vorbis e **copia**.
+- **Da sola**: tag mantenuti (anche quelli di stream degli Ogg), copertina incorporata dove il formato la supporta (Opus /
+  Vorbis con un `METADATA_BLOCK_PICTURE`) o presa dalla cartella (`cover.jpg`, `folder.jpg`…, anche per le cartelle dei
+  dischi) e copiata accanto all'album; frequenza, bit e canali mantenuti se il formato li regge, altrimenti ridotti con
+  **ricampionamento SoX** (se FFmpeg ha libsoxr) e **dither triangolare** a 16 bit; DSD in PCM a 88,2 kHz; lossy → lossy
+  e lossy → lossless segnalati chiaramente.
+- **Robusta**: le uscite lossless sono **verificate campione per campione** (MD5 del PCM decodificato), scritte con un
+  nome temporaneo e rinominate solo a fine conversione; spazio e permessi di scrittura controllati prima; errori di
+  decodifica segnalati traccia per traccia; un album fermato riprende dalle tracce mancanti; i file esistenti non
+  vengono mai sostituiti se non richiesto.
+- **Nomi**: accanto all'album come "Album [FLAC]", in una cartella di destinazione o da un modello
+  (`{albumartist}/{year} - {album}/{disc}{track} - {title}`) reso valido per chiavette FAT32 / exFAT.
+- **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
+  altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
+  server cancella l'album caricato quando è tornato a casa.
 
 **Tema Golden Darkness** (desktop e web)
 - Un tema a sé accanto a Sistema / Chiaro / Scuro (Impostazioni → Tema): nero, oro e cremisi, costruito sul tema scuro.

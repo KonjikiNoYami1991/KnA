@@ -1,0 +1,157 @@
+// The audio converter (point 7 of docs/TODO.md): its settings dialog and the music jobs in the queue.
+import { $, esc, state, t, api, post, toast, guard, fmtTime, fillSelect } from "./core.js";
+import { openExplorer } from "./explorer.js";
+
+const LOSSY = ["Opus", "Aac", "Mp3", "Vorbis"];
+const TEMPLATES = [
+  "",
+  "{albumartist}/{year} - {album}/{disc}{track} - {title}",
+  "{albumartist}/{album}/{disc}{track} {title}",
+  "{artist} - {title}",
+];
+
+/** The settings of new music jobs: the account's own, or the server's. */
+export const musicDefaults = () => ({ format: "Flac", flacLevel: 8, kbps: 0, mp3Vbr: 0, vorbisQuality: 6, maxSampleRate: 0, maxBitDepth: 0,
+  channels: 0, cover: "Auto", nameTemplate: null, outputFolder: null, verify: true, parallel: 0, overwrite: false, ...(state.settings?.music ?? {}) });
+
+const selectedMusic = () => [...state.selected].map(id => state.jobs.get(id)).filter(j => j?.music);
+let targets = [];
+
+function fill(s) {
+  fillSelect($("#mu-format"), state.options.musicFormats.map(f => ({ value: f.value, label: f.label })), s.format);
+  fillSelect($("#mu-mp3"), [
+    ...[0, 1, 2, 3, 4, 5].map(v => ({ value: "v" + v, label: v === 0 ? t("VBR V0 (best)") : "VBR V" + v })),
+    { value: "cbr", label: t("Constant bitrate (CBR)") },
+  ], s.mp3Vbr == null ? "cbr" : "v" + s.mp3Vbr);
+  fillSelect($("#mu-rate"), [
+    { value: "0", label: t("As the source") }, { value: "192000", label: "192 kHz" }, { value: "96000", label: "96 kHz" },
+    { value: "48000", label: "48 kHz" }, { value: "44100", label: t("44.1 kHz (CD)") },
+  ], String(s.maxSampleRate ?? 0));
+  fillSelect($("#mu-bits"), [{ value: "0", label: t("As the source") }, { value: "24", label: "24-bit" }, { value: "16", label: t("16-bit (CD)") }], String(s.maxBitDepth ?? 0));
+  fillSelect($("#mu-ch"), [{ value: "0", label: t("As the source") }, { value: "2", label: t("Stereo") }, { value: "1", label: t("Mono") }], String(s.channels ?? 0));
+  fillSelect($("#mu-cover"), [
+    { value: "Auto", label: t("Embedded, or the folder's picture") }, { value: "Embedded", label: t("Only the embedded one") }, { value: "None", label: t("None") },
+  ], s.cover ?? "Auto");
+  fillSelect($("#mu-template-pick"), TEMPLATES.map(v => ({ value: v, label: v || t("Keep the source's folders and names") })), TEMPLATES.includes(s.nameTemplate ?? "") ? s.nameTemplate ?? "" : "");
+  $("#mu-flac").value = s.flacLevel ?? 8;
+  $("#mu-kbps").value = s.kbps || "";
+  $("#mu-vorbis").value = s.vorbisQuality ?? 6;
+  $("#mu-template").value = s.nameTemplate ?? "";
+  $("#mu-out").value = s.outputFolder ?? "";
+  $("#mu-verify").checked = s.verify !== false;
+  $("#mu-overwrite").checked = !!s.overwrite;
+  showFields();
+}
+
+function showFields() {
+  const f = $("#mu-format").value;
+  $("#mu-format-help").textContent = state.options.musicFormats.find(x => x.value === f)?.description ?? "";
+  $("#mu-q-flac").hidden = f !== "Flac";
+  $("#mu-q-mp3").hidden = f !== "Mp3";
+  $("#mu-q-vorbis").hidden = f !== "Vorbis";
+  const cbr = f === "Mp3" && $("#mu-mp3").value === "cbr";
+  $("#mu-q-kbps").hidden = !(f === "Opus" || f === "Aac" || cbr);
+  $("#mu-kbps").placeholder = f === "Opus" ? "160" : f === "Aac" ? "256" : "320";
+  $("#mu-kbps-help").textContent = t("Empty = KnA's default ({0} kbps); more channels get more.", $("#mu-kbps").placeholder);
+  const lossless = !LOSSY.includes(f) && f !== "Copy";
+  $("#mu-bits").disabled = !lossless;
+  for (const id of ["#mu-rate", "#mu-ch"]) $(id).disabled = f === "Copy";
+  $("#mu-verify").closest("label").hidden = !lossless;
+}
+
+function read() {
+  const f = $("#mu-format").value, mp3 = $("#mu-mp3").value;
+  return {
+    format: f, flacLevel: +$("#mu-flac").value || 0, kbps: +$("#mu-kbps").value || 0,
+    mp3Vbr: mp3 === "cbr" ? null : +mp3.slice(1), vorbisQuality: +$("#mu-vorbis").value || 6,
+    maxSampleRate: +$("#mu-rate").value, maxBitDepth: +$("#mu-bits").value, channels: +$("#mu-ch").value, cover: $("#mu-cover").value,
+    nameTemplate: $("#mu-template").value.trim() || null, outputFolder: $("#mu-out").value.trim() || null,
+    verify: $("#mu-verify").checked, parallel: 0, overwrite: $("#mu-overwrite").checked,
+  };
+}
+
+/** Opens the music panel: the settings of the selected music jobs, or those of new ones. */
+export function openMusic(ids = null) {
+  const sel = ids ? ids.map(id => state.jobs.get(id)).filter(j => j?.music) : selectedMusic();
+  targets = sel.map(j => j.id);
+  fill(sel[0]?.music.settings ?? musicDefaults());
+  $("#mu-apply").disabled = sel.length === 0;
+  $("#mu-apply").textContent = sel.length ? t("Apply to {0} selected", sel.length) : t("Apply to selected");
+  $("#mu-target").textContent = sel.length ? t("{0} album(s) selected", sel.length) : t("for new music");
+  $("#dlg-music").showModal();
+}
+
+$("#mu-format").onchange = showFields;
+$("#mu-mp3").onchange = showFields;
+$("#mu-template-pick").onchange = () => { $("#mu-template").value = $("#mu-template-pick").value; };
+$("#mu-out-pick").onclick = guard(async () => {
+  const picked = await openExplorer({ mode: "pick", pick: "folder", title: t("Output folder"), label: t("Choose this folder"), needWritable: true });
+  if (picked?.[0]) $("#mu-out").value = picked[0];
+});
+$("#mu-save").onclick = guard(async () => {
+  const music = read();
+  const r = await api("PUT", "api/settings", { music });
+  state.settings = r?.settings ?? { ...state.settings, music };
+  toast(t("Saved"), "ok");
+});
+$("#mu-apply").onclick = guard(async () => {
+  const ids = targets;
+  await post("api/music/settings", { ids, settings: read() });
+  toast(t("Applied to {0} album(s)", ids.length), "ok");
+  $("#dlg-music").close();
+});
+$("#mu-add").onclick = guard(async () => {
+  const settings = read();
+  const paths = await openExplorer({ mode: "pick", pick: "both", filter: "all", title: t("Add music from server"), label: t("Add selected"), folderLabel: t("Add this folder") });
+  if (!paths?.length) return;
+  const r = await post("api/music", { paths, settings });
+  toast(r.added ? t("{0} album(s) queued, {1} tracks", r.added, r.tracks) : t("No music files found"), r.added ? "ok" : "err");
+  if (r.added) $("#dlg-music").close();
+});
+
+// ---------------------------------------------------------------- the queue's music jobs
+const trackStatus = s => ({ Waiting: "", Running: "▶", Done: "✓", Warning: "⚠", Skipped: "↷", Error: "✕" }[s] ?? "");
+
+/** The card of a music job (an album): its format, how many tracks are done, each track's bar. */
+export function musicJobHtml(j, statusText, statusClass) {
+  const m = j.music, running = j.status === "Running" || j.status === "Paused";
+  const chips = [`<span class="chip hw">♪ ${esc(m.label)}</span>`, `<span class="chip">${esc(t("{0} tracks", m.tracks.length))}</span>`];
+  if (state.user?.isAdmin && !state.user.authDisabled && j.owner !== state.user.id)
+    chips.unshift(`<span class="chip owner" title="${esc(t("Queued by"))}">👤 ${esc(j.ownerName ?? (j.owner ? t("deleted account") : t("server")))}</span>`);
+  if (m.settings.nameTemplate) chips.push(`<span class="chip">${esc(m.settings.nameTemplate)}</span>`);
+  const total = m.tracks.reduce((a, x) => a + (x.duration || 0), 0);
+  const first = m.tracks.find(x => x.summary)?.summary;
+  const done = (j.status === "Done" || j.status === "Warning") && j.outputPath;
+  const rows = m.tracks.map(x => `
+      <li class="${statusClass(x.status)}"><span class="name ellipsis" title="${esc(x.output ?? x.name)}">${esc(trackStatus(x.status))} ${esc(x.name)}</span>
+        <div class="bar"><i style="width:${x.status === "Done" || x.status === "Warning" || x.status === "Skipped" ? 100 : x.percent}%"></i></div>
+        <span class="muted">${x.duration ? fmtTime(x.duration) : ""}</span>
+        ${x.message ? `<span class="note ${x.status === "Error" ? "err" : ""}">${esc(x.message)}</span>` : ""}</li>`).join("");
+  return `
+    <input type="checkbox" class="sel" ${state.selected.has(j.id) ? "checked" : ""} aria-label="${esc(t("Select"))}">
+    <div>
+      <div class="title" title="${esc(j.sourcePath)}">♪ ${esc(j.fileName)}</div>
+      <div class="folder" title="${esc(j.folder)}">&lrm;${esc(j.folder)}</div>
+    </div>
+    <div class="right">
+      <span class="badge ${statusClass(j.status)}">${esc(statusText(j.status))}</span>
+      <div class="actions">
+        <button class="btn ghost icon sm" data-a="music" title="${esc(t("Music settings of this album"))}" ${running ? "disabled" : ""}><svg><use href="#i-music"/></svg></button>
+        <button class="btn ghost icon sm" data-a="up" title="${esc(t("Move up"))}" ${running ? "disabled" : ""}><svg><use href="#i-up"/></svg></button>
+        <button class="btn ghost icon sm" data-a="down" title="${esc(t("Move down"))}" ${running ? "disabled" : ""}><svg><use href="#i-down"/></svg></button>
+        ${done ? `<a class="btn ghost icon sm" href="api/jobs/${j.id}/download" download title="${esc(t("Download the result"))}"><svg><use href="#i-download"/></svg></a>` : ""}
+        <button class="btn ghost icon sm" data-a="log" title="${esc(t("Log"))}"><svg><use href="#i-log"/></svg></button>
+        <button class="btn ghost icon sm" data-a="reset" title="${esc(t("Process again"))}" ${running || j.status === "Ready" ? "disabled" : ""}><svg><use href="#i-redo"/></svg></button>
+        <button class="btn ghost icon sm" data-a="remove" title="${esc(t("Remove"))}" ${running ? "disabled" : ""}><svg><use href="#i-trash"/></svg></button>
+      </div>
+    </div>
+    <div class="meta">${chips.join("")}</div>
+    <div class="media">${esc([first, total ? fmtTime(total) : null].filter(Boolean).join(" · ") || t("Analysing…"))}</div>
+    ${running || j.percent > 0 ? `<div class="progress"><div class="bar"><i style="width:${j.percent}%"></i></div>
+      <div class="stats"><span>${esc(j.stage ?? t("{0} of {1} tracks", m.finished, m.tracks.length))}</span><span><b>${Math.round(j.percent)}%</b></span>
+      ${j.elapsedSeconds ? `<span>${esc(t("elapsed"))} <b>${fmtTime(j.elapsedSeconds)}</b></span>` : ""}
+      ${done ? `<span title="${esc(j.outputPath)}">→ ${esc(j.outputPath.split(/[\\/]/).pop())}</span>` : ""}</div></div>` : ""}
+    ${j.message ? `<div class="msg ${j.status === "Error" || j.status === "Stopped" ? "err" : j.status === "Warning" ? "warn" : ""}">${esc(j.message)}</div>` : ""}
+    ${j.issues?.length ? `<div class="msg warn">${j.issues.map(i => esc(i.message)).join("<br>")}</div>` : ""}
+    <details class="tracks" ${state.openTracks?.has(j.id) ? "open" : ""}><summary>${esc(t("Tracks"))} (${m.finished}/${m.tracks.length})</summary><ol>${rows}</ol></details>`;
+}

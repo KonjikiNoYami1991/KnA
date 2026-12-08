@@ -14,6 +14,8 @@ public sealed record UserSettings
     /// <summary>The account's own "Pro" / quick mode switch and quick-mode choice.</summary>
     public bool? Pro { get; init; }
     public QuickChoice? Quick { get; init; }
+    /// <summary>The account's own audio converter settings.</summary>
+    public KnA.Core.Music.MusicSettings? Music { get; init; }
 }
 
 /// <summary>

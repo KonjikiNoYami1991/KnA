@@ -335,6 +335,7 @@ public partial class MainWindow : Window, IDialogService
 
     public Task ShowSettingsAsync(MainViewModel vm, string tab = "general") => new SettingsWindow(vm.Queue, tab, vm.Watch, vm) { Icon = Icon }.ShowDialog(this);
 
+    public Task ShowMusicAsync(MainViewModel vm, IReadOnlyList<QueueJob> jobs) => new MusicWindow(vm, jobs) { Icon = Icon }.ShowDialog(this);
     public Task ShowEditorAsync(MainViewModel vm, QueueJob job, string tab) => new JobEditorWindow(vm.Editor, job, tab) { Icon = Icon }.ShowDialog(this);
 
     public async Task<Preset?> ShowWizardAsync(MainViewModel vm)

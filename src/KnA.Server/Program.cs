@@ -71,6 +71,7 @@ IReadOnlyList<Preset> PresetsFor(AppUser u) => userData.Visible(u.Id, u.HasOwnDa
 Preset? PresetOf(AppUser u, string name) => userData.Get(u.Id, u.HasOwnData, name);
 PresetStore PresetStoreOf(AppUser u) => u.HasOwnData ? userData.PresetsOf(u.Id) : queue.Presets;
 JobSettings DefaultsFor(AppUser u) => u.HasOwnData && userData.SettingsOf(u.Id).Defaults is { } d ? d : queue.Settings.Defaults;
+KnA.Core.Music.MusicSettings MusicFor(AppUser u) => u.HasOwnData && userData.SettingsOf(u.Id).Music is { } m ? m : queue.Settings.Music;
 void PresetsChanged() => hub.BroadcastEach("presets", PresetsFor);
 // The server's settings as an account sees them: a user's own quick-form defaults and theme in place of the shared ones.
 System.Text.Json.Nodes.JsonNode? SettingsFor(AppUser u)
@@ -83,6 +84,7 @@ System.Text.Json.Nodes.JsonNode? SettingsFor(AppUser u)
         if (mine.Theme is { } th) o["theme"] = th;
         if (mine.Pro is { } pro) o["pro"] = pro;
         if (mine.Quick is { } quick) o["quick"] = System.Text.Json.JsonSerializer.SerializeToNode(quick, SettingsStore.Json);
+        if (mine.Music is { } music) o["music"] = System.Text.Json.JsonSerializer.SerializeToNode(music, SettingsStore.Json);
     }
     // Settings written before quick mode existed stay Pro.
     if (node is System.Text.Json.Nodes.JsonObject n && n["pro"] is null) n["pro"] = queue.Settings.IsPro;
@@ -547,7 +549,9 @@ app.MapPost("/api/drop/apply", async (DropRequest req, HttpContext ctx, Cancella
     // Preset files bring their settings in: the same check as a preset saved from the editor.
     foreach (var item in plan.Items.Where(i => i.Kind == DropKind.Preset))
         if (DropClassifier.ReadPreset(item.Path) is { } dropped && DenyAdvanced(ctx, dropped.Settings) is { } deniedPreset) return deniedPreset;
-    var r = await DropClassifier.ApplyAsync(plan, queue, req.Settings ?? DefaultsFor(user), ct, user.OwnerId, PresetStoreOf(user));
+    if (req.Music?.OutputFolder is { Length: > 0 } mo && !B(ctx).IsWritable(mo))
+        return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
+    var r = await DropClassifier.ApplyAsync(plan, queue, req.Settings ?? DefaultsFor(user), ct, user.OwnerId, PresetStoreOf(user), req.Music ?? MusicFor(user), req.ForClient);
     if (r.Presets > 0) PresetsChanged();
     return Results.Ok(r);
 });
@@ -628,6 +632,24 @@ app.MapPost("/api/jobs", (AddJobsRequest req, HttpContext ctx) =>
     if (DenyAdvanced(ctx, req.Settings, paths: req.Paths) is { } noAdvanced) return noAdvanced;
     var added = queue.AddPaths(req.Paths, req.Settings ?? new JobSettings(), req.Extensions, null, ctx.CurrentUser().OwnerId, req.ForClient);
     return Results.Ok(new { added = added.Count, jobs = added.Select(j => j.Id) });
+});
+// ---------------------------------------------------------------- music (the audio converter)
+app.MapPost("/api/music", (AddMusicRequest req, HttpContext ctx) =>
+{
+    var denied = req.Paths.Where(p => !B(ctx).IsAllowed(p)).ToList();
+    if (denied.Count > 0) return Results.Problem(L.T("Outside the allowed media roots: {0}", denied[0]), statusCode: 403);
+    var settings = req.Settings ?? MusicFor(ctx.CurrentUser());
+    if (settings.OutputFolder is { Length: > 0 } of && !B(ctx).IsWritable(of))
+        return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
+    var added = queue.AddMusic(req.Paths, settings, ctx.CurrentUser().OwnerId, req.ForClient);
+    return Results.Ok(new { added = added.Count, tracks = added.Sum(j => j.Music!.Tracks.Count), jobs = added.Select(j => j.Id) });
+});
+app.MapPost("/api/music/settings", (UpdateMusicRequest req, HttpContext ctx) =>
+{
+    if (req.Settings.OutputFolder is { Length: > 0 } of && !B(ctx).IsWritable(of))
+        return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
+    queue.UpdateMusic(OwnIds(ctx, req.Ids), req.Settings);
+    return Results.Ok();
 });
 app.MapPost("/api/jobs/remove", (IdsRequest req, HttpContext ctx) => { queue.Remove(OwnIds(ctx, req.Ids)); return Results.Ok(); });
 app.MapPost("/api/jobs/clear", (ClearRequest req, HttpContext ctx) =>
@@ -1048,6 +1070,12 @@ app.MapPut("/api/settings", (SettingsUpdate u, HttpContext ctx) =>
         if (u.Theme is not null) mine = mine with { Theme = u.Theme };
         if (u.Pro is { } upro) mine = mine with { Pro = upro };
         if (u.Quick is not null) mine = mine with { Quick = u.Quick };
+        if (u.Music is not null)
+        {
+            if (u.Music.OutputFolder is { Length: > 0 } uo && !B(ctx).IsWritable(uo))
+                return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
+            mine = mine with { Music = u.Music };
+        }
         userData.SaveSettings(user.Id, mine);
         return Results.Ok(new { settings = SettingsFor(user), tools = Mapping.Tools(queue), advancedAllowed = false });
     }
@@ -1064,6 +1092,12 @@ app.MapPut("/api/settings", (SettingsUpdate u, HttpContext ctx) =>
     if (u.Theme is not null) s.Theme = u.Theme;
     if (u.Pro is { } pro) s.Pro = pro;
     if (u.Quick is not null) s.Quick = u.Quick;
+    if (u.Music is not null)
+    {
+        if (u.Music.OutputFolder is { Length: > 0 } mo2 && !browser.IsWritable(mo2))
+            return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
+        s.Music = u.Music;
+    }
     if (u.CheckUpdatesOnStart is { } cu) s.CheckUpdatesOnStart = cu;
     if (u.AutoInstallUpdates is { } ai2) s.AutoInstallUpdates = ai2;
     if (u.Language is { } lg) s.Language = lg is "it" or "en" ? lg : "Auto";

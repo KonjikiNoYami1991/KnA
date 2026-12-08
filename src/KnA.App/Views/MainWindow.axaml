@@ -41,6 +41,9 @@
           <Button Command="{Binding AddFolderCommand}" ToolTip.Tip="{v:T 'Add every video in a folder (recursive)'}">
             <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource IconFolder}" /><TextBlock Text="{v:T 'Folder'}" /></StackPanel>
           </Button>
+          <Button Command="{Binding OpenMusicCommand}" ToolTip.Tip="{v:T 'Convert music: albums, folders, discographies'}">
+            <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource IconMusic}" /><TextBlock Text="{v:T 'Music'}" /></StackPanel>
+          </Button>
           <Button Command="{Binding StartStopCommand}" Classes="primary" Classes.danger="{Binding IsRunning}" MinWidth="96">
             <StackPanel Orientation="Horizontal" Spacing="7">
               <PathIcon Data="{StaticResource IconPlay}" IsVisible="{Binding !IsRunning}" />
@@ -110,11 +113,12 @@
                           <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="Bold" />
                         </Border>
                         <StackPanel Orientation="Horizontal" Spacing="0">
-                          <Button Classes="ghost" Command="{Binding TrimCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Trim: keep only a part, cut openings and endings'}"><PathIcon Data="{StaticResource IconCut}" /></Button>
-                          <Button Classes="ghost" IsVisible="{Binding IsPro}" Command="{Binding EditCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Edit tracks, trim, filters, preview'}"><PathIcon Data="{StaticResource IconEdit}" /></Button>
+                          <Button Classes="ghost" IsVisible="{Binding IsMusic}" Command="{Binding MusicSettingsCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Music settings of this album'}"><PathIcon Data="{StaticResource IconMusic}" /></Button>
+                          <Button Classes="ghost" IsVisible="{Binding IsVideo}" Command="{Binding TrimCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Trim: keep only a part, cut openings and endings'}"><PathIcon Data="{StaticResource IconCut}" /></Button>
+                          <Button Classes="ghost" IsVisible="{Binding ProVideo}" Command="{Binding EditCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Edit tracks, trim, filters, preview'}"><PathIcon Data="{StaticResource IconEdit}" /></Button>
                           <Button Classes="ghost" Command="{Binding MoveUpCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Move up'}"><PathIcon Data="{StaticResource IconUp}" /></Button>
                           <Button Classes="ghost" Command="{Binding MoveDownCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Move down'}"><PathIcon Data="{StaticResource IconDown}" /></Button>
-                          <Button Classes="ghost" IsVisible="{Binding IsPro}" Command="{Binding ShowCommandCommand}" ToolTip.Tip="{v:T 'FFmpeg command'}"><PathIcon Data="{StaticResource IconTerm}" /></Button>
+                          <Button Classes="ghost" IsVisible="{Binding ProVideo}" Command="{Binding ShowCommandCommand}" ToolTip.Tip="{v:T 'FFmpeg command'}"><PathIcon Data="{StaticResource IconTerm}" /></Button>
                           <Button Classes="ghost" Command="{Binding ShowLogCommand}" ToolTip.Tip="{v:T 'Log'}"><PathIcon Data="{StaticResource IconLog}" /></Button>
                           <Button Classes="ghost" Command="{Binding RetryCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Process again'}"><PathIcon Data="{StaticResource IconRedo}" /></Button>
                           <Button Classes="ghost" Command="{Binding RemoveCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="{v:T 'Remove'}"><PathIcon Data="{StaticResource IconTrash}" /></Button>
@@ -142,9 +146,28 @@
                         <TextBlock Text="{Binding Stats}" Classes="muted" FontSize="12"
                                    IsVisible="{Binding Stats, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                       </StackPanel>
-                      <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Message}" Classes="jobmsg" Classes.err="{Binding IsError}"
-                                 TextWrapping="Wrap" FontSize="12.5" Margin="0,4,0,0"
-                                 IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Spacing="4">
+                        <TextBlock Text="{Binding Message}" Classes="jobmsg" Classes.err="{Binding IsError}"
+                                   TextWrapping="Wrap" FontSize="12.5" Margin="0,4,0,0"
+                                   IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <Expander IsVisible="{Binding IsMusic}" IsExpanded="{Binding TracksOpen}" Header="{Binding TracksHeader}" Margin="0,6,0,0"
+                                  HorizontalAlignment="Stretch">
+                          <ItemsControl ItemsSource="{Binding Tracks}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:TrackRow">
+                                <Grid ColumnDefinitions="*,140,52" RowDefinitions="Auto,Auto" Margin="0,2">
+                                  <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Tip}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                  <ProgressBar Grid.Column="1" Value="{Binding Percent}" Maximum="100" MinWidth="0" Height="6" VerticalAlignment="Center"
+                                               Classes.error="{Binding IsError}" Margin="8,0" />
+                                  <TextBlock Grid.Column="2" Text="{Binding Duration}" Classes="muted" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                  <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Message}" IsVisible="{Binding HasMessage}" Classes="muted"
+                                             Classes.err="{Binding IsError}" FontSize="11.5" TextWrapping="Wrap" />
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </Expander>
+                      </StackPanel>
                     </Grid>
                   </Border>
                 </DataTemplate>

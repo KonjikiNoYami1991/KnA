@@ -39,6 +39,28 @@ public sealed class OutboxTests : IDisposable
     }
 
     [Fact]
+    public void A_collected_album_takes_its_uploaded_folder_and_result_with_it()
+    {
+        using var q = NewQueue();
+        var batch = Path.Combine(Uploads, "kna-music-abc");
+        var album = Path.Combine(batch, "Album");
+        var tracks = new[] { Write(Path.Combine(album, "01.flac"), 10), Write(Path.Combine(album, "CD2", "01.flac"), 10) };
+        Write(Path.Combine(Uploads, "other.mkv"), 10);   // someone else's upload stays
+        var j = Assert.Single(q.AddMusic(tracks, new KnA.Core.Music.MusicSettings(), Alice, forClient: true));
+        j.OutputPath = Path.Combine(batch, "Album [FLAC]");
+        Write(Path.Combine(j.OutputPath, "01.flac"), 5);
+        j.Status = JobStatus.Done;
+        using var box = NewOutbox(q);
+
+        box.Forget(j);
+
+        Assert.False(Directory.Exists(batch));
+        Assert.True(Directory.Exists(Uploads));
+        Assert.True(File.Exists(Path.Combine(Uploads, "other.mkv")));
+        Assert.Empty(q.Jobs);
+    }
+
+    [Fact]
     public void Ids_finish_times_and_the_client_flag_survive_a_restart_of_the_server()
     {
         Guid id;

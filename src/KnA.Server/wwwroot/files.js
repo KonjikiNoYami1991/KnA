@@ -1,9 +1,11 @@
 // File manager (browse / download / upload on the server), resumable uploads and smart drag & drop.
 import { $, $$, esc, state, t, api, post, toast, guard, fmtSize, fillSelect } from "./core.js";
 import { openExplorer } from "./explorer.js";
+import { musicDefaults } from "./music.js";
 
 const SUB = [".ass", ".ssa", ".srt", ".vtt", ".sup", ".sub", ".idx", ".smi", ".ttml", ".mks"];
 const AUDIO = [".mka", ".aac", ".ac3", ".eac3", ".ec3", ".dts", ".dtshd", ".thd", ".mlp", ".flac", ".opus", ".ogg", ".mp3", ".wav", ".w64", ".m4a", ".wv", ".mp2", ".aiff", ".aif"];
+const MUSIC = () => state.options?.musicExtensions ?? [];
 const FONT = [".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2"];
 const ext = n => (n.match(/\.[^.\\/]+$/)?.[0] ?? "").toLowerCase();
 const stem = n => n.replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "");
@@ -29,13 +31,13 @@ export async function queuePaths(paths, targetJob = null) {
     if (!confirm(t("KnA will do this:") + "\n\n" + lines + (plan.items.length > 25 ? "\n…" : "") + "\n\n" + t("Continue?"))) return;
   }
   if (!plan.hasWork) { toast(plan.items.map(describe).join(" · ") || t("Nothing to do."), "err"); return; }
-  const r = await post("api/drop/apply", { paths, targetJob, settings: state.form });
+  const r = await post("api/drop/apply", { paths, targetJob, settings: state.form, music: musicDefaults() });
   summary(r);
 }
 function describe(i) {
   return ({
     Video: t("queued"), Disc: t("disc: every title is queued"), Folder: t("folder: {0} video(s), {1} disc(s)", i.videos, i.discs),
-    External: t("attached to its video"), Preset: t("preset imported"),
+    External: t("attached to its video"), Preset: t("preset imported"), Music: t("music: {0} track(s)", i.tracks),
   })[i.kind] ?? i.reason ?? i.kind;
 }
 function summary(r) {
@@ -43,6 +45,7 @@ function summary(r) {
   if (r.added) parts.push(t("Added {0} file(s)", r.added));
   if (r.attached) parts.push(t("{0} attached", r.attached));
   if (r.presets) parts.push(t("{0} preset(s) imported", r.presets));
+  if (r.albums) parts.push(t("{0} album(s) queued", r.albums));
   toast(parts.join(" · ") || t("Nothing to do."), parts.length ? "ok" : "err");
   for (const m of r.messages ?? []) toast(m, "err");
 }
@@ -78,15 +81,19 @@ export async function openUpload(items, folder = null, attachTo = null, onDone =
       const v = attachTo ? null : videos.filter(x => belongsTo(n, x.rel)).sort((a, b) => stem(b.rel).length - stem(a.rel).length)[0];
       const j = attachTo ? state.jobs.get(attachTo) : v ? null : queued.filter(q => belongsTo(n, q.fileName)).sort((a, b) => stem(b.fileName).length - stem(a.fileName).length)[0];
       it.video = v; it.job = j?.id ?? null;
-      it.note = v ? t("joins {0}", v.rel.split("/").pop()) : j ? t("joins the queued {0}", j.fileName) : t("no matching video: only uploaded");
+      // Music that belongs to no video goes to the audio converter.
+      if (!v && !j && !attachTo && MUSIC().includes(ext(n))) { it.kind = "music"; it.note = t("music: converted with the music settings"); }
+      else it.note = v ? t("joins {0}", v.rel.split("/").pop()) : j ? t("joins the queued {0}", j.fileName) : t("no matching video: only uploaded");
     }
+    else if (MUSIC().includes(ext(n)) && !attachTo) { it.kind = "music"; it.note = t("music: converted with the music settings"); }
     else { it.kind = "other"; it.note = t("not a media file: only uploaded"); }
     return it;
   });
   if (maxBytes(info) && up.items.some(i => i.size > info.maxUploadBytes))
     toast(t("Some files are larger than this server accepts ({0}).", fmtSize(info.maxUploadBytes)), "err");
   // Videos first, so the subtitles/audio that belong to them find their job.
-  up.items.sort((a, b) => ({ video: 0, external: 1, other: 2, preset: 3 }[a.kind] - { video: 0, external: 1, other: 2, preset: 3 }[b.kind]));
+  const order = { video: 0, external: 1, music: 2, other: 3, preset: 4 };
+  up.items.sort((a, b) => order[a.kind] - order[b.kind]);
   $("#up-folder").value = up.folder;
   fillSelect($("#up-preset"), [{ value: "", label: t("Current settings (side panel)") }, ...state.presets.map(p => ({ value: p.name, label: "★ " + p.name }))], state.form.presetName ?? "");
   $("#up-title").textContent = attachTo ? t("Upload and attach to {0}", state.jobs.get(attachTo)?.fileName ?? "") : t("Upload");
@@ -124,6 +131,7 @@ $("#up-start").onclick = guard(async () => {
   up.running = true; renderUpload();
   const preset = $("#up-preset").value, enqueue = $("#up-enqueue").checked;
   const sources = new Map(); // video rel → path on the server
+  const music = [];          // music uploaded: queued as albums at the end
   try {
     for (const it of up.items.filter(i => i.state !== "done")) {
       try {
@@ -151,6 +159,7 @@ $("#up-start").onclick = guard(async () => {
           attachToSource: it.kind === "external" && it.video ? sources.get(it.video.rel) ?? null : null,
         });
         if (it.kind === "video") sources.set(it.rel, r.path);
+        if (it.kind === "music" && enqueue && r.path) music.push(r.path);
         it.state = "done";
         it.note = r.attached ? t("attached") : r.added ? t("queued") : it.note;
       } catch (e) {
@@ -158,6 +167,10 @@ $("#up-start").onclick = guard(async () => {
         it.state = "error"; it.error = e.message;
       }
       renderUpload();
+    }
+    if (music.length) {
+      const m = await post("api/music", { paths: music, settings: musicDefaults() });
+      if (m.added) toast(t("{0} album(s) queued, {1} tracks", m.added, m.tracks), "ok");
     }
     const ok = up.items.filter(i => i.state === "done").length, bad = up.items.filter(i => i.state === "error").length;
     toast(t("{0} uploaded", ok) + (bad ? " · " + t("{0} failed", bad) : ""), bad ? "err" : "ok");

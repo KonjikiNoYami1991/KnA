@@ -83,6 +83,9 @@ public sealed class AppSettings
     /// </summary>
     public bool? Pro { get; set; }
     [JsonIgnore] public bool IsPro => Pro ?? true;
+    /// <summary>The audio converter's settings for new music jobs (format, quality, limits, names).</summary>
+    public KnA.Core.Music.MusicSettings Music { get; set; } = new();
+
     /// <summary>Quick mode's last choice (destination, limit, maximum size).</summary>
     public QuickChoice Quick { get; set; } = new();
     public List<string> FolderExtensions { get; set; } = [.. MediaExtensions.Video];

@@ -21,6 +21,8 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         string? Stream = null, int Block = StreamRelay.DefaultBlock);
     /// <summary>A local file waiting to be (or being) uploaded.</summary>
     private sealed record Pending(Guid LocalId, string Server, string LocalSource, string OutputFolder, JobSettings Settings, string? UploadId);
+    /// <summary>A music album of this computer waiting to be sent (not kept across restarts: dropped again, the server resumes its uploads).</summary>
+    private sealed record AlbumUpload(Guid LocalId, string Root, IReadOnlyList<string> Files, Music.MusicSettings Settings, string OutputFolder);
     private sealed record StateFile(Dictionary<Guid, Tracked> Jobs, List<Pending> Uploads);
 
     private readonly KnaClient _client;
@@ -30,10 +32,12 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     private readonly List<QueueJob> _jobs = [];           // server order, then uploads, then results already home
     private readonly Dictionary<Guid, Tracked> _tracked = [];
     private readonly List<Pending> _pending = [];
+    private readonly List<AlbumUpload> _albums = [];     // music albums of this computer waiting to be (or being) sent
+    private readonly Dictionary<Guid, Dictionary<string, string>> _albumSent = [];   // album → its files already on the server
     private readonly HashSet<Guid> _downloading = [];
     private readonly HashSet<Guid> _home = [];          // results already back: local, finished jobs
     private readonly CancellationTokenSource _life = new();
-    private readonly SemaphoreSlim _uploadGate = new(1), _downloadGate = new(1);
+    private readonly SemaphoreSlim _uploadGate = new(1), _downloadGate = new(1), _albumGate = new(1);
     private Task? _listener;
     private Guid? _current;
     private readonly Dictionary<string, StreamSender> _senders = [];   // sources the server reads from here
@@ -148,7 +152,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         return Outbox;
     }
 
-    private bool IsServerJob(QueueJob j) => !_home.Contains(j.Id) && !_pending.Any(p => p.LocalId == j.Id);
+    private bool IsServerJob(QueueJob j) => !_home.Contains(j.Id) && !_pending.Any(p => p.LocalId == j.Id) && !_albums.Any(a => a.LocalId == j.Id);
 
     private async Task ListenLoopAsync()
     {
@@ -224,6 +228,16 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         job.Stage = dto.Stage;
         job.OutputPath = dto.OutputPath;
         job.ProbeError = dto.ProbeError;
+        if (dto.Music is { } m)
+            job.Music = new Music.MusicJob
+            {
+                Root = m.Root, Settings = m.Settings, OutputRoot = m.OutputRoot,
+                Tracks = m.Tracks.Select(t => new Music.MusicTrack
+                {
+                    Source = m.Root.TrimEnd('/', '\\') + "/" + t.Name, Relative = t.Name, Status = t.Status, Percent = t.Percent,
+                    Message = t.Message, Summary = t.Summary, DurationSeconds = t.Duration, Output = t.Output,
+                }).ToList(),
+            };
         // Computed first, set once: the same job may be mirrored by an event and a sync at the same time.
         var summary = dto.MediaSummary ?? (dto.ProbeError is null ? L.T("Analysing…") : null);
         if (dto.Stream is { } st && dto.Status is not (JobStatus.Done or JobStatus.Warning))
@@ -400,6 +414,145 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         QueueChanged?.Invoke();
     }
 
+    // ------------------------------------------------------------------ music albums
+
+    /// <summary>
+    /// Music of this computer (files and folders; audio inside them): one job per album. An album whose files the server
+    /// also reads (a shared NAS folder) is converted where it is; otherwise its tracks (and its cover images) are
+    /// uploaded into a folder of their own and the converted album comes back into <paramref name="outputFolder"/>
+    /// (null: next to the album).
+    /// </summary>
+    public int AddLocalMusic(IEnumerable<string> paths, Music.MusicSettings settings, string? outputFolder)
+    {
+        var added = new List<QueueJob>();
+        lock (_lock)
+            foreach (var (root, files) in Music.MusicLibrary.Albums(paths))
+            {
+                var a = new AlbumUpload(Guid.NewGuid(), root, files, settings with { OutputFolder = null },
+                    outputFolder ?? Path.GetDirectoryName(root) ?? root);
+                _albums.Add(a);
+                var job = new QueueJob
+                {
+                    Id = a.LocalId, SourcePath = root, Music = Music.MusicLibrary.Create(root, files, a.Settings), Status = JobStatus.Ready,
+                    Stage = L.T("Waiting to be uploaded to the server"), RemoteSummary = L.T("On this computer: it is sent to the server first."),
+                };
+                _jobs.Add(job);
+                added.Add(job);
+            }
+        foreach (var j in added) JobChanged?.Invoke(j);
+        if (added.Count > 0) { QueueChanged?.Invoke(); _ = Task.Run(AlbumLoopAsync); }
+        return added.Count;
+    }
+
+    private async Task AlbumLoopAsync()
+    {
+        if (!await _albumGate.WaitAsync(0)) return;
+        try
+        {
+            while (!_life.IsCancellationRequested && Connected)
+            {
+                AlbumUpload? a;
+                lock (_lock) a = _albums.FirstOrDefault(x => _jobs.Any(j => j.Id == x.LocalId && j.Status != JobStatus.Error));
+                if (a is null) return;
+                await SendAlbumAsync(a);
+            }
+        }
+        finally { _albumGate.Release(); }
+    }
+
+    private async Task SendAlbumAsync(AlbumUpload a)
+    {
+        var job = Jobs.FirstOrDefault(j => j.Id == a.LocalId);
+        if (job?.Music is not { } music) return;
+        job.Status = JobStatus.Running;
+        job.StartedAt = DateTimeOffset.Now;
+        job.Stage = L.T("Looking for it in the server's folders");
+        JobChanged?.Invoke(job);
+        try
+        {
+            // Every track in a folder the server reads too: converted where it is, nothing to upload.
+            var located = new List<string>();
+            foreach (var f in a.Files)
+            {
+                if (await Paths.LocateAsync(f, _life.Token) is not { } sp) break;
+                located.Add(sp);
+            }
+            bool inPlace = located.Count == a.Files.Count;
+            var serverPaths = located;
+            var settings = a.Settings;
+            if (!inPlace)
+            {
+                var uploadDir = await _client.UploadFolderAsync(_life.Token);
+                var sep = uploadDir.Contains('\\') && !uploadDir.Contains('/') ? '\\' : '/';
+                string Join(params string[] parts) => string.Join(sep, parts.Select((p, i) => i == 0 ? p.TrimEnd('/', '\\') : p.Trim('/', '\\')).Where(p => p.Length > 0));
+                var name = Path.GetFileName(a.Root.TrimEnd(Path.DirectorySeparatorChar, '/'));
+                var batch = Join(uploadDir, "kna-music-" + a.LocalId.ToString("N")[..12]);   // the same folder on a retry
+                var albumDir = Join(batch, name);
+                // With a name template the tracks go into a folder of their own, which is what comes back.
+                if (!string.IsNullOrWhiteSpace(settings.NameTemplate))
+                    settings = settings with { OutputFolder = Join(batch, $"{name} [{Music.MusicFormats.Name(settings.Format)}]") };
+                var files = a.Files.Concat(CoverImages(a.Root, a.Files)).ToList();
+                long total = files.Sum(f => File.Exists(f) ? new FileInfo(f).Length : 0), sent = 0;
+                serverPaths = [];
+                job.Stage = L.T("Uploading to the server");
+                JobChanged?.Invoke(job);
+                Dictionary<string, string> done;
+                lock (_lock) if (!_albumSent.TryGetValue(a.LocalId, out done!)) _albumSent[a.LocalId] = done = [];
+                foreach (var f in files)
+                {
+                    if (!File.Exists(f)) throw new RemoteException(L.T("Not found: {0}", f));
+                    var rel = Path.GetRelativePath(a.Root, f);
+                    var dir = Path.GetDirectoryName(rel);
+                    if (!done.TryGetValue(f, out var path))
+                        done[f] = path = await _client.UploadFileAsync(f, _life.Token, string.IsNullOrEmpty(dir) ? albumDir : Join([albumDir, .. dir.Split(Path.DirectorySeparatorChar)]));
+                    if (Music.MusicFormats.IsAudioFile(f))
+                    {
+                        serverPaths.Add(path);
+                        if (music.Tracks.FirstOrDefault(t => t.Source == f) is { } t) { t.Percent = 0; t.Message = L.T("Uploaded"); }
+                    }
+                    sent += new FileInfo(f).Length;
+                    job.StagePercent = total > 0 ? sent * 100.0 / total : null;
+                    JobChanged?.Invoke(job);
+                }
+            }
+            var ids = await _client.AddMusicAsync(serverPaths, settings, _life.Token);
+            lock (_lock)
+            {
+                _albums.RemoveAll(x => x.LocalId == a.LocalId);
+                _albumSent.Remove(a.LocalId);
+                _jobs.Remove(job);
+                foreach (var id in ids) _tracked[id] = new Tracked(_server, a.Root, a.OutputFolder, InPlace: inPlace);
+            }
+            Save();
+            JobRemoved?.Invoke(job.Id);
+            QueueChanged?.Invoke();
+            if (ids.Count == 0) Notice?.Invoke(L.T("{0} was uploaded but the server did not queue it (no music it can read?).", Path.GetFileName(a.Root)), true);
+            else if (ids.Any(id => Jobs.All(j => j.Id != id))) await SyncAsync(_life.Token);
+        }
+        catch (OperationCanceledException) when (_life.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is RemoteException or IOException or HttpRequestException or UnauthorizedAccessException or JsonException)
+        {
+            job.Status = JobStatus.Error;
+            job.Stage = null;
+            job.Message = L.T("Upload failed: {0} — Retry sends it again from where it stopped.", ex.Message);
+            JobChanged?.Invoke(job);
+        }
+    }
+
+    /// <summary>The album's images (cover.jpg, folder.png… in its folder and its disc folders): the server copies them next to the tracks.</summary>
+    private static IEnumerable<string> CoverImages(string root, IReadOnlyList<string> tracks)
+    {
+        string[] exts = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"];
+        var dirs = tracks.Select(Path.GetDirectoryName).OfType<string>().Append(root).Distinct();
+        foreach (var d in dirs)
+        {
+            IEnumerable<string> images;
+            try { images = Directory.EnumerateFiles(d).Where(f => exts.Contains(Path.GetExtension(f).ToLowerInvariant())).ToList(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var i in images) yield return i;
+        }
+    }
+
     // ------------------------------------------------------------------ streaming mode
 
     /// <summary>
@@ -571,7 +724,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         var (server, local) = Split(ids);
         foreach (var j in local)
         {
-            lock (_lock) { _jobs.Remove(j); _pending.RemoveAll(p => p.LocalId == j.Id); _home.Remove(j.Id); }
+            lock (_lock) { _jobs.Remove(j); _pending.RemoveAll(p => p.LocalId == j.Id); _albums.RemoveAll(a => a.LocalId == j.Id); _albumSent.Remove(j.Id); _home.Remove(j.Id); }
             JobRemoved?.Invoke(j.Id);
         }
         lock (_lock) foreach (var id in server) _tracked.Remove(id);
@@ -590,7 +743,14 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
             j.Stage = L.T("Waiting to be uploaded to the server");
             JobChanged?.Invoke(j);
         }
-        if (local.Count > 0) _ = Task.Run(UploadLoopAsync);
+        foreach (var j in local.Where(j => j.Status == JobStatus.Error && _albums.Any(a => a.LocalId == j.Id)))
+        {
+            j.Status = JobStatus.Ready;
+            j.Message = null;
+            j.Stage = L.T("Waiting to be uploaded to the server");
+            JobChanged?.Invoke(j);
+        }
+        if (local.Count > 0) { _ = Task.Run(UploadLoopAsync); _ = Task.Run(AlbumLoopAsync); }
         if (server.Count > 0) Fire(() => _client.ResetAsync(server));
     }
 
@@ -611,6 +771,19 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
             var g = group.Select(j => j.Id).ToList();
             Fire(() => _client.UpdateSettingsAsync(g, group.Key));
         }
+    }
+
+    /// <summary>New music settings for albums: those still on this computer at once, the server's through its API.</summary>
+    public void UpdateMusic(IEnumerable<Guid> ids, Music.MusicSettings settings)
+    {
+        var (server, local) = Split(ids);
+        foreach (var j in local.Where(j => j.Music is not null && j.Status != JobStatus.Running))
+        {
+            lock (_lock) { var i = _albums.FindIndex(a => a.LocalId == j.Id); if (i >= 0) _albums[i] = _albums[i] with { Settings = settings with { OutputFolder = null } }; }
+            j.Music!.Settings = settings;
+            JobChanged?.Invoke(j);
+        }
+        if (server.Count > 0) Fire(() => _client.UpdateMusicAsync(server, settings with { OutputFolder = null }));
     }
 
     public void RemoveByStatus(params JobStatus[] statuses) => Remove(Jobs.Where(j => statuses.Contains(j.Status)).Select(j => j.Id));

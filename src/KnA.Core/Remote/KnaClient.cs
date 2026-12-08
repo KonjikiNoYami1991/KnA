@@ -226,6 +226,25 @@ public sealed class KnaClient : IDisposable
         return Ids(r);
     }
 
+    /// <summary>Queues music the server reaches itself (one job per album); returns the new jobs.</summary>
+    public async Task<IReadOnlyList<Guid>> AddMusicAsync(IEnumerable<string> paths, Music.MusicSettings settings, CancellationToken ct = default, bool forClient = true)
+    {
+        var r = await PostAsync("api/music", new { paths = paths.ToList(), settings, forClient }, ct);
+        return Ids(r);
+    }
+
+    /// <summary>New settings for the server's music jobs (they start again).</summary>
+    public Task UpdateMusicAsync(IEnumerable<Guid> ids, Music.MusicSettings settings, CancellationToken ct = default) =>
+        PostAsync("api/music/settings", new { ids = ids.ToList(), settings }, ct);
+
+    /// <summary>The server's folder for uploads (where this app's files go when they are not in a shared folder).</summary>
+    public async Task<string> UploadFolderAsync(CancellationToken ct = default)
+    {
+        var info = await GetAsync<JsonElement>("api/info", ct);
+        return info.TryGetProperty("uploadDir", out var d) && d.GetString() is { Length: > 0 } dir ? dir
+            : throw new RemoteException(L.T("The server did not say where uploads go."));
+    }
+
     private static IReadOnlyList<Guid> Ids(JsonElement r) =>
         r.ValueKind == JsonValueKind.Object && r.TryGetProperty("jobs", out var j) && j.ValueKind == JsonValueKind.Array
             ? j.EnumerateArray().Select(x => x.GetGuid()).ToList() : [];

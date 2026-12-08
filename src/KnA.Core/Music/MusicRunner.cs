@@ -1,0 +1,423 @@
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text;
+using KnA.Core.Encoding;
+using KnA.Core.Localization;
+using KnA.Core.Processing;
+using KnA.Core.Queue;
+
+namespace KnA.Core.Music;
+
+/// <summary>
+/// Runs a music job: every track probed, planned and converted (several at the same time, one per core), each with
+/// its own progress; lossless outputs decoded again and compared with the source; outputs written under a temporary
+/// name and renamed only when complete, so a stopped album resumes from the first unfinished track.
+/// </summary>
+public static class MusicRunner
+{
+    /// <summary>Outputs being written start with this (hidden, and never taken as sources).</summary>
+    public const string TempPrefix = ".kna-";
+
+    private static readonly string[] CoverNames = ["cover", "folder", "front", "album", "albumart", "albumartsmall"];
+    private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp"];
+
+    public static async Task RunAsync(QueueJob job, RunnerContext ctx, CancellationToken ct)
+    {
+        var music = job.Music!;
+        var workDir = Path.Combine(ctx.Store.TempDirectory, "music-" + job.Id.ToString("N"));
+        job.ResetForRun();
+        job.Status = JobStatus.Running;
+        job.StartedAt = DateTimeOffset.Now;
+        ctx.Changed(job);
+        var s = music.Settings;
+        try
+        {
+            job.AppendLog($"KnA {AppInfo.Version} · {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            job.AppendLog($"Album: {music.Root} ({music.Tracks.Count} tracks) → {s.Label}");
+            var env = new MusicEnvironment(JobRunner.AudioEncodersFor(ctx.Settings.Capabilities, ctx.Tools), await HasSoxrAsync(ctx.Tools.Ffmpeg, ct));
+            if (!env.Soxr) job.AppendLog("This FFmpeg has no SoX resampler (libsoxr): FFmpeg's own is used.");
+            if (MusicFormats.Encoder(s.Format) is { } needed && !env.Encoders.Has(needed))
+                throw new InvalidOperationException(L.T("This FFmpeg has no {0} encoder ({1}): choose another format or another FFmpeg build in Settings.", MusicFormats.Name(s.Format), needed));
+
+            // ------------------------------------------------------------ analyse
+            job.BeginStage(L.T("Analysing tracks"), 0);
+            ctx.Changed(job);
+            var sources = new ConcurrentDictionary<MusicTrack, MusicSource>();
+            int probed = 0;
+            await Parallel.ForEachAsync(music.Tracks, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct }, async (t, c) =>
+            {
+                try
+                {
+                    var src = await MusicProbe.ProbeAsync(ctx.Tools.Ffprobe, t.Source, c);
+                    sources[t] = src;
+                    t.Summary = src.Summary;
+                    t.DurationSeconds = src.Duration.TotalSeconds;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Text.Json.JsonException)
+                {
+                    if (!t.IsFinished) { t.Status = MusicTrackStatus.Error; t.Message = L.T("Not readable: {0}", FirstLine(ex.Message)); }
+                }
+                job.StagePercent = Interlocked.Increment(ref probed) * 100.0 / music.Tracks.Count;
+                ctx.Changed(job);
+            });
+
+            // ------------------------------------------------------------ plan
+            var outputRoot = music.OutputRoot ??= MusicPlanner.OutputRoot(music, ctx.Settings.OutputDirectory);
+            job.OutputPath = outputRoot;
+            job.AppendLog("Output: " + outputRoot);
+            CheckWritable(outputRoot, music.Tracks.Where(t => !t.IsFinished).Sum(t => SizeOf(t.Source)));
+            bool multiDisc = sources.Values.Select(v => MusicPlanner.Number(v.Tag("disc", "discnumber")).Number).Distinct().Count() > 1
+                             || music.Tracks.Any(t => MusicLibrary.IsDiscFolder(Path.GetFileName(Path.GetDirectoryName(t.Relative) ?? "")));
+            var plans = new Dictionary<MusicTrack, MusicTrackPlan>();
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var notes = new List<string>();
+            var warnings = new List<string>();
+            foreach (var t in music.Tracks)
+            {
+                if (!sources.TryGetValue(t, out var src)) continue;
+                var output = Unique(MusicPlanner.OutputPath(t, src, s, outputRoot, multiDisc), used);
+                if (string.Equals(Path.GetFullPath(output), Path.GetFullPath(t.Source), StringComparison.OrdinalIgnoreCase))
+                {
+                    t.Status = MusicTrackStatus.Error;
+                    t.Message = L.T("The output would replace the source: choose another folder or name template.");
+                    continue;
+                }
+                var plan = MusicPlanner.Plan(src, s, output, env, FolderCover(Path.GetDirectoryName(t.Source)!));
+                plans[t] = plan;
+                foreach (var n in plan.Notes) if (!notes.Contains(n)) notes.Add(n);
+                foreach (var w in plan.Warnings) if (!warnings.Contains(w)) warnings.Add(w);
+            }
+            foreach (var n in notes) job.AppendLog(n);
+            foreach (var w in warnings) job.AppendLog("Warning: " + w);
+            job.Issues = [.. warnings.Select(w => new ValidationIssue(false, w))];
+
+            // ------------------------------------------------------------ convert
+            Directory.CreateDirectory(workDir);
+            CopyFolderArt(music, plans);
+            double total = Math.Max(1, music.Tracks.Sum(t => Math.Max(1, t.DurationSeconds)));
+            void Update()
+            {
+                job.StagePercent = Math.Clamp(music.Tracks.Sum(t => Math.Max(1, t.DurationSeconds) * (t.IsFinished || t.Status == MusicTrackStatus.Error ? 100 : t.Percent)) / total, 0, 100);
+                job.Stage = L.T("Converting: {0} of {1} tracks", music.Finished, music.Tracks.Count);
+                ctx.Changed(job);
+            }
+            job.BeginStage(L.T("Converting: {0} of {1} tracks", music.Finished, music.Tracks.Count), 0);
+            Update();
+            int parallel = s.Parallel > 0 ? s.Parallel : Math.Max(1, Environment.ProcessorCount);
+            await Parallel.ForEachAsync(plans, new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ct }, async (kv, c) =>
+            {
+                var (t, plan) = (kv.Key, kv.Value);
+                if (t.IsFinished && t.Output is { } done && File.Exists(done)) return;
+                try
+                {
+                    await ConvertTrackAsync(job, t, sources[t], plan, s, workDir, ctx, Update, c);
+                }
+                catch (OperationCanceledException) { t.Status = MusicTrackStatus.Waiting; t.Percent = 0; throw; }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+                {
+                    t.Status = MusicTrackStatus.Error;
+                    t.Message = FirstLine(ex.Message);
+                    job.AppendLog($"ERROR {t.Relative}: {ex.Message}");
+                }
+                Update();
+            });
+
+            // ------------------------------------------------------------ result
+            int failed = music.Failed, skipped = music.Tracks.Count(t => t.Status == MusicTrackStatus.Skipped);
+            int warned = music.Tracks.Count(t => t.Status == MusicTrackStatus.Warning);
+            int ok = music.Tracks.Count(t => t.Status is MusicTrackStatus.Done or MusicTrackStatus.Warning);
+            var message = L.T("{0} of {1} tracks converted", ok, music.Tracks.Count)
+                          + (skipped > 0 ? " · " + L.T("{0} already there", skipped) : "")
+                          + (failed > 0 ? " · " + L.T("{0} failed", failed) : "");
+            // the result: the album's own folder (with a name template, the deepest folder holding all its tracks)
+            if (CommonFolder(music.Tracks.Select(t => t.Output).OfType<string>().ToList()) is { } common
+                && (string.IsNullOrWhiteSpace(s.NameTemplate) ? null : common) is { } narrowed) job.OutputPath = narrowed;
+            var status = failed == music.Tracks.Count ? JobStatus.Error
+                : failed > 0 || warned > 0 || skipped > 0 || warnings.Count > 0 ? JobStatus.Warning : JobStatus.Done;
+            Complete(job, status, message, ctx);
+        }
+        catch (OperationCanceledException)
+        {
+            foreach (var t in music.Tracks.Where(t => t.Status == MusicTrackStatus.Running)) { t.Status = MusicTrackStatus.Waiting; t.Percent = 0; }
+            Complete(job, JobStatus.Stopped, L.T("Stopped by user."), ctx);
+        }
+        catch (Exception ex)
+        {
+            job.AppendLog("ERROR: " + ex);
+            Complete(job, JobStatus.Error, ex.Message, ctx);
+        }
+        finally
+        {
+            try { if (Directory.Exists(workDir)) Directory.Delete(workDir, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            JobRunner.WriteLogFile(job, ctx.Store);
+        }
+    }
+
+    private static async Task ConvertTrackAsync(QueueJob job, MusicTrack t, MusicSource src, MusicTrackPlan plan, MusicSettings s,
+        string workDir, RunnerContext ctx, Action update, CancellationToken ct)
+    {
+        var output = plan.Output;
+        if (File.Exists(output) && !s.Overwrite && !string.Equals(output, t.PreviousOutput, StringComparison.OrdinalIgnoreCase))
+        {
+            t.Status = MusicTrackStatus.Skipped;
+            t.Output = output;
+            t.Message = L.T("Already there: not replaced.");
+            job.AppendLog($"{t.Relative}: {output} already exists, skipped.");
+            return;
+        }
+        t.Status = MusicTrackStatus.Running;
+        t.Percent = 0;
+        t.Message = null;
+        update();
+        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+        var temp = Path.Combine(Path.GetDirectoryName(output)!, TempPrefix + Guid.NewGuid().ToString("N")[..12] + Path.GetExtension(output));
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        try
+        {
+            var args = plan.Args.ToList();
+            if (plan.OggPicture)
+            {
+                var meta = Path.Combine(workDir, $"picture-{tag}.txt");
+                var picture = await PictureBytesAsync(src, Path.GetDirectoryName(t.Source)!, s, workDir, tag, ctx, ct);
+                if (picture is null) { args = WithoutPicture(args); }
+                else
+                {
+                    await File.WriteAllTextAsync(meta, ";FFMETADATA1\nMETADATA_BLOCK_PICTURE=" + Convert.ToBase64String(PictureBlock(picture.Value.Bytes, picture.Value.Mime)) + "\n", ct);
+                    args = args.Select(a => a == MusicPlanner.PictureFilePlaceholder ? meta : a).ToList();
+                }
+            }
+            if (plan.ExternalEncoder is { } tool && plan.PreArgs is { } pre)
+            {
+                var aac = Path.Combine(workDir, $"aac-{tag}.m4a");
+                var exe = tool == AudioEncoderSet.Qaac ? ctx.Tools.Qaac : ctx.Tools.Fdkaac;
+                if (exe is null) throw new InvalidOperationException(L.T("{0} was not found.", tool));
+                var toolArgs = tool == AudioEncoderSet.Qaac ? AudioPlanner.QaacArgs(plan.ExternalPlan!, aac) : AudioPlanner.FdkaacArgs(plan.ExternalPlan!, aac);
+                job.AppendLog($"{t.Relative}: " + new EncodePlan([.. pre], "-").CommandLine(ctx.Tools.Ffmpeg) + " | " + new EncodePlan(toolArgs, aac).CommandLine(exe));
+                await JobRunner.PipeAsync(ctx, [.. pre], exe, toolArgs, ct);
+                t.Percent = 80;
+                update();
+                args = args.Select(a => a == MusicPlanner.ExternalAudioPlaceholder ? aac : a).ToList();
+            }
+            args.AddRange(["-progress", "pipe:1", "-nostats", "-f", plan.Muxer, temp]);
+            job.AppendLog($"{t.Relative}: " + new EncodePlan(args, temp).CommandLine(ctx.Tools.Ffmpeg));
+            var parser = new ProgressParser(src.Duration);
+            var errors = new StringBuilder();
+            var last = DateTime.MinValue;
+            int exit = await JobRunner.RunStreamingAsync(ctx.Tools.Ffmpeg, args, workDir, ctx.Processes, ctx.Settings.Priority,
+                line =>
+                {
+                    if (parser.Feed(line) is not { } p) return;
+                    t.Percent = plan.ExternalEncoder is null ? Math.Min(99, p.Percent) : 80 + p.Percent / 5;
+                    if ((DateTime.UtcNow - last).TotalMilliseconds > 300) { last = DateTime.UtcNow; update(); }
+                },
+                line => { lock (errors) if (errors.Length < 4000) errors.AppendLine(line); }, ct);
+            if (exit != 0 || !File.Exists(temp) || new FileInfo(temp).Length == 0)
+                throw new InvalidOperationException(errors.Length > 0 ? errors.ToString().Trim() : $"FFmpeg exit {exit}.");
+            string? warning = null;
+            if (errors.ToString().Trim() is { Length: > 0 } decodeErrors)
+            {
+                // FFmpeg finished but complained while decoding: the source is damaged here and there.
+                warning = L.T("The source has decoding errors: listen to this track. ({0})", FirstLine(decodeErrors));
+                job.AppendLog($"Warning {t.Relative}: {decodeErrors}");
+            }
+            if (s.Verify && plan.VerifyAs is { } pcm)
+            {
+                t.Message = L.T("Checking the samples…");
+                update();
+                var a = await PcmHashAsync(ctx.Tools.Ffmpeg, src.Path, src.AudioIndex, pcm, ct);
+                var b = await PcmHashAsync(ctx.Tools.Ffmpeg, temp, null, pcm, ct);
+                if (a is null || b is null || a != b)
+                    throw new InvalidOperationException(L.T("The output's samples differ from the source's: not kept."));
+                job.AppendLog($"{t.Relative}: samples identical to the source ({b}).");
+            }
+            File.Move(temp, output, overwrite: true);
+            t.Output = output;
+            t.Percent = 100;
+            t.Status = warning is null ? MusicTrackStatus.Done : MusicTrackStatus.Warning;
+            t.Message = warning;
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    // ---------------------------------------------------------------- cover art
+
+    /// <summary>The folder's own cover picture (cover.jpg, folder.jpg, front.png…), or the album's for a CD1 / Disc 2 folder; null when none.</summary>
+    public static string? FolderCover(string folder) =>
+        CoverIn(folder) ?? (MusicLibrary.IsDiscFolder(Path.GetFileName(folder)) && Path.GetDirectoryName(folder) is { } album ? CoverIn(album) : null);
+
+    private static string? CoverIn(string folder)
+    {
+        try
+        {
+            var files = Directory.EnumerateFiles(folder).Where(f => ImageExtensions.Contains(Path.GetExtension(f).ToLowerInvariant())).ToList();
+            foreach (var name in CoverNames)
+                if (files.FirstOrDefault(f => Path.GetFileNameWithoutExtension(f).Equals(name, StringComparison.OrdinalIgnoreCase)) is { } hit) return hit;
+            return files.Count == 1 ? files[0] : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>The pictures of the source folders are copied next to the outputs (players and servers read them there too).</summary>
+    private static void CopyFolderArt(MusicJob music, Dictionary<MusicTrack, MusicTrackPlan> plans)
+    {
+        if (music.Settings.Cover == MusicCover.None) return;
+        var folders = plans.GroupBy(p => Path.GetDirectoryName(p.Key.Source)!).Select(g => (Source: g.Key, Target: Path.GetDirectoryName(g.First().Value.Output)!)).ToList();
+        // the album folder's pictures above CD1 / CD2: next to the disc folders of the output too
+        if (string.IsNullOrWhiteSpace(music.Settings.NameTemplate) && music.OutputRoot is { } outRoot && folders.All(f => f.Source != music.Root))
+            folders.Add((music.Root, outRoot));
+        else if (folders.Count > 0 && folders.All(f => MusicLibrary.IsDiscFolder(Path.GetFileName(f.Source))) && Path.GetDirectoryName(folders[0].Source) is { } albumDir)
+            folders.Add((albumDir, Path.GetDirectoryName(folders[0].Target)!));
+        foreach (var (source, target) in folders.Distinct())
+        {
+            try
+            {
+                foreach (var img in Directory.EnumerateFiles(source).Where(f => ImageExtensions.Contains(Path.GetExtension(f).ToLowerInvariant())))
+                {
+                    var dest = Path.Combine(target, Path.GetFileName(img));
+                    if (File.Exists(dest)) continue;
+                    Directory.CreateDirectory(target);
+                    File.Copy(img, dest);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the tracks matter more */ }
+        }
+    }
+
+    private static async Task<(byte[] Bytes, string Mime)?> PictureBytesAsync(MusicSource src, string folder, MusicSettings s, string workDir, string tag,
+        RunnerContext ctx, CancellationToken ct)
+    {
+        if (src.PictureIndex is { } pi)
+        {
+            var ext = src.PictureCodec == "png" ? ".png" : ".jpg";
+            var file = Path.Combine(workDir, $"cover-{tag}{ext}");
+            var r = await ProcessRunner.RunAsync(ctx.Tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-i", src.Path,
+                "-map", "0:" + pi.ToString(CultureInfo.InvariantCulture), "-c", "copy", "-frames:v", "1", "-f", "image2", file], timeout: TimeSpan.FromMinutes(1), ct: ct);
+            if (r.ExitCode == 0 && File.Exists(file)) return (await File.ReadAllBytesAsync(file, ct), ext == ".png" ? "image/png" : "image/jpeg");
+        }
+        if (s.Cover == MusicCover.Auto && FolderCover(folder) is { } cover)
+        {
+            var e = Path.GetExtension(cover).ToLowerInvariant();
+            return (await File.ReadAllBytesAsync(cover, ct), e == ".png" ? "image/png" : e == ".webp" ? "image/webp" : "image/jpeg");
+        }
+        return null;
+    }
+
+    private static List<string> WithoutPicture(List<string> args)
+    {
+        var l = new List<string>();
+        for (int i = 0; i < args.Count; i++)
+        {
+            if (args[i] == "-f" && i + 3 < args.Count && args[i + 1] == "ffmetadata" && args[i + 2] == "-i" && args[i + 3] == MusicPlanner.PictureFilePlaceholder) { i += 3; continue; }
+            if (args[i] == "-map_metadata:s:a:0" && i + 1 < args.Count && args[i + 1].EndsWith(":g", StringComparison.Ordinal)) { l.Add(args[i]); l.Add("-1"); i++; continue; }
+            l.Add(args[i]);
+        }
+        return l;
+    }
+
+    /// <summary>
+    /// A FLAC PICTURE block (type 3, front cover), as Ogg Vorbis / Opus carry it base64-encoded in a
+    /// METADATA_BLOCK_PICTURE comment (Xiph's Vorbis comment field recommendations, FLAC format §METADATA_BLOCK_PICTURE).
+    /// Width, height, depth and colours may be 0 ("unknown").
+    /// </summary>
+    public static byte[] PictureBlock(byte[] image, string mime)
+    {
+        var m = System.Text.Encoding.ASCII.GetBytes(mime);
+        using var ms = new MemoryStream(32 + m.Length + image.Length);
+        Span<byte> u = stackalloc byte[4];
+        void U32(uint v, Span<byte> buf) { BinaryPrimitives.WriteUInt32BigEndian(buf, v); ms.Write(buf); }
+        U32(3, u);                          // picture type: front cover
+        U32((uint)m.Length, u); ms.Write(m);
+        U32(0, u);                          // description
+        U32(0, u); U32(0, u); U32(0, u); U32(0, u);   // width, height, depth, colours: unknown
+        U32((uint)image.Length, u); ms.Write(image);
+        return ms.ToArray();
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /// <summary>MD5 of the decoded samples (the same PCM layout for both files, so containers and codecs don't matter).</summary>
+    public static async Task<string?> PcmHashAsync(string ffmpeg, string file, int? stream, string pcm, CancellationToken ct)
+    {
+        var r = await ProcessRunner.RunAsync(ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-i", file,
+            "-map", stream is { } i ? "0:" + i.ToString(CultureInfo.InvariantCulture) : "0:a:0", "-c:a", "pcm_" + pcm, "-f", "md5", "-"],
+            timeout: TimeSpan.FromHours(1), ct: ct);
+        var line = r.StdOut.Trim();
+        return r.ExitCode == 0 && line.StartsWith("MD5=", StringComparison.Ordinal) ? line[4..] : null;
+    }
+
+    private static readonly ConcurrentDictionary<string, bool> SoxrCache = new(StringComparer.Ordinal);
+
+    /// <summary>Whether the FFmpeg build was configured with libsoxr (<c>ffmpeg -buildconf</c>).</summary>
+    public static async Task<bool> HasSoxrAsync(string ffmpeg, CancellationToken ct)
+    {
+        if (SoxrCache.TryGetValue(ffmpeg, out var known)) return known;
+        var r = await ProcessRunner.RunAsync(ffmpeg, ["-hide_banner", "-buildconf"], timeout: TimeSpan.FromSeconds(20), ct: ct);
+        var has = (r.StdOut + r.StdErr).Contains("--enable-libsoxr", StringComparison.Ordinal);
+        SoxrCache[ffmpeg] = has;
+        return has;
+    }
+
+    /// <summary>The output folder can be written and has room (about the sources' size: lossless outputs are as big).</summary>
+    private static void CheckWritable(string folder, long sourceBytes)
+    {
+        var probe = Path.Combine(folder, TempPrefix + "write-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(L.T("Cannot write to {0}: {1}", folder, ex.Message));
+        }
+        try
+        {
+            var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!);
+            if (drive.IsReady && drive.AvailableFreeSpace < sourceBytes + (64L << 20))
+                throw new InvalidOperationException(L.T("Not enough free space in {0} ({1} MB left).", folder, drive.AvailableFreeSpace >> 20));
+        }
+        catch (ArgumentException) { /* network paths without drive info */ }
+    }
+
+    /// <summary>The deepest folder that holds every file, or null.</summary>
+    public static string? CommonFolder(IReadOnlyList<string> files)
+    {
+        if (files.Count == 0) return null;
+        var common = Path.GetDirectoryName(files[0]);
+        foreach (var f in files.Skip(1))
+            while (common is not null && !f.StartsWith(common.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                common = Path.GetDirectoryName(common);
+        return common;
+    }
+
+    private static long SizeOf(string file)
+    {
+        try { return new FileInfo(file).Length; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
+    }
+
+    private static string Unique(string path, HashSet<string> used)
+    {
+        var candidate = path;
+        for (int i = 2; !used.Add(candidate); i++)
+            candidate = Path.Combine(Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)} ({i.ToString(CultureInfo.InvariantCulture)}){Path.GetExtension(path)}");
+        return candidate;
+    }
+
+    private static string FirstLine(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? text;
+
+    private static void Complete(QueueJob job, JobStatus status, string message, RunnerContext ctx)
+    {
+        job.Status = status;
+        job.Message = message;
+        job.Stage = null;
+        job.StagePercent = null;
+        job.FinishedAt = DateTimeOffset.Now;
+        job.AppendLog($"Result: {status} - {message}");
+        ctx.Changed(job);
+    }
+}
