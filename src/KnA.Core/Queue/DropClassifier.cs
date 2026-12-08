@@ -6,7 +6,7 @@ using KnA.Core.Settings;
 
 namespace KnA.Core.Queue;
 
-public enum DropKind { Video, Disc, External, Preset, Folder, Duplicate, Rejected }
+public enum DropKind { Video, Disc, External, Preset, Folder, Duplicate, Rejected, Music }
 
 /// <summary>One dropped item and what KnA will do with it.</summary>
 public sealed record DropItem(string Path, DropKind Kind, string? Reason = null)
@@ -17,18 +17,22 @@ public sealed record DropItem(string Path, DropKind Kind, string? Reason = null)
     /// <summary>For folders: what was found inside.</summary>
     public int Videos { get; init; }
     public int Discs { get; init; }
+    /// <summary>For music: the audio files found (an album, or a folder of albums).</summary>
+    public int Tracks { get; init; }
 }
 
 public sealed record DropPlan(IReadOnlyList<DropItem> Items)
 {
     public int Count(DropKind k) => Items.Count(i => i.Kind == k);
-    public bool HasWork => Items.Any(i => i.Kind is DropKind.Video or DropKind.Disc or DropKind.External or DropKind.Preset or DropKind.Folder);
+    public bool HasWork => Items.Any(i => i.Kind is DropKind.Video or DropKind.Disc or DropKind.External or DropKind.Preset or DropKind.Folder or DropKind.Music);
     /// <summary>Items to show before doing anything (big folders, rejects, duplicates).</summary>
     public bool NeedsConfirmation => Items.Any(i => i.Kind is DropKind.Rejected or DropKind.Duplicate)
-                                     || Items.Where(i => i.Kind == DropKind.Folder).Sum(i => i.Videos + i.Discs) > 50;
+                                     || Items.Where(i => i.Kind == DropKind.Folder).Sum(i => i.Videos + i.Discs) > 50
+                                     || Items.Where(i => i.Kind == DropKind.Music).Sum(i => i.Tracks) > 500;
 }
 
-public sealed record DropResult(int Added, int Attached, int Presets, IReadOnlyList<string> Messages);
+/// <param name="Albums">Music jobs queued (albums).</param>
+public sealed record DropResult(int Added, int Attached, int Presets, IReadOnlyList<string> Messages, int Albums = 0);
 
 /// <summary>
 /// "Smart" drag and drop, shared by the desktop app and the web UI:
@@ -36,7 +40,8 @@ public sealed record DropResult(int Added, int Attached, int Presets, IReadOnlyL
 ///  • subtitles / audio / fonts → attached to the job they belong to: the job they were dropped on,
 ///    or the queued/dropped video whose name they start with ("Ep01.ita.ass" → "Ep01.mkv");
 ///  • KnA preset files (.json) → imported;
-///  • folders → scanned (videos + discs), big ones are confirmed first;
+///  • folders → scanned (videos + discs), big ones are confirmed first; folders of music alone → music jobs (one per album);
+///  • audio files that belong to no video → music jobs (the audio converter);
 ///  • anything else → rejected with the reason.
 /// </summary>
 public static class DropClassifier
@@ -87,14 +92,23 @@ public static class DropClassifier
                                     && !f.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) && !QueueService.IsOwnOutput(f));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-                items.Add(videos + discs.Count == 0
-                    ? new DropItem(p, DropKind.Rejected, L.T("No video files or discs inside."))
-                    : new DropItem(p, DropKind.Folder) { Videos = videos, Discs = discs.Count });
+                if (videos + discs.Count == 0)
+                {
+                    int tracks = Music.MusicLibrary.Albums([p]).Sum(a => a.Files.Count);
+                    items.Add(tracks > 0 ? new DropItem(p, DropKind.Music) { Tracks = tracks }
+                        : new DropItem(p, DropKind.Rejected, L.T("No video files, discs or music inside.")));
+                }
+                else items.Add(new DropItem(p, DropKind.Folder) { Videos = videos, Discs = discs.Count });
                 continue;
             }
             if (Path.GetExtension(p).Equals(".json", StringComparison.OrdinalIgnoreCase))
             {
                 items.Add(ReadPreset(p) is not null ? new DropItem(p, DropKind.Preset) : new DropItem(p, DropKind.Rejected, L.T("Not a KnA preset.")));
+                continue;
+            }
+            if (!MediaExtensions.IsVideo(p) && Music.MusicFormats.IsAudioFile(p))
+            {
+                items.Add(new DropItem(p, DropKind.Music) { Tracks = 1 });
                 continue;
             }
             if (!MediaExtensions.IsVideo(p))
@@ -125,8 +139,9 @@ public static class DropClassifier
             var match = jobsSeen.Where(j => j.Status is JobStatus.Ready or JobStatus.Stopped or JobStatus.Error && !DiscSource.IsTitlePath(j.SourcePath)
                                               && BelongsTo(p, j.SourcePath))
                 .MaxBy(j => Path.GetFileNameWithoutExtension(j.SourcePath).Length);
-            items.Add(match is not null
-                ? new DropItem(p, DropKind.External) { TargetJob = match.Id }
+            items.Add(match is not null ? new DropItem(p, DropKind.External) { TargetJob = match.Id }
+                // music that belongs to no video: the audio converter takes it
+                : Music.MusicFormats.IsAudioFile(p) ? new DropItem(p, DropKind.Music) { Tracks = 1 }
                 : new DropItem(p, DropKind.Rejected, L.T("No video in the queue with a matching name: drop it on the job it belongs to.")));
         }
         return new DropPlan(items);
@@ -158,14 +173,17 @@ public static class DropClassifier
     /// <summary>Carries out a plan: queue, attach, import. Externals are probed and switched on in the job's track plan.</summary>
     /// <param name="owner">The web account the new jobs belong to.</param>
     /// <param name="presetStore">Where imported presets go (a web user's own); null = the queue's.</param>
+    /// <param name="music">The settings of new music jobs; null = the queue's.</param>
     public static async Task<DropResult> ApplyAsync(DropPlan plan, QueueService queue, JobSettings settings, CancellationToken ct = default,
-        Guid? owner = null, PresetStore? presetStore = null)
+        Guid? owner = null, PresetStore? presetStore = null, Music.MusicSettings? music = null, bool forClient = false)
     {
         var messages = new List<string>();
         int added = 0, attached = 0, presets = 0;
         var toQueue = plan.Items.Where(i => i.Kind is DropKind.Video or DropKind.Disc or DropKind.Folder).Select(i => i.Path).ToList();
-        var jobs = toQueue.Count > 0 ? queue.AddPaths(toQueue, settings, null, null, owner) : [];
+        var jobs = toQueue.Count > 0 ? queue.AddPaths(toQueue, settings, null, null, owner, forClient) : [];
         added = jobs.Count;
+        var musicPaths = plan.Items.Where(i => i.Kind == DropKind.Music).Select(i => i.Path).ToList();
+        int albums = musicPaths.Count > 0 ? queue.AddMusic(musicPaths, music ?? queue.Settings.Music, owner, forClient).Count : 0;
 
         foreach (var group in plan.Items.Where(i => i.Kind == DropKind.External).GroupBy(i => i.TargetJob?.ToString() ?? i.TargetVideo))
         {
@@ -189,6 +207,6 @@ public static class DropClassifier
 
         foreach (var r in plan.Items.Where(i => i.Kind is DropKind.Rejected or DropKind.Duplicate))
             messages.Add($"{Path.GetFileName(r.Path)}: {r.Reason}");
-        return new DropResult(added, attached, presets, messages);
+        return new DropResult(added, attached, presets, messages, albums);
     }
 }

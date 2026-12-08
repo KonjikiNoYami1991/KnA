@@ -31,6 +31,15 @@ public sealed partial class JobViewModel(QueueJob job, MainViewModel owner) : Ob
     [ObservableProperty] private bool _canEdit = true;
     /// <summary>"Pro" mode: the full editor and the command are offered (quick mode keeps them hidden).</summary>
     [ObservableProperty] private bool _isPro = owner.IsPro;
+    /// <summary>A music job (an album): its tracks are listed with a bar each; the video tools are hidden.</summary>
+    public bool IsMusic => Job.IsMusic;
+    public bool IsVideo => !Job.IsMusic;
+    /// <summary>The Pro tools of a video (editor, command): not for albums.</summary>
+    public bool ProVideo => IsPro && !Job.IsMusic;
+    partial void OnIsProChanged(bool value) => OnPropertyChanged(nameof(ProVideo));
+    [ObservableProperty] private IReadOnlyList<TrackRow> _tracks = [];
+    [ObservableProperty] private string _tracksHeader = "";
+    [ObservableProperty] private bool _tracksOpen;
 
     partial void OnIsSelectedChanged(bool value) => owner.OnSelectionChanged();
 
@@ -51,11 +60,23 @@ public sealed partial class JobViewModel(QueueJob job, MainViewModel owner) : Ob
         Message = j.Message;
         Media = j.Media?.Summary ?? j.RemoteSummary ?? j.ProbeError ?? KnA.Core.Localization.L.T("Analysing…");
         Chips = BuildChips(j.Settings, j.Edit);
+        if (j.Music is { } m)
+        {
+            Chips = MusicChips(m);
+            var total = m.Tracks.Sum(t => t.DurationSeconds);
+            var first = m.Tracks.FirstOrDefault(t => t.Summary is not null)?.Summary;
+            var media = string.Join(" · ", new[] { first, total > 0 ? Fmt(TimeSpan.FromSeconds(total)) : null }.OfType<string>());
+            Media = j.RemoteSummary is { } rs && j.Status == JobStatus.Ready && first is null ? rs : media.Length > 0 ? media : KnA.Core.Localization.L.T("Analysing…");
+            Tracks = m.Tracks.Select(t => new TrackRow(t)).ToList();
+            TracksHeader = $"{KnA.Core.Localization.L.T("Tracks")} ({m.Finished}/{m.Tracks.Count})";
+        }
 
         if (IsRunning || IsPaused)
         {
             var p = j.Progress;
-            Stats = p is null
+            Stats = j.Music is { } mm && p is null
+                ? (j.Stage ?? KnA.Core.Localization.L.T("{0} of {1} tracks", mm.Finished, mm.Tracks.Count)) + $"   {j.Percent:0} %"
+                : p is null
                 ? (j.Stage ?? "") + (j.StagePercent is { } sp ? $"   {sp:0} %" : "")
                 : $"{j.Stage}   {Fmt(p.Position)} / {Fmt(p.Duration)}   {p.Fps:0} fps   {p.Speed:0.00}×   ETA {Fmt(p.Remaining)}   {Size(p.SizeBytes)}{(p.EstimatedFinalSize is { } e ? " → ~" + Size(e) : "")}";
         }
@@ -97,6 +118,13 @@ public sealed partial class JobViewModel(QueueJob job, MainViewModel owner) : Ob
         return chips;
     }
 
+    private static IReadOnlyList<Chip> MusicChips(KnA.Core.Music.MusicJob m)
+    {
+        var chips = new List<Chip> { new("♪ " + m.Settings.Label, "hw"), new(KnA.Core.Localization.L.T("{0} tracks", m.Tracks.Count)) };
+        if (!string.IsNullOrWhiteSpace(m.Settings.NameTemplate)) chips.Add(new(m.Settings.NameTemplate!));
+        return chips;
+    }
+
     private static string Fmt(TimeSpan? t) => t is { } v ? v.ToString(v.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss") : "–";
 
     private static string Size(long b)
@@ -117,4 +145,21 @@ public sealed partial class JobViewModel(QueueJob job, MainViewModel owner) : Ob
     [RelayCommand] private void MoveDown() => owner.Engine.Move(Id, 1);
     [RelayCommand] private Task ShowLog() => owner.ShowLogAsync(this);
     [RelayCommand] private Task ShowCommand() => owner.ShowCommandAsync(this);
+    [RelayCommand] private Task MusicSettings() => owner.OpenMusicAsync([Job]);
+}
+
+/// <summary>One track of a music job in the queue: its name, bar and note.</summary>
+public sealed class TrackRow(KnA.Core.Music.MusicTrack t)
+{
+    public string Name { get; } = (t.Status switch
+    {
+        KnA.Core.Music.MusicTrackStatus.Running => "▶ ", KnA.Core.Music.MusicTrackStatus.Done => "✓ ", KnA.Core.Music.MusicTrackStatus.Warning => "⚠ ",
+        KnA.Core.Music.MusicTrackStatus.Skipped => "↷ ", KnA.Core.Music.MusicTrackStatus.Error => "✕ ", _ => "",
+    }) + t.Relative;
+    public string Tip { get; } = t.Output ?? t.Source;
+    public double Percent { get; } = t.IsFinished ? 100 : t.Percent;
+    public string Duration { get; } = t.DurationSeconds > 0 ? TimeSpan.FromSeconds(t.DurationSeconds).ToString(t.DurationSeconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss") : "";
+    public string? Message { get; } = t.Message;
+    public bool HasMessage => !string.IsNullOrEmpty(Message);
+    public bool IsError { get; } = t.Status == KnA.Core.Music.MusicTrackStatus.Error;
 }

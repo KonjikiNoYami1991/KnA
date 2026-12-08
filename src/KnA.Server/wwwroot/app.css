@@ -631,3 +631,14 @@ body.quick .pro-only, body.quick .job [data-a="edit"], body.quick .job [data-a="
 .dest-grid button:hover { border-color: color-mix(in srgb, var(--accent-2) 55%, var(--border)); }
 .dest-grid button.on { background: var(--accent-grad); color: var(--on-accent); border-color: transparent; }
 .quick-summary { padding: 10px 12px; border-radius: 11px; background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); font-size: 12.5px; }
+
+/* ---------------------------------------------------------------- music jobs */
+.job .tracks { grid-column: 2 / 4; margin-top: 6px; }
+.job .tracks summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+.job .tracks ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; max-height: 320px; overflow: auto; }
+.job .tracks li { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto; gap: 10px; align-items: center; font-size: 12.5px; }
+.job .tracks li .bar { height: 6px; }
+.job .tracks li.error .name, .job .tracks li .err { color: var(--err); }
+.job .tracks li.warning .name { color: var(--warn); }
+.job .tracks li .note { grid-column: 1 / 4; font-size: 11.5px; color: var(--muted); }
+@media (max-width: 720px) { .job .tracks { grid-column: 1 / 3; } }

@@ -89,6 +89,27 @@ public sealed class RemoteTests
     }
 
     [Fact]
+    public void A_music_job_of_the_server_is_mirrored_with_its_tracks()
+    {
+        const string json = """
+            {"id":"6f1c2a52-6a0e-4a43-9a4b-0d7f3c0b9e11","status":"Running","percent":50,"sourcePath":"/up/b/Album",
+             "music":{"settings":{"format":"Opus","kbps":0},"label":"Opus 160k","root":"/up/b/Album","outputRoot":null,"finished":1,"failed":0,
+               "tracks":[{"name":"01 A.flac","status":"Done","percent":100,"message":null,"summary":"flac 44.1 kHz","duration":61.5,"output":"/up/b/Album [Opus]/01 A.opus"},
+                         {"name":"CD2/01 B.flac","status":"Running","percent":20,"message":null,"summary":null,"duration":0,"output":null}]}}
+            """;
+        var dto = System.Text.Json.JsonSerializer.Deserialize<RemoteJob>(json, KnA.Core.Settings.SettingsStore.Json)!;
+        var job = new QueueJob { Id = dto.Id, SourcePath = dto.SourcePath };
+        RemoteQueue.Mirror(job, dto);
+        Assert.True(job.IsMusic);
+        Assert.Equal(KnA.Core.Music.MusicFormat.Opus, job.Music!.Settings.Format);
+        Assert.Equal(["01 A.flac", "CD2/01 B.flac"], job.Music.Tracks.Select(t => t.Relative));
+        Assert.Equal(1, job.Music.Finished);
+        Assert.Equal(20, job.Music.Tracks[1].Percent);
+        Assert.Equal(50, job.Percent, 3);
+        Assert.Equal("Album", job.FileName);
+    }
+
+    [Fact]
     public void Results_never_overwrite_an_earlier_file()
     {
         var dir = Directory.CreateTempSubdirectory("kna-remote-").FullName;

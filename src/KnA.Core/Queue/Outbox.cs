@@ -140,14 +140,39 @@ public sealed class Outbox : IDisposable
                 if (File.Exists(o)) File.Delete(o);
                 else if (Directory.Exists(o)) Directory.Delete(o, recursive: true);
             }
+            if (j.OutputPath is { } op) PruneEmpty(Path.GetDirectoryName(op.TrimEnd('/', '\\')));
             if (_queue.Jobs.Any(x => x.SourcePath == j.SourcePath)) return;
             if (File.Exists(j.SourcePath)) File.Delete(j.SourcePath);
+            // A music album sent by a client: its folder of uploaded tracks (never the uploads folder itself).
+            else if (j.IsMusic && Directory.Exists(j.SourcePath) && Inside(j.SourcePath))
+            {
+                Directory.Delete(j.SourcePath, recursive: true);
+                PruneEmpty(Path.GetDirectoryName(j.SourcePath.TrimEnd('/', '\\')));
+            }
             // Subtitles, audio and fonts uploaded for it by the client too.
             foreach (var x in j.Edit.ExternalFiles.Where(x => Path.GetFullPath(x).StartsWith(_uploadsRoot, StringComparison.Ordinal)
                                                               && !_queue.Jobs.Any(o => o.Edit.ExternalFiles.Contains(x))))
                 if (File.Exists(x)) File.Delete(x);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log($"Outbox, job {j.Id}: {ex.Message}"); }
+    }
+
+    /// <summary>Strictly below the uploads folder.</summary>
+    private bool Inside(string path)
+    {
+        var full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
+        return full.Length > _uploadsRoot.TrimEnd(Path.DirectorySeparatorChar).Length
+               && full.StartsWith(_uploadsRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
+    /// <summary>Empty folders left below the uploads folder (an album's batch folder) go too.</summary>
+    private void PruneEmpty(string? dir)
+    {
+        while (dir is not null && Inside(dir) && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+        {
+            Directory.Delete(dir);
+            dir = Path.GetDirectoryName(dir.TrimEnd(Path.DirectorySeparatorChar));
+        }
     }
 
     /// <summary>Deletes what waited too long, then, per account over its quota, the oldest results first.</summary>

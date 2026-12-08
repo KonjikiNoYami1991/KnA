@@ -7,6 +7,7 @@ import { openExplorer, setUploadDir } from "./explorer.js";
 import { openAssistant, openAiSetup } from "./ai.js";
 import { signIn, initUserUi, loadAccounts } from "./accounts.js";
 import { renderOutbox } from "./outbox.js";
+import { openMusic, musicJobHtml } from "./music.js";
 
 // ---------------------------------------------------------------- theme
 function applyTheme(theme) {
@@ -246,6 +247,7 @@ const statusClass = s => s.toLowerCase();
 const statusText = s => ({ Ready: t("Ready"), Running: "▶ " + t("Running"), Paused: "❚❚ " + t("Paused"), Done: "✓ " + t("Done"), Warning: "✓ " + t("Done, with warnings"), Error: "✕ " + t("Error"), Stopped: "■ " + t("Stopped") }[s] ?? s);
 
 function jobHtml(j) {
+  if (j.music) return musicJobHtml(j, statusText, statusClass);
   const s = j.settings, p = profileOf(s.profile);
   const chips = [`<span class="chip">${esc(p.label)}</span>`];
   if (s.presetName) chips.unshift(`<span class="chip hw">★ ${esc(s.presetName)}</span>`);
@@ -382,6 +384,7 @@ $("#jobs").addEventListener("click", guard(async e => {
   }
   const a = e.target.closest("button")?.dataset.a;
   if (!a) return;
+  if (a === "music") return openMusic([id]);
   if (a === "edit") return openEditor(id);
   if (a === "trim") return openEditor(id, "trim-only");
   if (a === "remove") await post("api/jobs/remove", { ids: [id] });
@@ -393,7 +396,10 @@ $("#jobs").addEventListener("click", guard(async e => {
 $("#jobs").addEventListener("dblclick", e => {
   const card = e.target.closest(".job");
   // Quick mode keeps the full editor behind "Pro".
-  if (card && isPro() && !e.target.closest("button,input")) openEditor(card.dataset.id);
+  if (card && !e.target.closest("button,input,summary,details")) {
+    if (state.jobs.get(card.dataset.id)?.music) openMusic([card.dataset.id]);
+    else if (isPro()) openEditor(card.dataset.id);
+  }
 });
 
 $("#select-all").onchange = e => {
@@ -419,6 +425,14 @@ const addFromServer = guard(async () => {
   toast(r.added ? t("Added {0} file(s)", r.added) : t("No supported video files found"), r.added ? "ok" : "err");
 });
 $("#btn-add").onclick = addFromServer;
+$("#btn-music").onclick = () => openMusic();
+// A music job's track list stays open while its card is redrawn.
+state.openTracks = new Set();
+$("#jobs").addEventListener("toggle", e => {
+  if (!e.target.classList?.contains("tracks")) return;
+  const id = e.target.closest(".job")?.dataset.id;
+  if (id) e.target.open ? state.openTracks.add(id) : state.openTracks.delete(id);
+}, true);
 $("#btn-add-empty").onclick = addFromServer;
 
 // ---------------------------------------------------------------- settings dialog

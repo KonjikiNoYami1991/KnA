@@ -25,6 +25,8 @@ public sealed record JobDto(
 
     /// <summary>The source is streamed from the client computer (streaming mode): how it is going.</summary>
     public KnA.Core.Remote.StreamState? Stream { get; init; }
+    /// <summary>A music job (album): its settings and tracks; null for video jobs.</summary>
+    public MusicDto? Music { get; init; }
 
     /// <summary>Streaming state of a job's source (set by the server at start).</summary>
     public static Func<QueueJob, KnA.Core.Remote.StreamState?> Streams { get; set; } = _ => null;
@@ -42,7 +44,7 @@ public sealed record JobDto(
         j.HdrSummary, j.Issues,
         j.Edit.Tracks is not null || j.Edit.IsTrimmed || j.Edit.ExternalFiles.Count > 0 || j.Edit.Chapters is not null,
         j.Progress is not null, j.StageIndeterminate, j.StagePercent is { } sp ? Math.Round(sp, 1) : null)
-    { Owner = j.Owner, OwnerName = j.Owner is { } o ? OwnerNames(o) : null, ForClient = j.ForClient, OutboxUntil = OutboxDeadline(j), Stream = Streams(j) };
+    { Owner = j.Owner, OwnerName = j.Owner is { } o ? OwnerNames(o) : null, ForClient = j.ForClient, OutboxUntil = OutboxDeadline(j), Stream = Streams(j), Music = MusicDto.From(j.Music) };
 }
 
 /// <param name="OtherAccount">The file being encoded belongs to another account (a user's view).</param>
@@ -61,6 +63,11 @@ public sealed record OptionsDto(
     IReadOnlyList<OptionDto> HdrModes, IReadOnlyList<OptionDto> Strengths, IReadOnlyList<OptionDto> Deinterlace,
     IReadOnlyList<OptionDto> ImageFormats, IReadOnlyList<OptionDto> ImageModes)
 {
+    /// <summary>The audio converter's output formats.</summary>
+    public IReadOnlyList<OptionDto> MusicFormats { get; init; } = KnA.Core.Music.MusicFormats.All
+        .Select(f => new OptionDto(f.Format.ToString(), f.Format == KnA.Core.Music.MusicFormat.Copy ? L.T("Copy") : f.Name, KnA.Core.Music.MusicFormats.Describe(f.Format))).ToList();
+    /// <summary>Extensions the audio converter reads.</summary>
+    public IReadOnlyList<string> MusicExtensions { get; init; } = KnA.Core.Music.MusicFormats.InputExtensions;
     public IReadOnlyList<OptionDto> AudioCodecs { get; init; } = Enum.GetValues<AudioCodec>().Select(a => new OptionDto(a.ToString(), a.Display())).ToList();
     public IReadOnlyList<OptionDto> ProResProfiles { get; init; } = Enum.GetValues<ProResProfile>().Select(a => new OptionDto(a.ToString(), a.Display())).ToList();
     public IReadOnlyList<OptionDto> DnxhrProfiles { get; init; } = Enum.GetValues<DnxhrProfile>().Select(a => new OptionDto(a.ToString(), a.Display())).ToList();
@@ -227,7 +234,8 @@ public sealed record SettingsUpdate(
     bool? DiscAllTitles = null, int? DiscMinMinutes = null, KnA.Core.Ai.AiSettings? Ai = null,
     HardwareDecoding? HardwareDecoding = null, bool? ResumableEncoding = null, string? AfterJobCommand = null, string? AfterQueueCommand = null,
     KnA.Core.Queue.WorkLocation? WorkLocation = null, bool? AutoInstallUpdates = null, bool? VapourSynthForEncodes = null,
-    int? OutboxDays = null, int? OutboxQuotaGb = null, bool? Pro = null, KnA.Core.Settings.QuickChoice? Quick = null);
+    int? OutboxDays = null, int? OutboxQuotaGb = null, bool? Pro = null, KnA.Core.Settings.QuickChoice? Quick = null,
+    KnA.Core.Music.MusicSettings? Music = null);
 
 /// <summary>Quick mode's destinations as the web UI shows them (names and texts translated).</summary>
 public static class QuickDto
@@ -253,7 +261,18 @@ public sealed record LocateRequest(List<string>? Segments, long Size, string Has
 public sealed record UploadCreate(string Name, long Size, string? Folder);
 public sealed record StreamCreate(string Name, long Size, JobSettings? Settings, string? Preset, int? Block, bool ForClient = true);
 public sealed record UploadComplete(bool Enqueue, JobSettings? Settings, string? Preset, Guid? AttachTo, string? AttachToSource = null, bool ForClient = false);
-public sealed record DropRequest(List<string> Paths, Guid? TargetJob, JobSettings? Settings);
+public sealed record DropRequest(List<string> Paths, Guid? TargetJob, JobSettings? Settings, KnA.Core.Music.MusicSettings? Music = null, bool ForClient = false);
+public sealed record AddMusicRequest(List<string> Paths, KnA.Core.Music.MusicSettings? Settings, bool ForClient = false);
+public sealed record UpdateMusicRequest(List<Guid> Ids, KnA.Core.Music.MusicSettings Settings);
+
+/// <summary>A music job as the queue shows it: its settings and each track's progress.</summary>
+public sealed record MusicDto(KnA.Core.Music.MusicSettings Settings, string Label, string Root, string? OutputRoot, IReadOnlyList<MusicTrackDto> Tracks, int Finished, int Failed)
+{
+    public static MusicDto? From(KnA.Core.Music.MusicJob? m) => m is null ? null : new(m.Settings, m.Settings.Label, m.Root, m.OutputRoot,
+        m.Tracks.Select(t => new MusicTrackDto(t.Relative, t.Status, Math.Round(t.Percent, 1), t.Message, t.Summary, t.DurationSeconds, t.Output)).ToList(),
+        m.Finished, m.Failed);
+}
+public sealed record MusicTrackDto(string Name, KnA.Core.Music.MusicTrackStatus Status, double Percent, string? Message, string? Summary, double Duration, string? Output);
 public sealed record FolderRequest(string Path);
 public sealed record AiSuggestRequest(string Prompt, JobSettings Settings, Guid? JobId);
 

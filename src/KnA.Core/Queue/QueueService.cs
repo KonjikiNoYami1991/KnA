@@ -325,6 +325,35 @@ public sealed class QueueService : IDisposable, IQueueEngine
         return added;
     }
 
+    /// <summary>
+    /// Queues music: one job per album found among the paths (files dropped together from one folder, a folder,
+    /// a whole discography; CD1 / CD2 folders stay one album). Albums already waiting are not queued twice.
+    /// </summary>
+    public IReadOnlyList<QueueJob> AddMusic(IEnumerable<string> paths, Music.MusicSettings settings, Guid? owner = null, bool forClient = false)
+    {
+        var added = new List<QueueJob>();
+        lock (_lock)
+        {
+            foreach (var (root, files) in Music.MusicLibrary.Albums(paths))
+            {
+                var waiting = _jobs.FirstOrDefault(j => j.Music is { } m && j.Status is JobStatus.Ready or JobStatus.Running or JobStatus.Paused
+                                                        && m.Root == root && j.Owner == owner);
+                var fresh = waiting is null ? files : files.Where(f => waiting.Music!.Tracks.All(t => t.Source != f)).ToList();
+                if (fresh.Count == 0) continue;
+                var job = new QueueJob { SourcePath = root, Music = Music.MusicLibrary.Create(root, fresh, settings), Owner = owner, ForClient = forClient };
+                _jobs.Add(job);
+                added.Add(job);
+            }
+        }
+        foreach (var j in added)
+        {
+            JobChanged?.Invoke(j);
+            _ = ProbeInBackgroundAsync(j);
+        }
+        if (added.Count > 0) QueueChanged?.Invoke();
+        return added;
+    }
+
     /// <summary>Title paths to queue for a disc (every episode-length title, or the main one).</summary>
     private IEnumerable<string> DiscTitles(Media.Discs.Disc disc) =>
         Task.Run(() => Media.Discs.DiscSource.TitlePathsAsync(disc, Tools?.Ffprobe, Settings.DiscAllTitles)).GetAwaiter().GetResult();
@@ -344,6 +373,11 @@ public sealed class QueueService : IDisposable, IQueueEngine
     private async Task ProbeInBackgroundAsync(QueueJob job)
     {
         if (Tools is not { } tools) return;
+        if (job.Music is { } music)
+        {
+            await ProbeMusicAsync(job, music, tools);
+            return;
+        }
         await _probeGate.WaitAsync();
         try
         {
@@ -367,12 +401,36 @@ public sealed class QueueService : IDisposable, IQueueEngine
         ApplyQuickFit(job);
     }
 
+    /// <summary>Each track's format and length, for the queue (the job probes them again when it runs).</summary>
+    private async Task ProbeMusicAsync(QueueJob job, Music.MusicJob music, FfmpegTools tools)
+    {
+        await _probeGate.WaitAsync();
+        try
+        {
+            foreach (var t in music.Tracks.Where(t => t.Summary is null))
+            {
+                try
+                {
+                    var src = await Music.MusicProbe.ProbeAsync(tools.Ffprobe, t.Source);
+                    // A damaged or empty file can still name a codec: without a sample rate it is not playable audio.
+                    if (src.SampleRate <= 0) { t.Message ??= L.T("Unreadable: no playable audio in this file."); continue; }
+                    t.Summary = src.Summary;
+                    t.DurationSeconds = src.Duration.TotalSeconds;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or JsonException) { t.Message ??= ex.Message.Split('\n')[0]; }
+            }
+        }
+        finally { _probeGate.Release(); }
+        JobChanged?.Invoke(job);
+    }
+
     /// <summary>
     /// Quick mode with a size limit: checks that the file's length fits (see <see cref="QuickFit"/>) and lowers the
     /// resolution or cuts the file into parts, saying so on the job. Parts already cut are only checked.
     /// </summary>
     public void ApplyQuickFit(QueueJob job)
     {
+        if (job.IsMusic) return;
         if (job.Settings.Quick is null || job.Media is not { } media || job.Status != JobStatus.Ready || job == CurrentJob) return;
         var s = job.Settings;
         double audio;
@@ -462,12 +520,26 @@ public sealed class QueueService : IDisposable, IQueueEngine
     {
         foreach (var id in ids)
         {
-            if (Find(id) is not { } j || j == CurrentJob) continue;
+            if (Find(id) is not { } j || j == CurrentJob || j.IsMusic) continue;
             j.Settings = update(j.Settings);
             if (j.Status != JobStatus.Running) j.ResetForRun();
             JobChanged?.Invoke(j);
             ApplyQuickFit(j);
         }
+    }
+
+    /// <summary>New settings for music jobs (not the one converting): they start again from the first track.</summary>
+    public void UpdateMusic(IEnumerable<Guid> ids, Music.MusicSettings settings)
+    {
+        foreach (var id in ids)
+        {
+            if (Find(id) is not { Music: { } m } j || j == CurrentJob) continue;
+            m.Settings = settings;
+            m.Reset();
+            j.ResetForRun();
+            JobChanged?.Invoke(j);
+        }
+        ScheduleSave();
     }
 
     /// <summary>Replaces the per-file edits (trim, external files, track plan). External files are probed.</summary>
@@ -553,6 +625,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
     /// <summary>Probes the files (when needed) and returns the effective plan, validation and command.</summary>
     public async Task<JobAnalysis> AnalyzeAsync(QueueJob j, CancellationToken ct = default)
     {
+        if (j.IsMusic) throw new InvalidOperationException(L.T("A music job has no video editor: its settings are in the music panel."));
         var tools = Tools ?? throw new InvalidOperationException(L.T("FFmpeg was not found. Configure it in Settings."));
         var prober = MediaProber.For(tools);
         j.Media ??= await prober.ProbeAsync(j.SourcePath, ct);
@@ -611,6 +684,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         foreach (var id in ids)
             if (Find(id) is { } j && j != CurrentJob && j.Status != JobStatus.Ready)
             {
+                j.Music?.Reset();
                 j.ResetForRun();
                 JobChanged?.Invoke(j);
             }
@@ -770,6 +844,8 @@ public sealed class QueueService : IDisposable, IQueueEngine
     /// <summary>Command preview for a job without running it.</summary>
     public async Task<string> PreviewCommandAsync(QueueJob job)
     {
+        if (job.Music is { } m)
+            return L.T("{0} tracks → {1}. Each track's FFmpeg command is in the log once the album runs.", m.Tracks.Count, m.Settings.Label);
         if (Tools is null) return L.T("FFmpeg was not found. Configure it in Settings.");
         var a = await AnalyzeAsync(job);
         var text = a.CommandLine ?? (job.Settings.ProfileDefinition.IsKeyframes
@@ -783,7 +859,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
 
     // Id, FinishedAt and ForClient: a desktop app in client mode finds its results again after a restart of the server.
     private sealed record SavedJob(string SourcePath, JobSettings Settings, JobEdit Edit, JobStatus Status, string? OutputPath, string? Message, Guid? Owner = null,
-        Guid? Id = null, DateTimeOffset? FinishedAt = null, bool ForClient = false);
+        Guid? Id = null, DateTimeOffset? FinishedAt = null, bool ForClient = false, Music.MusicJob? Music = null);
 
     private string QueuePath => Path.Combine(Store.DataDirectory, "queue.json");
 
@@ -795,7 +871,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         {
             var data = Jobs.Select(j => new SavedJob(j.SourcePath, j.Settings, j.Edit,
                 j.Status is JobStatus.Running or JobStatus.Paused ? JobStatus.Ready : j.Status, j.OutputPath, j.Message, j.Owner,
-                j.Id, j.FinishedAt, j.ForClient)).ToList();
+                j.Id, j.FinishedAt, j.ForClient, j.Music)).ToList();
             var tmp = QueuePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(data, SettingsStore.Json));
             File.Move(tmp, QueuePath, overwrite: true);
@@ -811,12 +887,12 @@ public sealed class QueueService : IDisposable, IQueueEngine
             var saved = JsonSerializer.Deserialize<List<SavedJob>>(File.ReadAllText(QueuePath), SettingsStore.Json) ?? [];
             lock (_lock)
             {
-                foreach (var s in saved.Where(s => KnA.Core.Media.Discs.DiscSource.Exists(s.SourcePath)))
+                foreach (var s in saved.Where(s => s.Music is not null ? Directory.Exists(s.SourcePath) || File.Exists(s.SourcePath) : KnA.Core.Media.Discs.DiscSource.Exists(s.SourcePath)))
                 {
                     var j = new QueueJob
                     {
                         Id = s.Id is { } id && _jobs.All(o => o.Id != id) ? id : Guid.NewGuid(),
-                        SourcePath = s.SourcePath, Settings = s.Settings, Edit = s.Edit ?? new JobEdit(), Owner = s.Owner, ForClient = s.ForClient,
+                        SourcePath = s.SourcePath, Settings = s.Settings, Edit = s.Edit ?? new JobEdit(), Owner = s.Owner, ForClient = s.ForClient, Music = s.Music,
                     };
                     j.Status = s.Status;
                     j.FinishedAt = s.FinishedAt;

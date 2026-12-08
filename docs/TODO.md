@@ -347,6 +347,18 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Audio converter, slice 1 (point 7, the basic engine): `KnA.Core.Music` (`MusicSettings`, `MusicProbe`,
+  `MusicPlanner`, `MusicRunner`, `MusicLibrary`), `QueueJob.Music`, `QueueService.AddMusic` / `UpdateMusic`,
+  `DropKind.Music`, `/api/music` and `/api/music/settings`, web `music.js` (dialog and per-track bars), desktop
+  `MusicWindow` and the tracks in the queue, client mode (`RemoteQueue.AddLocalMusic`: located in a share or uploaded
+  with the cover images, the uploaded album deleted by the outbox once collected). Tested with the container's FFmpeg
+  6.1.1 (every format converts, lossless verified, tags / covers / Ogg picture / templates / resume) and live in
+  Chromium. **Not checked**: ffmpeg.org's documentation could not be opened from the container, so the options were
+  checked with the local `ffmpeg -h encoder=/muxer=` and by trying them; whether the packaged FFmpeg builds (BtbN,
+  Homebrew) have libsoxr (without it KnA uses FFmpeg's own resampler and says so); qaac / fdkaac gapless after the
+  re-mux; the desktop window only built and unit-tested, not run on a screen. Still to do in point 7: CUE sheets,
+  ReplayGain, quick destinations for audio, SACD ISO, Subsonic, autotagger, foobar2000.
+
 - Golden Darkness theme (point 6): "GoldenDarkness" next to System / Light / Dark — desktop `App.GoldenDarkness`
   (a ThemeVariant built on Dark, its own ThemeDictionary, keyed with x:Static), web `data-theme="golden"`; black, gold
   and crimson, no pictures. Checked headless on the desktop and in Chromium (desktop and phone width).

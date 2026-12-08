@@ -43,6 +43,7 @@
   <symbol id="i-wand" viewBox="0 0 24 24"><path d="m3 19 12-12 2 2L5 21l-2-2Zm13-15 .7 1.6L18.3 6l-1.6.7L16 8.3l-.7-1.6L13.7 6l1.6-.7L16 3.7ZM20 9l.5 1 1 .5-1 .5-.5 1-.5-1-1-.5 1-.5.5-1ZM9 2l.5 1 1 .5-1 .5L9 5l-.5-1-1-.5 1-.5L9 2Z"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3 6.5 8.5l1.4 1.4L11 6.8V16h2V6.8l3.1 3.1 1.4-1.4L12 3ZM4 18v3h16v-3h-2v1H6v-1H4Z"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M11 3v9.2L7.9 9.1 6.5 10.5 12 16l5.5-5.5-1.4-1.4-3.1 3.1V3h-2ZM4 18v3h16v-3h-2v1H6v-1H4Z"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 4.5 20 2v13.5a3 3 0 1 1-2-2.83V6.3l-7 1.6v9.6a3 3 0 1 1-2-2.83V4.5Z"/></symbol>
   <symbol id="i-disc" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 7a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm0 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7Zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9L12 2Zm7 12 .9 2.6 2.6.9-2.6.9L19 21l-.9-2.6-2.6-.9 2.6-.9L19 14ZM5 15l.7 1.8 1.8.7-1.8.7L5 20l-.7-1.8-1.8-.7 1.8-.7L5 15Z"/></symbol>
@@ -78,6 +79,7 @@
     <button class="btn" id="btn-add" data-i18n-title="Add files or folders"><svg><use href="#i-plus"/></svg><span data-i18n>Add</span></button>
     <button class="btn" id="btn-files" data-i18n-title="Browse, download and upload files on the server"><svg><use href="#i-folder"/></svg><span data-i18n>Files</span></button>
     <button class="btn" id="btn-upload" data-i18n-title="Upload files from this device"><svg><use href="#i-upload"/></svg><span data-i18n>Upload</span></button>
+    <button class="btn" id="btn-music" data-i18n-title="Convert music: albums, folders, discographies"><svg><use href="#i-music"/></svg><span data-i18n>Music</span></button>
     <input type="file" id="upload-input" multiple hidden>
     <button class="btn primary" id="btn-start"><svg><use href="#i-play"/></svg><span data-i18n>Start</span></button>
     <button class="btn" id="btn-pause" disabled><svg><use href="#i-pause"/></svg><span data-i18n>Pause</span></button>
@@ -237,6 +239,49 @@
       <div class="grow"></div>
       <button class="btn" type="button" id="wiz-back" data-i18n>Back</button>
       <button class="btn primary" type="button" id="wiz-next" data-i18n>Next</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Audio converter -->
+<dialog id="dlg-music" class="dialog wide">
+  <form method="dialog" class="dialog-inner">
+    <header class="dialog-head">
+      <h2 id="mu-title" data-i18n>Music</h2>
+      <div class="grow"></div>
+      <button class="btn icon ghost" value="cancel" data-i18n-title="Close"><svg><use href="#i-x"/></svg></button>
+    </header>
+    <div class="dialog-body">
+      <p class="muted small" data-i18n>Drop an album, a folder or a whole discography: each album becomes one job, its tracks converted side by side. Tags and covers are carried over; KnA resamples, adds dither or mixes down only when the format needs it.</p>
+      <div class="grid2">
+        <label class="field"><span data-i18n>Format</span><select id="mu-format"></select><small class="muted" id="mu-format-help"></small></label>
+        <label class="field" id="mu-q-flac"><span data-i18n>FLAC compression level</span><input id="mu-flac" type="number" min="0" max="12">
+          <small class="muted" data-i18n>Higher = smaller files, slower; the sound is the same at every level.</small></label>
+        <label class="field" id="mu-q-mp3"><span data-i18n>MP3 quality</span><select id="mu-mp3"></select></label>
+        <label class="field" id="mu-q-kbps"><span data-i18n>Bitrate (kbps, stereo)</span><input id="mu-kbps" type="number" min="32" max="512" step="8">
+          <small class="muted" id="mu-kbps-help"></small></label>
+        <label class="field" id="mu-q-vorbis"><span data-i18n>Vorbis quality (0–10)</span><input id="mu-vorbis" type="number" min="0" max="10" step="0.5"></label>
+      </div>
+      <div class="grid2">
+        <label class="field"><span data-i18n>Highest sample rate</span><select id="mu-rate"></select></label>
+        <label class="field"><span data-i18n>Highest bit depth</span><select id="mu-bits"></select></label>
+        <label class="field"><span data-i18n>Channels</span><select id="mu-ch"></select></label>
+        <label class="field"><span data-i18n>Cover art</span><select id="mu-cover"></select></label>
+      </div>
+      <label class="field"><span data-i18n>Names and folders</span>
+        <div class="row"><input id="mu-template" class="mono" data-i18n-ph="Keep the source's folders and names"><select id="mu-template-pick" class="sm"></select></div>
+        <small class="muted" data-i18n>Placeholders: {albumartist} · {artist} · {album} · {year} · {disc} (e.g. “2-”, only for albums with several discs) · {track} · {title} · {genre}. Names are made safe for FAT32 / exFAT sticks.</small></label>
+      <label class="field"><span data-i18n>Output folder</span>
+        <div class="row"><input id="mu-out" class="mono" data-i18n-ph="Next to the album, as “Album [FLAC]”"><button class="btn sm" type="button" id="mu-out-pick" data-i18n>Change…</button></div></label>
+      <label class="toggle"><input type="checkbox" id="mu-verify"><span class="switch"></span><span data-i18n>Check lossless outputs sample by sample</span></label>
+      <label class="toggle"><input type="checkbox" id="mu-overwrite"><span class="switch"></span><span data-i18n>Replace files that are already there</span></label>
+    </div>
+    <footer class="dialog-foot">
+      <span class="muted small" id="mu-target"></span>
+      <div class="grow"></div>
+      <button class="btn" type="button" id="mu-save" data-i18n>Save as default</button>
+      <button class="btn" type="button" id="mu-apply" data-i18n>Apply to selected</button>
+      <button class="btn primary" type="button" id="mu-add" data-i18n>Add music from server</button>
     </footer>
   </form>
 </dialog>
@@ -475,7 +520,7 @@
           <option value="stream" data-i18n>Streaming (the file stays here)</option>
         </select></label>
       </div>
-      <label class="toggle"><input type="checkbox" id="up-enqueue" checked><span class="switch"></span><span data-i18n>Add the videos to the queue when uploaded</span></label>
+      <label class="toggle"><input type="checkbox" id="up-enqueue" checked><span class="switch"></span><span data-i18n>Add the videos and the music to the queue when uploaded</span></label>
       <div id="up-list" class="up-list"></div>
       <p class="muted small" id="up-note"></p>
     </div>

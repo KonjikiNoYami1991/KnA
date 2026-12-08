@@ -19,6 +19,7 @@ public interface IDialogService
     Task ShowTextAsync(string title, string text);
     Task ShowSettingsAsync(MainViewModel vm, string tab = "general");
     Task ShowEditorAsync(MainViewModel vm, QueueJob job, string tab);
+    Task ShowMusicAsync(MainViewModel vm, IReadOnlyList<QueueJob> jobs);
     Task<Preset?> ShowWizardAsync(MainViewModel vm);
     Task<bool> ConfirmAsync(string title, string message);
     void CloseApp();
@@ -210,8 +211,11 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // On a server: videos and folders are uploaded and queued; subtitles, audio and fonts are uploaded and join
             // the job they were dropped on (or the server's video with the same name).
-            var externals = paths.Where(DropClassifier.IsExternal).ToList();
-            AddPaths(paths.Where(p => Directory.Exists(p) || MediaExtensions.IsVideo(p)));
+            // Music (folders with audio and no video, audio files that belong to no video) is converted album by album.
+            var music = paths.Where(p => IsRemoteMusic(remote, p, paths, targetJob)).ToList();
+            if (music.Count > 0) AddMusic(music, Queue.Settings.Music);
+            var externals = paths.Except(music).Where(DropClassifier.IsExternal).ToList();
+            AddPaths(paths.Except(music).Where(p => Directory.Exists(p) || MediaExtensions.IsVideo(p)));
             if (externals.Count == 0) return;
             try
             {
@@ -232,6 +236,7 @@ public sealed partial class MainViewModel : ObservableObject
                 DropKind.Folder => L.T("folder: {0} video(s), {1} disc(s)", i.Videos, i.Discs),
                 DropKind.External => L.T("attached to its video"),
                 DropKind.Preset => L.T("preset imported"),
+                DropKind.Music => L.T("music: {0} track(s)", i.Tracks),
                 _ => i.Reason ?? i.Kind.ToString(),
             };
             var lines = string.Join("\n", plan.Items.Take(30).Select(i => $"• {Path.GetFileName(i.Path.TrimEnd('/', '\\'))} — {Describe(i)}"));
@@ -244,9 +249,40 @@ public sealed partial class MainViewModel : ObservableObject
         if (r.Messages.Count > 0 && Dialogs is not null) await Dialogs.ShowTextAsync("KnA", string.Join("\n", r.Messages));
     }
 
+    /// <summary>The audio converter's panel: the settings of these albums (none: of new music, and adding music).</summary>
+    public async Task OpenMusicAsync(IReadOnlyList<QueueJob> jobs)
+    {
+        if (Dialogs is not null) await Dialogs.ShowMusicAsync(this, jobs);
+    }
+
+    [RelayCommand]
+    private Task OpenMusic() => OpenMusicAsync(Jobs.Where(j => j.IsSelected && j.Job.IsMusic).Select(j => j.Job).ToList());
+
+    /// <summary>Music (albums, folders, discographies) queued with <paramref name="settings"/>: one job per album.</summary>
+    public int AddMusic(IReadOnlyList<string> paths, KnA.Core.Music.MusicSettings settings) =>
+        Remote is { } remote ? remote.AddLocalMusic(paths, settings, settings.OutputFolder ?? Queue.Settings.OutputDirectory)
+            : Queue.AddMusic(paths, settings).Count;
+
+    public void UpdateMusic(IEnumerable<Guid> ids, KnA.Core.Music.MusicSettings settings)
+    {
+        if (Remote is { } remote) remote.UpdateMusic(ids, settings);
+        else Queue.UpdateMusic(ids, settings);
+    }
+
+    /// <summary>Client mode: a dropped folder or audio file that is music (not an external track of a video here or on the server).</summary>
+    private bool IsRemoteMusic(RemoteQueue remote, string p, IReadOnlyList<string> dropped, Guid? targetJob)
+    {
+        if (Directory.Exists(p)) return DropClassifier.Classify([p], Queue).Items is [{ Kind: DropKind.Music }];
+        if (targetJob is not null || MediaExtensions.IsVideo(p) || !KnA.Core.Music.MusicFormats.IsAudioFile(p)) return false;
+        var name = Path.GetFileName(p);
+        bool Belongs(string video) => name.StartsWith(Path.GetFileNameWithoutExtension(video), StringComparison.OrdinalIgnoreCase);
+        return !dropped.Any(v => MediaExtensions.IsVideo(v) && Belongs(v)) && !remote.Jobs.Any(j => !j.IsMusic && Belongs(j.FileName));
+    }
+
     public async Task OpenEditorAsync(JobViewModel j, string tab = "tracks")
     {
         if (Dialogs is null) return;
+        if (j.Job.IsMusic) { await OpenMusicAsync([j.Job]); return; }
         // On a server the same editor works through its API (analysis, previews, OCR, AI run there).
         if (Remote is { } remote && !remote.OnServer(j.Job))
         {

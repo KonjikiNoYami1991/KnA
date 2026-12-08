@@ -20,6 +20,11 @@ public static class JobRunner
 {
     public static async Task RunAsync(QueueJob job, RunnerContext ctx, CancellationToken ct)
     {
+        if (job.Music is not null)
+        {
+            await Music.MusicRunner.RunAsync(job, ctx, ct);
+            return;
+        }
         // next to the source (hidden ".kna-work") or in the data folder: WorkFolders decides
         string workDir = WorkFolders.Temp(job, ctx.Store);
         job.ResetForRun();
@@ -913,7 +918,7 @@ public static class JobRunner
         try { if (dir is not null && Directory.Exists(dir)) Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    private static void WriteLogFile(QueueJob job, SettingsStore store)
+    internal static void WriteLogFile(QueueJob job, SettingsStore store)
     {
         try
         {
