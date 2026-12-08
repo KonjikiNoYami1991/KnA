@@ -236,6 +236,24 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
     both). Nothing active before the user confirms a rule; dry run first ("these 23 albums would be converted"); a log
     of what each rule did; idempotent (an album already converted is recognised and not done again, also after a
     restart); a file that changes or disappears during a job, a server offline or a revoked password handled and said.
+- **Autotagger** (asked by the user, 2026-12-08): tags and cover art looked up and written by KnA itself,
+  **automatic** (a job or rule does it with no question when the match is certain) or **manual** (the user sees the
+  candidates side by side with the current tags, picks the release, edits fields, then writes).
+  - **Providers**: MusicBrainz first (releases, recordings, disc / track numbers, MBIDs; Cover Art Archive for the
+    pictures), identified by **acoustic fingerprint** (Chromaprint / AcoustID: `fpcalc` or FFmpeg's `chromaprint` muxer,
+    then the AcoustID lookup) when the tags are missing or wrong, by existing tags / disc TOC / track count and
+    durations otherwise; Last.fm (genres from tags, artist info), Discogs and others after. Their terms, API keys,
+    rate limits (MusicBrainz: one request per second and a meaningful User-Agent) and licences **to check before
+    building**; keys kept in the keychain / server secrets; nothing the user must sign up for to use MusicBrainz.
+  - **Smart and safe**: a match scored on album length, track count and durations, fingerprints, artist / title
+    similarity; automatic only above a high threshold, otherwise the job asks (manual review list) instead of guessing;
+    multi-disc sets, compilations ("Various Artists"), featured artists, classical (work / composer) handled; the
+    tags of every format written correctly (Vorbis comments, ID3v2.3/2.4, MP4 atoms, APE), multi-value fields, MBIDs
+    kept for later; **undo**: the previous tags saved so a wrong match can be put back; dry run first for whole libraries.
+  - **Where**: local files and folders, the outputs of a conversion (as a step of the job), and **Subsonic libraries**
+    (below) — written in place only when KnA has write access to the library's folder (mounted folder or KnA's
+    SFTP / SMB client, the same write test; otherwise said plainly), then the server asked to rescan. Automatic rules
+    may tag new albums of a library. Desktop and web, quick mode (one button "Fix the tags") and Pro (the review list).
 - **foobar2000 and its components — all of it** (asked by the user, 2026-12-03: many components are excellent, for
   SACD ISO decoding, dithering and resampling, tagging and more; **the ones he uses, 2026-12-06: DSP plugins,
   resamplers and some decoders such as the SACD one** — these come first, tagging and the rest after). KnA works with the user's foobar2000, never ships it
