@@ -79,6 +79,8 @@ ac "$S/lame" --disable-frontend --disable-decoder
 fetch ogg https://ftp.osuosl.org/pub/xiph/releases/ogg/libogg-1.3.6.tar.gz 83e6704730683d004d20e21b8f7f55dcb3383cdf84c0daedf30bde175f774638
 ac "$S/ogg"
 fetch vorbis https://ftp.osuosl.org/pub/xiph/releases/vorbis/libvorbis-1.3.7.tar.xz b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b
+# as Homebrew's formula: the flag is refused by Xcode 16's linker ("ld: unknown options: -force_cpusubtype_ALL")
+perl -pi -e 's/ -force_cpusubtype_ALL//g' "$S/vorbis/configure"
 ac "$S/vorbis" --disable-docs --disable-examples --with-ogg="$PREFIX"
 fetch opus https://ftp.osuosl.org/pub/xiph/releases/opus/opus-1.6.1.tar.gz 6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
 ac "$S/opus" --disable-doc --disable-extra-programs
