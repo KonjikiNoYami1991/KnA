@@ -345,6 +345,20 @@ should then know the new file.
   the webhook in the *arr itself. (Decided: the default for the file is to replace it; Lidarr splits image + CUE into
   tracks and copies them, encodes only through rules.)
 
+## Packaging: macOS follow-ups (found 2026-12-08)
+
+- **libplacebo on macOS**: KnA's shaders / libplacebo filters need FFmpeg with Vulkan (MoltenVK) and a shader compiler;
+  `build/build-ffmpeg-macos.sh` leaves it out for now. Add MoltenVK + glslang/shaderc + libplacebo to the static build
+  (or say plainly in the app that the filter is not available on Mac).
+- **Tesseract and mkvmerge on macOS** still come from Homebrew, which no longer builds bottles for Intel Macs nor
+  macOS 14 (docs.brew.sh/Support-Tiers): on the release runners they are compiled from source by brew (slow, Tier 3).
+  Build them like FFmpeg (static, `build/build-tesseract.sh` already does it for Linux).
+- **First run of the `ffmpeg-macos` job** on GitHub's runners not done yet: the script was run whole in the Linux
+  container (2026-12-08: every library built, FFmpeg 9.1 linked statically; Vorbis + soxr with dither, libass hardsub +
+  x265 10-bit, SVT-AV1 / aom / rav1e / vvenc / VP9 / Xvid / WebP / OpenJPEG encoders and the zscale / libvmaf filters
+  checked), but VideoToolbox, CoreText, libtool's merge of x265 and the otool check only run on a Mac: check the macOS
+  build with a test release run (`test_package` macOS-AppleSilicon / macOS-Intel) before the next release.
+
 ## Done (details in CHANGELOG)
 
 - Audio converter, slice 1 (point 7, the basic engine): `KnA.Core.Music` (`MusicSettings`, `MusicProbe`,
