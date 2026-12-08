@@ -88,6 +88,39 @@ jobs:
           name: tesseract-${{ matrix.target }}
           path: out/
 
+  # ---------------------------------------------------------------- FFmpeg for macOS (static, built here)
+  # Homebrew's ffmpeg lacks libass, libsoxr, libvorbis, zimg… and Homebrew builds no bottles for Intel Macs nor macOS 14
+  # any more: KnA.app gets its own static FFmpeg (build/build-ffmpeg-macos.sh), cached until the script changes.
+  ffmpeg-macos:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.test_package == '' || startsWith(inputs.test_package, 'macOS') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14, rid: osx-arm64 }
+          - { os: macos-15-intel, rid: osx-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out
+          key: ffmpeg-${{ matrix.rid }}-${{ hashFiles('build/build-ffmpeg-macos.sh') }}
+      - name: Build tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          pip3 install --break-system-packages meson ninja cmake || pip3 install meson ninja cmake
+          brew install pkgconf autoconf automake libtool || true
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash build/build-ffmpeg-macos.sh out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ffmpeg-${{ matrix.rid }}
+          path: out/
+
   # ---------------------------------------------------------------- KnA packages
   # ---------------------------------------------------------------- which packages
   # name = package suffix; server = also the server edition (Windows on Arm and Macs: desktop only, a Mac or Arm PC
@@ -115,7 +148,7 @@ jobs:
           echo "matrix=$m" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: [plan, fdkaac, tesseract]
+    needs: [plan, fdkaac, tesseract, ffmpeg-macos]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     strategy:
       fail-fast: false
@@ -160,6 +193,12 @@ jobs:
       #   hdr10plus_tool · tools/mkvtoolnix (mkvmerge: Dolby Vision configuration record) · tools/shaders · ai/models
       #   (Real-ESRGAN) · data/ (settings, queue, logs, temp). PyTorch is not included: its build depends on the GPU
       #   (CUDA / ROCm / XPU / CPU) and weighs several GB, Settings → Components installs the right one.
+      - name: FFmpeg (static build, macOS)
+        if: runner.os == 'macOS'
+        uses: actions/download-artifact@v8
+        with:
+          name: ffmpeg-${{ matrix.rid }}
+          path: ffmac
       - name: Tesseract (static build)
         if: runner.os == 'Linux'
         uses: actions/download-artifact@v8
@@ -247,22 +286,21 @@ jobs:
           printf '%s\n' "mkvmerge $(dpkg-query -W -f='${Version}' mkvtoolnix) from Ubuntu (https://mkvtoolnix.download), GPLv2, with its libraries." \
             "KnA runs it as a separate program to write the Dolby Vision configuration record." > "$d/SOURCE.txt"
           env -i "$d/mkvmerge" --version
-      # macOS: FFmpeg, Tesseract and mkvmerge from Homebrew, made relocatable (every library they load copied next to them and
-      # their load paths rewritten), so KnA.app works on a Mac without Homebrew.
+      # macOS: FFmpeg built statically above (ffmpeg-macos job); Tesseract and mkvmerge from Homebrew, made relocatable
+      # (every library they load copied next to them and their load paths rewritten), so KnA.app works without Homebrew.
       - name: FFmpeg, Tesseract and mkvmerge (macOS, relocatable)
         if: runner.os == 'macOS'
         run: |
-          brew install ffmpeg tesseract mkvtoolnix dylibbundler
-          for tool in ffmpeg tesseract mkvtoolnix; do
+          mkdir -p bundle/tools/ffmpeg && cp ffmac/* bundle/tools/ffmpeg/ && chmod 755 bundle/tools/ffmpeg/ffmpeg bundle/tools/ffmpeg/ffprobe
+          brew install tesseract mkvtoolnix dylibbundler
+          for tool in tesseract mkvtoolnix; do
             d=bundle/tools/$tool
             mkdir -p "$d/libs"
-            case $tool in ffmpeg) exes="ffmpeg ffprobe" ;; mkvtoolnix) exes="mkvmerge" ;; *) exes="tesseract" ;; esac
+            case $tool in mkvtoolnix) exes="mkvmerge" ;; *) exes="tesseract" ;; esac
             args=()
             for e in $exes; do cp "$(brew --prefix)/bin/$e" "$d/$e"; chmod 755 "$d/$e"; args+=(-x "$d/$e"); done
             dylibbundler -od -b "${args[@]}" -d "$d/libs" -p @executable_path/libs/
           done
-          printf '%s\n' "FFmpeg $(brew list --versions ffmpeg | cut -d' ' -f2) from Homebrew (https://formulae.brew.sh/formula/ffmpeg), libraries bundled with dylibbundler." \
-            "GPL licensed (https://ffmpeg.org/legal.html). KnA runs it as a separate program." > bundle/tools/ffmpeg/SOURCE.txt
           printf '%s\n' "Tesseract $(brew list --versions tesseract | cut -d' ' -f2) from Homebrew, Apache-2.0 (https://github.com/tesseract-ocr/tesseract)." > bundle/tools/tesseract/SOURCE.txt
           printf '%s\n' "mkvmerge $(brew list --versions mkvtoolnix | cut -d' ' -f2) from Homebrew (https://mkvtoolnix.download), GPLv2, libraries bundled with dylibbundler." > bundle/tools/mkvtoolnix/SOURCE.txt
           bundle/tools/mkvtoolnix/mkvmerge --version | head -1

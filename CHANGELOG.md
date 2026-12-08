@@ -25,6 +25,12 @@
   uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
   uploaded album once it is home.
 
+**macOS packages: FFmpeg built by KnA**
+- KnA.app now carries its own static FFmpeg (`build/build-ffmpeg-macos.sh`, Apple Silicon and Intel) instead of
+  Homebrew's, which lacks libass (burnt-in subtitles), libsoxr, libvorbis, zimg, aom, rav1e, vvenc, OpenJPEG, Xvid and
+  libbluray — and Homebrew no longer builds bottles for Intel Macs nor macOS 14. Same features as the Windows and
+  Linux packages (BtbN), except libplacebo for now.
+
 **Golden Darkness theme** (desktop and web)
 - A theme of its own next to System / Light / Dark (Settings → Theme): black, gold and deep crimson, built on the dark
   theme. Colours only — it needs no picture; the light/dark button counts it as dark.
@@ -460,6 +466,12 @@
 - **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
   altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
   server cancella l'album caricato quando è tornato a casa.
+
+**Pacchetti macOS: FFmpeg compilato da KnA**
+- KnA.app ora contiene un suo FFmpeg statico (`build/build-ffmpeg-macos.sh`, Apple Silicon e Intel) al posto di quello
+  di Homebrew, che non ha libass (sottotitoli impressi), libsoxr, libvorbis, zimg, aom, rav1e, vvenc, OpenJPEG, Xvid e
+  libbluray — e Homebrew non produce più bottle per i Mac Intel né per macOS 14. Stesse funzioni dei pacchetti Windows
+  e Linux (BtbN), per ora tranne libplacebo.
 
 **Tema Golden Darkness** (desktop e web)
 - Un tema a sé accanto a Sistema / Chiaro / Scuro (Impostazioni → Tema): nero, oro e cremisi, costruito sul tema scuro.
