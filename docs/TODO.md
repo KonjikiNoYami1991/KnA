@@ -353,11 +353,15 @@ should then know the new file.
 - **Tesseract and mkvmerge on macOS** still come from Homebrew, which no longer builds bottles for Intel Macs nor
   macOS 14 (docs.brew.sh/Support-Tiers): on the release runners they are compiled from source by brew (slow, Tier 3).
   Build them like FFmpeg (static, `build/build-tesseract.sh` already does it for Linux).
-- **First run of the `ffmpeg-macos` job** on GitHub's runners not done yet: the script was run whole in the Linux
-  container (2026-12-08: every library built, FFmpeg 9.1 linked statically; Vorbis + soxr with dither, libass hardsub +
-  x265 10-bit, SVT-AV1 / aom / rav1e / vvenc / VP9 / Xvid / WebP / OpenJPEG encoders and the zscale / libvmaf filters
-  checked), but VideoToolbox, CoreText, libtool's merge of x265 and the otool check only run on a Mac: check the macOS
-  build with a test release run (`test_package` macOS-AppleSilicon / macOS-Intel) before the next release.
+- **fdkaac on macOS can go missing silently**: its job runs on `macos-latest` (arm64) and the download step is
+  `continue-on-error`. In the Intel test run of 2026-12-08 GitHub found no arm64 runner, the job was cancelled and
+  the Intel package came out without fdkaac (only a warning; AAC falls back to FFmpeg's encoder). For a tagged release
+  a missing fdkaac should fail the build (standalone packages), or the fdkaac job should be re-run first.
+- **`ffmpeg-macos` checked on GitHub's runners** (2026-12-08, test runs 48157555812 Apple Silicon and 48161081955
+  Intel): both build FFmpeg 9.1 statically, pass the otool check and package `KnA.app`. Fixed on the way: libvorbis'
+  `-force_cpusubtype_ALL` (Xcode 16 ld), a second Xiph mirror, Homebrew's liblzma/libX11 picked up on Intel
+  (`/usr/local`), the fdkaac bundling loop failing on packages without the server. Apple Silicon runners are often
+  short (jobs cancelled "not acquired by Runner"): re-run the failed jobs.
 
 ## Done (details in CHANGELOG)
 
