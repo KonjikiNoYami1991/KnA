@@ -167,6 +167,9 @@ FF_VERSION=9.1
 fetch ffmpeg https://ffmpeg.org/releases/ffmpeg-$FF_VERSION.tar.xz 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 ff=(--prefix="$PREFIX" --pkg-config-flags=--static --enable-gpl --enable-version3 --disable-shared --enable-static
     --disable-ffplay --disable-doc --disable-debug --enable-pthreads
+    # autodetected libraries the user's Mac may lack: on Intel runners Homebrew lives in /usr/local, the compiler's
+    # default search path, and FFmpeg picked up its liblzma and libX11 (the otool check below stopped the build)
+    --disable-lzma --disable-xlib --disable-libxcb --disable-sdl2
     --enable-libass --enable-libfreetype --enable-libfribidi --enable-libharfbuzz
     --enable-libmp3lame --enable-libopus --enable-libvorbis --enable-libsoxr
     --enable-libx264 --enable-libx265 --enable-libdav1d --enable-libsvtav1 --enable-libaom --enable-librav1e --enable-libvpx
