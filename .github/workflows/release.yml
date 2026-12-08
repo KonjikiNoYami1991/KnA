@@ -189,7 +189,8 @@ jobs:
         shell: bash
         run: |
           if [ -d fdk/out ]; then
-            for d in out/desktop out/server; do [ -d "$d" ] && mkdir -p "$d/tools" && cp fdk/out/* "$d/tools/"; done
+            # "if", not "&&": a package without the server would end the loop on a false test and fail the step (bash -e)
+            for d in out/desktop out/server; do if [ -d "$d" ]; then mkdir -p "$d/tools" && cp fdk/out/* "$d/tools/"; fi; done
           else
             echo "::warning::fdkaac not available for ${{ matrix.rid }}: AAC falls back to FFmpeg's encoder"
           fi
