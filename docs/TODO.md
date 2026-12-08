@@ -199,18 +199,39 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
   (DSD kept, "copy": **the default, decided by the user on 2026-12-06**) or, when a preset or rule asks, **PCM** (FLAC / WAV… at 88.2 or 176.4 kHz, 24-bit, with the low-pass and level DSD needs —
   values to take from the tools' documentation, not guessed); a damaged or non-SACD ISO said plainly. The same
   DSD → PCM path serves DSF / DFF files.
-- **Subsonic servers** (asked by the user, 2026-12-03; **the user's server is Navidrome**, so it comes first —
-  Airsonic-Advanced, gonic, Ampache… later, through the same Subsonic / OpenSubsonic API): proposed, to agree with the
-  user on which uses he wants:
-  - **Deliver**: converted albums written into the server's music folder (a destination like the *arr ones), then the
-    server told to rescan (`startScan` / `getScanStatus` of the Subsonic API — to check in Navidrome's docs and code
-    which it implements, and whether its own folder watcher already sees new files by itself).
-  - **Pick from the server**: browse its library, playlists and starred albums through the API (or its folders when
-    KnA reaches them) and convert from there — e.g. "this playlist in Opus for the phone", "starred albums to a USB
-    stick for the car", with the folder template and device limits of quick mode.
-  - **Rules** like point 8 for albums added to the server (e.g. hi-res FLAC → a lossy copy for mobile in a second
-    library), if the user wants them.
-  - Account (URL, user, token-based auth of the API, password in the keychain / server secrets), test button.
+- **Subsonic libraries** (asked by the user, 2026-12-03; **redefined on 2026-12-08**: no integration specific to
+  Navidrome — KnA must **read any library exposed through the Subsonic / OpenSubsonic API** (Navidrome, gonic,
+  Airsonic-Advanced, Ampache, LMS…) and convert from it):
+  - **Account**: URL, user, password in the keychain / server secrets; the API's token + salt auth, OpenSubsonic's API
+    key extension where the server offers it (read `getOpenSubsonicExtensions`); test button that also says what the
+    server supports. Names, parameters and extensions **to check against the Subsonic and OpenSubsonic docs** before
+    relying on them.
+  - **Browse and pick**: artists, albums, songs, search, **playlists** (wanted by the user) and starred items; select
+    albums, tracks or a whole playlist and convert them with a preset or a quick destination (phone, USB stick for the
+    car… with the folder template and device limits of quick mode). A playlist converted keeps its order and can come
+    out as a folder with an `.m3u8` beside it.
+  - **Source file**: the original file, never a server-side transcode (`download`, not `stream` — check that each
+    server returns the original bytes and handle a JSON error sent with HTTP 200 instead of audio); the server's
+    `path` / `suffix` / bit depth / sample rate used to plan the job before downloading.
+  - **Where the result goes, chosen by the user per job (and per rule)**: **downloaded** (to the user's output folder,
+    or the browser for the web UI), **written back into the source folder** next to the original (or replacing it, if
+    asked), or **both**.
+  - **Write access — to design**: the Subsonic API has no upload (confirm against the OpenSubsonic extensions list), so
+    writing back needs a file-system path to the server's music folder that KnA can write: a local folder, an SMB / NFS
+    share, or the KnA server mounted next to the music server (Docker volume). KnA maps the API's `path` to its own
+    view (learnt from one match and checked by size / duration, as `ServerPaths` does in client mode), **tests write
+    permission** (a temporary file created and removed) when the library is added and before each job, and says
+    plainly what is missing ("read-only", "folder not reachable from here") while still offering the download. Writing
+    is atomic (temporary name, then rename), never over a file the server is scanning or another job writes, and the
+    server is then asked to rescan (`startScan` / `getScanStatus` where implemented, otherwise its own watcher).
+    Options to weigh with the user while designing: mapping only, or also an SFTP / SMB client inside KnA for servers it
+    cannot mount.
+  - **Automatic rules, smart and robust** (wanted by the user), like point 8: new albums found by polling the library
+    (`getAlbumList2` by newest / a library scan's changes — the API has no webhook), conditions on format, bit depth /
+    sample rate, genre, artist, tags, playlist membership, and actions (preset or destination, download / write back /
+    both). Nothing active before the user confirms a rule; dry run first ("these 23 albums would be converted"); a log
+    of what each rule did; idempotent (an album already converted is recognised and not done again, also after a
+    restart); a file that changes or disappears during a job, a server offline or a revoked password handled and said.
 - **foobar2000 and its components — all of it** (asked by the user, 2026-12-03: many components are excellent, for
   SACD ISO decoding, dithering and resampling, tagging and more; **the ones he uses, 2026-12-06: DSP plugins,
   resamplers and some decoders such as the SACD one** — these come first, tagging and the rest after). KnA works with the user's foobar2000, never ships it
@@ -236,10 +257,13 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
   APE/TAK/DSD decoders), qaac / fdkaac for AAC, a CUE parser tested on a corpus of real broken sheets, gapless and
   sample-exact cuts verified by decoding and comparing samples. The SACD reader in every package (Windows x64 / ARM64,
   macOS, Linux x64 / ARM64), tested on real ISOs (stereo-only, multichannel, DST); the Subsonic API against
-  Navidrome first (the user's server), gonic after; foobar2000 on a real Windows install.
-- **Open questions for the user**: which of the proposed Navidrome uses he wants (deliver, pick from the server,
-  rules). (Decided: foobar2000 integration means all of it, starting with DSP plugins, resamplers and decoders such
-  as the SACD one; the Subsonic server is Navidrome; SACD ISO keeps DSD by default.)
+  Navidrome (the user's server), gonic and another server; foobar2000 on a real Windows install.
+- **Open questions for the user**: how KnA gets write access to a Subsonic library's folder (mapping of a mounted
+  folder only, or also a built-in SFTP / SMB client) — to agree while designing. (Decided: foobar2000 integration means
+  all of it, starting with DSP plugins, resamplers and decoders such as the SACD one; no Navidrome-specific
+  integration, any Subsonic / OpenSubsonic library read and converted, with playlists and smart automatic rules, the
+  result downloaded, written back into the source folder or both, chosen by the user (2026-12-08); SACD ISO keeps DSD
+  by default.)
 
 ## 8. Integration with Radarr, Sonarr and Lidarr
 
