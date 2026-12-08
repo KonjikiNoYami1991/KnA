@@ -224,8 +224,12 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
     plainly what is missing ("read-only", "folder not reachable from here") while still offering the download. Writing
     is atomic (temporary name, then rename), never over a file the server is scanning or another job writes, and the
     server is then asked to rescan (`startScan` / `getScanStatus` where implemented, otherwise its own watcher).
-    Options to weigh with the user while designing: mapping only, or also an SFTP / SMB client inside KnA for servers it
-    cannot mount.
+    **Also a built-in SFTP / SMB client** (decided by the user, 2026-12-08) for servers KnA cannot mount: host, port,
+    user, password or SSH key in the keychain / server secrets, the share or remote folder, the SSH host key pinned at
+    the first connection (as the self-signed certificate in client mode); the same write test, atomic write (upload
+    under a temporary name, then rename) and path mapping; reading the originals through it too when that is faster
+    than the API. Libraries to choose after checking licence, maintenance and support on every platform of the
+    packages (e.g. SSH.NET for SFTP, SMBLibrary for SMB2/3 — to check), nothing for the user to install.
   - **Automatic rules, smart and robust** (wanted by the user), like point 8: new albums found by polling the library
     (`getAlbumList2` by newest / a library scan's changes — the API has no webhook), conditions on format, bit depth /
     sample rate, genre, artist, tags, playlist membership, and actions (preset or destination, download / write back /
@@ -258,8 +262,8 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
   sample-exact cuts verified by decoding and comparing samples. The SACD reader in every package (Windows x64 / ARM64,
   macOS, Linux x64 / ARM64), tested on real ISOs (stereo-only, multichannel, DST); the Subsonic API against
   Navidrome (the user's server), gonic and another server; foobar2000 on a real Windows install.
-- **Open questions for the user**: how KnA gets write access to a Subsonic library's folder (mapping of a mounted
-  folder only, or also a built-in SFTP / SMB client) — to agree while designing. (Decided: foobar2000 integration means
+- **Open questions for the user**: none for now. (Decided: write access to a Subsonic library through a mounted
+  folder or KnA's own SFTP / SMB client (2026-12-08); foobar2000 integration means
   all of it, starting with DSP plugins, resamplers and decoders such as the SACD one; no Navidrome-specific
   integration, any Subsonic / OpenSubsonic library read and converted, with playlists and smart automatic rules, the
   result downloaded, written back into the source folder or both, chosen by the user (2026-12-08); SACD ISO keeps DSD
