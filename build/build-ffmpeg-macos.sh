@@ -39,7 +39,10 @@ sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -
 fetch() {
   local name=$1 url=$2 sum=$3 file="$WORK/src/$1.archive"
   [ -d "$WORK/src/$name" ] && return
-  curl -fsSL --retry 4 -o "$file" "$url"
+  # a host can be briefly unreachable (a DNS failure on a runner killed a build): try each mirror in turn
+  local u ok=
+  for u in $url; do curl -fsSL --retry 4 --retry-all-errors -o "$file" "$u" && { ok=1; break; }; done
+  [ -n "$ok" ] || { echo "Download failed for $name ($url)" >&2; exit 1; }
   [ "$(sha256 "$file")" = "$sum" ] || { echo "Checksum mismatch for $name ($url)" >&2; exit 1; }
   mkdir -p "$WORK/src/$name"
   tar -xf "$file" -C "$WORK/src/$name" --strip-components 1
@@ -76,13 +79,13 @@ command -v cargo-cinstall >/dev/null || { log cargo-c; cargo install -q --locked
 log "lame, ogg, vorbis, opus, soxr"
 fetch lame https://downloads.sourceforge.net/project/lame/lame/4.0/lame-4.0.tar.gz 3df5124d5ad3a98312ffd7ba6a9b36230e4f8a3e66d3ce0f425e336c32d216eb
 ac "$S/lame" --disable-frontend --disable-decoder
-fetch ogg https://ftp.osuosl.org/pub/xiph/releases/ogg/libogg-1.3.6.tar.gz 83e6704730683d004d20e21b8f7f55dcb3383cdf84c0daedf30bde175f774638
+fetch ogg "https://ftp.osuosl.org/pub/xiph/releases/ogg/libogg-1.3.6.tar.gz https://downloads.xiph.org/releases/ogg/libogg-1.3.6.tar.gz" 83e6704730683d004d20e21b8f7f55dcb3383cdf84c0daedf30bde175f774638
 ac "$S/ogg"
-fetch vorbis https://ftp.osuosl.org/pub/xiph/releases/vorbis/libvorbis-1.3.7.tar.xz b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b
+fetch vorbis "https://ftp.osuosl.org/pub/xiph/releases/vorbis/libvorbis-1.3.7.tar.xz https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.xz" b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b
 # as Homebrew's formula: the flag is refused by Xcode 16's linker ("ld: unknown options: -force_cpusubtype_ALL")
 perl -pi -e 's/ -force_cpusubtype_ALL//g' "$S/vorbis/configure"
 ac "$S/vorbis" --disable-docs --disable-examples --with-ogg="$PREFIX"
-fetch opus https://ftp.osuosl.org/pub/xiph/releases/opus/opus-1.6.1.tar.gz 6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
+fetch opus "https://ftp.osuosl.org/pub/xiph/releases/opus/opus-1.6.1.tar.gz https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz" 6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
 ac "$S/opus" --disable-doc --disable-extra-programs
 fetch soxr https://downloads.sourceforge.net/project/soxr/soxr-0.1.3-Source.tar.xz b111c15fdc8c029989330ff559184198c161100a59312f5dc19ddeb9b5a15889
 cm "$S/soxr" -DWITH_OPENMP=OFF -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF -DWITH_LSR_BINDINGS=OFF
