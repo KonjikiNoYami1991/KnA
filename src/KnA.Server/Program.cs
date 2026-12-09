@@ -226,6 +226,7 @@ app.MapGet("/api/engine", () =>
     var tools = t is null ? null : new FfmpegTools(N(t.Ffmpeg)!, N(t.Ffprobe)!, N(t.Scxvid), N(t.DoviTool), N(t.Hdr10PlusTool), N(t.VsPipe))
     {
         Fdkaac = N(t.Fdkaac), Qaac = N(t.Qaac), NvencC = N(t.NvencC), QsvencC = N(t.QsvencC), VceencC = N(t.VceencC), Mkvmerge = N(t.Mkvmerge),
+        SacdExtract = N(t.SacdExtract),
     };
     var ai = queue.Settings.Ai;
     return Results.Ok(new
@@ -453,6 +454,12 @@ app.MapPost("/api/uploads/{id}/complete", async (string id, UploadComplete req, 
     if (req.AttachTo is not null || req.AttachToSource is not null)
     {
         return Results.Ok(new { path, added = 0, attached = (Guid?)null });
+    }
+    else if (req.Enqueue && KnA.Core.Music.SacdImage.IsSacd(path))
+    {
+        // a SACD image is music: queued with the user's music settings
+        var jobs = queue.AddMusic([path], MusicFor(user), user.OwnerId, req.ForClient);
+        return Results.Ok(new { path, added = jobs.Count, jobs = jobs.Select(j => j.Id) });
     }
     else if (req.Enqueue && (MediaExtensions.IsVideo(path) || path.EndsWith(".iso", StringComparison.OrdinalIgnoreCase)))
     {

@@ -98,6 +98,7 @@ public static class DiscSource
             if (File.Exists(path))
             {
                 if (!path.EndsWith(".iso", StringComparison.OrdinalIgnoreCase)) return null;
+                if (Music.SacdImage.IsSacd(path)) return null;   // a Super Audio CD: music, not a video disc
                 using var iso = Iso9660.Open(path);
                 bool dvd = iso?.List("VIDEO_TS").Any(e => e.Name.Equals("VIDEO_TS.IFO", StringComparison.OrdinalIgnoreCase)) ?? false;
                 return new Disc(path, dvd ? DiscKind.Dvd : DiscKind.BluRay, true);

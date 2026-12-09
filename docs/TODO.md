@@ -192,7 +192,7 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
     truncated files) found before converting and reported track by track.
 - **Speed**: many tracks in parallel (one per core), resumable like the video queue; an album is one job with a
   progress bar per track.
-- **SACD ISO images (DSD)** (asked by the user, 2026-12-03): FFmpeg reads DSF / DFF but not a SACD ISO, so KnA needs a
+- **SACD ISO images (DSD)** (asked by the user, 2026-12-03; **done**, see "Done" below — real discs still to try): FFmpeg reads DSF / DFF but not a SACD ISO, so KnA needs a
   reader for it (e.g. `sacd_extract` of the sacd-ripper project — licence, maintained fork and builds for every package
   to check; by CLAUDE.md it must be **inside every package**, nothing to install). By itself: list the ISO's areas
   (**stereo** and **multichannel**) and take the stereo one unless a rule or the user says otherwise; DST-compressed
@@ -362,6 +362,28 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Audio converter, slice 5 (point 7, SACD ISO): `SacdImage` (Master TOC at sector 510, area TOCs with the backup
+  copy when the first is damaged, track lists, disc / album / track text in the disc's character set, `Tags`),
+  `MusicLibrary.SacdTracks` (an image is an album of its own, root = the .iso, "NN - Title.dsf"), `MusicSettings.SacdArea`
+  (stereo by default, the other area when missing, `MusicJob.FollowSacdArea`) and `DsdRate` (88.2 / 176.4 kHz),
+  `MusicRunner.ExtractSacdAsync` (sacd_extract `-2|-m -s -c -t N -i iso -y dir`, one track at a time in its own
+  working folder, the DSF deleted after use), Copy → `MusicTrackPlan.CopyFile` (DSF / DFF kept as they are), the
+  50 kHz low-pass as the resampler's `cutoff` when the output's Nyquist is above it, no gain (SACD 0 dB = −6 dBFS in
+  FFmpeg), routing (drops, folders, watch folders, uploads, file manager, not a video disc), the tool in Settings →
+  Advanced → Companion programs and `/api/engine`, `build/build-sacd-extract.sh` + release / Docker jobs. Tests:
+  `SacdTests` with a synthetic image written in the Scarlet Book layout (stereo + multichannel, DST flag, damaged
+  TOC, non-SACD), and with sacd_extract built from the fork, end to end (FLAC 88.2 kHz / 24-bit with the tags, exact
+  length, peak at −6 dBFS; Copy → DSF). Sources: EuFlo/sacd-ripper (GPL-2.0, maintained fork; commit c9af7d4, no
+  release tags after 0.3.9.3b; its `scarletbook.h` for the on-disc layout; options, output folder and the
+  `sacd_extract.cfg` it reads from the working folder checked by running it), HydrogenAudio's SACD article (low-pass
+  at most 50 kHz); 0 dB SACD = 50 % modulation is the widely cited Scarlet Book value (the Scarlet Book itself is not
+  public, not read),
+  FFmpeg's resampler documentation (`cutoff` as a fraction of the output Nyquist) and its DSD decoder (full modulation
+  = 0 dBFS, checked by measuring). **Not checked**: real discs (stereo-only, multichannel, DST — only DST *flagged* in
+  the synthetic image, the decoder is sacd_extract's own), Japanese / Chinese disc text on real discs, the Windows /
+  macOS / ARM64 builds running (only the Linux x64 build was run here; the others are built by the release
+  workflow), non-ASCII .iso paths on Windows, DFF output (sacd_extract writes DSF; DFF sources are copied).
+
 - Audio converter, slice 4 (point 7, quick destinations for audio): `MusicDestination` / `QuickCatalog.Music` in
   `quick-destinations.json` (phone, car, archive, streaming; `Apply` keeps output folder / overwrite / parallel,
   `QuickMode.MusicMatch` recognises them), `MusicSettings.CoverMaxSize` (`MusicPlanner.CoverCodecArgs` / `CoverFilter`:
@@ -416,7 +438,7 @@ should then know the new file.
   checked with the local `ffmpeg -h encoder=/muxer=` and by trying them; whether the packaged FFmpeg builds (BtbN,
   Homebrew) have libsoxr (without it KnA uses FFmpeg's own resampler and says so); qaac / fdkaac gapless after the
   re-mux; the desktop window only built and unit-tested, not run on a screen. Still to do in point 7:
-  SACD ISO, Subsonic, autotagger, foobar2000.
+  SACD ISO (done since), Subsonic, autotagger, foobar2000.
 
 - Golden Darkness theme (point 6): "GoldenDarkness" next to System / Light / Dark — desktop `App.GoldenDarkness`
   (a ThemeVariant built on Dark, its own ThemeDictionary, keyed with x:Static), web `data-theme="golden"`; black, gold

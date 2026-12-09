@@ -14,7 +14,7 @@
 - **By itself**: tags carried over (Ogg's stream tags too), cover art embedded where the format holds it (Opus / Vorbis
   through a `METADATA_BLOCK_PICTURE`) or taken from the folder (`cover.jpg`, `folder.jpg`…, also for disc folders) and
   copied next to the album; sample rate / bit depth / channels kept when the format holds them, lowered otherwise with
-  **SoX resampling** (when the FFmpeg build has libsoxr) and **triangular dither** to 16-bit; DSD to 88.2 kHz PCM;
+  **SoX resampling** (when the FFmpeg build has libsoxr) and **triangular dither** to 16-bit; DSD to 88.2 or 176.4 kHz PCM;
   lossy → lossy and lossy → lossless said plainly.
 - **Robust**: lossless outputs **verified sample by sample** (MD5 of the decoded PCM), written under a temporary name and
   renamed only when complete, room and write access checked first, decoding errors reported per track; a stopped
@@ -72,6 +72,23 @@
   format with the samples checked identical, APE / TAK / OptimFROG become FLAC (said); a lossy image is cut without
   re-encoding at the nearest frame (said). Any other format encodes the cut tracks.
 - The queue shows which sheet an album is cut by ("CUE: Album.cue").
+
+**Audio converter: SACD ISO images** (desktop and web)
+- **Drop a SACD `.iso`** (alone, or in a folder or discography): it becomes an album of its own, one track per SACD
+  track, with the disc text as tags (album, album artist, title, performer, composer, publisher, copyright,
+  catalogue number, date, ISRC, track / total, disc / set). The **stereo area** is taken by default; "SACD discs" in the
+  Music settings picks the **multichannel** one (the other is used, and said, when a disc lacks it). DST-compressed
+  discs are decoded. A damaged image uses the backup copy of its table of contents, and an `.iso` that is not a SACD,
+  or one that cannot be read, is said plainly.
+- **Copy (the default) keeps DSD**: each track comes out as a **DSF** file, bit for bit what the disc holds, tagged
+  by sacd_extract itself (title, artist, album, album artist, track, disc, date, catalogue number). DSF / DFF files
+  are copied as they are.
+- **PCM when asked** (FLAC, WAV…): **88.2 kHz** (recommended) or **176.4 kHz**, 24-bit, SoX resampling; at 176.4 kHz
+  the band is cut at **50 kHz** as the Scarlet Book allows, so the DSD's ultrasonic noise does not end up in the file.
+  The level is kept: SACD's 0 dB reference comes out at −6 dBFS, the headroom the format has above it (no gain, no
+  clipping). The same path serves DSF / DFF files.
+- **sacd_extract** (the maintained fork of sacd-ripper, GPL-2.0) is inside every package and the Docker image; KnA
+  extracts one track at a time while converting, so no copy of the whole disc is written.
 
 **macOS packages: FFmpeg built by KnA**
 - KnA.app now carries its own static FFmpeg (`build/build-ffmpeg-macos.sh`, Apple Silicon and Intel) instead of
@@ -503,7 +520,7 @@
 - **Da sola**: tag mantenuti (anche quelli di stream degli Ogg), copertina incorporata dove il formato la supporta (Opus /
   Vorbis con un `METADATA_BLOCK_PICTURE`) o presa dalla cartella (`cover.jpg`, `folder.jpg`…, anche per le cartelle dei
   dischi) e copiata accanto all'album; frequenza, bit e canali mantenuti se il formato li regge, altrimenti ridotti con
-  **ricampionamento SoX** (se FFmpeg ha libsoxr) e **dither triangolare** a 16 bit; DSD in PCM a 88,2 kHz; lossy → lossy
+  **ricampionamento SoX** (se FFmpeg ha libsoxr) e **dither triangolare** a 16 bit; DSD in PCM a 88,2 o 176,4 kHz; lossy → lossy
   e lossy → lossless segnalati chiaramente.
 - **Robusta**: le uscite lossless sono **verificate campione per campione** (MD5 del PCM decodificato), scritte con un
   nome temporaneo e rinominate solo a fine conversione; spazio e permessi di scrittura controllati prima; errori di
@@ -567,6 +584,24 @@
   un'immagine lossy viene tagliata senza ricodifica al frame più vicino (detto). Con gli altri formati le tracce
   tagliate vengono codificate.
 - La coda mostra da quale foglio è divisa un album ("CUE: Album.cue").
+
+**Convertitore audio: immagini ISO SACD** (desktop e web)
+- **Trascina una `.iso` SACD** (da sola, in una cartella o in una discografia): diventa un album a sé, una traccia per
+  ogni traccia del SACD, con il testo del disco come tag (album, artista dell'album, titolo, interprete, compositore,
+  editore, copyright, numero di catalogo, data, ISRC, traccia / totale, disco / cofanetto). Per
+  impostazione predefinita prende l'**area stereo**; "Dischi SACD" nelle impostazioni musica sceglie quella
+  **multicanale** (se il disco non ce l'ha usa l'altra e lo dice). I dischi compressi DST vengono decodificati.
+  Un'immagine danneggiata usa la copia di riserva dell'indice, e una `.iso` che non è un SACD, o che non si legge, viene
+  detta chiaramente.
+- **Copia (il predefinito) tiene il DSD**: ogni traccia esce come file **DSF**, bit per bit quello che c'è sul disco,
+  con i tag scritti da sacd_extract stesso (titolo, artista, album, artista dell'album, traccia, disco, data, numero di
+  catalogo). I file DSF / DFF vengono copiati così come sono.
+- **PCM quando lo chiedi** (FLAC, WAV…): **88,2 kHz** (consigliato) o **176,4 kHz**, 24 bit, ricampionamento SoX; a
+  176,4 kHz la banda è tagliata a **50 kHz** come consente lo Scarlet Book, così il rumore ultrasonico del DSD non finisce
+  nel file. Il livello resta quello: lo 0 dB di riferimento del SACD esce a −6 dBFS, il margine che il formato ha sopra
+  (nessun guadagno, nessun clipping). La stessa strada vale per i file DSF / DFF.
+- **sacd_extract** (il fork mantenuto di sacd-ripper, GPL-2.0) è dentro ogni pacchetto e nell'immagine Docker; KnA
+  estrae una traccia alla volta durante la conversione, senza scrivere una copia dell'intero disco.
 
 **Pacchetti macOS: FFmpeg compilato da KnA**
 - KnA.app ora contiene un suo FFmpeg statico (`build/build-ffmpeg-macos.sh`, Apple Silicon e Intel) al posto di quello

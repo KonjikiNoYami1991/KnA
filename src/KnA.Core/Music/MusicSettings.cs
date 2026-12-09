@@ -58,6 +58,15 @@ public sealed record MusicSettings
     /// <summary>Highest sample rate of the outputs in Hz; 0 = the source's (when the format can hold it).</summary>
     public int MaxSampleRate { get; init; }
 
+    /// <summary>
+    /// The sample rate DSD (SACD, DSF, DFF) becomes when it is converted to PCM: 88200 (the usual choice: everything up to
+    /// 44 kHz, in half the space) or 176400 (the whole band up to the Scarlet Book's 50 kHz low-pass). <see cref="MaxSampleRate"/> may lower it.
+    /// </summary>
+    public int DsdRate { get; init; } = 88200;
+
+    /// <summary>Which area of a SACD is converted (the other one when the disc has only that).</summary>
+    public SacdArea SacdArea { get; init; } = SacdArea.Stereo;
+
     /// <summary>Highest bit depth of lossless / PCM outputs (16 or 24); 0 = the source's (when the format can hold it).</summary>
     public int MaxBitDepth { get; init; }
 
@@ -111,6 +120,8 @@ public sealed record MusicSettings
         _ => MusicFormats.Name(Format),
     } + (MaxSampleRate > 0 || MaxBitDepth > 0 ? " · " + Limits() : "") + (Channels is 1 or 2 ? " · " + (Channels == 1 ? "mono" : "stereo") : "")
       + (ReplayGain == MusicGain.Compute ? " · ReplayGain" : "")
+      + (SacdArea == SacdArea.Multichannel ? " · SACD " + L.T("multichannel") : "")
+      + (DsdRate == 176400 && Format != MusicFormat.Copy ? " · DSD 176.4 kHz" : "")
       + (Normalize != MusicNormalize.Off && Format != MusicFormat.Copy
           ? " · " + TargetLufs.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " LUFS" : "");
 

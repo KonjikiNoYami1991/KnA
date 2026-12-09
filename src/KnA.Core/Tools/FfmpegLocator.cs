@@ -12,6 +12,8 @@ public sealed record FfmpegTools(string Ffmpeg, string Ffprobe, string? Scxvid, 
     public string? VceencC { get; init; }
     /// <summary>MKVToolNix's mkvmerge: writes the Dolby Vision configuration record FFmpeg can't (see Queue.HdrMetadata).</summary>
     public string? Mkvmerge { get; init; }
+    /// <summary>sacd_extract (sacd-ripper): reads SACD ISO images, decoding DST (shipped with KnA).</summary>
+    public string? SacdExtract { get; init; }
 }
 
 /// <summary>Tool ids accepted in <see cref="Settings.AppSettings.ToolPaths"/>.</summary>
@@ -19,8 +21,8 @@ public static class ToolIds
 {
     public const string Ffprobe = "ffprobe", Fdkaac = "fdkaac", DoviTool = "dovi_tool", Hdr10PlusTool = "hdr10plus_tool",
         VsPipe = "vspipe", Scxvid = "scxvid", Python = "python", Qaac = "qaac", NvencC = "nvencc", QsvencC = "qsvencc", VceencC = "vceencc",
-        Mkvmerge = "mkvmerge";
-    public static readonly string[] All = [Ffprobe, Fdkaac, DoviTool, Hdr10PlusTool, VsPipe, Scxvid, Python, Qaac, NvencC, QsvencC, VceencC, Mkvmerge];
+        Mkvmerge = "mkvmerge", SacdExtract = "sacd_extract";
+    public static readonly string[] All = [Ffprobe, Fdkaac, DoviTool, Hdr10PlusTool, VsPipe, Scxvid, Python, Qaac, NvencC, QsvencC, VceencC, Mkvmerge, SacdExtract];
 }
 
 /// <summary>
@@ -75,6 +77,7 @@ public static class FfmpegLocator
                     QsvencC = Custom(ToolIds.QsvencC) ?? LocateTool(["QSVEncC64", "qsvencc"], dataDirectory, Path.Combine(KnA.Core.Settings.AppPaths.Tools(dataDirectory), "qsvencc")),
                     VceencC = Custom(ToolIds.VceencC) ?? LocateTool(["VCEEncC64", "vceencc"], dataDirectory, Path.Combine(KnA.Core.Settings.AppPaths.Tools(dataDirectory), "vceencc")),
                     Mkvmerge = Custom(ToolIds.Mkvmerge) ?? LocateMkvmerge(dataDirectory),
+                    SacdExtract = Custom(ToolIds.SacdExtract) ?? LocateSacdExtract(dataDirectory),
                 };
         }
         return null;
@@ -89,6 +92,14 @@ public static class FfmpegLocator
         foreach (var dir in new[] { ManagedDir(dataDirectory, "mkvtoolnix"), Path.Combine(AppContext.BaseDirectory, "tools", "mkvtoolnix") })
             if (File.Exists(Path.Combine(dir, ExeName("mkvmerge")))) return Path.Combine(dir, ExeName("mkvmerge"));
         return LocateTool(["mkvmerge"], dataDirectory);
+    }
+
+    /// <summary>sacd_extract: $KNA_SACD_EXTRACT, "tools/sacd_extract" next to the app (release bundles, Docker image), PATH.</summary>
+    public static string? LocateSacdExtract(string dataDirectory)
+    {
+        if (Settings.AppEnv.Get("SACD_EXTRACT") is { } env && File.Exists(env)) return env;
+        var bundled = Path.Combine(AppContext.BaseDirectory, "tools", "sacd_extract", ExeName("sacd_extract"));
+        return File.Exists(bundled) ? bundled : LocateTool(["sacd_extract"], dataDirectory, ManagedDir(dataDirectory, "sacd_extract"));
     }
 
     /// <summary>fdkaac: $KNA_FDKAAC, component folder, "tools" next to the app (release bundles), next to FFmpeg, PATH.</summary>

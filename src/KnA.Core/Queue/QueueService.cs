@@ -297,7 +297,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                         .Order(StringComparer.OrdinalIgnoreCase));
                     foreach (var d in discs) files.AddRange(DiscTitles(d));
                 }
-                else if (File.Exists(path) && MediaExtensions.IsVideo(path))
+                else if (File.Exists(path) && MediaExtensions.IsVideo(path) && !Music.SacdImage.IsSacd(path))
                 {
                     files.Add(path);
                 }
@@ -535,6 +535,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         {
             if (Find(id) is not { Music: { } m } j || j == CurrentJob) continue;
             m.Settings = settings;
+            m.FollowSacdArea();
             m.Reset();
             j.ResetForRun();
             JobChanged?.Invoke(j);

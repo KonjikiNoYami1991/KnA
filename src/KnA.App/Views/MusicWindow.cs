@@ -32,7 +32,7 @@ public sealed class MusicWindow : Window
     private MusicSettings _s;
     private ContentControl _quality = new();
     private TextBlock _formatHelp = Ui.Muted("");
-    private ComboBox _rate = null!, _bits = null!, _channels = null!, _target = null!, _coverSize = null!;
+    private ComboBox _rate = null!, _bits = null!, _channels = null!, _target = null!, _coverSize = null!, _dsd = null!;
     private Control? _targetField;
     private CheckBox _verify = null!;
     private TextBox _template = null!, _out = null!;
@@ -63,6 +63,10 @@ public sealed class MusicWindow : Window
             v => _s = _s with { MaxBitDepth = v });
         _channels = Ui.Combo(new (int, string)[] { (0, L.T("As the source")), (2, L.T("Stereo")), (1, L.T("Mono")) }, _s.Channels,
             v => _s = _s with { Channels = v });
+        var sacd = Ui.Combo(new (SacdArea, string)[] { (SacdArea.Stereo, L.T("Stereo area")), (SacdArea.Multichannel, L.T("Multichannel area (5.1)")) },
+            _s.SacdArea, v => _s = _s with { SacdArea = v });
+        _dsd = Ui.Combo(new (int, string)[] { (88200, L.T("88.2 kHz (recommended)")), (176400, L.T("176.4 kHz (the whole band up to 50 kHz)")) },
+            _s.DsdRate, v => _s = _s with { DsdRate = v });
         _coverSize = Ui.Combo(new (int, string)[] { (0, L.T("As it is")), (1000, "1000 px"), (500, L.T("500 px (car stereos)")) },
             _s.CoverMaxSize, v => _s = _s with { CoverMaxSize = v });
         var cover = Ui.Combo(new (MusicCover, string)[]
@@ -119,7 +123,10 @@ public sealed class MusicWindow : Window
         body.Children.Add(Ui.Columns(formatField, _quality));
         body.Children.Add(Ui.Columns(Ui.Field("Highest sample rate", _rate), Ui.Field("Highest bit depth", _bits)));
         body.Children.Add(Ui.Columns(Ui.Field("Channels", _channels), Ui.Field("Cover art", cover)));
-        body.Children.Add(Ui.Columns(Ui.Field("Largest cover size", _coverSize), new Control()));
+        body.Children.Add(Ui.Columns(Ui.Field("Largest cover size", _coverSize),
+            Ui.Field("SACD discs", sacd, L.T("Which area is converted; a disc without it gives the other one."))));
+        body.Children.Add(Ui.Columns(Ui.Field("DSD (SACD, DSF, DFF) as PCM", _dsd,
+            L.T("24-bit, its level unchanged. With Copy DSD stays DSD (.dsf).")), new Control()));
         body.Children.Add(Ui.Columns(Ui.Field("Volume tags (ReplayGain)", gain), Ui.Field("Normalise the volume", normalize)));
         body.Children.Add(_targetField);
         var tplRow = new DockPanel();
@@ -162,7 +169,7 @@ public sealed class MusicWindow : Window
             var r = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
                 Title = L.T("Add music files…"), AllowMultiple = true,
-                FileTypeFilter = [new FilePickerFileType(L.T("Music")) { Patterns = [.. MusicFormats.InputExtensions.Select(e => "*" + e), "*.cue"] }],
+                FileTypeFilter = [new FilePickerFileType(L.T("Music")) { Patterns = [.. MusicFormats.InputExtensions.Select(e => "*" + e), "*.cue", "*.iso"] }],
             });
             await AddAsync(r.Select(f => f.TryGetLocalPath()).OfType<string>().ToList());
         });
@@ -194,7 +201,7 @@ public sealed class MusicWindow : Window
         _formatHelp.Text = MusicFormats.Describe(f);
         bool lossless = MusicFormats.Of(f).Lossless && f != MusicFormat.Copy;
         _bits.IsEnabled = lossless;
-        _rate.IsEnabled = _channels.IsEnabled = f != MusicFormat.Copy;
+        _rate.IsEnabled = _channels.IsEnabled = _dsd.IsEnabled = f != MusicFormat.Copy;
         _verify.IsVisible = lossless;
         if (_targetField is not null) _targetField.IsVisible = _s.Normalize != MusicNormalize.Off && f != MusicFormat.Copy;
         Control? q = null;

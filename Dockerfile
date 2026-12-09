@@ -50,6 +50,15 @@ RUN set -e; mkdir -p /out; \
       bash /build-fdkaac.sh "$target" /out; \
     fi
 
+# ---------------------------------------------------------------- sacd_extract (SACD ISO reader, standalone program)
+FROM ubuntu:24.04 AS sacd
+ARG DEBIAN_FRONTEND=noninteractive
+COPY build/build-sacd-extract.sh /build-sacd-extract.sh
+RUN set -e; mkdir -p /out; \
+    apt-get update && apt-get install -y --no-install-recommends git cmake make gcc libc6-dev ca-certificates; \
+    case "$(uname -m)" in aarch64) target=linux-arm64 ;; *) target=linux-x64 ;; esac; \
+    bash /build-sacd-extract.sh "$target" /out
+
 # ---------------------------------------------------------------- FFmpeg (newest static build by default)
 FROM ubuntu:24.04 AS ffmpeg
 ARG DEBIAN_FRONTEND=noninteractive
@@ -112,6 +121,7 @@ RUN apt-get update \
 COPY --from=build /app /app
 COPY --from=ffmpeg /out/ /usr/local/bin/
 COPY --from=fdkaac /out/ /app/tools/
+COPY --from=sacd /out/ /app/tools/sacd_extract/
 # NVEncC (NVIDIA, with --gpus all), QSVEncC (Intel, with /dev/dri), VCEEncC (AMD AMF: needs AMD's proprietary
 # AMF runtime on top, so it usually stays unused in containers). A package that cannot be installed is skipped.
 COPY --from=rigaya /debs/ /tmp/debs/

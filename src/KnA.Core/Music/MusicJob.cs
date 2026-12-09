@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using KnA.Core.Localization;
 
 namespace KnA.Core.Music;
 
@@ -24,6 +25,8 @@ public sealed class MusicTrack
     public string? Summary { get; set; }
     /// <summary>A track cut from an image by a CUE sheet (<see cref="Source"/> is the image); null for a whole file.</summary>
     public MusicCue? Cue { get; init; }
+    /// <summary>A track of a SACD image (<see cref="Source"/> is the .iso), extracted by sacd_extract when it is converted.</summary>
+    public MusicSacdTrack? Sacd { get; init; }
 
     [JsonIgnore] public bool IsFinished => Status is MusicTrackStatus.Done or MusicTrackStatus.Warning or MusicTrackStatus.Skipped;
 
@@ -36,6 +39,9 @@ public sealed class MusicTrack
         Output = null;
     }
 }
+
+/// <summary>Track <paramref name="Number"/> of a SACD's <paramref name="Area"/>; <paramref name="Problem"/>: why the image cannot be read.</summary>
+public sealed record MusicSacdTrack(SacdArea Area, int Number, string? Problem = null);
 
 /// <summary>A music job: an album (or the files dropped together from one folder) converted track by track.</summary>
 public sealed class MusicJob
@@ -51,6 +57,28 @@ public sealed class MusicJob
     [JsonIgnore] public int Failed => Tracks.Count(t => t.Status == MusicTrackStatus.Error);
     /// <summary>The names of the CUE sheets the album's tracks are cut by ("Album.cue"; an image's own embedded sheet by the image's name).</summary>
     [JsonIgnore] public IReadOnlyList<string> CueSheets => Tracks.Where(t => t.Cue is not null).Select(t => Path.GetFileName(t.Cue!.Sheet)).Distinct().ToList();
+
+    /// <summary>
+    /// The tracks of each SACD follow the settings' area: after a change from stereo to multichannel (or back) the
+    /// image's tracks are those of the other area. True when a track list changed.
+    /// </summary>
+    public bool FollowSacdArea()
+    {
+        bool changed = false;
+        foreach (var image in Tracks.Where(t => t.Sacd is { Problem: null }).Select(t => t.Source).Distinct().ToList())
+        {
+            var current = Tracks.Where(t => t.Source == image && t.Sacd is not null).ToList();
+            SacdImage disc;
+            try { disc = SacdImage.Read(image); }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { continue; }
+            if (disc.Pick(Settings.SacdArea) is not { } area || current[0].Sacd!.Area == area.Kind) continue;
+            int at = Tracks.IndexOf(current[0]);
+            Tracks.RemoveAll(current.Contains);
+            Tracks.InsertRange(at, MusicLibrary.SacdTracks(Root, image, disc, area));
+            changed = true;
+        }
+        return changed;
+    }
 
     /// <summary>"Process again": every track from the start (outputs of the previous run may be replaced).</summary>
     public void Reset()
@@ -79,6 +107,11 @@ public static partial class MusicLibrary
             if (!byRoot.TryGetValue(root, out var set)) byRoot[root] = set = new SortedSet<string>(NaturalComparer.Instance);
             set.Add(file);
         }
+        // a SACD image is an album of its own (its root is the image, so the outputs go to "Album [FLAC]" beside it)
+        void AddSacd(string iso)
+        {
+            if (!byRoot.ContainsKey(iso)) byRoot[iso] = new SortedSet<string>(NaturalComparer.Instance) { iso };
+        }
         foreach (var raw in paths)
         {
             var p = raw.Trim().Trim('"');
@@ -88,8 +121,12 @@ public static partial class MusicLibrary
                 if (Directory.Exists(p))
                 {
                     foreach (var f in Directory.EnumerateFiles(p, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
+                    {
                         if ((MusicFormats.IsAudioFile(f) || CueSheet.IsCueFile(f)) && !IsWorkFile(f)) Add(Path.GetFullPath(f));
+                        else if (SacdImage.IsSacd(f) && !IsWorkFile(f)) AddSacd(Path.GetFullPath(f));
+                    }
                 }
+                else if (File.Exists(p) && SacdImage.IsSacd(p)) AddSacd(Path.GetFullPath(p));
                 else if (File.Exists(p) && CueSheet.IsCueFile(p)) Add(Path.GetFullPath(p));   // a CUE dropped alone finds its audio
                 else if (File.Exists(p) && MusicFormats.IsAudioFile(p))
                 {
@@ -145,6 +182,8 @@ public static partial class MusicLibrary
     /// </summary>
     public static MusicJob Create(string root, IReadOnlyList<string> files, MusicSettings settings)
     {
+        if (files.Count == 1 && files[0] == root && root.EndsWith(".iso", StringComparison.OrdinalIgnoreCase))
+            return new MusicJob { Root = root, Settings = settings, Tracks = SacdTracks(root, settings.SacdArea) };
         var audio = files.Where(f => !CueSheet.IsCueFile(f)).ToList();
         var claimed = new HashSet<string>(StringComparer.Ordinal);
         var cueTracks = CueAlbum.Tracks(root, files.Where(CueSheet.IsCueFile).ToList(), audio, claimed);
@@ -161,6 +200,41 @@ public static partial class MusicLibrary
         // sheets whose images were not among the files (a CUE dropped alone), and sheets that match no file
         foreach (var t in cueTracks.Where(t => !placed.Contains(t.Cue!.Sheet))) tracks.Add(t);
         return new MusicJob { Root = root, Settings = settings, Tracks = tracks };
+    }
+}
+
+public static partial class MusicLibrary
+{
+    /// <summary>A source the music converter takes: an audio file, a CUE sheet or a SACD image.</summary>
+    public static bool IsSource(string path) => MusicFormats.IsAudioFile(path) || CueSheet.IsCueFile(path) || SacdImage.IsSacd(path);
+
+    /// <summary>The tracks of a SACD image's area (the other area when it has only that); one track saying why when it cannot be read.</summary>
+    public static List<MusicTrack> SacdTracks(string iso, SacdArea wanted)
+    {
+        try
+        {
+            var disc = SacdImage.Read(iso);
+            return SacdTracks(iso, iso, disc, disc.Pick(wanted)!);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return [new MusicTrack { Source = iso, Relative = Path.GetFileNameWithoutExtension(iso) + ".dsf", Sacd = new MusicSacdTrack(wanted, 0, ex.Message) }];
+        }
+    }
+
+    /// <summary>"03 - Title.dsf" for each track of the area (below the image's name when the album root is a folder).</summary>
+    public static List<MusicTrack> SacdTracks(string root, string iso, SacdImage disc, SacdAreaInfo area)
+    {
+        var folder = root == iso ? "" : Path.GetFileNameWithoutExtension(iso);
+        return area.Tracks.Select(t =>
+        {
+            var name = MusicPlanner.SafeComponent($"{t.Number:00} - {t.Title ?? L.T("Track {0}", t.Number)}") + ".dsf";
+            return new MusicTrack
+            {
+                Source = iso, Relative = folder.Length == 0 ? name : Path.Combine(folder, name), Sacd = new MusicSacdTrack(area.Kind, t.Number),
+                DurationSeconds = t.Duration.TotalSeconds,
+            };
+        }).ToList();
     }
 }
 

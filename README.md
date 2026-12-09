@@ -306,7 +306,7 @@ One complete package per system — download the one for your computer, nothing 
 | Linux (most PCs) | `KnA-Linux-x64.tar.gz` | `KnA-Server-Linux-x64.tar.gz` | `tar xzf KnA-Linux-x64.tar.gz && ./KnA/KnA` |
 | Linux on Arm (Raspberry Pi 5…) | `KnA-Linux-ARM64.tar.gz` | `KnA-Server-Linux-ARM64.tar.gz` | as above |
 
-Every package is complete: download, extract, use. FFmpeg, fdkaac, Tesseract with the Italian and English models, the
+Every package is complete: download, extract, use. FFmpeg, fdkaac, sacd_extract, Tesseract with the Italian and English models, the
 archive engine, shaders and upscale models are inside (on macOS inside `KnA.app`, which needs macOS 14 or later; no
 Homebrew). Only two optional parts weigh gigabytes and depend on your GPU: **PyTorch** for the AI upscaler and
 **PaddleOCR**; KnA offers them with one click when you choose a feature that needs them. Servers are easiest with
@@ -319,7 +319,7 @@ each kind of thing in its own subfolder:
 KnA\
   KnA.exe            one executable (+ the native libraries of the UI)
   portable.txt
-  tools\ffmpeg\      FFmpeg + FFprobe (BtbN GPL build) · tools\fdkaac\ · tools\dovi_tool\ · tools\hdr10plus_tool\ · tools\mkvtoolnix\ · tools\shaders\
+  tools\ffmpeg\      FFmpeg + FFprobe (BtbN GPL build) · tools\fdkaac\ · tools\sacd_extract\ · tools\dovi_tool\ · tools\hdr10plus_tool\ · tools\mkvtoolnix\ · tools\shaders\
   tools\nvencc\ tools\qsvencc\ tools\vceencc\   rigaya's GPU encoders (Windows / Linux x64)
   tools\qaac\       qaac (Windows; Apple's files are extracted on your PC: Components → qaac → Install)
   tools\vapoursynth\ VapourSynth R82 + portable Python 3.13 + vsjetpack + the filter catalogue's plugins (every package)
@@ -512,7 +512,7 @@ Variables marked *3.3* exist from 3.3, not released yet; in 3.2.x `KNA_PASSWORD`
 | `KNA_DISCOVERY` · `KNA_DISCOVERY_PORT` · `KNA_PUBLIC_URL` *(3.3)* | desktop apps find the server on the local network (UDP 8585; `off` to switch it off; the address to announce) |
 | `KNA_SSO` · `KNA_SSO_ADMIN_GROUP` · `KNA_SSO_USER_GROUP` · `KNA_SSO_SECRET` · … *(3.3)* | single sign-on from the proxy: `authelia`, `authentik` or a header name ([guide](docs/REVERSE-PROXY.md#single-sign-on-authelia-authentik-oauth2-proxy)) |
 | `KNA_ALLOW_ADVANCED` | lets administrators edit FFmpeg paths, custom builds, extra arguments, Python from the browser |
-| `KNA_FFMPEG` · `KNA_FDKAAC` · `KNA_VSPIPE` · `KNA_AI_SCRIPT` | program paths |
+| `KNA_FFMPEG` · `KNA_FDKAAC` · `KNA_SACD_EXTRACT` · `KNA_VSPIPE` · `KNA_AI_SCRIPT` | program paths |
 | `KNA_VULKAN_DEVICE` | Vulkan GPU for libplacebo (index or name part; `llvmpipe` = CPU) |
 | `KNA_URLS` · `KNA_LANG` · `KNA_LOCK_COMPONENTS` · `KNA_ALLOW_POWER_ACTIONS` | as before |
 
@@ -551,7 +551,7 @@ src/KnA.Core     engine (no UI): probe, track plan, filters, HDR, command builde
                  discs (Media/Discs), watch folders and drag & drop (Queue), AI (Ai: LLM, upscalers)
 ai/              Python sidecar of the neural upscaler
 branding/        icon (SVG source, render scripts, .ico/.icns)
-build/           build-fdkaac.sh
+build/           build-fdkaac.sh, build-sacd-extract.sh
 src/KnA.Server   ASP.NET Core API + web UI (wwwroot), Docker entry point
 src/KnA.App      Avalonia desktop app
 tests/           xUnit unit/integration tests + headless UI test

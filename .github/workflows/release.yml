@@ -66,6 +66,32 @@ jobs:
             out/
             fdkaac-${{ matrix.target }}.*
 
+  # ---------------------------------------------------------------- sacd_extract (SACD ISO reader), every system
+  # Built from the maintained fork (EuFlo/sacd-ripper) with a static libxml2: Linux needs only glibc, Windows only
+  # system DLLs (MinGW-w64 cross build; Windows on Arm runs the x64 one emulated), macOS universal with the system's
+  # libxml2 / libiconv. A release package without it fails (see "Tools bundle").
+  sacd-extract:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: linux-x64 }
+          - { os: ubuntu-24.04, target: win-x64 }
+          - { os: ubuntu-24.04-arm, target: linux-arm64 }
+          - { os: macos-latest, target: osx }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y cmake ${{ matrix.target == 'win-x64' && 'mingw-w64' || '' }}
+      - name: Build
+        run: bash build/build-sacd-extract.sh ${{ matrix.target }} out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sacd-extract-${{ matrix.target }}
+          path: out/
+
   # ---------------------------------------------------------------- Tesseract (subtitle OCR), static, Linux
   # Windows uses the Tesseract 5.5.0 package Subtitle Edit ships (component "tesseract"); macOS the Homebrew build,
   # made relocatable inside KnA.app (see the macOS step).
@@ -155,7 +181,7 @@ jobs:
           echo "matrix=$m" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: [plan, fdkaac, tesseract, ffmpeg-macos]
+    needs: [plan, fdkaac, sacd-extract, tesseract, ffmpeg-macos]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     strategy:
       fail-fast: false
@@ -214,6 +240,12 @@ jobs:
         with:
           name: ffmpeg-${{ matrix.rid }}
           path: ffmac
+      - name: sacd_extract (SACD ISO reader)
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: sacd-extract-${{ matrix.fdk }}
+          path: sacd
       - name: Tesseract (static build)
         if: runner.os == 'Linux'
         uses: actions/download-artifact@v8
@@ -229,6 +261,9 @@ jobs:
           b=bundle
           mkdir -p "$b/data" && touch "$b/portable.txt"
           if [ -d fdk/out ]; then mkdir -p "$b/tools/fdkaac" && cp fdk/out/* "$b/tools/fdkaac/"; fi
+          if [ -d sacd ]; then mkdir -p "$b/tools/sacd_extract" && cp sacd/* "$b/tools/sacd_extract/" && chmod 755 "$b/tools/sacd_extract/"sacd_extract*
+          elif [ -z "${{ inputs.test_package }}" ]; then echo "::error::sacd_extract (${{ matrix.fdk }}) missing: a release package must contain it."; exit 1
+          else echo "::warning::sacd_extract not available for ${{ matrix.rid }}: SACD ISO images cannot be read"; fi
           if [ -d tess ]; then mkdir -p "$b/tools/tesseract" && cp tess/* "$b/tools/tesseract/" && chmod 755 "$b/tools/tesseract/tesseract"; fi
           # FFmpeg: newest release-branch GPL build from BtbN for this platform (macOS: Homebrew, next step)
           if [ "$RUNNER_OS" != macOS ]; then

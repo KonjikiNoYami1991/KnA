@@ -91,7 +91,7 @@ public sealed class FileOperations
     {
         if (isDirectory) return Media.Discs.DiscSource.Detect(path) is not null ? "disc" : "dir";
         var e = Path.GetExtension(path).ToLowerInvariant();
-        if (e == ".iso") return "disc";
+        if (e == ".iso") return Music.SacdImage.IsSacd(path) ? "audio" : "disc";   // a SACD image is music
         if (MediaExtensions.IsVideo(path)) return "video";
         if (Queue.DropClassifier.SubtitleExtensions.Contains(e) || e == ".mks") return "subtitle";
         if (Queue.DropClassifier.AudioExtensions.Contains(e)) return "audio";

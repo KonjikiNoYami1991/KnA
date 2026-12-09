@@ -5,7 +5,7 @@
 A person downloads **one** package, extracts it and uses KnA: nothing else to install, nothing missing, no hunting
 for programs. Every package of `.github/workflows/release.yml` must already contain everything the features need:
 
-- FFmpeg + FFprobe, fdkaac, Tesseract + the Italian and English OCR models, the archive engine (portable Python +
+- FFmpeg + FFprobe, fdkaac, sacd_extract (SACD ISO reader), Tesseract + the Italian and English OCR models, the archive engine (portable Python +
   py7zr), dovi_tool / hdr10plus_tool, the GPU encoders where the platform has them, shaders and upscale models,
   VapourSynth with the filter catalogue's plugins (component "vapoursynth": portable Python + wheels, every package);
 - macOS: the tools live inside `KnA.app` (Homebrew builds made relocatable with dylibbundler);

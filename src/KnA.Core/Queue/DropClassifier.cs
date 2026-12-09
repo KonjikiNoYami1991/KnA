@@ -55,6 +55,12 @@ public static class DropClassifier
         return SubtitleExtensions.Contains(e) || AudioExtensions.Contains(e) || TrackPlanner.IsFontFile(path) || e == ".mks";
     }
 
+    private static string SacdProblem(string path)
+    {
+        try { Music.SacdImage.Read(path); return L.T("The SACD has no tracks."); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { return ex.Message; }
+    }
+
     /// <param name="visible">The jobs the drop may match (a web user's own); null = all of them.</param>
     public static DropPlan Classify(IEnumerable<string> paths, QueueService queue, Guid? targetJob = null, Func<QueueJob, bool>? visible = null)
     {
@@ -104,6 +110,12 @@ public static class DropClassifier
             if (Path.GetExtension(p).Equals(".json", StringComparison.OrdinalIgnoreCase))
             {
                 items.Add(ReadPreset(p) is not null ? new DropItem(p, DropKind.Preset) : new DropItem(p, DropKind.Rejected, L.T("Not a KnA preset.")));
+                continue;
+            }
+            if (Music.SacdImage.IsSacd(p))
+            {
+                int tracks = Music.MusicLibrary.SacdTracks(p, Music.SacdArea.Stereo).Count(t => t.Sacd?.Problem is null);
+                items.Add(tracks > 0 ? new DropItem(p, DropKind.Music) { Tracks = tracks } : new DropItem(p, DropKind.Rejected, SacdProblem(p)));
                 continue;
             }
             if (!MediaExtensions.IsVideo(p) && Music.MusicFormats.IsAudioFile(p))

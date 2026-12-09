@@ -505,7 +505,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                     var dir = Path.GetDirectoryName(rel);
                     if (!done.TryGetValue(f, out var path))
                         done[f] = path = await _client.UploadFileAsync(f, _life.Token, string.IsNullOrEmpty(dir) ? albumDir : Join([albumDir, .. dir.Split(Path.DirectorySeparatorChar)]));
-                    if (Music.MusicFormats.IsAudioFile(f) || Music.CueSheet.IsCueFile(f))
+                    if (Music.MusicLibrary.IsSource(f))
                     {
                         serverPaths.Add(path);
                         if (music.Tracks.FirstOrDefault(t => t.Source == f) is { } t) { t.Percent = 0; t.Message = L.T("Uploaded"); }
@@ -781,6 +781,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         {
             lock (_lock) { var i = _albums.FindIndex(a => a.LocalId == j.Id); if (i >= 0) _albums[i] = _albums[i] with { Settings = settings with { OutputFolder = null } }; }
             j.Music!.Settings = settings;
+            j.Music.FollowSacdArea();
             JobChanged?.Invoke(j);
         }
         if (server.Count > 0) Fire(() => _client.UpdateMusicAsync(server, settings with { OutputFolder = null }));

@@ -193,6 +193,7 @@ public sealed class WatchFolderService : IDisposable
             if (file.StartsWith(doneDir, StringComparison.Ordinal) || DiscSource.IsInsideDiscStructure(file)) continue;
             if (f.OutputFolder is { Length: > 0 } of && file.StartsWith(of, StringComparison.Ordinal)) continue;
             if (!exts.Contains(System.IO.Path.GetExtension(file).ToLowerInvariant()) || QueueService.IsOwnOutput(file)) continue;
+            if (Music.SacdImage.IsSacd(file)) continue;   // a SACD image is music, not a video for the folder's preset
             yield return file;
         }
         foreach (var d in DiscSource.FindDiscs(f.Path, f.Recursive ? 8 : 1).Where(d => !d.IsIso))
