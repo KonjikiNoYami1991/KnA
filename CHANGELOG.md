@@ -25,6 +25,29 @@
   uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
   uploaded album once it is home.
 
+**Audio converter: CUE sheets** (desktop and web)
+- **Image + CUE cut into tracks by itself** (`flac`, `wav`, `ape`, `wv`, `tak`, `mp3`… + `.cue`), **sample-exact**: every
+  sample of the image ends up in exactly one track (checked in the tests by decoding them back to back), pregaps
+  appended to the previous track as EAC / CUETools do, a hidden track one audio longer than 4 s kept as track 00, a
+  short silent pregap added to track 1. Each track tagged from the sheet (title, artist, album artist, composer,
+  track / total, disc / total, date, genre, comment, ISRC, catalogue number as barcode, ReplayGain from `REM`),
+  album-wide tags of the image kept, its `CUESHEET` and chapters dropped.
+- **The sheet's wrong file found by itself**: the same name with another extension (`Album.wav` → `Album.flac`), another
+  case, a stale path of the ripping PC (`C:\Users\…`), the sheet's own name, the only audio file of the folder, or the
+  only one long enough for the sheet; KnA says what it took ("the CUE sheet names Album.wav: using Album.flac"). The
+  lengths are read from the header (FLAC, WAV) and checked again with ffprobe before cutting: a sheet longer than its
+  file cuts nothing and says so, and a wrongly guessed file is swapped for the one that fits.
+- **Text encodings detected**: UTF-8 / UTF-16 by their BOM, UTF-8 by validity, otherwise Windows-1252, -1251, -1250,
+  -1253, Shift-JIS, GBK, EUC-KR or Big5, the one that reads like real text.
+- **Also**: multi-file sheets (EAC "noncompliant" split files) with every file kept whole, a sheet stored in the
+  file itself (FLAC's `CUESHEET` comment or block, the APEv2 `CUESHEET` item of APE / WavPack / TAK), two sheets of one
+  rip (the one whose files are there wins), a CUE dropped alone finds its audio and an image dropped alone finds its
+  CUE, `REM`, `INDEX 00`, `PREGAP` / `POSTGAP` (not in the file: nothing to cut), data tracks of enhanced CDs left out.
+- **"Copy" stays lossless**: PCM is cut as PCM (same sample format), FLAC / WavPack / ALAC are written again in their own
+  format with the samples checked identical, APE / TAK / OptimFROG become FLAC (said); a lossy image is cut without
+  re-encoding at the nearest frame (said). Any other format encodes the cut tracks.
+- The queue shows which sheet an album is cut by ("CUE: Album.cue").
+
 **macOS packages: FFmpeg built by KnA**
 - KnA.app now carries its own static FFmpeg (`build/build-ffmpeg-macos.sh`, Apple Silicon and Intel) instead of
   Homebrew's, which lacks libass (burnt-in subtitles), libsoxr, libvorbis, zimg, aom, rav1e, vvenc, OpenJPEG, Xvid and
@@ -466,6 +489,33 @@
 - **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
   altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
   server cancella l'album caricato quando è tornato a casa.
+
+**Convertitore audio: fogli CUE** (desktop e web)
+- **Immagine + CUE divisa in tracce da sola** (`flac`, `wav`, `ape`, `wv`, `tak`, `mp3`… + `.cue`), **esatta al
+  campione**: ogni campione dell'immagine finisce in una sola traccia (verificato nei test decodificandole una dopo
+  l'altra), i pregap aggiunti alla traccia precedente come fanno EAC e CUETools, una traccia nascosta prima della 1
+  più lunga di 4 s tenuta come traccia 00, un breve pregap di silenzio aggiunto alla traccia 1. Ogni traccia ha i tag
+  del foglio (titolo, artista, artista dell'album, compositore, traccia / totale, disco / totale, data, genere,
+  commento, ISRC, numero di catalogo come barcode, ReplayGain dai `REM`), i tag dell'album dell'immagine restano, il
+  suo `CUESHEET` e i capitoli no.
+- **Il file sbagliato del foglio trovato da solo**: lo stesso nome con un'altra estensione (`Album.wav` → `Album.flac`),
+  maiuscole diverse, un percorso vecchio del PC del rip (`C:\Users\…`), il nome del foglio stesso, l'unico file audio
+  della cartella o l'unico abbastanza lungo per il foglio; KnA dice cosa ha preso ("Il foglio CUE indica Album.wav:
+  uso Album.flac"). Le durate sono lette dall'intestazione (FLAC, WAV) e ricontrollate con ffprobe prima di tagliare:
+  un foglio più lungo del suo file non taglia niente e lo dice, e un file indovinato male viene sostituito da quello
+  che corrisponde.
+- **Codifica del testo rilevata**: UTF-8 / UTF-16 dal BOM, UTF-8 se valido, altrimenti Windows-1252, -1251, -1250,
+  -1253, Shift-JIS, GBK, EUC-KR o Big5, quella che si legge come testo vero.
+- **Inoltre**: fogli con più file (tracce separate "noncompliant" di EAC) con ogni file tenuto intero, un foglio dentro
+  il file stesso (commento o blocco `CUESHEET` del FLAC, voce APEv2 `CUESHEET` di APE / WavPack / TAK), due fogli dello
+  stesso rip (vince quello i cui file ci sono), un CUE trascinato da solo trova il suo audio e un'immagine trascinata
+  da sola trova il suo CUE, `REM`, `INDEX 00`, `PREGAP` / `POSTGAP` (non sono nel file: niente da tagliare), tracce dati
+  dei CD enhanced escluse.
+- **"Copia" resta senza perdita**: il PCM viene tagliato in PCM (stesso formato dei campioni), FLAC / WavPack / ALAC
+  riscritti nel loro formato con i campioni verificati identici, APE / TAK / OptimFROG diventano FLAC (detto);
+  un'immagine lossy viene tagliata senza ricodifica al frame più vicino (detto). Con gli altri formati le tracce
+  tagliate vengono codificate.
+- La coda mostra da quale foglio è divisa un album ("CUE: Album.cue").
 
 **Pacchetti macOS: FFmpeg compilato da KnA**
 - KnA.app ora contiene un suo FFmpeg statico (`build/build-ffmpeg-macos.sh`, Apple Silicon e Intel) al posto di quello

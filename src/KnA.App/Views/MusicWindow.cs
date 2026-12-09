@@ -116,7 +116,7 @@ public sealed class MusicWindow : Window
             var r = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
                 Title = L.T("Add music files…"), AllowMultiple = true,
-                FileTypeFilter = [new FilePickerFileType(L.T("Music")) { Patterns = MusicFormats.InputExtensions.Select(e => "*" + e).ToList() }],
+                FileTypeFilter = [new FilePickerFileType(L.T("Music")) { Patterns = [.. MusicFormats.InputExtensions.Select(e => "*" + e), "*.cue"] }],
             });
             await AddAsync(r.Select(f => f.TryGetLocalPath()).OfType<string>().ToList());
         });

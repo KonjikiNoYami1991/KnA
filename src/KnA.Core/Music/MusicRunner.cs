@@ -44,23 +44,37 @@ public static class MusicRunner
             job.BeginStage(L.T("Analysing tracks"), 0);
             ctx.Changed(job);
             var sources = new ConcurrentDictionary<MusicTrack, MusicSource>();
+            // CUE sheets that match no file: said on their track, nothing is cut
+            foreach (var t in music.Tracks.Where(t => t.Cue?.Problem is not null)) { t.Status = MusicTrackStatus.Error; t.Message = t.Cue!.Problem; }
+            var live = music.Tracks.Where(t => t.Cue?.Problem is null).ToList();
+            var probes = new ConcurrentDictionary<string, MusicSource>(StringComparer.Ordinal);
+            var unreadable = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+            var paths = live.Select(t => t.Source).Distinct().ToList();
             int probed = 0;
-            await Parallel.ForEachAsync(music.Tracks, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct }, async (t, c) =>
+            await Parallel.ForEachAsync(paths, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct }, async (path, c) =>
             {
-                try
+                try { probes[path] = await MusicProbe.ProbeAsync(ctx.Tools.Ffprobe, path, c); }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Text.Json.JsonException) { unreadable[path] = FirstLine(ex.Message); }
+                job.StagePercent = Interlocked.Increment(ref probed) * 100.0 / Math.Max(1, paths.Count);
+                ctx.Changed(job);
+            });
+            var misfit = await CheckCuesAsync(job, live, probes, ctx, ct);
+            foreach (var t in live)
+            {
+                if (misfit.Contains(t)) continue;   // the sheet does not fit its file: said by CheckCuesAsync
+                if (probes.TryGetValue(t.Source, out var src))
                 {
-                    var src = await MusicProbe.ProbeAsync(ctx.Tools.Ffprobe, t.Source, c);
+                    if (t.Cue is { } cue) src = src.ForCue(cue);
                     sources[t] = src;
                     t.Summary = src.Summary;
                     t.DurationSeconds = src.Duration.TotalSeconds;
                 }
-                catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Text.Json.JsonException)
+                else if (!t.IsFinished)
                 {
-                    if (!t.IsFinished) { t.Status = MusicTrackStatus.Error; t.Message = L.T("Not readable: {0}", FirstLine(ex.Message)); }
+                    t.Status = MusicTrackStatus.Error;
+                    t.Message = L.T("Not readable: {0}", unreadable.GetValueOrDefault(t.Source) ?? t.Source);
                 }
-                job.StagePercent = Interlocked.Increment(ref probed) * 100.0 / music.Tracks.Count;
-                ctx.Changed(job);
-            });
+            }
 
             // ------------------------------------------------------------ plan
             var outputRoot = music.OutputRoot ??= MusicPlanner.OutputRoot(music, ctx.Settings.OutputDirectory);
@@ -109,6 +123,7 @@ public static class MusicRunner
             {
                 var (t, plan) = (kv.Key, kv.Value);
                 if (t.IsFinished && t.Output is { } done && File.Exists(done)) return;
+                if (t.Cue?.Problem is not null) return;
                 try
                 {
                     await ConvertTrackAsync(job, t, sources[t], plan, s, workDir, ctx, Update, c);
@@ -225,7 +240,7 @@ public static class MusicRunner
             {
                 t.Message = L.T("Checking the samples…");
                 update();
-                var a = await PcmHashAsync(ctx.Tools.Ffmpeg, src.Path, src.AudioIndex, pcm, ct);
+                var a = await PcmHashAsync(ctx.Tools.Ffmpeg, src.Path, src.AudioIndex, pcm, ct, src.Segment?.Filter);
                 var b = await PcmHashAsync(ctx.Tools.Ffmpeg, temp, null, pcm, ct);
                 if (a is null || b is null || a != b)
                     throw new InvalidOperationException(L.T("The output's samples differ from the source's: not kept."));
@@ -235,13 +250,70 @@ public static class MusicRunner
             t.Output = output;
             t.Percent = 100;
             t.Status = warning is null ? MusicTrackStatus.Done : MusicTrackStatus.Warning;
-            t.Message = warning;
+            t.Message = warning ?? t.Cue?.Note;
         }
         finally
         {
             try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
+
+    // ---------------------------------------------------------------- CUE sheets
+
+    /// <summary>
+    /// Every image a CUE sheet cuts must be longer than the sheet's last track start. When it is not (the sheet was
+    /// matched to the wrong file by name), the folder's other audio files are measured and the one that fits is taken;
+    /// when none does, the sheet's tracks are marked and the image is left untouched, rather than cut in wrong places.
+    /// </summary>
+    private static async Task<HashSet<MusicTrack>> CheckCuesAsync(QueueJob job, List<MusicTrack> live, ConcurrentDictionary<string, MusicSource> probes,
+        RunnerContext ctx, CancellationToken ct)
+    {
+        var misfit = new HashSet<MusicTrack>();
+        var bySheet = live.Where(t => t.Cue is { Problem: null }).GroupBy(t => t.Cue!.Sheet).ToList();
+        foreach (var sheet in bySheet)
+        {
+            var sheetTracks = sheet.ToList();
+            bool singleFile = sheetTracks.Select(t => t.Cue!.FileName).Distinct().Count() == 1;
+            foreach (var group in sheetTracks.GroupBy(t => t.Source).ToList())
+            {
+                var cue = group.First().Cue!;
+                if (!probes.TryGetValue(group.Key, out var p) || p.SampleRate <= 0) continue;   // unreadable: said per track
+                if (Covers(p, cue)) continue;
+                string? replacement = null;
+                if (!cue.Embedded)
+                {
+                    var used = live.Where(t => !group.Contains(t)).Select(t => t.Source).ToHashSet(StringComparer.Ordinal);
+                    var candidates = CueAlbum.AudioIn(Path.GetDirectoryName(cue.Sheet)!).Where(f => f != group.Key && !used.Contains(f)).ToList();
+                    foreach (var f in candidates.Where(f => !probes.ContainsKey(f)))
+                    {
+                        try { probes[f] = await MusicProbe.ProbeAsync(ctx.Tools.Ffprobe, f, ct); }
+                        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Text.Json.JsonException) { }
+                    }
+                    (int, long)? Length(string f) => probes.TryGetValue(f, out var q) && q.SampleRate > 0 ? (q.SampleRate, (long)(q.Duration.TotalSeconds * q.SampleRate)) : null;
+                    var taken = new HashSet<string>(used, StringComparer.Ordinal) { group.Key };
+                    var (path, _, _) = CueAlbum.Resolve(cue.Sheet, cue.FileName ?? Path.GetFileName(group.Key), cue.LastStart, cue.PositionsPerSecond,
+                        candidates, taken, singleFile, Length);
+                    if (path is not null && probes.TryGetValue(path, out var q2) && Covers(q2, cue)) replacement = path;
+                }
+                if (replacement is not null)
+                {
+                    var note = L.T("The CUE sheet does not fit {0} (too short): using {1}.", Path.GetFileName(group.Key), Path.GetFileName(replacement));
+                    job.AppendLog(note);
+                    foreach (var t in group) { t.Source = replacement; t.Cue!.Note = note; }
+                    continue;
+                }
+                var problem = CueAlbum.NoMatch(Path.GetFileName(group.Key), p.Duration,
+                    TimeSpan.FromSeconds(cue.PositionsPerSecond == 0 ? (double)cue.LastStart / p.SampleRate : (double)cue.LastStart / cue.PositionsPerSecond));
+                job.AppendLog("ERROR " + Path.GetFileName(cue.Sheet) + ": " + problem);
+                foreach (var t in sheetTracks) { t.Status = MusicTrackStatus.Error; t.Message = problem; misfit.Add(t); }
+                break;
+            }
+        }
+        return misfit;
+    }
+
+    /// <summary>The file is longer than the last track start the sheet puts in it.</summary>
+    private static bool Covers(MusicSource p, MusicCue cue) => cue.Samples(cue.LastStart, p.SampleRate) < (long)Math.Round(p.Duration.TotalSeconds * p.SampleRate);
 
     // ---------------------------------------------------------------- cover art
 
@@ -340,10 +412,11 @@ public static class MusicRunner
     // ---------------------------------------------------------------- helpers
 
     /// <summary>MD5 of the decoded samples (the same PCM layout for both files, so containers and codecs don't matter).</summary>
-    public static async Task<string?> PcmHashAsync(string ffmpeg, string file, int? stream, string pcm, CancellationToken ct)
+    public static async Task<string?> PcmHashAsync(string ffmpeg, string file, int? stream, string pcm, CancellationToken ct, string? filter = null)
     {
         var r = await ProcessRunner.RunAsync(ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-i", file,
-            "-map", stream is { } i ? "0:" + i.ToString(CultureInfo.InvariantCulture) : "0:a:0", "-c:a", "pcm_" + pcm, "-f", "md5", "-"],
+            "-map", stream is { } i ? "0:" + i.ToString(CultureInfo.InvariantCulture) : "0:a:0", .. filter is null ? Array.Empty<string>() : ["-af", filter],
+            "-c:a", "pcm_" + pcm, "-f", "md5", "-"],
             timeout: TimeSpan.FromHours(1), ct: ct);
         var line = r.StdOut.Trim();
         return r.ExitCode == 0 && line.StartsWith("MD5=", StringComparison.Ordinal) ? line[4..] : null;

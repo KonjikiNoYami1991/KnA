@@ -273,6 +273,7 @@ public sealed partial class MainViewModel : ObservableObject
     private bool IsRemoteMusic(RemoteQueue remote, string p, IReadOnlyList<string> dropped, Guid? targetJob)
     {
         if (Directory.Exists(p)) return DropClassifier.Classify([p], Queue).Items is [{ Kind: DropKind.Music }];
+        if (KnA.Core.Music.CueSheet.IsCueFile(p)) return targetJob is null;
         if (targetJob is not null || MediaExtensions.IsVideo(p) || !KnA.Core.Music.MusicFormats.IsAudioFile(p)) return false;
         var name = Path.GetFileName(p);
         bool Belongs(string video) => name.StartsWith(Path.GetFileNameWithoutExtension(video), StringComparison.OrdinalIgnoreCase);

@@ -142,7 +142,7 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
   video files, and **image + CUE** with the CUE handling below (wrong extension, stale paths, encodings, HTOA,
   multi-file sheets, embedded CUE, two sheets for one rip). Smart drop: a CUE dropped alone finds its audio; an image
   dropped alone finds its CUE.
-- **Music with a CUE sheet** (asked by the user, 2026-12-03): an album often comes as one file plus a CUE (Lidarr
+- **Music with a CUE sheet** (asked by the user, 2026-12-03; **done**, see "Done" below — only Lidarr's metadata for the tags is left, with point 8): an album often comes as one file plus a CUE (Lidarr
   downloads them too) — `flac+cue`, `wav+cue`, `ape+cue`, `wv+cue`, anything+cue — and **the CUE often points to the
   wrong file**. KnA must understand it by itself and never ask the user to fix the sheet:
   - **Finding the real file** when `FILE "…"` does not exist: the same name with another extension (the CUE says
@@ -361,6 +361,22 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Audio converter, slice 2 (point 7, CUE sheets): `CueSheet` (parser, `CueText` encoding detection, `EmbeddedCue`:
+  FLAC CUESHEET comment / block, APEv2 item, FLAC / WAV lengths from the header), `CueAlbum` (finding the sheet's real
+  file, cuts, HTOA, tags, two sheets of one rip), `MusicCue` on `MusicTrack`, `MusicSource.ForCue` / `MusicSegment`
+  (`atrim=start_sample:end_sample` — FFmpeg's filters.texi: the `_sample` options count the samples that pass — then
+  `asetpts`), lossless "copy" of a cut, the runner's ffprobe check of every image against its sheet, "CUE: …" chips on
+  desktop and web, `.cue` accepted by the drop, the file pickers and client mode's upload. Tested with the container's
+  FFmpeg 6.1.1 (FLAC / WAV / MP3 images, embedded sheet, a sheet longer than its file, Windows-1252 sheet naming a
+  `.wav`; the tracks decoded back to back equal the image) and live through the web server in Chromium. Sources:
+  FFmpeg's `doc/filters.texi` (atrim) and `libavformat/flacdec.c` (the CUESHEET block becomes chapters only, so KnA
+  reads the block itself); the FLAC CUESHEET layout as in RFC 9639 §8.7, cross-checked with flacdec.c's offsets.
+  **Not checked**: real-world broken sheets from other rippers beyond the cases written in the tests (no corpus in the
+  container), APE / TAK images (no encoder here: the APEv2 reader is tested only through the code path, not on a real
+  file), Big5 / Windows-1250 / -1253 sheets (detected by the same scoring but not in the tests), the desktop window on a
+  screen. The FLAC CUESHEET *block* is tested with a block the test writes into a real FLAC by the RFC's layout (FFmpeg
+  reads that file fine), not with one written by `metaflac` (not in the container); the CUESHEET *comment* is tested.
+
 - Audio converter, slice 1 (point 7, the basic engine): `KnA.Core.Music` (`MusicSettings`, `MusicProbe`,
   `MusicPlanner`, `MusicRunner`, `MusicLibrary`), `QueueJob.Music`, `QueueService.AddMusic` / `UpdateMusic`,
   `DropKind.Music`, `/api/music` and `/api/music/settings`, web `music.js` (dialog and per-track bars), desktop
@@ -370,8 +386,8 @@ should then know the new file.
   Chromium. **Not checked**: ffmpeg.org's documentation could not be opened from the container, so the options were
   checked with the local `ffmpeg -h encoder=/muxer=` and by trying them; whether the packaged FFmpeg builds (BtbN,
   Homebrew) have libsoxr (without it KnA uses FFmpeg's own resampler and says so); qaac / fdkaac gapless after the
-  re-mux; the desktop window only built and unit-tested, not run on a screen. Still to do in point 7: CUE sheets,
-  ReplayGain, quick destinations for audio, SACD ISO, Subsonic, autotagger, foobar2000.
+  re-mux; the desktop window only built and unit-tested, not run on a screen. Still to do in point 7: ReplayGain,
+  quick destinations for audio, SACD ISO, Subsonic, autotagger, foobar2000.
 
 - Golden Darkness theme (point 6): "GoldenDarkness" next to System / Light / Dark — desktop `App.GoldenDarkness`
   (a ThemeVariant built on Dark, its own ThemeDictionary, keyed with x:Static), web `data-theme="golden"`; black, gold

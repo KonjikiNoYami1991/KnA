@@ -67,7 +67,7 @@ public sealed record OptionsDto(
     public IReadOnlyList<OptionDto> MusicFormats { get; init; } = KnA.Core.Music.MusicFormats.All
         .Select(f => new OptionDto(f.Format.ToString(), f.Format == KnA.Core.Music.MusicFormat.Copy ? L.T("Copy") : f.Name, KnA.Core.Music.MusicFormats.Describe(f.Format))).ToList();
     /// <summary>Extensions the audio converter reads.</summary>
-    public IReadOnlyList<string> MusicExtensions { get; init; } = KnA.Core.Music.MusicFormats.InputExtensions;
+    public IReadOnlyList<string> MusicExtensions { get; init; } = [.. KnA.Core.Music.MusicFormats.InputExtensions, ".cue"];
     public IReadOnlyList<OptionDto> AudioCodecs { get; init; } = Enum.GetValues<AudioCodec>().Select(a => new OptionDto(a.ToString(), a.Display())).ToList();
     public IReadOnlyList<OptionDto> ProResProfiles { get; init; } = Enum.GetValues<ProResProfile>().Select(a => new OptionDto(a.ToString(), a.Display())).ToList();
     public IReadOnlyList<OptionDto> DnxhrProfiles { get; init; } = Enum.GetValues<DnxhrProfile>().Select(a => new OptionDto(a.ToString(), a.Display())).ToList();
@@ -266,11 +266,12 @@ public sealed record AddMusicRequest(List<string> Paths, KnA.Core.Music.MusicSet
 public sealed record UpdateMusicRequest(List<Guid> Ids, KnA.Core.Music.MusicSettings Settings);
 
 /// <summary>A music job as the queue shows it: its settings and each track's progress.</summary>
-public sealed record MusicDto(KnA.Core.Music.MusicSettings Settings, string Label, string Root, string? OutputRoot, IReadOnlyList<MusicTrackDto> Tracks, int Finished, int Failed)
+public sealed record MusicDto(KnA.Core.Music.MusicSettings Settings, string Label, string Root, string? OutputRoot, IReadOnlyList<MusicTrackDto> Tracks, int Finished, int Failed,
+    IReadOnlyList<string> Cues)
 {
     public static MusicDto? From(KnA.Core.Music.MusicJob? m) => m is null ? null : new(m.Settings, m.Settings.Label, m.Root, m.OutputRoot,
         m.Tracks.Select(t => new MusicTrackDto(t.Relative, t.Status, Math.Round(t.Percent, 1), t.Message, t.Summary, t.DurationSeconds, t.Output)).ToList(),
-        m.Finished, m.Failed);
+        m.Finished, m.Failed, m.CueSheets);
 }
 public sealed record MusicTrackDto(string Name, KnA.Core.Music.MusicTrackStatus Status, double Percent, string? Message, string? Summary, double Duration, string? Output);
 public sealed record FolderRequest(string Path);

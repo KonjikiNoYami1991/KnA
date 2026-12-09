@@ -119,6 +119,7 @@ export function musicJobHtml(j, statusText, statusClass) {
   if (state.user?.isAdmin && !state.user.authDisabled && j.owner !== state.user.id)
     chips.unshift(`<span class="chip owner" title="${esc(t("Queued by"))}">👤 ${esc(j.ownerName ?? (j.owner ? t("deleted account") : t("server")))}</span>`);
   if (m.settings.nameTemplate) chips.push(`<span class="chip">${esc(m.settings.nameTemplate)}</span>`);
+  for (const c of m.cues ?? []) chips.push(`<span class="chip">CUE: ${esc(c)}</span>`);
   const total = m.tracks.reduce((a, x) => a + (x.duration || 0), 0);
   const first = m.tracks.find(x => x.summary)?.summary;
   const done = (j.status === "Done" || j.status === "Warning") && j.outputPath;

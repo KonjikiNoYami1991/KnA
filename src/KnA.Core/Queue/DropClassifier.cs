@@ -94,7 +94,7 @@ public static class DropClassifier
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 if (videos + discs.Count == 0)
                 {
-                    int tracks = Music.MusicLibrary.Albums([p]).Sum(a => a.Files.Count);
+                    int tracks = Music.MusicLibrary.Albums([p]).Sum(a => Music.MusicLibrary.TrackCount(a.Root, a.Files));
                     items.Add(tracks > 0 ? new DropItem(p, DropKind.Music) { Tracks = tracks }
                         : new DropItem(p, DropKind.Rejected, L.T("No video files, discs or music inside.")));
                 }
@@ -109,6 +109,13 @@ public static class DropClassifier
             if (!MediaExtensions.IsVideo(p) && Music.MusicFormats.IsAudioFile(p))
             {
                 items.Add(new DropItem(p, DropKind.Music) { Tracks = 1 });
+                continue;
+            }
+            if (Music.CueSheet.IsCueFile(p) && File.Exists(p))
+            {
+                // a CUE sheet dropped alone: the album it describes, its audio found by the sheet
+                int tracks = Music.MusicLibrary.Albums([p]).Sum(a => Music.MusicLibrary.TrackCount(a.Root, a.Files));
+                items.Add(new DropItem(p, DropKind.Music) { Tracks = tracks });
                 continue;
             }
             if (!MediaExtensions.IsVideo(p))
