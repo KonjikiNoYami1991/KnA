@@ -187,7 +187,14 @@ jobs:
           path: fdk
       - name: Bundle fdkaac
         shell: bash
+        env:
+          # a release (tag, or a dispatch without test_package) must ship complete packages; a test run may go without
+          RELEASE: ${{ !inputs.test_package }}
         run: |
+          if [ ! -d fdk/out ] && [ "$RELEASE" = true ]; then
+            echo "::error::fdkaac (${{ matrix.fdk }}) missing: a release package must contain it. Re-run the failed jobs (often a macOS arm64 runner was not available)."
+            exit 1
+          fi
           if [ -d fdk/out ]; then
             # "if", not "&&": a package without the server would end the loop on a false test and fail the step (bash -e)
             for d in out/desktop out/server; do if [ -d "$d" ]; then mkdir -p "$d/tools" && cp fdk/out/* "$d/tools/"; fi; done
