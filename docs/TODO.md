@@ -184,6 +184,7 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
   - **Lossy → lossy** said plainly (quality is lost twice), and lossless → same lossless offered as "copy";
     a "transcode" that would make the file bigger for nothing is pointed out.
   - **ReplayGain / R128** computed per track and album when asked, or carried over; loudness normalisation optional.
+    **Done** (see "Done" below).
   - **Channels**: multichannel → stereo downmix with the standard coefficients when the target is stereo.
   - **Names and folders** from a template (`{albumartist}/{year} - {album}/{disc}{track} - {title}`), safe on every
     file system (FAT32 / exFAT for car sticks: forbidden characters, path lengths).
@@ -361,6 +362,21 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Audio converter, slice 3 (point 7, ReplayGain / R128): `MusicSettings.ReplayGain` (Keep / Compute / Remove),
+  `Normalize` (Off / Track / Album), `TargetLufs`; `MusicLoudness` (ebur128 `metadata=1` momentary values every 100 ms
+  gated as BS.1770-4 for tracks and albums, astats' sample peak, tags, REPLAYGAIN ⇄ R128 conversion), `Mp4Freeform`
+  (iTunes freeform atoms appended to moov/udta/meta/ilst, as FFmpeg's movenc.c writes them), `MusicLevel` given to the
+  planner (`volume=…dB`, dither, `-metadata`), the runner's "Measuring loudness" step; desktop and web controls.
+  Sources: FFmpeg's filters.texi (ebur128, astats, ametadata) and f_ebur128.c (metadata "%.3f", the 100 ms frames
+  leave out the last partial one, so the peak is taken by astats before it), libopusenc.c (header output gain 0),
+  movenc.c (custom tags dropped, freeform layout), RFC 7845 §5.2.1, rsgain's README (ReplayGain 2.0 defaults: −18 LUFS,
+  sample peak, uppercase tags, clipping protection for positive gains only). **Not checked**: hydrogenaudio's
+  ReplayGain 2.0 specification page (behind a Cloudflare check from the container: rsgain's README used instead);
+  players reading the M4A freeform atoms written by KnA (FFmpeg reads them back; foobar2000 / iTunes not tried);
+  whether a user prefers rsgain's default for Opus (REPLAYGAIN_* tags, −18 LUFS) over RFC 7845's R128 tags, which KnA
+  writes: a setting could be added. Tested with the container's FFmpeg 6.1.1 (FLAC, Opus, MP3, ALAC; the track gain
+  matches FFmpeg's own ebur128 to 0.1 LU; normalised tracks measure −18 ± 0.2 LUFS again) and the web dialog in Chromium.
+
 - Audio converter, slice 2 (point 7, CUE sheets): `CueSheet` (parser, `CueText` encoding detection, `EmbeddedCue`:
   FLAC CUESHEET comment / block, APEv2 item, FLAC / WAV lengths from the header), `CueAlbum` (finding the sheet's real
   file, cuts, HTOA, tags, two sheets of one rip), `MusicCue` on `MusicTrack`, `MusicSource.ForCue` / `MusicSegment`
@@ -386,7 +402,7 @@ should then know the new file.
   Chromium. **Not checked**: ffmpeg.org's documentation could not be opened from the container, so the options were
   checked with the local `ffmpeg -h encoder=/muxer=` and by trying them; whether the packaged FFmpeg builds (BtbN,
   Homebrew) have libsoxr (without it KnA uses FFmpeg's own resampler and says so); qaac / fdkaac gapless after the
-  re-mux; the desktop window only built and unit-tested, not run on a screen. Still to do in point 7: ReplayGain,
+  re-mux; the desktop window only built and unit-tested, not run on a screen. Still to do in point 7:
   quick destinations for audio, SACD ISO, Subsonic, autotagger, foobar2000.
 
 - Golden Darkness theme (point 6): "GoldenDarkness" next to System / Light / Dark — desktop `App.GoldenDarkness`

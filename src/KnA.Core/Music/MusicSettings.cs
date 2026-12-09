@@ -19,6 +19,22 @@ public enum MusicCover
     None,
 }
 
+/// <summary>What happens to the volume tags (ReplayGain, Opus's R128 gains).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<MusicGain>))]
+public enum MusicGain
+{
+    /// <summary>The source's tags carried over (REPLAYGAIN_* ⇄ R128_* for Opus).</summary>
+    Keep,
+    /// <summary>Measured again on the converted audio: track and album gain and peak.</summary>
+    Compute,
+    /// <summary>No volume tags in the outputs.</summary>
+    Remove,
+}
+
+/// <summary>Loudness normalisation: the audio itself turned up or down.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<MusicNormalize>))]
+public enum MusicNormalize { Off, Track, Album }
+
 /// <summary>
 /// The settings of a music job (point 7 of docs/TODO.md): the output format and its quality, the limits of sample
 /// rate / bit depth / channels (KnA resamples with dither and downmixes only when needed), cover art, names.
@@ -50,6 +66,15 @@ public sealed record MusicSettings
 
     public MusicCover Cover { get; init; } = MusicCover.Auto;
 
+    /// <summary>Volume tags: carried over, computed (ReplayGain 2.0; R128 gains for Opus) or removed.</summary>
+    public MusicGain ReplayGain { get; init; } = MusicGain.Keep;
+
+    /// <summary>Loudness normalisation of the audio (not with Copy, which keeps the audio as it is).</summary>
+    public MusicNormalize Normalize { get; init; } = MusicNormalize.Off;
+
+    /// <summary>The loudness normalisation aims at, in LUFS (−18 ReplayGain, −14 Spotify / YouTube, −16 Apple Music, −23 EBU R128).</summary>
+    public double TargetLufs { get; init; } = -18;
+
     /// <summary>
     /// Names and folders of the outputs, relative to the output folder, e.g.
     /// <c>{albumartist}/{year} - {album}/{disc}{track} - {title}</c>; empty = the source's folders and names.
@@ -78,7 +103,10 @@ public sealed record MusicSettings
         MusicFormat.Vorbis => $"Vorbis q{VorbisQuality.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}",
         MusicFormat.Copy => L.T("Copy"),
         _ => MusicFormats.Name(Format),
-    } + (MaxSampleRate > 0 || MaxBitDepth > 0 ? " · " + Limits() : "") + (Channels is 1 or 2 ? " · " + (Channels == 1 ? "mono" : "stereo") : "");
+    } + (MaxSampleRate > 0 || MaxBitDepth > 0 ? " · " + Limits() : "") + (Channels is 1 or 2 ? " · " + (Channels == 1 ? "mono" : "stereo") : "")
+      + (ReplayGain == MusicGain.Compute ? " · ReplayGain" : "")
+      + (Normalize != MusicNormalize.Off && Format != MusicFormat.Copy
+          ? " · " + TargetLufs.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " LUFS" : "");
 
     private string Limits() =>
         (MaxBitDepth > 0 ? MaxBitDepth + "-bit" : "") + (MaxBitDepth > 0 && MaxSampleRate > 0 ? "/" : "")

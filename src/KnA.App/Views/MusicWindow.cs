@@ -28,7 +28,8 @@ public sealed class MusicWindow : Window
     private MusicSettings _s;
     private readonly ContentControl _quality = new();
     private readonly TextBlock _formatHelp = Ui.Muted("");
-    private readonly ComboBox _rate, _bits, _channels;
+    private readonly ComboBox _rate, _bits, _channels, _target;
+    private readonly Control _targetField;
     private readonly CheckBox _verify;
     private readonly TextBox _template, _out;
 
@@ -53,6 +54,21 @@ public sealed class MusicWindow : Window
         {
             (MusicCover.Auto, L.T("Embedded, or the folder's picture")), (MusicCover.Embedded, L.T("Only the embedded one")), (MusicCover.None, L.T("None")),
         }, _s.Cover, v => _s = _s with { Cover = v });
+        var gain = Ui.Combo(new (MusicGain, string)[]
+        {
+            (MusicGain.Keep, L.T("Keep the source's tags")), (MusicGain.Compute, L.T("Compute ReplayGain (track and album)")),
+            (MusicGain.Remove, L.T("Remove them")),
+        }, _s.ReplayGain, v => _s = _s with { ReplayGain = v });
+        var normalize = Ui.Combo(new (MusicNormalize, string)[]
+        {
+            (MusicNormalize.Off, L.T("No: the audio stays as it is")), (MusicNormalize.Track, L.T("Every track to the same loudness")),
+            (MusicNormalize.Album, L.T("Every album to the same loudness (keeps the differences between its tracks)")),
+        }, _s.Normalize, v => { _s = _s with { Normalize = v }; ShowFields(); });
+        _target = Ui.Combo(new (double, string)[]
+        {
+            (-14, L.T("−14 LUFS (Spotify, YouTube)")), (-16, L.T("−16 LUFS (Apple Music)")), (-18, L.T("−18 LUFS (ReplayGain)")), (-23, L.T("−23 LUFS (EBU R128)")),
+        }, _s.TargetLufs, v => _s = _s with { TargetLufs = v });
+        _targetField = Ui.Field("Target loudness", _target);
         _template = Ui.Text(_s.NameTemplate, v => _s = _s with { NameTemplate = string.IsNullOrWhiteSpace(v) ? null : v.Trim() },
             L.T("Keep the source's folders and names"), mono: true);
         var pick = Ui.Combo(Templates.Select(t => (t, t.Length == 0 ? L.T("Keep the source's folders and names") : t)),
@@ -76,6 +92,8 @@ public sealed class MusicWindow : Window
         body.Children.Add(Ui.Columns(formatField, _quality));
         body.Children.Add(Ui.Columns(Ui.Field("Highest sample rate", _rate), Ui.Field("Highest bit depth", _bits)));
         body.Children.Add(Ui.Columns(Ui.Field("Channels", _channels), Ui.Field("Cover art", cover)));
+        body.Children.Add(Ui.Columns(Ui.Field("Volume tags (ReplayGain)", gain), Ui.Field("Normalise the volume", normalize)));
+        body.Children.Add(_targetField);
         var tplRow = new DockPanel();
         DockPanel.SetDock(pick, Dock.Right);
         pick.Margin = new Thickness(8, 0, 0, 0);
@@ -150,6 +168,7 @@ public sealed class MusicWindow : Window
         _bits.IsEnabled = lossless;
         _rate.IsEnabled = _channels.IsEnabled = f != MusicFormat.Copy;
         _verify.IsVisible = lossless;
+        if (_targetField is not null) _targetField.IsVisible = _s.Normalize != MusicNormalize.Off && f != MusicFormat.Copy;
         Control? q = null;
         switch (f)
         {

@@ -12,7 +12,7 @@ const TEMPLATES = [
 
 /** The settings of new music jobs: the account's own, or the server's. */
 export const musicDefaults = () => ({ format: "Flac", flacLevel: 8, kbps: 0, mp3Vbr: 0, vorbisQuality: 6, maxSampleRate: 0, maxBitDepth: 0,
-  channels: 0, cover: "Auto", nameTemplate: null, outputFolder: null, verify: true, parallel: 0, overwrite: false, ...(state.settings?.music ?? {}) });
+  channels: 0, cover: "Auto", replayGain: "Keep", normalize: "Off", targetLufs: -18, nameTemplate: null, outputFolder: null, verify: true, parallel: 0, overwrite: false, ...(state.settings?.music ?? {}) });
 
 const selectedMusic = () => [...state.selected].map(id => state.jobs.get(id)).filter(j => j?.music);
 let targets = [];
@@ -32,6 +32,17 @@ function fill(s) {
   fillSelect($("#mu-cover"), [
     { value: "Auto", label: t("Embedded, or the folder's picture") }, { value: "Embedded", label: t("Only the embedded one") }, { value: "None", label: t("None") },
   ], s.cover ?? "Auto");
+  fillSelect($("#mu-gain"), [
+    { value: "Keep", label: t("Keep the source's tags") }, { value: "Compute", label: t("Compute ReplayGain (track and album)") }, { value: "Remove", label: t("Remove them") },
+  ], s.replayGain ?? "Keep");
+  fillSelect($("#mu-norm"), [
+    { value: "Off", label: t("No: the audio stays as it is") }, { value: "Track", label: t("Every track to the same loudness") },
+    { value: "Album", label: t("Every album to the same loudness (keeps the differences between its tracks)") },
+  ], s.normalize ?? "Off");
+  fillSelect($("#mu-lufs"), [
+    { value: "-14", label: t("−14 LUFS (Spotify, YouTube)") }, { value: "-16", label: t("−16 LUFS (Apple Music)") },
+    { value: "-18", label: t("−18 LUFS (ReplayGain)") }, { value: "-23", label: t("−23 LUFS (EBU R128)") },
+  ], String(s.targetLufs ?? -18));
   fillSelect($("#mu-template-pick"), TEMPLATES.map(v => ({ value: v, label: v || t("Keep the source's folders and names") })), TEMPLATES.includes(s.nameTemplate ?? "") ? s.nameTemplate ?? "" : "");
   $("#mu-flac").value = s.flacLevel ?? 8;
   $("#mu-kbps").value = s.kbps || "";
@@ -57,6 +68,7 @@ function showFields() {
   $("#mu-bits").disabled = !lossless;
   for (const id of ["#mu-rate", "#mu-ch"]) $(id).disabled = f === "Copy";
   $("#mu-verify").closest("label").hidden = !lossless;
+  $("#mu-q-lufs").hidden = $("#mu-norm").value === "Off" || f === "Copy";
 }
 
 function read() {
@@ -65,6 +77,7 @@ function read() {
     format: f, flacLevel: +$("#mu-flac").value || 0, kbps: +$("#mu-kbps").value || 0,
     mp3Vbr: mp3 === "cbr" ? null : +mp3.slice(1), vorbisQuality: +$("#mu-vorbis").value || 6,
     maxSampleRate: +$("#mu-rate").value, maxBitDepth: +$("#mu-bits").value, channels: +$("#mu-ch").value, cover: $("#mu-cover").value,
+    replayGain: $("#mu-gain").value, normalize: $("#mu-norm").value, targetLufs: +$("#mu-lufs").value,
     nameTemplate: $("#mu-template").value.trim() || null, outputFolder: $("#mu-out").value.trim() || null,
     verify: $("#mu-verify").checked, parallel: 0, overwrite: $("#mu-overwrite").checked,
   };
@@ -83,6 +96,7 @@ export function openMusic(ids = null) {
 
 $("#mu-format").onchange = showFields;
 $("#mu-mp3").onchange = showFields;
+$("#mu-norm").onchange = showFields;
 $("#mu-template-pick").onchange = () => { $("#mu-template").value = $("#mu-template-pick").value; };
 $("#mu-out-pick").onclick = guard(async () => {
   const picked = await openExplorer({ mode: "pick", pick: "folder", title: t("Output folder"), label: t("Choose this folder"), needWritable: true });

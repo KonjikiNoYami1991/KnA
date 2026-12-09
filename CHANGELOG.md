@@ -25,6 +25,20 @@
   uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
   uploaded album once it is home.
 
+**Audio converter: ReplayGain and loudness normalisation** (desktop and web)
+- **Volume tags**: kept from the source (default), **computed**, or removed. Computed = ReplayGain 2.0 (−18 LUFS,
+  sample peak, uppercase `REPLAYGAIN_TRACK/ALBUM_GAIN/PEAK`, clipping protection for positive gains as rsgain does),
+  measured on each track as it will be encoded (its CUE cut, its downmix) with FFmpeg's ebur128; the **album gain is
+  gated over all its tracks' blocks** (BS.1770), not averaged from the tracks. Albums: tracks with the same album tag.
+- **Opus** gets RFC 7845's `R128_TRACK_GAIN` / `R128_ALBUM_GAIN` (Q7.8, −23 LUFS) and no `REPLAYGAIN_*`; carried-over
+  tags are converted both ways (−5 dB between the two references).
+- **M4A (ALAC / AAC)**: FFmpeg's MP4 muxer drops tags it does not know, so KnA writes the iTunes freeform atoms
+  (`----:com.apple.iTunes:REPLAYGAIN_…`) itself; carried-over tags now reach M4A outputs too. MP3 / AIFF get them as
+  ID3v2 `TXXX`, FLAC / Vorbis / WavPack as comments / APE items; WAV holds none (said).
+- **Normalisation** (optional): every track, or every album (the differences between its tracks kept), turned up or
+  down to −14 / −16 / −18 / −23 LUFS, never past the room its peaks leave (full scale for lossless, −1 dBFS for lossy);
+  then dithered to the output's bits; the tags say what is left. Copy is never normalised.
+
 **Audio converter: CUE sheets** (desktop and web)
 - **Image + CUE cut into tracks by itself** (`flac`, `wav`, `ape`, `wv`, `tak`, `mp3`… + `.cue`), **sample-exact**: every
   sample of the image ends up in exactly one track (checked in the tests by decoding them back to back), pregaps
@@ -489,6 +503,21 @@
 - **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
   altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
   server cancella l'album caricato quando è tornato a casa.
+
+**Convertitore audio: ReplayGain e normalizzazione del volume** (desktop e web)
+- **Tag del volume**: tenuti dalla sorgente (predefinito), **calcolati** o tolti. Calcolati = ReplayGain 2.0 (−18 LUFS,
+  picco a campione, `REPLAYGAIN_TRACK/ALBUM_GAIN/PEAK` maiuscoli, protezione dal clipping per i guadagni positivi come fa
+  rsgain), misurati su ogni traccia così come verrà codificata (il suo taglio CUE, il suo downmix) con l'ebur128 di
+  FFmpeg; il **guadagno dell'album è calcolato sui blocchi di tutte le sue tracce** (BS.1770), non come media delle
+  tracce. Album: le tracce con lo stesso tag album.
+- **Opus** riceve `R128_TRACK_GAIN` / `R128_ALBUM_GAIN` della RFC 7845 (Q7.8, −23 LUFS) e nessun `REPLAYGAIN_*`; i tag
+  ripresi dalla sorgente vengono convertiti nei due sensi (−5 dB tra i due riferimenti).
+- **M4A (ALAC / AAC)**: il muxer MP4 di FFmpeg scarta i tag che non conosce, quindi KnA scrive da sé gli atomi freeform
+  di iTunes (`----:com.apple.iTunes:REPLAYGAIN_…`); ora anche i tag ripresi dalla sorgente arrivano negli M4A. MP3 /
+  AIFF li ricevono come `TXXX` ID3v2, FLAC / Vorbis / WavPack come commenti / voci APE; il WAV non ne ha (detto).
+- **Normalizzazione** (facoltativa): ogni traccia, oppure ogni album (tenendo le differenze tra le sue tracce), alzata
+  o abbassata a −14 / −16 / −18 / −23 LUFS, mai oltre lo spazio lasciato dai picchi (fondo scala per il lossless,
+  −1 dBFS per il lossy); poi dither ai bit di uscita; i tag dicono quanto resta. Copia non viene mai normalizzata.
 
 **Convertitore audio: fogli CUE** (desktop e web)
 - **Immagine + CUE divisa in tracce da sola** (`flac`, `wav`, `ape`, `wv`, `tak`, `mp3`… + `.cue`), **esatta al
