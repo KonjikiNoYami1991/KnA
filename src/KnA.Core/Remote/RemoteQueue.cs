@@ -505,7 +505,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                     var dir = Path.GetDirectoryName(rel);
                     if (!done.TryGetValue(f, out var path))
                         done[f] = path = await _client.UploadFileAsync(f, _life.Token, string.IsNullOrEmpty(dir) ? albumDir : Join([albumDir, .. dir.Split(Path.DirectorySeparatorChar)]));
-                    if (Music.MusicFormats.IsAudioFile(f))
+                    if (Music.MusicFormats.IsAudioFile(f) || Music.CueSheet.IsCueFile(f))
                     {
                         serverPaths.Add(path);
                         if (music.Tracks.FirstOrDefault(t => t.Source == f) is { } t) { t.Percent = 0; t.Message = L.T("Uploaded"); }

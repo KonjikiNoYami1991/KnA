@@ -122,6 +122,7 @@ public sealed partial class JobViewModel(QueueJob job, MainViewModel owner) : Ob
     {
         var chips = new List<Chip> { new("♪ " + m.Settings.Label, "hw"), new(KnA.Core.Localization.L.T("{0} tracks", m.Tracks.Count)) };
         if (!string.IsNullOrWhiteSpace(m.Settings.NameTemplate)) chips.Add(new(m.Settings.NameTemplate!));
+        foreach (var cue in m.CueSheets) chips.Add(new("CUE: " + cue));
         return chips;
     }
 

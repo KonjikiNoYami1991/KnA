@@ -338,7 +338,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
             {
                 var waiting = _jobs.FirstOrDefault(j => j.Music is { } m && j.Status is JobStatus.Ready or JobStatus.Running or JobStatus.Paused
                                                         && m.Root == root && j.Owner == owner);
-                var fresh = waiting is null ? files : files.Where(f => waiting.Music!.Tracks.All(t => t.Source != f)).ToList();
+                var fresh = waiting is null ? files : files.Where(f => waiting.Music!.Tracks.All(t => t.Source != f && t.Cue?.Sheet != f)).ToList();
                 if (fresh.Count == 0) continue;
                 var job = new QueueJob { SourcePath = root, Music = Music.MusicLibrary.Create(root, fresh, settings), Owner = owner, ForClient = forClient };
                 _jobs.Add(job);

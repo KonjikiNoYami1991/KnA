@@ -27,6 +27,34 @@ public sealed record MusicSource
     /// <summary>The tags are on the audio track rather than the file (Ogg, Opus).</summary>
     public bool StreamTags { get; init; }
 
+    /// <summary>The part of the file this track is (a track of a CUE sheet); null for the whole file.</summary>
+    public MusicSegment? Segment { get; init; }
+
+    /// <summary>Tags of an image that are about the whole file or its own track 1, not about each track cut from it.</summary>
+    private static readonly string[] ImageOnlyTags = ["title", "track", "tracknumber", "tracktotal", "totaltracks", "cuesheet", "isrc", "log", "eac log",
+        "lyrics", "unsyncedlyrics", "replaygain_track_gain", "replaygain_track_peak", "encoder", "itunsmpb", "itunnorm", "musicbrainz_trackid",
+        "musicbrainz_releasetrackid", "acoustid_id", "acoustid_fingerprint", "length"];
+
+    /// <summary>
+    /// This file as one track of its CUE sheet: the samples between the track's start and the next one's, and the
+    /// sheet's tags over the image's (album-wide ones such as the label or the MusicBrainz album are kept).
+    /// </summary>
+    public MusicSource ForCue(MusicCue cue)
+    {
+        long start = cue.Samples(cue.Start, SampleRate);
+        long? end = cue.End is { } e ? cue.Samples(e, SampleRate) : null;
+        long total = (long)Math.Round(Duration.TotalSeconds * SampleRate);
+        var tags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in Tags) if (!ImageOnlyTags.Contains(k, StringComparer.OrdinalIgnoreCase)) tags[k] = v;
+        foreach (var (k, v) in cue.Tags) tags[k] = v;
+        long length = Math.Max(0, (end ?? total) - start);
+        return this with
+        {
+            Tags = tags, StreamTags = false, Segment = new MusicSegment(start, end, tags),
+            Duration = SampleRate > 0 ? TimeSpan.FromSeconds((double)length / SampleRate) : Duration,
+        };
+    }
+
     public bool IsFloat => SampleFormat.StartsWith("flt", StringComparison.Ordinal) || SampleFormat.StartsWith("dbl", StringComparison.Ordinal);
 
     public bool IsLossless => Codec.StartsWith("pcm_", StringComparison.Ordinal) || MusicProbe.LosslessCodec(Codec);
@@ -42,6 +70,14 @@ public sealed record MusicSource
     public string Summary =>
         $"{Codec} {(SampleRate / 1000.0).ToString("0.#", CultureInfo.InvariantCulture)} kHz"
         + (Bits > 0 ? $" {Bits}-bit" : "") + $" {Channels}ch";
+}
+
+/// <summary>Samples [<paramref name="Start"/>, <paramref name="End"/>) of the file (End null: to its end), and the tags the track gets.</summary>
+public sealed record MusicSegment(long Start, long? End, IReadOnlyDictionary<string, string> Tags)
+{
+    /// <summary>FFmpeg's filter that keeps exactly these samples (atrim counts the samples that pass, FFmpeg's filters.texi).</summary>
+    public string Filter => "atrim=start_sample=" + Start.ToString(CultureInfo.InvariantCulture)
+                            + (End is { } e ? ":end_sample=" + e.ToString(CultureInfo.InvariantCulture) : "") + ",asetpts=N/SR/TB";
 }
 
 public static class MusicProbe

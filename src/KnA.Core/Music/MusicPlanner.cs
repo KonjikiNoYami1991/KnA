@@ -59,12 +59,57 @@ public static class MusicPlanner
         return s.Format == MusicFormat.Mp3 ? Math.Min(320, scaled) : scaled;
     }
 
-    public static MusicTrackPlan Plan(MusicSource src, MusicSettings s, string output, MusicEnvironment env, string? folderCover = null)
+    public static MusicTrackPlan Plan(MusicSource src, MusicSettings s, string output, MusicEnvironment env, string? folderCover = null) =>
+        Plan(src, s, output, env, folderCover, false);
+
+    /// <summary>
+    /// "Copy" of a track cut from an image (CUE): what the cut track is written as. Lossless sources keep every sample:
+    /// PCM stays PCM (WAV, or AIFF for big-endian), FLAC / WavPack / ALAC are written again in their own format (a cut
+    /// falls inside a compressed frame, so the frames are rebuilt), formats FFmpeg cannot write (APE, TAK, OptimFROG…)
+    /// become FLAC. Null for lossy sources, which are cut without re-encoding at the nearest frame.
+    /// </summary>
+    public static MusicFormat? CueCopyFormat(MusicSource src)
+    {
+        if (!src.IsLossless) return null;
+        if (src.IsDsd) return MusicFormat.Flac;
+        if (src.Codec.StartsWith("pcm_", StringComparison.Ordinal)) return src.Codec.EndsWith("be", StringComparison.Ordinal) ? MusicFormat.Aiff : MusicFormat.Wav;
+        return src.Codec switch { "flac" => MusicFormat.Flac, "wavpack" => MusicFormat.WavPack, "alac" => MusicFormat.Alac, _ => MusicFormat.Flac };
+    }
+
+    private static MusicTrackPlan Plan(MusicSource src, MusicSettings s, string output, MusicEnvironment env, string? folderCover, bool exact)
     {
         var info = MusicFormats.Of(s.Format);
         var notes = new List<string>();
         var warnings = new List<string>();
         var args = new List<string> { "-hide_banner", "-nostdin", "-v", "error", "-y", "-i", src.Path };
+
+        if (s.Format == MusicFormat.Copy && src.Segment is { } seg)
+        {
+            if (CueCopyFormat(src) is { } as_)
+            {
+                var plan = Plan(src, s with { Format = as_, MaxSampleRate = 0, MaxBitDepth = 0, Channels = 0 }, output, env, folderCover, !src.IsDsd);
+                var more = new List<string>();
+                if (src.Codec is not ("flac" or "wavpack" or "alac") && !src.Codec.StartsWith("pcm_", StringComparison.Ordinal) && !src.IsDsd)
+                    more.Add(L.T("{0} cannot be written by FFmpeg: the tracks are cut into FLAC, still lossless.", src.Codec.ToUpperInvariant()));
+                return plan with { Notes = [.. more, .. plan.Notes] };
+            }
+            // lossy: cut without re-encoding, at the packet nearest the sheet's position
+            int rateIn = Math.Max(1, src.SampleRate);
+            args = ["-hide_banner", "-nostdin", "-v", "error", "-y", "-ss", Sec(seg.Start, rateIn)];
+            if (seg.End is { } e) args.AddRange(["-to", Sec(e, rateIn)]);
+            args.AddRange(["-i", src.Path]);
+            bool pic = src.PictureIndex is not null && s.Cover != MusicCover.None;
+            if (pic) args.AddRange(["-i", src.Path]);   // the cover read from the start (the cut input starts after it)
+            args.AddRange(["-map", "0:" + src.AudioIndex.ToString(CultureInfo.InvariantCulture)]);
+            if (pic) args.AddRange(["-map", "1:" + src.PictureIndex!.Value.ToString(CultureInfo.InvariantCulture), "-disposition:v:0", "attached_pic"]);
+            args.AddRange(MetadataArgs(src, 0, -1));
+            args.AddRange(["-c", "copy"]);
+            notes.Add(L.T("A lossy image ({0}) cannot be cut to the sample without encoding it again: the tracks are cut at the nearest frame (a few hundredths of a second).", src.Codec.ToUpperInvariant()));
+            return new MusicTrackPlan
+            {
+                Output = output, Args = args, Muxer = CopyMuxer(src, output), SampleRate = src.SampleRate, Bits = src.Bits, Channels = src.Channels, Notes = notes,
+            };
+        }
 
         if (s.Format == MusicFormat.Copy)
         {
@@ -99,7 +144,8 @@ public static class MusicPlanner
             bits = Math.Min(srcBits, info.MaxBits);
             if (s.MaxBitDepth is 16 or 24) bits = Math.Min(bits, s.MaxBitDepth);
             reduceBits = src.Bits > bits || src.IsFloat || src.IsDsd || !src.IsLossless;
-            if (src.Bits > bits && !src.IsDsd) notes.Add(L.T("{0}-bit lowered to {1}-bit with dither.", src.Bits, bits));
+            if (exact && src.Codec.StartsWith("pcm_", StringComparison.Ordinal)) { reduceBits = false; bits = src.Bits; }   // PCM kept as it is
+            if (reduceBits && src.Bits > bits && !src.IsDsd) notes.Add(L.T("{0}-bit lowered to {1}-bit with dither.", src.Bits, bits));
         }
         bool resample = rate != src.SampleRate;
         if (resample) notes.Add(L.T("Resampled from {0} to {1} kHz{2}.", Khz(src.SampleRate), Khz(rate), env.Soxr ? " (SoX)" : ""));
@@ -120,14 +166,18 @@ public static class MusicPlanner
 
         // ---- filters: resampling, dither, downmix
         var filterArgs = new List<string>();
+        var filters = new List<string>();
+        // a CUE track: exactly its samples of the image, decoded from the start (sample-exact, whatever the format)
+        if (src.Segment is { } segment) filters.Add(segment.Filter);
         if (resample || reduceBits)
         {
             var sb = new StringBuilder("aresample=").Append(rate.ToString(CultureInfo.InvariantCulture));
             if (env.Soxr) sb.Append(":resampler=soxr:precision=28");
             if (info.Lossless && bits == 16) sb.Append(":osf=s16:dither_method=triangular");
             else if (info.Lossless) sb.Append(":osf=s32");
-            filterArgs.AddRange(["-af", sb.ToString()]);
+            filters.Add(sb.ToString());
         }
+        if (filters.Count > 0) filterArgs.AddRange(["-af", string.Join(",", filters)]);
         if (channels != src.Channels) filterArgs.AddRange(["-ac", channels.ToString(CultureInfo.InvariantCulture)]);
         if (rate != src.SampleRate || src.IsDsd) filterArgs.AddRange(["-ar", rate.ToString(CultureInfo.InvariantCulture)]);
 
@@ -187,11 +237,11 @@ public static class MusicPlanner
                 muxer = "ipod";
                 break;
             case MusicFormat.Wav:
-                args.AddRange(["-c:a", bits == 16 ? "pcm_s16le" : "pcm_s24le", "-rf64", "auto"]);
+                args.AddRange(["-c:a", exact && src.Codec.StartsWith("pcm_", StringComparison.Ordinal) ? src.Codec : bits == 16 ? "pcm_s16le" : "pcm_s24le", "-rf64", "auto"]);
                 muxer = "wav";
                 break;
             case MusicFormat.Aiff:
-                args.AddRange(["-c:a", bits == 16 ? "pcm_s16be" : "pcm_s24be", "-write_id3v2", "1"]);
+                args.AddRange(["-c:a", exact && src.Codec.StartsWith("pcm_", StringComparison.Ordinal) ? src.Codec : bits == 16 ? "pcm_s16be" : "pcm_s24be", "-write_id3v2", "1"]);
                 muxer = "aiff";
                 break;
             case MusicFormat.WavPack:
@@ -244,7 +294,19 @@ public static class MusicPlanner
     {
         var i = srcInput.ToString(CultureInfo.InvariantCulture);
         yield return "-map_metadata";
-        yield return src.StreamTags ? i + ":s:a:0" : i;
+        if (src.Segment is { } seg)
+        {
+            // a CUE track: the sheet's tags (over the image's album-wide ones), not the image's chapters
+            yield return "-1";
+            yield return "-map_chapters";
+            yield return "-1";
+            foreach (var (k, v) in seg.Tags.OrderBy(t => t.Key, StringComparer.Ordinal))
+            {
+                yield return "-metadata";
+                yield return k + "=" + v;
+            }
+        }
+        else yield return src.StreamTags ? i + ":s:a:0" : i;
         yield return "-map_metadata:s:a:0";
         yield return pictureInput >= 0 ? pictureInput.ToString(CultureInfo.InvariantCulture) + ":g" : "-1";
     }
@@ -262,10 +324,13 @@ public static class MusicPlanner
         _ => "matroska",
     };
 
+    private static string Sec(long sample, int rate) => ((double)sample / rate).ToString("0.######", CultureInfo.InvariantCulture);
+
     /// <summary>The extension of the outputs (Copy keeps the source's; containers FFmpeg can't write become Matroska audio).</summary>
-    public static string Extension(MusicSettings s, string source)
+    public static string Extension(MusicSettings s, string source, MusicSource? src = null)
     {
         if (s.Format != MusicFormat.Copy) return MusicFormats.Of(s.Format).Extension;
+        if (src?.Segment is not null && CueCopyFormat(src) is { } cut) return MusicFormats.Of(cut).Extension;
         var e = Path.GetExtension(source).ToLowerInvariant();
         return e is ".tak" or ".ofr" or ".dsf" or ".dff" or ".wma" or ".mpc" or ".shn" or ".spx" or ".rf64" or ".aifc" ? ".mka" : e;
     }
@@ -313,7 +378,7 @@ public static class MusicPlanner
     /// <summary>Where a track goes: its path below the album folder, or the name template filled with its tags.</summary>
     public static string OutputPath(MusicTrack track, MusicSource? src, MusicSettings s, string outputRoot, bool multiDisc)
     {
-        var ext = Extension(s, track.Source);
+        var ext = Extension(s, track.Source, src);
         if (string.IsNullOrWhiteSpace(s.NameTemplate) || src is null)
         {
             var rel = track.Relative;
