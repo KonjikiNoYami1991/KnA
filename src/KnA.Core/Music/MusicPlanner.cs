@@ -36,6 +36,11 @@ public sealed record MusicTrackPlan
     public bool OggPicture { get; init; }
     /// <summary>A picture file added as input #1 (the folder's cover), for formats with attached pictures.</summary>
     public string? CoverFile { get; init; }
+    /// <summary>
+    /// The output is the source file itself, copied byte for byte (Copy of DSD: FFmpeg writes neither DSF nor DFF);
+    /// <see cref="Args"/> is empty.
+    /// </summary>
+    public bool CopyFile { get; init; }
     /// <summary>The decoded samples of the output must equal the source's (lossless, nothing changed): PCM format compared, or null.</summary>
     public string? VerifyAs { get; init; }
     public IReadOnlyList<string> Notes { get; init; } = [];
@@ -142,6 +147,16 @@ public static class MusicPlanner
             };
         }
 
+        if (s.Format == MusicFormat.Copy && src.IsDsd && Path.GetExtension(src.Path).ToLowerInvariant() is ".dsf" or ".dff")
+        {
+            // FFmpeg reads DSF and DFF but writes neither: the file itself is the copy
+            notes.Add(L.T("DSD is kept as it is (DSF / DFF, the file copied byte for byte): its tags are not changed and no volume tags are written."));
+            return new MusicTrackPlan
+            {
+                Output = output, Args = [], Muxer = "", CopyFile = true, SampleRate = src.SampleRate, Bits = 1, Channels = src.Channels, Notes = notes,
+            };
+        }
+
         if (s.Format == MusicFormat.Copy)
         {
             if (s.MaxSampleRate > 0 || s.MaxBitDepth > 0 || s.Channels > 0)
@@ -159,8 +174,15 @@ public static class MusicPlanner
         }
 
         // ---- what the output holds
-        int rate = TargetRate(src.IsDsd && s.MaxSampleRate == 0 ? 88200 : src.SampleRate, s.MaxSampleRate, info.Rates);
-        if (src.IsDsd && info.Lossless) notes.Add(L.T("DSD is converted to PCM at {0} kHz.", (rate / 1000.0).ToString("0.#", CultureInfo.InvariantCulture)));
+        // DSD becomes PCM at 88.2 kHz (or 176.4, as set): its level is not changed (FFmpeg's decoder puts full
+        // modulation at 0 dBFS, so the SACD's 0 dB reference, 50 % modulation, lands at −6 dBFS and the louder
+        // peaks the format allows still fit); at rates above 100 kHz the Scarlet Book's 50 kHz low-pass is applied.
+        int rate = TargetRate(src.IsDsd ? (s.DsdRate == 176400 ? 176400 : 88200) : src.SampleRate, s.MaxSampleRate, info.Rates);
+        bool dsdLowPass = src.IsDsd && rate / 2 > DsdLowPassHz;
+        if (src.IsDsd)
+            notes.Add(dsdLowPass
+                ? L.T("DSD is converted to PCM at {0} kHz with the 50 kHz low-pass of the SACD standard; its level is not changed (SACD's 0 dB is −6 dBFS).", Khz(rate))
+                : L.T("DSD is converted to PCM at {0} kHz; its level is not changed (SACD's 0 dB is −6 dBFS).", Khz(rate)));
         int channels = s.Channels > 0 ? Math.Min(s.Channels, src.Channels) : src.Channels;
         if (channels > info.MaxChannels)
         {
@@ -181,7 +203,7 @@ public static class MusicPlanner
             if (reduceBits && src.Bits > bits && !src.IsDsd) notes.Add(L.T("{0}-bit lowered to {1}-bit with dither.", src.Bits, bits));
         }
         bool resample = rate != src.SampleRate;
-        if (resample) notes.Add(L.T("Resampled from {0} to {1} kHz{2}.", Khz(src.SampleRate), Khz(rate), env.Soxr ? " (SoX)" : ""));
+        if (resample && !src.IsDsd) notes.Add(L.T("Resampled from {0} to {1} kHz{2}.", Khz(src.SampleRate), Khz(rate), env.Soxr ? " (SoX)" : ""));
 
         // ---- honest warnings (the autoencoder says what can't be gained)
         if (!src.IsLossless && !info.Lossless) warnings.Add(L.T("Lossy to lossy: quality is lost a second time. A lossless source gives a better result."));
@@ -212,6 +234,8 @@ public static class MusicPlanner
         {
             var sb = new StringBuilder("aresample=").Append(rate.ToString(CultureInfo.InvariantCulture));
             if (env.Soxr) sb.Append(":resampler=soxr:precision=28");
+            // the cutoff is a fraction of the output's Nyquist frequency (FFmpeg's resampler options)
+            if (dsdLowPass) sb.Append(":cutoff=").Append((DsdLowPassHz / (rate / 2.0)).ToString("0.####", CultureInfo.InvariantCulture));
             if (info.Lossless && bits == 16) sb.Append(":osf=s16:dither_method=triangular");
             else if (info.Lossless) sb.Append(":osf=s32");
             filters.Add(sb.ToString());
@@ -349,13 +373,14 @@ public static class MusicPlanner
     {
         var i = srcInput.ToString(CultureInfo.InvariantCulture);
         yield return "-map_metadata";
-        if (src.Segment is { } seg)
+        if ((src.Segment?.Tags ?? (src.OwnTags ? src.Tags : null)) is { } tags)
         {
-            // a CUE track: the sheet's tags (over the image's album-wide ones), not the image's chapters
+            // a CUE track: the sheet's tags (over the image's album-wide ones), not the image's chapters; a SACD
+            // track: the disc's text as KnA reads it
             yield return "-1";
             yield return "-map_chapters";
             yield return "-1";
-            foreach (var (k, v) in seg.Tags.OrderBy(t => t.Key, StringComparer.Ordinal))
+            foreach (var (k, v) in tags.OrderBy(t => t.Key, StringComparer.Ordinal))
             {
                 yield return "-metadata";
                 yield return k + "=" + v;
@@ -386,8 +411,8 @@ public static class MusicPlanner
     {
         if (s.Format != MusicFormat.Copy) return MusicFormats.Of(s.Format).Extension;
         if (src?.Segment is not null && CueCopyFormat(src) is { } cut) return MusicFormats.Of(cut).Extension;
-        var e = Path.GetExtension(source).ToLowerInvariant();
-        return e is ".tak" or ".ofr" or ".dsf" or ".dff" or ".wma" or ".mpc" or ".shn" or ".spx" or ".rf64" or ".aifc" ? ".mka" : e;
+        var e = Path.GetExtension(src?.Path ?? source).ToLowerInvariant();
+        return e is ".tak" or ".ofr" or ".wma" or ".mpc" or ".shn" or ".spx" or ".rf64" or ".aifc" ? ".mka" : e;
     }
 
     /// <summary>
@@ -410,6 +435,12 @@ public static class MusicPlanner
         return best;
     }
 
+    /// <summary>
+    /// The upper edge of SACD's band: the Scarlet Book asks players for a low-pass at 50 kHz at most, falling at least
+    /// 30 dB per octave (quoted by HydrogenAudio's SACD article); FFmpeg's DSD decoder does not apply it.
+    /// </summary>
+    public const double DsdLowPassHz = 50000;
+
     private static string Khz(int hz) => (hz / 1000.0).ToString("0.#", CultureInfo.InvariantCulture);
 
     // ---------------------------------------------------------------- names and folders
@@ -425,6 +456,7 @@ public static class MusicPlanner
             : !string.IsNullOrWhiteSpace(outputDirectory) ? outputDirectory! : Path.GetDirectoryName(job.Root) ?? job.Root;
         if (!string.IsNullOrWhiteSpace(s.NameTemplate)) return baseDir;
         var name = Path.GetFileName(job.Root.TrimEnd(Path.DirectorySeparatorChar, '/'));
+        if (File.Exists(job.Root)) name = Path.GetFileNameWithoutExtension(name);   // a disc image: "Album.iso" → "Album [FLAC]"
         bool besideSource = Path.GetFullPath(baseDir).TrimEnd(Path.DirectorySeparatorChar) ==
                             Path.GetFullPath(Path.GetDirectoryName(job.Root) ?? job.Root).TrimEnd(Path.DirectorySeparatorChar);
         return Path.Combine(baseDir, besideSource ? $"{name} [{MusicFormats.Name(s.Format)}]" : name);

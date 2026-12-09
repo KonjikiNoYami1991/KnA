@@ -46,7 +46,9 @@ public static class MusicRunner
             var sources = new ConcurrentDictionary<MusicTrack, MusicSource>();
             // CUE sheets that match no file: said on their track, nothing is cut
             foreach (var t in music.Tracks.Where(t => t.Cue?.Problem is not null)) { t.Status = MusicTrackStatus.Error; t.Message = t.Cue!.Problem; }
-            var live = music.Tracks.Where(t => t.Cue?.Problem is null).ToList();
+            // SACD tracks: known from the image's table of contents, extracted by sacd_extract one by one when converted
+            ReadSacds(job, music, workDir, sources, ctx);
+            var live = music.Tracks.Where(t => t.Cue?.Problem is null && t.Sacd is null).ToList();
             var probes = new ConcurrentDictionary<string, MusicSource>(StringComparer.Ordinal);
             var unreadable = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
             var paths = live.Select(t => t.Source).Distinct().ToList();
@@ -80,7 +82,7 @@ public static class MusicRunner
             var outputRoot = music.OutputRoot ??= MusicPlanner.OutputRoot(music, ctx.Settings.OutputDirectory);
             job.OutputPath = outputRoot;
             job.AppendLog("Output: " + outputRoot);
-            CheckWritable(outputRoot, music.Tracks.Where(t => !t.IsFinished).Sum(t => SizeOf(t.Source)));
+            CheckWritable(outputRoot, music.Tracks.Where(t => !t.IsFinished).Sum(t => sources.TryGetValue(t, out var ts) && t.Sacd is not null ? DsdBytes(ts) : SizeOf(t.Source)));
             bool multiDisc = sources.Values.Select(v => MusicPlanner.Number(v.Tag("disc", "discnumber")).Number).Distinct().Count() > 1
                              || music.Tracks.Any(t => MusicLibrary.IsDiscFolder(Path.GetFileName(Path.GetDirectoryName(t.Relative) ?? "")));
             var plans = new Dictionary<MusicTrack, MusicTrackPlan>();
@@ -191,11 +193,36 @@ public static class MusicRunner
         t.Percent = 0;
         t.Message = null;
         update();
+        // a SACD track: first taken out of the image (DST decoded) as a DSF, which is then converted like any other
+        double start = 0;
+        if (t.Sacd is not null)
+        {
+            t.Message = L.T("Reading the SACD…");
+            update();
+            await ExtractSacdAsync(job, t, src, ctx, p => { t.Percent = p * 0.3; update(); }, ct);
+            start = plan.CopyFile ? 90 : 30;
+            t.Percent = start;
+            t.Message = null;
+            update();
+        }
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         var temp = Path.Combine(Path.GetDirectoryName(output)!, TempPrefix + Guid.NewGuid().ToString("N")[..12] + Path.GetExtension(output));
         var tag = Guid.NewGuid().ToString("N")[..8];
         try
         {
+            if (plan.CopyFile)
+            {
+                // DSD kept as it is: the file itself (a SACD track's extracted DSF is moved, KnA's own temporary file)
+                job.AppendLog($"{t.Relative}: {src.Path} → {output} (copied as it is)");
+                if (t.Sacd is not null) File.Move(src.Path, temp);
+                else await CopyFileAsync(src.Path, temp, p => { t.Percent = Math.Min(99, p); update(); }, ct);
+                File.Move(temp, output, overwrite: true);
+                t.Output = output;
+                t.Percent = 100;
+                t.Status = MusicTrackStatus.Done;
+                t.Message = t.Cue?.Note;
+                return;
+            }
             var args = plan.Args.ToList();
             if (plan.OggPicture)
             {
@@ -229,7 +256,8 @@ public static class MusicRunner
                 line =>
                 {
                     if (parser.Feed(line) is not { } p) return;
-                    t.Percent = plan.ExternalEncoder is null ? Math.Min(99, p.Percent) : 80 + p.Percent / 5;
+                    double pct = plan.ExternalEncoder is null ? Math.Min(99, p.Percent) : 80 + p.Percent / 5;
+                    t.Percent = start + pct * (100 - start) / 100;
                     if ((DateTime.UtcNow - last).TotalMilliseconds > 300) { last = DateTime.UtcNow; update(); }
                 },
                 line => { lock (errors) if (errors.Length < 4000) errors.AppendLine(line); }, ct);
@@ -263,6 +291,134 @@ public static class MusicRunner
         finally
         {
             try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            // the extracted DSF of a SACD track is KnA's own: gone once the track is converted (or failed)
+            if (t.Sacd is not null)
+                try { if (File.Exists(src.Path)) File.Delete(src.Path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    // ---------------------------------------------------------------- SACD
+
+    /// <summary>
+    /// The SACD tracks of the album: each image's table of contents read (area, channels, DST, times, text), each track
+    /// given a source that is the DSF sacd_extract will write into the work folder. Images that cannot be read, tracks
+    /// no longer on the disc and a missing sacd_extract are said on their tracks.
+    /// </summary>
+    private static void ReadSacds(QueueJob job, MusicJob music, string workDir, ConcurrentDictionary<MusicTrack, MusicSource> sources, RunnerContext ctx)
+    {
+        foreach (var t in music.Tracks.Where(t => t.Sacd?.Problem is not null)) { t.Status = MusicTrackStatus.Error; t.Message = t.Sacd!.Problem; }
+        var groups = music.Tracks.Where(t => t.Sacd is { Problem: null }).GroupBy(t => t.Source).ToList();
+        if (groups.Count == 0) return;
+        bool pending = groups.Any(g => g.Any(t => !t.IsFinished));
+        if (pending && ctx.Tools.SacdExtract is null)
+        {
+            foreach (var t in groups.SelectMany(g => g).Where(t => !t.IsFinished))
+            {
+                t.Status = MusicTrackStatus.Error;
+                t.Message = L.T("sacd_extract was not found: SACD images cannot be read. It comes with KnA; if it was moved, choose it in Settings → Advanced → Companion programs.");
+            }
+            return;
+        }
+        if (pending) job.AppendLog("sacd_extract: " + ctx.Tools.SacdExtract);
+        foreach (var g in groups)
+        {
+            SacdImage disc;
+            try { disc = SacdImage.Read(g.Key); }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                foreach (var t in g) { t.Status = MusicTrackStatus.Error; t.Message = ex.Message; }
+                continue;
+            }
+            var key = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(g.Key)))[..10];
+            job.AppendLog($"SACD {Path.GetFileName(g.Key)}: \"{disc.AlbumTitle ?? disc.DiscTitle}\" · "
+                          + string.Join(", ", disc.Areas.Select(a => $"{a.Kind} {a.Channels}ch {(a.Dst ? "DST" : "DSD")} {a.Tracks.Count} tracks")));
+            foreach (var n in disc.Notes) job.AppendLog("SACD: " + n);
+            foreach (var t in g)
+            {
+                var area = disc.Area(t.Sacd!.Area);
+                if (area?.Tracks.FirstOrDefault(x => x.Number == t.Sacd.Number) is not { } track)
+                {
+                    if (t.IsFinished) continue;
+                    t.Status = MusicTrackStatus.Error;
+                    t.Message = L.T("The SACD has no track {0} in its {1} area.", t.Sacd.Number, t.Sacd.Area == SacdArea.Stereo ? L.T("stereo") : L.T("multichannel"));
+                    continue;
+                }
+                var src = SacdSource(Path.Combine(workDir, "sacd-" + key, $"{(area.Kind == SacdArea.Stereo ? "2ch" : "mch")}-{track.Number:000}.dsf"), disc, area, track);
+                sources[t] = src;
+                t.Summary = $"SACD {(area.Dst ? "DST" : "DSD")}64 {area.Channels}ch";
+                t.DurationSeconds = track.Duration.TotalSeconds;
+            }
+        }
+    }
+
+    /// <summary>What ffprobe would say of the DSF sacd_extract writes: DSD64 (FFmpeg decodes it at 352.8 kHz), the disc's text as tags.</summary>
+    internal static MusicSource SacdSource(string dsf, SacdImage disc, SacdAreaInfo area, SacdTrack track) => new()
+    {
+        Path = dsf, Container = "dsf", Codec = "dsd_lsbf_planar", SampleRate = area.SampleRate / 8, Channels = area.Channels,
+        ChannelLayout = area.Channels == 2 ? "stereo" : null, Bits = 32, SampleFormat = "fltp", Duration = track.Duration,
+        Tags = disc.Tags(area, track), OwnTags = true,
+    };
+
+    /// <summary>The size of a DSD source once extracted: 1 bit per sample and channel.</summary>
+    private static long DsdBytes(MusicSource src) => (long)(src.Duration.TotalSeconds * src.SampleRate * src.Channels);
+
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> SacdLocks = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Takes the track out of its SACD image with sacd_extract (-2 / -m area, -s DSF, -c DST decoded to DSD, -t track,
+    /// as its help lists them; its default leaves out the pauses between tracks), into <see cref="MusicSource.Path"/>.
+    /// It runs in a folder of its own: sacd_extract reads a "sacd_extract.cfg" from the folder it is started in.
+    /// </summary>
+    private static async Task ExtractSacdAsync(QueueJob job, MusicTrack t, MusicSource src, RunnerContext ctx, Action<double>? progress, CancellationToken ct)
+    {
+        var gate = SacdLocks.GetOrAdd(src.Path, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (File.Exists(src.Path)) return;
+            var exe = ctx.Tools.SacdExtract
+                      ?? throw new InvalidOperationException(L.T("sacd_extract was not found: SACD images cannot be read. It comes with KnA; if it was moved, choose it in Settings → Advanced → Companion programs."));
+            var dir = src.Path + ".x";
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            var outDir = Path.Combine(dir, "out");
+            Directory.CreateDirectory(outDir);   // sacd_extract does not create the output folder itself
+            var number = t.Sacd!.Number.ToString(CultureInfo.InvariantCulture);
+            string[] args = [t.Sacd.Area == SacdArea.Multichannel ? "-m" : "-2", "-s", "-c", "-t", number, "-i", t.Source, "-y", outDir];
+            job.AppendLog($"{t.Relative}: " + new EncodePlan(args, outDir).CommandLine(exe));
+            var said = new StringBuilder();
+            void Line(string line)
+            {
+                lock (said) { if (said.Length < 4000) said.AppendLine(line); }
+                var m = System.Text.RegularExpressions.Regex.Match(line, @"Completed:\s*(\d+)%");
+                if (m.Success && progress is not null) progress(double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
+            }
+            int exit = await JobRunner.RunStreamingAsync(exe, args, dir, ctx.Processes, ctx.Settings.Priority, Line, Line, ct);
+            var file = Directory.Exists(outDir) ? Directory.EnumerateFiles(outDir, "*.dsf", SearchOption.AllDirectories).FirstOrDefault() : null;
+            if (exit != 0 || file is null || new FileInfo(file).Length == 0)
+            {
+                var tail = string.Join(" ", said.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(3));
+                job.AppendLog($"{t.Relative}: sacd_extract exit {exit}\n{said}");
+                throw new InvalidOperationException(L.T("sacd_extract could not take track {0} out of the SACD ({1}).", number, tail.Length > 0 ? tail : "exit " + exit));
+            }
+            File.Move(file, src.Path, overwrite: true);
+            try { Directory.Delete(dir, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        finally { gate.Release(); SacdLocks.TryRemove(src.Path, out _); }
+    }
+
+    /// <summary>A file copied with its progress (DSD files are big).</summary>
+    private static async Task CopyFileAsync(string from, string to, Action<double> progress, CancellationToken ct)
+    {
+        await using var input = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, true);
+        await using var output = new FileStream(to, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20, true);
+        var buffer = new byte[1 << 20];
+        long done = 0, total = Math.Max(1, input.Length);
+        int n;
+        while ((n = await input.ReadAsync(buffer, ct)) > 0)
+        {
+            await output.WriteAsync(buffer.AsMemory(0, n), ct);
+            done += n;
+            progress(done * 100.0 / total);
         }
     }
 
@@ -300,8 +456,12 @@ public static class MusicRunner
         int parallel = s.Parallel > 0 ? s.Parallel : Math.Max(1, Environment.ProcessorCount);
         await Parallel.ForEachAsync(plans, new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ct }, async (kv, c) =>
         {
-            try { measured[kv.Key] = await MusicLoudness.MeasureAsync(ctx.Tools.Ffmpeg, sources[kv.Key], kv.Value.Channels, c); }
-            catch (InvalidOperationException ex) { job.AppendLog($"Warning {kv.Key.Relative}: loudness not measured ({FirstLine(ex.Message)})."); }
+            try
+            {
+                if (kv.Key.Sacd is not null) await ExtractSacdAsync(job, kv.Key, sources[kv.Key], ctx, null, c);
+                measured[kv.Key] = await MusicLoudness.MeasureAsync(ctx.Tools.Ffmpeg, sources[kv.Key], kv.Value.Channels, c);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException) { job.AppendLog($"Warning {kv.Key.Relative}: loudness not measured ({FirstLine(ex.Message)})."); }
             job.StagePercent = Interlocked.Increment(ref done) * 100.0 / Math.Max(1, plans.Count);
             ctx.Changed(job);
         });

@@ -14,7 +14,7 @@ const TEMPLATES = [
 
 /** The settings of new music jobs: the account's own, or the server's. */
 export const musicDefaults = () => ({ format: "Flac", flacLevel: 8, kbps: 0, mp3Vbr: 0, vorbisQuality: 6, maxSampleRate: 0, maxBitDepth: 0,
-  channels: 0, cover: "Auto", coverMaxSize: 0, replayGain: "Keep", normalize: "Off", targetLufs: -18, nameTemplate: null, outputFolder: null, verify: true, parallel: 0, overwrite: false, ...(state.settings?.music ?? {}) });
+  dsdRate: 88200, sacdArea: "Stereo", channels: 0, cover: "Auto", coverMaxSize: 0, replayGain: "Keep", normalize: "Off", targetLufs: -18, nameTemplate: null, outputFolder: null, verify: true, parallel: 0, overwrite: false, ...(state.settings?.music ?? {}) });
 
 // ---------------------------------------------------------------- destinations (phone, car stereo, archive, streaming)
 let catalog = null;
@@ -52,6 +52,9 @@ function fill(s) {
   ], String(s.maxSampleRate ?? 0));
   fillSelect($("#mu-bits"), [{ value: "0", label: t("As the source") }, { value: "24", label: "24-bit" }, { value: "16", label: t("16-bit (CD)") }], String(s.maxBitDepth ?? 0));
   fillSelect($("#mu-ch"), [{ value: "0", label: t("As the source") }, { value: "2", label: t("Stereo") }, { value: "1", label: t("Mono") }], String(s.channels ?? 0));
+  fillSelect($("#mu-sacd"), [{ value: "Stereo", label: t("Stereo area") }, { value: "Multichannel", label: t("Multichannel area (5.1)") }], s.sacdArea ?? "Stereo");
+  fillSelect($("#mu-dsd"), [{ value: "88200", label: t("88.2 kHz (recommended)") }, { value: "176400", label: t("176.4 kHz (the whole band up to 50 kHz)") }],
+    String(s.dsdRate || 88200));
   fillSelect($("#mu-cover"), [
     { value: "Auto", label: t("Embedded, or the folder's picture") }, { value: "Embedded", label: t("Only the embedded one") }, { value: "None", label: t("None") },
   ], s.cover ?? "Auto");
@@ -92,7 +95,7 @@ function showFields() {
   $("#mu-kbps-help").textContent = t("Empty = KnA's default ({0} kbps); more channels get more.", $("#mu-kbps").placeholder);
   const lossless = !LOSSY.includes(f) && f !== "Copy";
   $("#mu-bits").disabled = !lossless;
-  for (const id of ["#mu-rate", "#mu-ch"]) $(id).disabled = f === "Copy";
+  for (const id of ["#mu-rate", "#mu-ch", "#mu-dsd"]) $(id).disabled = f === "Copy";
   $("#mu-verify").closest("label").hidden = !lossless;
   $("#mu-q-lufs").hidden = $("#mu-norm").value === "Off" || f === "Copy";
 }
@@ -103,6 +106,7 @@ function read() {
     format: f, flacLevel: +$("#mu-flac").value || 0, kbps: +$("#mu-kbps").value || 0,
     mp3Vbr: mp3 === "cbr" ? null : +mp3.slice(1), vorbisQuality: +$("#mu-vorbis").value || 6,
     maxSampleRate: +$("#mu-rate").value, maxBitDepth: +$("#mu-bits").value, channels: +$("#mu-ch").value, cover: $("#mu-cover").value,
+    dsdRate: +$("#mu-dsd").value, sacdArea: $("#mu-sacd").value,
     coverMaxSize: +$("#mu-coversize").value,
     replayGain: $("#mu-gain").value, normalize: $("#mu-norm").value, targetLufs: +$("#mu-lufs").value,
     nameTemplate: $("#mu-template").value.trim() || null, outputFolder: $("#mu-out").value.trim() || null,

@@ -142,6 +142,8 @@ public sealed record ToolsDto(string? Ffmpeg, string? Ffprobe, string? Scxvid, s
     public string? Qaac { get; init; }
     /// <summary>mkvmerge (Dolby Vision configuration record).</summary>
     public string? Mkvmerge { get; init; }
+    /// <summary>sacd_extract (SACD ISO images).</summary>
+    public string? SacdExtract { get; init; }
     /// <summary>The AI upscaler's Python + PyTorch is installed (not in the packages: offered with one click).</summary>
     public bool AiRuntime { get; init; }
     /// <summary>PaddleOCR engine and models installed (not in the packages: offered with one click).</summary>
@@ -302,6 +304,7 @@ public static class Mapping
     {
         Qaac = q.Tools?.Qaac,
         Mkvmerge = q.Tools?.Mkvmerge,
+        SacdExtract = q.Tools?.SacdExtract,
         AiRuntime = File.Exists(KnA.Core.Tools.ComponentManager.VenvPython(q.Store.DataDirectory)),
         PaddleOcr = KnA.Core.Ocr.PaddleOcr.Locate(q.Store.DataDirectory) is not null && KnA.Core.Ocr.PaddleOcr.ModelsInstalled(q.Store.DataDirectory),
         Rigaya = KnA.Core.Queue.JobRunner.RigayaFor(q.Tools).Keys.Select(k => k.ToString()).ToList(),

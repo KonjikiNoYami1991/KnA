@@ -27,6 +27,9 @@ public sealed record MusicSource
     /// <summary>The tags are on the audio track rather than the file (Ogg, Opus).</summary>
     public bool StreamTags { get; init; }
 
+    /// <summary>The output gets exactly <see cref="Tags"/> (a SACD track: the disc's text), not the file's own tags.</summary>
+    public bool OwnTags { get; init; }
+
     /// <summary>The part of the file this track is (a track of a CUE sheet); null for the whole file.</summary>
     public MusicSegment? Segment { get; init; }
 

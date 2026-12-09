@@ -249,10 +249,10 @@ public sealed class SettingsWindow : Window
         var tools = Ui.Muted(t is null
             ? L.T("FFmpeg not found.") + " " + L.T("Install FFmpeg from Settings → Components, or with your package manager.")
             : $"FFmpeg: {t.Ffmpeg}\nFFprobe: {t.Ffprobe}\nSCXviD: {t.Scxvid ?? L.T("not found (keyframes use FFmpeg scene detection)")}\n" +
-              $"dovi_tool: {t.DoviTool ?? "—"}\nhdr10plus_tool: {t.Hdr10PlusTool ?? "—"}\nmkvmerge: {t.Mkvmerge ?? "—"}\nvspipe (VapourSynth): {t.VsPipe ?? "—"}");
+              $"dovi_tool: {t.DoviTool ?? "—"}\nhdr10plus_tool: {t.Hdr10PlusTool ?? "—"}\nmkvmerge: {t.Mkvmerge ?? "—"}\nsacd_extract: {t.SacdExtract ?? "—"}\nvspipe (VapourSynth): {t.VsPipe ?? "—"}");
         tools.FontFamily = Ui.Mono;
         var toolGrid = new List<Control>();
-        foreach (var id in new[] { ToolIds.Ffprobe, ToolIds.Fdkaac, ToolIds.DoviTool, ToolIds.Hdr10PlusTool, ToolIds.Mkvmerge, ToolIds.VsPipe, ToolIds.Scxvid })
+        foreach (var id in new[] { ToolIds.Ffprobe, ToolIds.Fdkaac, ToolIds.DoviTool, ToolIds.Hdr10PlusTool, ToolIds.Mkvmerge, ToolIds.SacdExtract, ToolIds.VsPipe, ToolIds.Scxvid })
         {
             var box = Ui.Text(_toolPaths.GetValueOrDefault(id), v => { if (string.IsNullOrWhiteSpace(v)) _toolPaths.Remove(id); else _toolPaths[id] = v.Trim(); }, L.T("auto"), mono: true);
             toolGrid.Add(Ui.Field(id, WithBrowse(box, false)));
@@ -262,7 +262,8 @@ public sealed class SettingsWindow : Window
             Ui.Field("Custom FFmpeg builds (one per line)", Ui.Text(_builds, v => _builds = v, "/opt/ffmpeg-fdk/bin/ffmpeg", mono: true, multiline: true),
                 L.T("Tested by the hardware detection; each job runs on the build that has its encoders (custom builds first, libfdk_aac preferred).")),
             Ui.Field("Companion programs", Ui.Columns(toolGrid.Take(3).ToArray())),
-            Ui.Columns(toolGrid.Skip(3).ToArray()),
+            Ui.Columns(toolGrid.Skip(3).Take(3).ToArray()),
+            Ui.Columns(toolGrid.Skip(6).ToArray()),
             Ui.Field("Extra FFmpeg arguments", Ui.Text(_extra, v => _extra = v, "-x265-params …", mono: true)),
             Ui.Field("Command after each job", Ui.Text(_afterJob, v => _afterJob = v, OperatingSystem.IsWindows() ? "copy {output} \\\\nas\\film" : "rsync -a {output} nas:/film/", mono: true),
                 L.T("Macros: {0}. Its output goes to the job's log; a failure never stops the queue.", string.Join(" ", KnA.Core.Queue.QueueEvents.Macros.Select(m => m.Macro)))),

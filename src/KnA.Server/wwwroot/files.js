@@ -6,6 +6,7 @@ import { musicDefaults } from "./music.js";
 const SUB = [".ass", ".ssa", ".srt", ".vtt", ".sup", ".sub", ".idx", ".smi", ".ttml", ".mks"];
 const AUDIO = [".mka", ".aac", ".ac3", ".eac3", ".ec3", ".dts", ".dtshd", ".thd", ".mlp", ".flac", ".opus", ".ogg", ".mp3", ".wav", ".w64", ".m4a", ".wv", ".mp2", ".aiff", ".aif"];
 const MUSIC = () => state.options?.musicExtensions ?? [];
+const SACD_TOC = 510 * 2048;   // the Master TOC of a SACD (Scarlet Book)
 const FONT = [".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2"];
 const ext = n => (n.match(/\.[^.\\/]+$/)?.[0] ?? "").toLowerCase();
 const stem = n => n.replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "");
@@ -70,11 +71,16 @@ export async function openUpload(items, folder = null, attachTo = null, onDone =
   up.attachTo = attachTo;
   up.onDone = onDone;
   const queued = [...state.jobs.values()];
-  const videos = items.filter(i => isVideo(i.rel));
+  // A SACD image (an .iso whose sector 510 starts with "SACDMTOC") is music, not a video disc.
+  const sacd = new Set();
+  for (const i of items.filter(i => ext(i.rel) === ".iso" && i.file.size > SACD_TOC + 8))
+    try { if (await i.file.slice(SACD_TOC, SACD_TOC + 8).text() === "SACDMTOC") sacd.add(i.rel); } catch { /* unreadable: treated as a disc */ }
+  const videos = items.filter(i => isVideo(i.rel) && !sacd.has(i.rel));
   up.items = items.map(i => {
     const n = i.rel;
     const it = { ...i, name: n.split("/").pop(), size: i.file.size, sent: 0, state: "wait", note: "" };
     if (n.toLowerCase().endsWith(".json")) { it.kind = "preset"; it.note = t("preset: imported, not uploaded"); }
+    else if (sacd.has(n) && !attachTo) { it.kind = "music"; it.note = t("SACD: converted with the music settings"); }
     else if (isVideo(n)) { it.kind = "video"; it.note = ext(n) === ".iso" ? t("disc image") : ""; }
     else if (isExternal(n)) {
       it.kind = "external";
