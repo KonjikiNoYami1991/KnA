@@ -353,10 +353,6 @@ should then know the new file.
 - **Tesseract and mkvmerge on macOS** still come from Homebrew, which no longer builds bottles for Intel Macs nor
   macOS 14 (docs.brew.sh/Support-Tiers): on the release runners they are compiled from source by brew (slow, Tier 3).
   Build them like FFmpeg (static, `build/build-tesseract.sh` already does it for Linux).
-- **fdkaac on macOS can go missing silently**: its job runs on `macos-latest` (arm64) and the download step is
-  `continue-on-error`. In the Intel test run of 2026-12-08 GitHub found no arm64 runner, the job was cancelled and
-  the Intel package came out without fdkaac (only a warning; AAC falls back to FFmpeg's encoder). For a tagged release
-  a missing fdkaac should fail the build (standalone packages), or the fdkaac job should be re-run first.
 - **`ffmpeg-macos` checked on GitHub's runners** (2026-12-08, test runs 48157555812 Apple Silicon and 48161081955
   Intel): both build FFmpeg 9.1 statically, pass the otool check and package `KnA.app`. Fixed on the way: libvorbis'
   `-force_cpusubtype_ALL` (Xcode 16 ld), a second Xiph mirror, Homebrew's liblzma/libX11 picked up on Intel
