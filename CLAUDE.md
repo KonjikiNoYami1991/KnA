@@ -28,6 +28,12 @@ lack. Releases are made only when the user asks (tag `v*` → draft release, pub
   defaults, ranges or behaviour — they change and gain additions; cite them and say plainly what could not be checked.
   Asked by the user for every project.
 - Desktop (Avalonia, `src/KnA.App`) and web (`src/KnA.Server/wwwroot`) must offer the same features.
+- **Tests, to save the user's usage limits** (asked by the user, 2026-12-09): while working, build and run only the
+  tests of what changed (`dotnet test tests/KnA.Core.Tests --filter "FullyQualifiedName~Music"` and the like). The
+  **full suite** (`dotnet test KnA.slnx`, about 3 minutes) runs **once, right before the commit**; again only if
+  that run failed and code was changed to fix it.
+- **One slice per session**: take the next unticked slice of docs/TODO.md's "Session plan", do only that, commit,
+  push, tick it. Keep sessions short; a slice that grows is split in the TODO instead of finished in one long session.
 
 ## Principle: it is an *auto*encoder
 
