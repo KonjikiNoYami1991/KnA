@@ -4,6 +4,38 @@ Work through it in order, on `master`; ask before releasing. Every point is conf
 all of them: CLAUDE.md, "it is an *auto*encoder" — the user is never forced to do anything for an encode to come out
 right; optional controls are fine, a required manual step or a silent loss is a bug.
 
+## Session plan: one slice per session (usage limits)
+
+Asked by the user (2026-12-09): the 5-hour and weekly usage limits are shared with the user's chats, and a long session
+(context summarised, the full suite run many times) uses a lot of them. So the open work is cut into slices that each
+fit one session: **start a new session for each slice**, do only that slice, run the tests as CLAUDE.md says (the full
+suite once, before the commit), commit, push, tick it here. `/master` takes the first slice not ticked. A slice that
+turns out bigger is split here before going on, not finished in an overlong session.
+
+Point 7 — audio converter (details in point 7 below):
+- [ ] **7.S1 Subsonic: account and connection** — check the Subsonic / OpenSubsonic docs first; settings entry (URL,
+  user, password in the keychain / server secrets), token + salt auth, API key extension, `ping` +
+  `getOpenSubsonicExtensions`, test button saying what the server supports; desktop + web; tests against a fake server.
+- [ ] **7.S2 Subsonic: browse and convert** — artists / albums / songs / search / playlists / starred, select and
+  convert with a preset or quick destination; originals through `download` (JSON error with HTTP 200 handled);
+  result downloaded; playlist folder with `.m3u8`.
+- [ ] **7.S3 Subsonic: write back (mounted folder)** — path mapping from the API's `path`, write test, atomic write,
+  rescan (`startScan` / `getScanStatus`); "downloaded / written back / both" per job.
+- [ ] **7.S4 Subsonic: SFTP / SMB client** — check licence and platforms of the libraries (SSH.NET, SMBLibrary…) before
+  choosing; host key pinned; same write test and atomic write; bundled in every package.
+- [ ] **7.S5 Subsonic: automatic rules** — polling for new albums, conditions and actions, dry run, log, idempotent,
+  offline / revoked password said.
+- [ ] **7.A1 Autotagger: MusicBrainz lookup by tags and durations** — check MusicBrainz's API terms, rate limit and
+  User-Agent rules first; match scoring; manual review list (desktop + web); tags written per format; undo.
+- [ ] **7.A2 Autotagger: fingerprints and covers** — Chromaprint (`fpcalc` bundled, or FFmpeg's muxer) + AcoustID;
+  Cover Art Archive; automatic mode above the threshold.
+- [ ] **7.A3 Autotagger: in jobs, rules and Subsonic libraries** — a step of the conversion, "Fix the tags" in quick
+  mode, rules on libraries (needs 7.S3).
+- [ ] **7.F0 foobar2000: study only** — what it exposes (command line, converter, SDK component), 64-bit v2 components,
+  Mac version, licences; write the design into point 7 and split 7.F1+ here. No code.
+
+Point 8 — *arr integration: its open questions go to the user first; then it is split here the same way.
+
 ## 1. Web server: separate user accounts
 
 Done (see "Done" below): accounts, roles and permissions, security, migration from `KNA_PASSWORD`; each user's own
