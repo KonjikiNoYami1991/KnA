@@ -163,6 +163,19 @@ public partial class MainWindow : Window, IDialogService
             Background = new SolidColorBrush(Color.Parse("#1AF5C242")), BorderBrush = new SolidColorBrush(Color.Parse("#4DF5C242")),
         });
         panel.Children.Add(source);
+        // Music dropped in quick mode: where it is going too (phone, car stereo…), or the user's own music settings.
+        var music = vm.Queue.Settings.Music;
+        var musicHelp = Ui.Muted(QuickMode.MusicMatch(music)?.DisplayDescription ?? L.T("The settings of the Music window."));
+        var musicCombo = Ui.Combo(new List<(string, string)> { ("", L.T("My own settings")) }
+                .Concat(QuickMode.MusicDestinations.Select(m => (m.Id, m.DisplayName))),
+            QuickMode.MusicMatch(music)?.Id ?? "", id =>
+            {
+                if (QuickMode.MusicDestinations.FirstOrDefault(m => m.Id == id) is not { } m) return;
+                vm.Queue.Settings.Music = m.Apply(vm.Queue.Settings.Music);
+                vm.Queue.SaveSettings();
+                musicHelp.Text = m.DisplayDescription;
+            });
+        panel.Children.Add(Ui.Field("Music goes to", new StackPanel { Spacing = 4, Children = { musicCombo, musicHelp } }));
         QuickPanel.Content = panel;
     }
 

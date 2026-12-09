@@ -25,6 +25,17 @@
   uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
   uploaded album once it is home.
 
+**Audio converter: quick destinations** (desktop and web)
+- "Where is it going?" in the Music window, and "Music goes to" in quick mode's side panel: **Phone** (AAC 256 kbps
+  .m4a), **Car stereo / USB stick** (MP3 320 kbps CBR, 44.1 kHz stereo, ID3v2.3, covers ≤ 500 px baseline JPEG, two
+  folder levels with FAT32-safe names), **Archive** (FLAC 8, verified, ReplayGain computed), **Streaming / music
+  server** (Opus 128 kbps, R128 gains computed). A destination fills in every setting (output folder and "replace"
+  kept); changing a field afterwards makes them your own settings again.
+- The destinations live in `quick-destinations.json` with the page each choice comes from, refreshed from the
+  repository like the video ones.
+- **Largest cover size** (new setting): bigger covers become baseline JPEGs of that size, never enlarged — also inside
+  Opus / Vorbis files.
+
 **Audio converter: ReplayGain and loudness normalisation** (desktop and web)
 - **Volume tags**: kept from the source (default), **computed**, or removed. Computed = ReplayGain 2.0 (−18 LUFS,
   sample peak, uppercase `REPLAYGAIN_TRACK/ALBUM_GAIN/PEAK`, clipping protection for positive gains as rsgain does),
@@ -503,6 +514,17 @@
 - **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
   altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
   server cancella l'album caricato quando è tornato a casa.
+
+**Convertitore audio: destinazioni rapide** (desktop e web)
+- "Dove va?" nella finestra Musica, e "La musica va su" nel pannello della modalità rapida: **Telefono** (AAC 256 kbps
+  .m4a), **Autoradio / chiavetta USB** (MP3 320 kbps CBR, 44,1 kHz stereo, ID3v2.3, copertine ≤ 500 px in JPEG
+  baseline, due livelli di cartelle con nomi sicuri per FAT32), **Archivio** (FLAC 8, verificato, ReplayGain
+  calcolato), **Streaming / server musicale** (Opus 128 kbps, guadagni R128 calcolati). Una destinazione compila tutte
+  le impostazioni (cartella di uscita e "sostituisci" restano); cambiando poi un campo tornano a essere le tue.
+- Le destinazioni stanno in `quick-destinations.json` con la pagina da cui viene ogni scelta, aggiornate dal
+  repository come quelle video.
+- **Dimensione massima della copertina** (nuova impostazione): le copertine più grandi diventano JPEG baseline di quella
+  misura, mai ingrandite — anche dentro i file Opus / Vorbis.
 
 **Convertitore audio: ReplayGain e normalizzazione del volume** (desktop e web)
 - **Tag del volume**: tenuti dalla sorgente (predefinito), **calcolati** o tolti. Calcolati = ReplayGain 2.0 (−18 LUFS,

@@ -256,7 +256,8 @@ public static class MusicPlanner
         {
             if (src.PictureIndex is { } pi) args.AddRange(["-map", srcIn + ":" + pi.ToString(CultureInfo.InvariantCulture)]);
             else if (coverFile is not null) args.AddRange(["-map", (srcInput + 1).ToString(CultureInfo.InvariantCulture) + ":0"]);
-            if (src.PictureIndex is not null || coverFile is not null) args.AddRange(["-c:v", "copy", "-disposition:v:0", "attached_pic"]);
+            if (src.PictureIndex is not null || coverFile is not null)
+                args.AddRange([.. CoverCodecArgs(s.CoverMaxSize), "-disposition:v:0", "attached_pic"]);
         }
         args.AddRange(MetadataArgs(src, srcInput, pictureInput));
         args.AddRange(LevelArgs(level));
@@ -323,6 +324,20 @@ public static class MusicPlanner
             SampleRate = rate, Bits = bits, Channels = channels, OggPicture = oggPicture, CoverFile = coverFile,
             VerifyAs = verify, Notes = notes, Warnings = warnings,
         };
+    }
+
+    /// <summary>
+    /// The cover's codec: copied as it is, or — with a size limit — scaled down (never up, the aspect kept: FFmpeg's
+    /// scale filter, force_original_aspect_ratio=decrease) and written as a baseline JPEG (FFmpeg's mjpeg encoder;
+    /// full-range 4:2:0, what JPEG decoders of car stereos expect).
+    /// </summary>
+    public static string[] CoverCodecArgs(int maxSize) => maxSize <= 0 ? ["-c:v", "copy"] :
+        ["-filter:v", CoverFilter(maxSize), "-c:v", "mjpeg", "-q:v", "2"];
+
+    public static string CoverFilter(int maxSize)
+    {
+        var n = maxSize.ToString(CultureInfo.InvariantCulture);
+        return $"scale=w='min(iw,{n})':h='min(ih,{n})':force_original_aspect_ratio=decrease,format=yuvj420p";
     }
 
     /// <summary>

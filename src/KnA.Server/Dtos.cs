@@ -249,6 +249,12 @@ public static class QuickDto
             d.Id, name = d.DisplayName, description = d.DisplayDescription,
             limits = d.Limits.Select(l => new { l.Id, name = KnA.Core.Localization.L.T(l.Name), label = KnA.Core.Settings.QuickMode.LimitLabel(l), l.Mb, l.Seconds, source = KnA.Core.Settings.QuickMode.LimitSource(l), url = l.Source }),
         }),
+        // The audio converter's destinations (phone, car stereo…): the settings each one uses.
+        music = KnA.Core.Settings.QuickMode.MusicDestinations.Select(m => new
+        {
+            m.Id, name = m.DisplayName, description = m.DisplayDescription, m.Settings, url = m.Source, m.Checked,
+            note = m.Note is null ? null : KnA.Core.Localization.L.T(m.Note),
+        }),
     };
 }
 

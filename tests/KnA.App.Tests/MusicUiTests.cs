@@ -74,5 +74,39 @@ public class MusicUiTests
         queue.Dispose();
     }
 
+    [AvaloniaFact]
+    public async Task A_destination_fills_in_the_music_window_and_the_quick_panel_sets_new_music()
+    {
+        var root = Directory.CreateTempSubdirectory("kna-music-dest-").FullName;
+        var queue = new QueueService(new SettingsStore(Path.Combine(root, "data")), restoreQueue: false);
+        var vm = new MainViewModel(queue) { IsPro = false };
+        var w = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
+        vm.Dialogs = w;
+        w.Show();
+        await Pump(300);
+        // Quick mode's side panel: "Music goes to" → car stereo.
+        var label = KnA.Core.Localization.L.T("Car stereo / USB stick");
+        var quick = w.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Items.OfType<object>().Any(i => i.ToString()?.Contains(label) == true || (i as ComboBoxItem)?.Content?.ToString() == label));
+        quick.SelectedIndex = 2;
+        await Pump(200);
+        Assert.Equal(MusicFormat.Mp3, queue.Settings.Music.Format);
+        Assert.Equal(500, queue.Settings.Music.CoverMaxSize);
+
+        // The Music window: the archive destination fills every field in.
+        var mw = new MusicWindow(vm, []);
+        mw.Show();
+        await Pump(300);
+        var dest = mw.GetVisualDescendants().OfType<ComboBox>().First();
+        Assert.Equal(2, dest.SelectedIndex);                 // car stereo recognised
+        dest.SelectedIndex = 3;                              // archive
+        await Pump(300);
+        Assert.Contains(mw.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == L("FLAC compression level"));
+        Assert.Equal(3, mw.GetVisualDescendants().OfType<ComboBox>().First().SelectedIndex);
+        Shot(mw, "app-13-music-destination.png");
+        mw.Close();
+        w.Close();
+        queue.Dispose();
+    }
+
     private static string L(string text) => KnA.Core.Localization.L.T(text).ToUpper(System.Globalization.CultureInfo.CurrentCulture);
 }

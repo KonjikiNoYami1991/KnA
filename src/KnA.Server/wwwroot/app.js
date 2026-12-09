@@ -7,7 +7,7 @@ import { openExplorer, setUploadDir } from "./explorer.js";
 import { openAssistant, openAiSetup } from "./ai.js";
 import { signIn, initUserUi, loadAccounts } from "./accounts.js";
 import { renderOutbox } from "./outbox.js";
-import { openMusic, musicJobHtml } from "./music.js";
+import { openMusic, musicJobHtml, musicDefaults, applyDestination, matchDestination } from "./music.js";
 
 // ---------------------------------------------------------------- theme
 function applyTheme(theme) {
@@ -147,6 +147,18 @@ async function renderQuick() {
   $("#quick-split-row").title = t("Otherwise KnA lowers the resolution down to 480p, then only warns.");
   const plan = await post("api/quick/plan", { ...choice, destination: d.id });
   state.form = { ...plan.settings, presetName: null };
+  // Music dropped in quick mode: where it is going too, or the user's own music settings.
+  const music = musicDefaults(), md = quickCatalog.music ?? [], mm = matchDestination(md, music);
+  fillSelect($("#quick-music"), [{ value: "", label: t("My own settings") }, ...md.map(x => ({ value: x.id, label: x.name }))], mm?.id ?? "");
+  $("#quick-music-help").textContent = mm?.description ?? t("The settings of the Music window.");
+  $("#quick-music").onchange = guard(async e => {
+    const x = md.find(m => m.id === e.target.value);
+    if (!x) return;
+    const next = applyDestination(x, musicDefaults());
+    const r = await api("PUT", "api/settings", { music: next });
+    state.settings = r?.settings ?? { ...state.settings, music: next };
+    $("#quick-music-help").textContent = x.description;
+  });
   $("#quick-summary").textContent = plan.summary;
   $("#quick-source").textContent = plan.limitSource ?? "";
   renderControls();

@@ -66,6 +66,12 @@ public sealed record MusicSettings
 
     public MusicCover Cover { get; init; } = MusicCover.Auto;
 
+    /// <summary>
+    /// Largest side of the embedded cover in pixels (0 = as it is): larger pictures become baseline JPEGs of this size,
+    /// which car stereos and old players show (many skip big or progressive ones). Never enlarged.
+    /// </summary>
+    public int CoverMaxSize { get; init; }
+
     /// <summary>Volume tags: carried over, computed (ReplayGain 2.0; R128 gains for Opus) or removed.</summary>
     public MusicGain ReplayGain { get; init; } = MusicGain.Keep;
 
