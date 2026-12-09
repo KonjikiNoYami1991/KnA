@@ -27,6 +27,11 @@ public sealed record MusicTrackPlan
     public int SampleRate { get; init; }
     public int Bits { get; init; }
     public int Channels { get; init; }
+    /// <summary>
+    /// Volume tags the runner writes itself into an M4A (ALAC / AAC) after FFmpeg: its MP4 muxer drops tags it does
+    /// not know, ReplayGain's among them. Null for other formats.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? Mp4Tags { get; init; }
     /// <summary>The cover is carried in an Ogg comment (METADATA_BLOCK_PICTURE) that the runner writes into an FFmetadata file.</summary>
     public bool OggPicture { get; init; }
     /// <summary>A picture file added as input #1 (the folder's cover), for formats with attached pictures.</summary>
@@ -59,8 +64,31 @@ public static class MusicPlanner
         return s.Format == MusicFormat.Mp3 ? Math.Min(320, scaled) : scaled;
     }
 
-    public static MusicTrackPlan Plan(MusicSource src, MusicSettings s, string output, MusicEnvironment env, string? folderCover = null) =>
-        Plan(src, s, output, env, folderCover, false);
+    public static MusicTrackPlan Plan(MusicSource src, MusicSettings s, string output, MusicEnvironment env, string? folderCover = null,
+        MusicLevel? level = null) =>
+        WithMp4Tags(Plan(src, s, output, env, folderCover, false, level), src, level);
+
+    /// <summary>The volume tags an M4A output gets: the source's (Keep), overridden by the level's (an empty value removes).</summary>
+    private static MusicTrackPlan WithMp4Tags(MusicTrackPlan plan, MusicSource src, MusicLevel? level)
+    {
+        if (plan.Muxer != "ipod") return plan;
+        var tags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var k in MusicLoudness.GainKeys.Take(4))
+            if (src.Tag(k.ToLowerInvariant()) is { } v) tags[k] = v;
+        if (level is not null) foreach (var (k, v) in level.Tags) { if (v.Length == 0) tags.Remove(k); else if (!k.StartsWith("R128", StringComparison.Ordinal)) tags[k] = v; }
+        return tags.Count == 0 ? plan : plan with { Mp4Tags = tags };
+    }
+
+    /// <summary>"-metadata KEY=value" for the level's tags (an empty value removes a tag the source had).</summary>
+    private static IEnumerable<string> LevelArgs(MusicLevel? level)
+    {
+        if (level is null) yield break;
+        foreach (var (k, v) in level.Tags.OrderBy(t => t.Key, StringComparer.Ordinal))
+        {
+            yield return "-metadata";
+            yield return k + "=" + v;
+        }
+    }
 
     /// <summary>
     /// "Copy" of a track cut from an image (CUE): what the cut track is written as. Lossless sources keep every sample:
@@ -76,7 +104,8 @@ public static class MusicPlanner
         return src.Codec switch { "flac" => MusicFormat.Flac, "wavpack" => MusicFormat.WavPack, "alac" => MusicFormat.Alac, _ => MusicFormat.Flac };
     }
 
-    private static MusicTrackPlan Plan(MusicSource src, MusicSettings s, string output, MusicEnvironment env, string? folderCover, bool exact)
+    private static MusicTrackPlan Plan(MusicSource src, MusicSettings s, string output, MusicEnvironment env, string? folderCover, bool exact,
+        MusicLevel? level)
     {
         var info = MusicFormats.Of(s.Format);
         var notes = new List<string>();
@@ -87,7 +116,8 @@ public static class MusicPlanner
         {
             if (CueCopyFormat(src) is { } as_)
             {
-                var plan = Plan(src, s with { Format = as_, MaxSampleRate = 0, MaxBitDepth = 0, Channels = 0 }, output, env, folderCover, !src.IsDsd);
+                var plan = Plan(src, s with { Format = as_, MaxSampleRate = 0, MaxBitDepth = 0, Channels = 0 }, output, env, folderCover, !src.IsDsd,
+                    level is null ? null : level with { GainDb = 0 });
                 var more = new List<string>();
                 if (src.Codec is not ("flac" or "wavpack" or "alac") && !src.Codec.StartsWith("pcm_", StringComparison.Ordinal) && !src.IsDsd)
                     more.Add(L.T("{0} cannot be written by FFmpeg: the tracks are cut into FLAC, still lossless.", src.Codec.ToUpperInvariant()));
@@ -103,6 +133,7 @@ public static class MusicPlanner
             args.AddRange(["-map", "0:" + src.AudioIndex.ToString(CultureInfo.InvariantCulture)]);
             if (pic) args.AddRange(["-map", "1:" + src.PictureIndex!.Value.ToString(CultureInfo.InvariantCulture), "-disposition:v:0", "attached_pic"]);
             args.AddRange(MetadataArgs(src, 0, -1));
+            args.AddRange(LevelArgs(level));
             args.AddRange(["-c", "copy"]);
             notes.Add(L.T("A lossy image ({0}) cannot be cut to the sample without encoding it again: the tracks are cut at the nearest frame (a few hundredths of a second).", src.Codec.ToUpperInvariant()));
             return new MusicTrackPlan
@@ -118,6 +149,7 @@ public static class MusicPlanner
             args.AddRange(["-map", "0:" + src.AudioIndex.ToString(CultureInfo.InvariantCulture)]);
             if (src.PictureIndex is { } pi && s.Cover != MusicCover.None) args.AddRange(["-map", "0:" + pi.ToString(CultureInfo.InvariantCulture)]);
             args.AddRange(MetadataArgs(src, 0, -1));
+            args.AddRange(LevelArgs(level));
             args.AddRange(["-c", "copy"]);
             return new MusicTrackPlan
             {
@@ -145,6 +177,7 @@ public static class MusicPlanner
             if (s.MaxBitDepth is 16 or 24) bits = Math.Min(bits, s.MaxBitDepth);
             reduceBits = src.Bits > bits || src.IsFloat || src.IsDsd || !src.IsLossless;
             if (exact && src.Codec.StartsWith("pcm_", StringComparison.Ordinal)) { reduceBits = false; bits = src.Bits; }   // PCM kept as it is
+            if (level is { GainDb: not 0 }) reduceBits = true;   // the volume changes every sample: dithered back to the output's bits
             if (reduceBits && src.Bits > bits && !src.IsDsd) notes.Add(L.T("{0}-bit lowered to {1}-bit with dither.", src.Bits, bits));
         }
         bool resample = rate != src.SampleRate;
@@ -169,6 +202,12 @@ public static class MusicPlanner
         var filters = new List<string>();
         // a CUE track: exactly its samples of the image, decoded from the start (sample-exact, whatever the format)
         if (src.Segment is { } segment) filters.Add(segment.Filter);
+        // loudness normalisation: the measured gain, before resampling and dither
+        if (level is { GainDb: not 0 } lv)
+        {
+            filters.Add("volume=" + lv.GainDb.ToString("0.00", CultureInfo.InvariantCulture) + "dB");
+            if (!(resample || reduceBits)) reduceBits = true;
+        }
         if (resample || reduceBits)
         {
             var sb = new StringBuilder("aresample=").Append(rate.ToString(CultureInfo.InvariantCulture));
@@ -220,6 +259,7 @@ public static class MusicPlanner
             if (src.PictureIndex is not null || coverFile is not null) args.AddRange(["-c:v", "copy", "-disposition:v:0", "attached_pic"]);
         }
         args.AddRange(MetadataArgs(src, srcInput, pictureInput));
+        args.AddRange(LevelArgs(level));
         args.AddRange(filterArgs);
 
         // ---- codec

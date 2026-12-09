@@ -97,8 +97,14 @@ public static class MusicRunner
                     t.Message = L.T("The output would replace the source: choose another folder or name template.");
                     continue;
                 }
-                var plan = MusicPlanner.Plan(src, s, output, env, FolderCover(Path.GetDirectoryName(t.Source)!));
-                plans[t] = plan;
+                plans[t] = MusicPlanner.Plan(src, s, output, env, FolderCover(Path.GetDirectoryName(t.Source)!));
+            }
+            // ------------------------------------------------------------ loudness: volume tags, normalisation
+            var levels = await LevelsAsync(job, sources, plans, s, notes, ctx, ct);
+            foreach (var (t, level) in levels)
+                plans[t] = MusicPlanner.Plan(sources[t], s, plans[t].Output, env, FolderCover(Path.GetDirectoryName(t.Source)!), level);
+            foreach (var plan in plans.Values)
+            {
                 foreach (var n in plan.Notes) if (!notes.Contains(n)) notes.Add(n);
                 foreach (var w in plan.Warnings) if (!warnings.Contains(w)) warnings.Add(w);
             }
@@ -229,6 +235,8 @@ public static class MusicRunner
                 line => { lock (errors) if (errors.Length < 4000) errors.AppendLine(line); }, ct);
             if (exit != 0 || !File.Exists(temp) || new FileInfo(temp).Length == 0)
                 throw new InvalidOperationException(errors.Length > 0 ? errors.ToString().Trim() : $"FFmpeg exit {exit}.");
+            if (plan.Mp4Tags is { Count: > 0 } mp4Tags && !Mp4Freeform.Write(temp, mp4Tags))
+                job.AppendLog($"Warning {t.Relative}: the volume tags could not be written into the M4A.");
             string? warning = null;
             if (errors.ToString().Trim() is { Length: > 0 } decodeErrors)
             {
@@ -257,6 +265,81 @@ public static class MusicRunner
             try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
+
+    // ---------------------------------------------------------------- loudness
+
+    /// <summary>
+    /// The volume tags and the normalisation gain of every track. Keep: the source's tags, turned into R128 gains for
+    /// Opus (and back). Remove: none. Compute, or normalisation: every track measured as it will be encoded (its cut,
+    /// its downmix), the album's loudness gated over all its blocks; normalisation turns the audio up or down to the
+    /// target, never past the peak's room (full scale for lossless, −1 dBFS for lossy, whose encoders overshoot).
+    /// </summary>
+    private static async Task<Dictionary<MusicTrack, MusicLevel>> LevelsAsync(QueueJob job, ConcurrentDictionary<MusicTrack, MusicSource> sources,
+        Dictionary<MusicTrack, MusicTrackPlan> plans, MusicSettings s, List<string> notes, RunnerContext ctx, CancellationToken ct)
+    {
+        var result = new Dictionary<MusicTrack, MusicLevel>();
+        bool copy = s.Format == MusicFormat.Copy;
+        bool normalize = s.Normalize != MusicNormalize.Off && !copy;
+        if (s.Normalize != MusicNormalize.Off && copy) notes.Add(L.T("Copy keeps the audio as it is: it is not normalised."));
+        MusicFormat TagFormat(MusicSource src) => s.Format == MusicFormat.Opus || (copy && src.Codec == "opus") ? MusicFormat.Opus : s.Format;
+        if (s.ReplayGain != MusicGain.Compute && !normalize)
+        {
+            foreach (var t in plans.Keys)
+            {
+                var tags = s.ReplayGain == MusicGain.Remove ? MusicLoudness.Removed() : MusicLoudness.Carried(sources[t].Tags, TagFormat(sources[t]));
+                if (tags is not null) result[t] = new MusicLevel(0, tags);
+            }
+            return result;
+        }
+        if (s.Format == MusicFormat.Wav) notes.Add(L.T("WAV holds no volume tags: choose FLAC, WavPack or AIFF to keep ReplayGain."));
+
+        job.BeginStage(L.T("Measuring loudness"), 0);
+        ctx.Changed(job);
+        var measured = new ConcurrentDictionary<MusicTrack, MusicLoudness>();
+        int done = 0;
+        int parallel = s.Parallel > 0 ? s.Parallel : Math.Max(1, Environment.ProcessorCount);
+        await Parallel.ForEachAsync(plans, new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ct }, async (kv, c) =>
+        {
+            try { measured[kv.Key] = await MusicLoudness.MeasureAsync(ctx.Tools.Ffmpeg, sources[kv.Key], kv.Value.Channels, c); }
+            catch (InvalidOperationException ex) { job.AppendLog($"Warning {kv.Key.Relative}: loudness not measured ({FirstLine(ex.Message)})."); }
+            job.StagePercent = Interlocked.Increment(ref done) * 100.0 / Math.Max(1, plans.Count);
+            ctx.Changed(job);
+        });
+
+        // an album: the tracks with the same album (and album artist) tag, or of the same folder without one
+        string Key(MusicTrack t) => sources[t].Tag("album") is { } album
+            ? (sources[t].Tag("album_artist", "albumartist", "album artist") ?? "") + "\u0002" + album
+            : "\u0001" + Path.GetDirectoryName(t.Source);
+        var albums = measured.GroupBy(kv => Key(kv.Key)).ToDictionary(g => g.Key, g => MusicLoudness.Album(g.Select(x => x.Value)));
+        foreach (var (key, album) in albums)
+            job.AppendLog($"Album {(key.StartsWith('\u0001') ? key[1..] : key.Replace('\u0002', '/'))}: {Lufs(album.Integrated)}, peak {album.Peak.ToString("0.000000", CultureInfo.InvariantCulture)}");
+        double ceiling = MusicFormats.Of(s.Format).Lossless ? 1.0 : Math.Pow(10, -1 / 20.0);
+        foreach (var (t, m) in measured)
+        {
+            var album = albums[Key(t)];
+            double applied = 0;
+            if (normalize)
+            {
+                var basis = s.Normalize == MusicNormalize.Album ? album : m;
+                if (!double.IsNegativeInfinity(basis.Integrated))
+                {
+                    applied = s.TargetLufs - basis.Integrated;
+                    if (basis.Peak > 0) applied = Math.Min(applied, 20 * Math.Log10(ceiling / basis.Peak));
+                    applied = Math.Round(applied, 2);
+                }
+            }
+            var tags = s.ReplayGain == MusicGain.Remove ? MusicLoudness.Removed() : MusicLoudness.Tags(m, album, TagFormat(sources[t]), applied);
+            result[t] = new MusicLevel(applied, tags);
+            job.AppendLog($"{t.Relative}: {Lufs(m.Integrated)}, peak {m.Peak.ToString("0.000000", CultureInfo.InvariantCulture)}"
+                          + (applied != 0 ? $", normalised by {applied.ToString("+0.00;-0.00", CultureInfo.InvariantCulture)} dB" : ""));
+        }
+        if (normalize)
+            notes.Add(L.T("Normalised to {0} LUFS, {1}: the audio is turned up or down, never past the room its peaks leave.",
+                s.TargetLufs.ToString("0.#", CultureInfo.InvariantCulture), s.Normalize == MusicNormalize.Album ? L.T("album by album") : L.T("track by track")));
+        return result;
+    }
+
+    private static string Lufs(double v) => double.IsNegativeInfinity(v) ? "silence" : v.ToString("0.00", CultureInfo.InvariantCulture) + " LUFS";
 
     // ---------------------------------------------------------------- CUE sheets
 
