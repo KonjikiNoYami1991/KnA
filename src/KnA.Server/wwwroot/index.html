@@ -327,6 +327,7 @@
       <button type="button" data-tab="updates" data-i18n>Updates &amp; components</button>
       <button type="button" data-tab="accounts" id="s-tab-accounts" data-i18n>Accounts</button>
       <button type="button" data-tab="outbox" data-i18n>Outbox</button>
+      <button type="button" data-tab="subsonic" data-i18n>Subsonic libraries</button>
     </nav>
     <div class="dialog-body">
       <section data-pane="general">
@@ -443,6 +444,30 @@
             <small class="muted" data-i18n>0 = no limit. Beyond it the oldest results are deleted first; the newest always stays.</small></label>
         </div>
         <div id="s-outbox-list"></div>
+      </section>
+      <section data-pane="subsonic" hidden>
+        <p class="muted small" data-i18n>Music libraries of a Subsonic / OpenSubsonic server (Navidrome, gonic, Airsonic-Advanced, Ampache, LMS…): KnA reads them through the server's API. The password stays on this KnA server and is never sent back to the browser. Changes here are saved at once.</p>
+        <div id="sub-list" class="acc-list"></div>
+        <div class="row"><button class="btn sm" type="button" id="sub-add"><svg><use href="#i-plus"/></svg><span data-i18n>Add a library</span></button></div>
+        <div id="sub-edit" class="acc-edit" hidden>
+          <div class="grid2">
+            <label class="field"><span data-i18n>Name</span><input id="sub-name" autocomplete="off" data-i18n-ph="Optional"></label>
+            <label class="field"><span data-i18n>Address</span><input id="sub-url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="192.168.1.10:4533 · https://music.example.com"></label>
+          </div>
+          <label class="field"><span data-i18n>Sign in with</span><select id="sub-auth"></select></label>
+          <div class="grid2">
+            <label class="field" id="sub-user-field"><span data-i18n>User name</span><input id="sub-user" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+            <label class="field"><span id="sub-secret-label"></span><input id="sub-secret" type="password" autocomplete="new-password">
+              <small class="muted" id="sub-secret-note"></small></label>
+          </div>
+          <div class="row">
+            <button class="btn sm" type="button" id="sub-test"><span data-i18n>Test the connection</span></button>
+            <span class="grow"></span>
+            <button class="btn ghost sm" type="button" id="sub-cancel"><span data-i18n>Cancel</span></button>
+            <button class="btn primary sm" type="button" id="sub-save"><span data-i18n>Save</span></button>
+          </div>
+          <div id="sub-result" class="muted small"></div>
+        </div>
       </section>
       <section data-pane="accounts" hidden>
         <p class="muted small" data-i18n>Each person signs in with their own account. Administrators manage the server and the accounts; users encode inside the folders they are given. Changes here are saved at once.</p>

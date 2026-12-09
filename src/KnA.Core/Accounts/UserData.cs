@@ -16,6 +16,8 @@ public sealed record UserSettings
     public QuickChoice? Quick { get; init; }
     /// <summary>The account's own audio converter settings.</summary>
     public KnA.Core.Music.MusicSettings? Music { get; init; }
+    /// <summary>The account's own Subsonic libraries (with their passwords: never sent to the browser).</summary>
+    public List<KnA.Core.Music.SubsonicAccount>? Subsonic { get; init; }
 }
 
 /// <summary>

@@ -209,6 +209,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-2); width: 
 .chip { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
 .chip.hw { color: color-mix(in srgb, var(--accent-2) 75%, var(--text)); border-color: color-mix(in srgb, var(--accent-2) 45%, var(--border)); }
 .chip.bit { color: color-mix(in srgb, var(--accent) 80%, var(--text)); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.chip.warn { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, var(--border)); }
 .job .media { grid-column: 2 / 4; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .job .media.err { color: var(--err); }
 .job .progress { grid-column: 2 / 4; margin-top: 10px; }

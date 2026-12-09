@@ -658,6 +658,22 @@ app.MapPost("/api/music/settings", (UpdateMusicRequest req, HttpContext ctx) =>
     queue.UpdateMusic(OwnIds(ctx, req.Ids), req.Settings);
     return Results.Ok();
 });
+// ---------------------------------------------------------------- Subsonic libraries (point 7)
+// Each account with its own data keeps its own; administrators (and a server without accounts) the shared list.
+List<KnA.Core.Music.SubsonicAccount> SubsonicOf(AppUser u) => u.HasOwnData ? userData.SettingsOf(u.Id).Subsonic ?? [] : queue.Settings.Subsonic;
+var subsonicHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+app.MapGet("/api/subsonic", (HttpContext ctx) => Results.Ok(new { accounts = KnA.Core.Music.SubsonicAccounts.Public(SubsonicOf(ctx.CurrentUser())) }));
+app.MapPut("/api/subsonic", (SubsonicSaveRequest req, HttpContext ctx) =>
+{
+    var user = ctx.CurrentUser();
+    var merged = KnA.Core.Music.SubsonicAccounts.Merge(SubsonicOf(user), req.Accounts);
+    if (user.HasOwnData) userData.SaveSettings(user.Id, userData.SettingsOf(user.Id) with { Subsonic = merged });
+    else { queue.Settings.Subsonic = merged; queue.SaveSettings(); }
+    return Results.Ok(new { accounts = KnA.Core.Music.SubsonicAccounts.Public(merged) });
+});
+app.MapPost("/api/subsonic/test", async (KnA.Core.Music.SubsonicAccount account, HttpContext ctx, CancellationToken ct) =>
+    Results.Ok(await KnA.Core.Music.SubsonicCheck.TestAsync(subsonicHttp, account,
+        KnA.Core.Music.SubsonicAccounts.SecretFor(SubsonicOf(ctx.CurrentUser()), account), ct)));
 app.MapPost("/api/jobs/remove", (IdsRequest req, HttpContext ctx) => { queue.Remove(OwnIds(ctx, req.Ids)); return Results.Ok(); });
 app.MapPost("/api/jobs/clear", (ClearRequest req, HttpContext ctx) =>
 {

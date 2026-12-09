@@ -7,6 +7,7 @@ import { openExplorer, setUploadDir } from "./explorer.js";
 import { openAssistant, openAiSetup } from "./ai.js";
 import { signIn, initUserUi, loadAccounts } from "./accounts.js";
 import { renderOutbox } from "./outbox.js";
+import { loadSubsonic } from "./subsonic.js";
 import { openMusic, musicJobHtml, musicDefaults, applyDestination, matchDestination } from "./music.js";
 
 // ---------------------------------------------------------------- theme
@@ -455,6 +456,7 @@ $("#s-tabs").onclick = e => {
   if (b.dataset.tab === "updates") loadComponents();
   if (b.dataset.tab === "accounts") loadAccounts().catch(e => toast(e.message, "err"));
   if (b.dataset.tab === "outbox") renderOutbox($("#s-outbox-list"), true).catch(e => toast(e.message, "err"));
+  if (b.dataset.tab === "subsonic") loadSubsonic().catch(e => toast(e.message, "err"));
 };
 function renderToolsBox(info) {
   const tl = state.tools;

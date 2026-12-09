@@ -13,7 +13,7 @@ suite once, before the commit), commit, push, tick it here. `/master` takes the 
 turns out bigger is split here before going on, not finished in an overlong session.
 
 Point 7 — audio converter (details in point 7 below):
-- [ ] **7.S1 Subsonic: account and connection** — check the Subsonic / OpenSubsonic docs first; settings entry (URL,
+- [x] **7.S1 Subsonic: account and connection** — check the Subsonic / OpenSubsonic docs first; settings entry (URL,
   user, password in the keychain / server secrets), token + salt auth, API key extension, `ping` +
   `getOpenSubsonicExtensions`, test button saying what the server supports; desktop + web; tests against a fake server.
 - [ ] **7.S2 Subsonic: browse and convert** — artists / albums / songs / search / playlists / starred, select and
@@ -393,6 +393,17 @@ should then know the new file.
   short (jobs cancelled "not acquired by Runner"): re-run the failed jobs.
 
 ## Done (details in CHANGELOG)
+
+- Subsonic, slice 7.S1 (point 7): `SubsonicClient` (`f=json`, `v=1.16.1`, `c=KnA`; token + salt, falling back by itself
+  to `p=enc:<hex>` on errors 41 / 42 and to the server's own `v` on error 30, hex below 1.13.0; `apiKey` alone, no
+  `u`), `SubsonicCheck.TestAsync` (unauthenticated `getOpenSubsonicExtensions`, `ping`, notes: API keys offered or
+  missing, hex password, plain HTTP outside the LAN), error codes 0–70 and OpenSubsonic's 42–44 explained;
+  `AppSettings.Subsonic` / `UserSettings.Subsonic` (`SubsonicAccount`; desktop: keychain entry
+  `subsonic:<url>|<user or apikey>`; server: `Secret` kept, stripped from `/api/state`, `/api/subsonic` GET / PUT
+  (empty keeps, "-" clears, a changed address or user drops it) and `/api/subsonic/test`); desktop `SubsonicPage`, web
+  `subsonic.js`. Checked against subsonic.org/pages/api.jsp and opensubsonic.github.io (2026-12-09); tested against a
+  fake server (unit tests) and in Chromium, **not yet against a real Navidrome / gonic** (to do with 7.S2). Any account
+  may test an address from the server (as it would read its library from there).
 
 - Audio converter, slice 5 (point 7, SACD ISO): `SacdImage` (Master TOC at sector 510, area TOCs with the backup
   copy when the first is damaged, track lists, disc / album / track text in the disc's character set, `Tags`),
