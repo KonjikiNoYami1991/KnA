@@ -272,6 +272,7 @@ public sealed record UploadComplete(bool Enqueue, JobSettings? Settings, string?
 public sealed record DropRequest(List<string> Paths, Guid? TargetJob, JobSettings? Settings, KnA.Core.Music.MusicSettings? Music = null, bool ForClient = false);
 public sealed record AddMusicRequest(List<string> Paths, KnA.Core.Music.MusicSettings? Settings, bool ForClient = false);
 public sealed record UpdateMusicRequest(List<Guid> Ids, KnA.Core.Music.MusicSettings Settings);
+public sealed record SubsonicSaveRequest(List<KnA.Core.Music.SubsonicAccount> Accounts);
 
 /// <summary>A music job as the queue shows it: its settings and each track's progress.</summary>
 public sealed record MusicDto(KnA.Core.Music.MusicSettings Settings, string Label, string Root, string? OutputRoot, IReadOnlyList<MusicTrackDto> Tracks, int Finished, int Failed,
@@ -310,7 +311,7 @@ public static class Mapping
         Rigaya = KnA.Core.Queue.JobRunner.RigayaFor(q.Tools).Keys.Select(k => k.ToString()).ToList(),
     };
 
-    /// <summary>Settings as sent to browsers: the LLM API key never leaves the server.</summary>
+    /// <summary>Settings as sent to browsers: the LLM API key and the Subsonic passwords never leave the server.</summary>
     public static System.Text.Json.Nodes.JsonNode? PublicSettings(AppSettings s, System.Text.Json.JsonSerializerOptions o)
     {
         var node = System.Text.Json.JsonSerializer.SerializeToNode(s, o);
@@ -319,6 +320,8 @@ public static class Mapping
             ai.Remove("apiKey");
             ai["hasApiKey"] = s.Ai.HasApiKey;
         }
+        // Subsonic libraries carry their passwords: they go through /api/subsonic, without them.
+        if (node is System.Text.Json.Nodes.JsonObject root) root.Remove("subsonic");
         return node;
     }
 }

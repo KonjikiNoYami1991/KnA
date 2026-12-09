@@ -85,6 +85,8 @@ public sealed class AppSettings
     [JsonIgnore] public bool IsPro => Pro ?? true;
     /// <summary>The audio converter's settings for new music jobs (format, quality, limits, names).</summary>
     public KnA.Core.Music.MusicSettings Music { get; set; } = new();
+    /// <summary>Subsonic / OpenSubsonic libraries (passwords in the keychain on the desktop, here on the server).</summary>
+    public List<KnA.Core.Music.SubsonicAccount> Subsonic { get; set; } = [];
 
     /// <summary>Quick mode's last choice (destination, limit, maximum size).</summary>
     public QuickChoice Quick { get; set; } = new();

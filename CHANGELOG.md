@@ -25,6 +25,16 @@
   uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
   uploaded album once it is home.
 
+**Subsonic libraries, first part: account and connection** (desktop and web)
+- Settings → **Subsonic libraries**: any server with the Subsonic / OpenSubsonic API (Navidrome, gonic,
+  Airsonic-Advanced, Ampache, LMS…), with user and password or an OpenSubsonic **API key**. The password is in the
+  system's keychain on the desktop; on the server it stays in the server's settings and never goes back to the browser.
+- KnA signs in with the API's **token + salt** (the password is never sent); for users the server cannot check that way
+  (LDAP) or an API older than 1.13.0, it falls back by itself to the hex-encoded password and says so.
+- **Test the connection**: the server's name and version, its API version, OpenSubsonic or classic, its extensions, how
+  KnA signed in, and plain words for every error (wrong password, invalid API key, not a Subsonic server at that
+  address, plain HTTP outside the local network…). Browsing and converting come next.
+
 **Audio converter: quick destinations** (desktop and web)
 - "Where is it going?" in the Music window, and "Music goes to" in quick mode's side panel: **Phone** (AAC 256 kbps
   .m4a), **Car stereo / USB stick** (MP3 320 kbps CBR, 44.1 kHz stereo, ID3v2.3, covers ≤ 500 px baseline JPEG, two
@@ -531,6 +541,17 @@
 - **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
   altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
   server cancella l'album caricato quando è tornato a casa.
+
+**Librerie Subsonic, prima parte: account e connessione** (desktop e web)
+- Impostazioni → **Librerie Subsonic**: qualsiasi server con l'API Subsonic / OpenSubsonic (Navidrome, gonic,
+  Airsonic-Advanced, Ampache, LMS…), con utente e password o una **chiave API** OpenSubsonic. Sul desktop la password
+  sta nel portachiavi di sistema; sul server resta nelle impostazioni del server e non torna mai al browser.
+- KnA accede con **token + salt** dell'API (la password non viene mai inviata); per gli utenti che il server non può
+  verificare così (LDAP) o con un'API più vecchia della 1.13.0 ripiega da solo sulla password codificata in esadecimale
+  e lo dice.
+- **Prova la connessione**: nome e versione del server, versione dell'API, OpenSubsonic o classico, le estensioni, come
+  KnA ha fatto l'accesso, e parole chiare per ogni errore (password sbagliata, chiave API non valida, nessun server
+  Subsonic a quell'indirizzo, HTTP semplice fuori dalla rete locale…). Sfoglia e converti arrivano dopo.
 
 **Convertitore audio: destinazioni rapide** (desktop e web)
 - "Dove va?" nella finestra Musica, e "La musica va su" nel pannello della modalità rapida: **Telefono** (AAC 256 kbps
