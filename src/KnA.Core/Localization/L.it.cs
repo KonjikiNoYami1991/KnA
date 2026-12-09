@@ -2600,5 +2600,23 @@ public static partial class L
         ["{0} tracks → {1}. Each track's FFmpeg command is in the log once the album runs."] = "{0} tracce → {1}. Il comando FFmpeg di ogni traccia è nel log quando l'album viene convertito.",
         ["{0} was not found."] = "{0} non è stato trovato.",
         ["{0}-bit lowered to {1}-bit with dither."] = "{0} bit ridotti a {1} bit con dither.",
+        // ------------------------------------------------------------ audio converter: destinations
+        ["Phone"] = "Telefono",
+        ["AAC 256 kbps in .m4a: plays on every iPhone and Android phone, with tags and cover; about a quarter of a FLAC."] = "AAC 256 kbps in .m4a: si ascolta su ogni iPhone e telefono Android, con tag e copertina; circa un quarto di un FLAC.",
+        ["Car stereo / USB stick"] = "Autoradio / chiavetta USB",
+        ["MP3 320 kbps (constant bitrate), 44.1 kHz stereo, ID3v2.3 tags, small baseline JPEG covers, two folder levels and names safe for FAT32: what car stereos read."] = "MP3 320 kbps (bitrate costante), 44,1 kHz stereo, tag ID3v2.3, copertine JPEG baseline piccole, due livelli di cartelle e nomi sicuri per FAT32: quello che le autoradio leggono.",
+        ["FLAC level 8, every sample kept and checked, ReplayGain computed, folders by artist and album."] = "FLAC livello 8, ogni campione tenuto e verificato, ReplayGain calcolato, cartelle per artista e album.",
+        ["Streaming / music server"] = "Streaming / server musicale",
+        ["Opus 128 kbps: small files that sound transparent and stream well on mobile data (Navidrome, Jellyfin, Subsonic apps); ReplayGain (R128) computed."] = "Opus 128 kbps: file piccoli che suonano trasparenti e scorrono bene con i dati mobili (Navidrome, Jellyfin, app Subsonic); ReplayGain (R128) calcolato.",
+        ["Android decodes AAC-LC in .m4a on every version (developer.android.com, supported media formats); 256 kbps AAC is Apple's own \"iTunes Plus\" quality (support.apple.com/guide/music, iCloud Music Library)."] = "Android decodifica l'AAC-LC in .m4a in ogni versione (developer.android.com, formati multimediali supportati); 256 kbps AAC è la qualità \"iTunes Plus\" di Apple (support.apple.com/guide/music, Libreria musicale di iCloud).",
+        ["Car stereo manuals: MP3 8–320 kbps CBR / VBR at 8–48 kHz, 16-bit, ID3 1.0–2.4, up to 8 folder levels (Pioneer MVH-160UI: at most 500 folders and 15,000 files; Kenwood DMX9724XS: 9,999 files per folder, names up to 255 characters). Older units read only CBR and ID3v2.3 reliably; covers over about 500 pixels or progressive JPEGs are not shown by many (not in the manuals read)."] = "Manuali delle autoradio: MP3 8–320 kbps CBR / VBR a 8–48 kHz, 16 bit, ID3 1.0–2.4, fino a 8 livelli di cartelle (Pioneer MVH-160UI: al massimo 500 cartelle e 15.000 file; Kenwood DMX9724XS: 9.999 file per cartella, nomi fino a 255 caratteri). Le unità più vecchie leggono bene solo CBR e ID3v2.3; molte non mostrano copertine oltre circa 500 pixel o JPEG progressivi (non nei manuali letti).",
+        ["Xiph's recommended settings: 96–128 kb/s for stereo music storage, \"Opus at 128 KB/s (VBR) is pretty much transparent\"; 64–96 for streaming / radio. Opus plays on Android 5.0 and later."] = "Impostazioni consigliate da Xiph: 96–128 kb/s per archiviare musica stereo, \"Opus a 128 KB/s (VBR) è praticamente trasparente\"; 64–96 per streaming / radio. Opus si ascolta da Android 5.0 in poi.",
+        ["My own settings"] = "Le mie impostazioni",
+        ["My own settings (below)"] = "Le mie impostazioni (sotto)",
+        ["The settings of the Music window."] = "Le impostazioni della finestra Musica.",
+        ["Music goes to"] = "La musica va su",
+        ["Largest cover size"] = "Dimensione massima della copertina",
+        ["As it is"] = "Com'è",
+        ["500 px (car stereos)"] = "500 px (autoradio)",
     };
 }

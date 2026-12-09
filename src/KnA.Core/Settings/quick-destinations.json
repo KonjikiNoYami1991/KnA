@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "updated": "2026-12-01",
-  "notes": "Quick mode destinations. KnA ships this file and refreshes it from the repository's master branch (at most once a week), so a limit an app changes can be corrected without a new release. Sizes are decimal megabytes (1 MB = 1,000,000 bytes) as the apps state them; \"seconds\" is the longest video the app takes there (longer files are cut into parts). KnA aims below both. Each limit names the page it comes from and when it was checked.",
+  "updated": "2026-12-09",
+  "notes": "Quick mode destinations. KnA ships this file and refreshes it from the repository's master branch (at most once a week), so a limit an app changes can be corrected without a new release. Sizes are decimal megabytes (1 MB = 1,000,000 bytes) as the apps state them; \"seconds\" is the longest video the app takes there (longer files are cut into parts). KnA aims below both. Each limit names the page it comes from and when it was checked. \"music\" holds the audio converter's destinations: the settings each one uses (formats and limits of the devices).",
   "categories": [
     {
       "id": "messages",
@@ -518,6 +518,78 @@
       "subtitles": "Softsub",
       "audio": "Copy",
       "limits": []
+    }
+  ],
+  "music": [
+    {
+      "id": "phone",
+      "name": "Phone",
+      "description": "AAC 256 kbps in .m4a: plays on every iPhone and Android phone, with tags and cover; about a quarter of a FLAC.",
+      "settings": {
+        "format": "Aac",
+        "kbps": 256,
+        "maxSampleRate": 48000,
+        "channels": 2,
+        "cover": "Auto",
+        "coverMaxSize": 1000,
+        "replayGain": "Keep",
+        "nameTemplate": "{albumartist}/{album}/{disc}{track} - {title}",
+        "verify": true
+      },
+      "source": "https://developer.android.com/media/platform/supported-formats",
+      "checked": "2026-12-09",
+      "note": "Android decodes AAC-LC in .m4a on every version (developer.android.com, supported media formats); 256 kbps AAC is Apple's own \"iTunes Plus\" quality (support.apple.com/guide/music, iCloud Music Library)."
+    },
+    {
+      "id": "car",
+      "name": "Car stereo / USB stick",
+      "description": "MP3 320 kbps (constant bitrate), 44.1 kHz stereo, ID3v2.3 tags, small baseline JPEG covers, two folder levels and names safe for FAT32: what car stereos read.",
+      "settings": {
+        "format": "Mp3",
+        "mp3Vbr": null,
+        "kbps": 320,
+        "maxSampleRate": 44100,
+        "channels": 2,
+        "cover": "Auto",
+        "coverMaxSize": 500,
+        "replayGain": "Keep",
+        "nameTemplate": "{albumartist} - {album}/{disc}{track} - {title}",
+        "verify": true
+      },
+      "source": "https://manual.kenwood.com/mt/da/im409/DMX_M/en-US/269501195.html",
+      "checked": "2026-12-09",
+      "note": "Car stereo manuals: MP3 8–320 kbps CBR / VBR at 8–48 kHz, 16-bit, ID3 1.0–2.4, up to 8 folder levels (Pioneer MVH-160UI: at most 500 folders and 15,000 files; Kenwood DMX9724XS: 9,999 files per folder, names up to 255 characters). Older units read only CBR and ID3v2.3 reliably; covers over about 500 pixels or progressive JPEGs are not shown by many (not in the manuals read)."
+    },
+    {
+      "id": "archive",
+      "name": "Archive",
+      "description": "FLAC level 8, every sample kept and checked, ReplayGain computed, folders by artist and album.",
+      "settings": {
+        "format": "Flac",
+        "flacLevel": 8,
+        "cover": "Auto",
+        "replayGain": "Compute",
+        "nameTemplate": "{albumartist}/{year} - {album}/{disc}{track} - {title}",
+        "verify": true
+      },
+      "source": "https://xiph.org/flac/",
+      "checked": "2026-12-09"
+    },
+    {
+      "id": "streaming",
+      "name": "Streaming / music server",
+      "description": "Opus 128 kbps: small files that sound transparent and stream well on mobile data (Navidrome, Jellyfin, Subsonic apps); ReplayGain (R128) computed.",
+      "settings": {
+        "format": "Opus",
+        "kbps": 128,
+        "cover": "Auto",
+        "replayGain": "Compute",
+        "nameTemplate": "{albumartist}/{year} - {album}/{disc}{track} - {title}",
+        "verify": true
+      },
+      "source": "https://wiki.xiph.org/Opus_Recommended_Settings",
+      "checked": "2026-12-09",
+      "note": "Xiph's recommended settings: 96–128 kb/s for stereo music storage, \"Opus at 128 KB/s (VBR) is pretty much transparent\"; 64–96 for streaming / radio. Opus plays on Android 5.0 and later."
     }
   ]
 }

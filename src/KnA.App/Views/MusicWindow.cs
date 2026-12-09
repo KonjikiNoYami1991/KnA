@@ -2,10 +2,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using KnA.App.ViewModels;
 using KnA.Core.Localization;
 using KnA.Core.Music;
 using KnA.Core.Queue;
+using KnA.Core.Settings;
 
 namespace KnA.App.Views;
 
@@ -20,18 +22,20 @@ public sealed class MusicWindow : Window
         "",
         "{albumartist}/{year} - {album}/{disc}{track} - {title}",
         "{albumartist}/{album}/{disc}{track} {title}",
+        "{albumartist} - {album}/{disc}{track} - {title}",
+        "{albumartist}/{album}/{disc}{track} - {title}",
         "{artist} - {title}",
     ];
 
     private readonly MainViewModel _vm;
     private readonly IReadOnlyList<QueueJob> _targets;
     private MusicSettings _s;
-    private readonly ContentControl _quality = new();
-    private readonly TextBlock _formatHelp = Ui.Muted("");
-    private readonly ComboBox _rate, _bits, _channels, _target;
-    private readonly Control _targetField;
-    private readonly CheckBox _verify;
-    private readonly TextBox _template, _out;
+    private ContentControl _quality = new();
+    private TextBlock _formatHelp = Ui.Muted("");
+    private ComboBox _rate = null!, _bits = null!, _channels = null!, _target = null!, _coverSize = null!;
+    private Control? _targetField;
+    private CheckBox _verify = null!;
+    private TextBox _template = null!, _out = null!;
 
     public MusicWindow(MainViewModel vm, IReadOnlyList<QueueJob> targets)
     {
@@ -41,6 +45,15 @@ public sealed class MusicWindow : Window
         Title = L.T("Music");
         Width = 720; Height = 700; MinWidth = 560; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Build();
+    }
+
+    /// <summary>The window's fields, from the current settings (again when a destination fills them in).</summary>
+    private void Build()
+    {
+        var vm = _vm;
+        _quality = new ContentControl();
+        _formatHelp = Ui.Muted("");
 
         var format = Ui.Combo(MusicFormats.All.Select(f => (f.Format, f.Format == MusicFormat.Copy ? L.T("Copy") : f.Name)), _s.Format,
             v => { _s = _s with { Format = v }; ShowFields(); });
@@ -50,6 +63,8 @@ public sealed class MusicWindow : Window
             v => _s = _s with { MaxBitDepth = v });
         _channels = Ui.Combo(new (int, string)[] { (0, L.T("As the source")), (2, L.T("Stereo")), (1, L.T("Mono")) }, _s.Channels,
             v => _s = _s with { Channels = v });
+        _coverSize = Ui.Combo(new (int, string)[] { (0, L.T("As it is")), (1000, "1000 px"), (500, L.T("500 px (car stereos)")) },
+            _s.CoverMaxSize, v => _s = _s with { CoverMaxSize = v });
         var cover = Ui.Combo(new (MusicCover, string)[]
         {
             (MusicCover.Auto, L.T("Embedded, or the folder's picture")), (MusicCover.Embedded, L.T("Only the embedded one")), (MusicCover.None, L.T("None")),
@@ -88,10 +103,23 @@ public sealed class MusicWindow : Window
         body.Children.Add(Ui.Muted(L.T("Drop an album, a folder or a whole discography: each album becomes one job, its tracks converted side by side. Tags and covers are carried over; KnA resamples, adds dither or mixes down only when the format needs it.")));
         if (vm.Remote is not null)
             body.Children.Add(Ui.Note(L.T("Albums of this computer are uploaded to the server (or converted where they are, in a folder the server shares) and come back into the output folder.")));
+        // A destination fills in every setting below (the output folder and "replace" stay); "my own settings" keeps them.
+        var destHelp = Ui.Muted(QuickMode.MusicMatch(_s)?.DisplayDescription ?? "");
+        var dest = Ui.Combo(new List<(string, string)> { ("", L.T("My own settings (below)")) }
+                .Concat(QuickMode.MusicDestinations.Select(m => (m.Id, m.DisplayName))),
+            QuickMode.MusicMatch(_s)?.Id ?? "", id =>
+            {
+                if (QuickMode.MusicDestinations.FirstOrDefault(m => m.Id == id) is not { } m) { destHelp.Text = ""; return; }
+                _s = m.Apply(_s);
+                destHelp.Text = m.DisplayDescription;
+                Dispatcher.UIThread.Post(Build);
+            });
+        body.Children.Add(Ui.Field("Where is it going?", new StackPanel { Spacing = 4, Children = { dest, destHelp } }));
         var formatField = new StackPanel { Spacing = 4, Children = { Ui.Label("Format"), format, _formatHelp } };
         body.Children.Add(Ui.Columns(formatField, _quality));
         body.Children.Add(Ui.Columns(Ui.Field("Highest sample rate", _rate), Ui.Field("Highest bit depth", _bits)));
         body.Children.Add(Ui.Columns(Ui.Field("Channels", _channels), Ui.Field("Cover art", cover)));
+        body.Children.Add(Ui.Columns(Ui.Field("Largest cover size", _coverSize), new Control()));
         body.Children.Add(Ui.Columns(Ui.Field("Volume tags (ReplayGain)", gain), Ui.Field("Normalise the volume", normalize)));
         body.Children.Add(_targetField);
         var tplRow = new DockPanel();

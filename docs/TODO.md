@@ -173,7 +173,7 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
 - **Output**: FLAC (level), ALAC, WAV/AIFF, WavPack, Opus, AAC (qaac / fdkaac / FFmpeg, as for video: the best one
   present), MP3 (LAME, CBR/VBR), Vorbis; **copy** (split / retag / re-mux without re-encoding). Quick mode
   destinations for audio too (phone, car stereo / USB stick, archive, streaming-friendly), with the formats and limits
-  each one needs.
+  each one needs. **Done** (see "Done" below).
 - **Smart by itself** (autoencoder rule):
   - **Tags and cover art** carried over (Vorbis comments ⇄ ID3v2 ⇄ MP4 atoms ⇄ APE tags), multi-value fields, disc /
     track numbers with totals, embedded and folder art (`cover.jpg`, `folder.jpg`), resized where a device needs it.
@@ -362,6 +362,19 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Audio converter, slice 4 (point 7, quick destinations for audio): `MusicDestination` / `QuickCatalog.Music` in
+  `quick-destinations.json` (phone, car, archive, streaming; `Apply` keeps output folder / overwrite / parallel,
+  `QuickMode.MusicMatch` recognises them), `MusicSettings.CoverMaxSize` (`MusicPlanner.CoverCodecArgs` / `CoverFilter`:
+  scale down with force_original_aspect_ratio=decrease, mjpeg yuvj420p; the Ogg picture resized the same way), the
+  Music window's "Where is it going?" and quick mode's "Music goes to" on desktop and web. Sources: Kenwood DMX9724XS
+  manual "About files" (formats, 16–48 kHz lossy, 8 folder levels, 9,999 files per folder, 255-character names),
+  Pioneer MVH-160UI manual appendix (MP3 8–48 kHz, ID3 1.0–2.4, 500 folders / 15,000 files), Android's supported
+  media formats (AAC-LC .m4a; Opus from 5.0), Xiph's Opus recommended settings (96–128 kb/s for music storage),
+  Apple's Music guide (iTunes Plus = 256 kbps AAC, search snippet only). **Not checked**: the 500-pixel / baseline-JPEG
+  cover limit of car stereos (common advice, in none of the manuals read); real car stereos and phones; FFmpeg 7.x's
+  handling of the deprecated `yuvj420p` (tested with 6.1.1). On the desktop the destination picker does not switch
+  back to "My own settings" while a field is edited (it does when the window is opened again); the web one does.
+
 - Audio converter, slice 3 (point 7, ReplayGain / R128): `MusicSettings.ReplayGain` (Keep / Compute / Remove),
   `Normalize` (Off / Track / Album), `TargetLufs`; `MusicLoudness` (ebur128 `metadata=1` momentary values every 100 ms
   gated as BS.1770-4 for tracks and albums, astats' sample peak, tags, REPLAYGAIN ⇄ R128 conversion), `Mp4Freeform`
@@ -403,7 +416,7 @@ should then know the new file.
   checked with the local `ffmpeg -h encoder=/muxer=` and by trying them; whether the packaged FFmpeg builds (BtbN,
   Homebrew) have libsoxr (without it KnA uses FFmpeg's own resampler and says so); qaac / fdkaac gapless after the
   re-mux; the desktop window only built and unit-tested, not run on a screen. Still to do in point 7:
-  quick destinations for audio, SACD ISO, Subsonic, autotagger, foobar2000.
+  SACD ISO, Subsonic, autotagger, foobar2000.
 
 - Golden Darkness theme (point 6): "GoldenDarkness" next to System / Light / Dark — desktop `App.GoldenDarkness`
   (a ThemeVariant built on Dark, its own ThemeDictionary, keyed with x:Static), web `data-theme="golden"`; black, gold

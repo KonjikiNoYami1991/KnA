@@ -125,6 +125,7 @@
         <label class="check" id="quick-split-row"><input type="checkbox" id="quick-split"><span data-i18n>If it is too long for the limit, cut it into parts</span></label>
         <div class="quick-summary" id="quick-summary"></div>
         <p class="muted small" id="quick-source"></p>
+        <label class="field"><span data-i18n>Music goes to</span><select id="quick-music"></select><small class="muted" id="quick-music-help"></small></label>
       </div>
       <div class="field pro-only">
         <span data-i18n>Preset</span>
@@ -253,6 +254,7 @@
     </header>
     <div class="dialog-body">
       <p class="muted small" data-i18n>Drop an album, a folder or a whole discography: each album becomes one job, its tracks converted side by side. Tags and covers are carried over; KnA resamples, adds dither or mixes down only when the format needs it.</p>
+      <label class="field"><span data-i18n>Where is it going?</span><select id="mu-dest"></select><small class="muted" id="mu-dest-help"></small></label>
       <div class="grid2">
         <label class="field"><span data-i18n>Format</span><select id="mu-format"></select><small class="muted" id="mu-format-help"></small></label>
         <label class="field" id="mu-q-flac"><span data-i18n>FLAC compression level</span><input id="mu-flac" type="number" min="0" max="12">
@@ -267,6 +269,7 @@
         <label class="field"><span data-i18n>Highest bit depth</span><select id="mu-bits"></select></label>
         <label class="field"><span data-i18n>Channels</span><select id="mu-ch"></select></label>
         <label class="field"><span data-i18n>Cover art</span><select id="mu-cover"></select></label>
+        <label class="field"><span data-i18n>Largest cover size</span><select id="mu-coversize"></select></label>
         <label class="field"><span data-i18n>Volume tags (ReplayGain)</span><select id="mu-gain"></select></label>
         <label class="field"><span data-i18n>Normalise the volume</span><select id="mu-norm"></select></label>
         <label class="field" id="mu-q-lufs"><span data-i18n>Target loudness</span><select id="mu-lufs"></select></label>

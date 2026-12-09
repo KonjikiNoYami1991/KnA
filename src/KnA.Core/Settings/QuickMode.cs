@@ -49,6 +49,28 @@ public sealed record QuickDestination
     public string DisplayDescription => L.T(Description);
 }
 
+/// <summary>
+/// Where the audio converter's output is going (phone, car stereo, archive, streaming): the music settings that suit
+/// it, with the page its limits come from. Choosing one replaces the settings, except the output folder and overwrite.
+/// </summary>
+public sealed record MusicDestination
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string Description { get; init; } = "";
+    public KnA.Core.Music.MusicSettings Settings { get; init; } = new();
+    public string? Source { get; init; }
+    public string? Checked { get; init; }
+    public string? Note { get; init; }
+
+    public string DisplayName => L.T(Name);
+    public string DisplayDescription => L.T(Description);
+
+    /// <summary>The destination's settings, keeping where the files go and how (output folder, overwrite, parallel tracks).</summary>
+    public KnA.Core.Music.MusicSettings Apply(KnA.Core.Music.MusicSettings current) =>
+        Settings with { OutputFolder = current.OutputFolder, Overwrite = current.Overwrite, Parallel = current.Parallel };
+}
+
 /// <summary>A group of destinations in the pickers (Messages, Social networks…).</summary>
 public sealed record QuickCategory
 {
@@ -65,6 +87,8 @@ public sealed record QuickCatalog
     public string Updated { get; init; } = "";
     public List<QuickCategory> Categories { get; init; } = [];
     public List<QuickDestination> Destinations { get; init; } = [];
+    /// <summary>The audio converter's destinations (absent from files older than 2026-12-09).</summary>
+    public List<MusicDestination> Music { get; init; } = [];
 
     /// <summary>
     /// The destinations grouped as the pickers show them, in the file's order of categories; destinations of a
@@ -143,6 +167,7 @@ public static class QuickMode
         {
             var c = JsonSerializer.Deserialize<QuickCatalog>(json, Json);
             if (c is null || c.Schema != CurrentSchema || c.Destinations.Count == 0) return null;
+            if (c.Music.Any(m => string.IsNullOrWhiteSpace(m.Id) || string.IsNullOrWhiteSpace(m.Name))) return null;
             if (c.Destinations.Any(d => string.IsNullOrWhiteSpace(d.Id) || string.IsNullOrWhiteSpace(d.Name) || d.Height < 0
                                         || d.Limits.Any(l => string.IsNullOrWhiteSpace(l.Id) || l.Mb <= 0 || l.Seconds is <= 0)))
                 return null;
@@ -185,6 +210,12 @@ public static class QuickMode
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException) { }
     }
+
+    /// <summary>The audio converter's destinations: the catalogue's, or the shipped ones when its copy has none.</summary>
+    public static IReadOnlyList<MusicDestination> MusicDestinations => Catalog.Music.Count > 0 ? Catalog.Music : BuiltIn.Music;
+
+    /// <summary>The destination the settings are exactly (null: settings of the user's own).</summary>
+    public static MusicDestination? MusicMatch(KnA.Core.Music.MusicSettings s) => MusicDestinations.FirstOrDefault(d => d.Apply(s) == s);
 
     public static QuickDestination Find(string? id) =>
         Catalog.Destinations.FirstOrDefault(d => d.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? Catalog.Destinations[0];

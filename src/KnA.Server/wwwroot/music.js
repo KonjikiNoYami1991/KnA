@@ -7,12 +7,35 @@ const TEMPLATES = [
   "",
   "{albumartist}/{year} - {album}/{disc}{track} - {title}",
   "{albumartist}/{album}/{disc}{track} {title}",
+  "{albumartist} - {album}/{disc}{track} - {title}",
+  "{albumartist}/{album}/{disc}{track} - {title}",
   "{artist} - {title}",
 ];
 
 /** The settings of new music jobs: the account's own, or the server's. */
 export const musicDefaults = () => ({ format: "Flac", flacLevel: 8, kbps: 0, mp3Vbr: 0, vorbisQuality: 6, maxSampleRate: 0, maxBitDepth: 0,
-  channels: 0, cover: "Auto", replayGain: "Keep", normalize: "Off", targetLufs: -18, nameTemplate: null, outputFolder: null, verify: true, parallel: 0, overwrite: false, ...(state.settings?.music ?? {}) });
+  channels: 0, cover: "Auto", coverMaxSize: 0, replayGain: "Keep", normalize: "Off", targetLufs: -18, nameTemplate: null, outputFolder: null, verify: true, parallel: 0, overwrite: false, ...(state.settings?.music ?? {}) });
+
+// ---------------------------------------------------------------- destinations (phone, car stereo, archive, streaming)
+let catalog = null;
+/** The audio converter's destinations, from quick mode's catalogue (names translated by the server). */
+export async function musicDestinations() {
+  catalog ??= await api("GET", "api/quick");
+  return catalog.music ?? [];
+}
+const KEEP = ["outputFolder", "overwrite", "parallel"];
+/** A destination's settings, keeping where the files go and how (as MusicDestination.Apply). */
+export const applyDestination = (d, s) => ({ ...d.settings, outputFolder: s.outputFolder ?? null, overwrite: !!s.overwrite, parallel: s.parallel ?? 0 });
+/** The destination the settings are exactly, or null. */
+export const matchDestination = (dests, s) =>
+  dests.find(d => Object.keys(d.settings).every(k => KEEP.includes(k) || (d.settings[k] ?? null) === (s[k] ?? null))) ?? null;
+
+let dests = [];
+function fillDestination(s) {
+  const m = matchDestination(dests, s);
+  fillSelect($("#mu-dest"), [{ value: "", label: t("My own settings (below)") }, ...dests.map(d => ({ value: d.id, label: d.name }))], m?.id ?? "");
+  $("#mu-dest-help").textContent = m?.description ?? "";
+}
 
 const selectedMusic = () => [...state.selected].map(id => state.jobs.get(id)).filter(j => j?.music);
 let targets = [];
@@ -32,6 +55,8 @@ function fill(s) {
   fillSelect($("#mu-cover"), [
     { value: "Auto", label: t("Embedded, or the folder's picture") }, { value: "Embedded", label: t("Only the embedded one") }, { value: "None", label: t("None") },
   ], s.cover ?? "Auto");
+  fillSelect($("#mu-coversize"), [{ value: "0", label: t("As it is") }, { value: "1000", label: "1000 px" }, { value: "500", label: t("500 px (car stereos)") }],
+    String(s.coverMaxSize ?? 0));
   fillSelect($("#mu-gain"), [
     { value: "Keep", label: t("Keep the source's tags") }, { value: "Compute", label: t("Compute ReplayGain (track and album)") }, { value: "Remove", label: t("Remove them") },
   ], s.replayGain ?? "Keep");
@@ -51,6 +76,7 @@ function fill(s) {
   $("#mu-out").value = s.outputFolder ?? "";
   $("#mu-verify").checked = s.verify !== false;
   $("#mu-overwrite").checked = !!s.overwrite;
+  fillDestination(s);
   showFields();
 }
 
@@ -77,6 +103,7 @@ function read() {
     format: f, flacLevel: +$("#mu-flac").value || 0, kbps: +$("#mu-kbps").value || 0,
     mp3Vbr: mp3 === "cbr" ? null : +mp3.slice(1), vorbisQuality: +$("#mu-vorbis").value || 6,
     maxSampleRate: +$("#mu-rate").value, maxBitDepth: +$("#mu-bits").value, channels: +$("#mu-ch").value, cover: $("#mu-cover").value,
+    coverMaxSize: +$("#mu-coversize").value,
     replayGain: $("#mu-gain").value, normalize: $("#mu-norm").value, targetLufs: +$("#mu-lufs").value,
     nameTemplate: $("#mu-template").value.trim() || null, outputFolder: $("#mu-out").value.trim() || null,
     verify: $("#mu-verify").checked, parallel: 0, overwrite: $("#mu-overwrite").checked,
@@ -84,7 +111,8 @@ function read() {
 }
 
 /** Opens the music panel: the settings of the selected music jobs, or those of new ones. */
-export function openMusic(ids = null) {
+export async function openMusic(ids = null) {
+  try { dests = await musicDestinations(); } catch { dests = []; }
   const sel = ids ? ids.map(id => state.jobs.get(id)).filter(j => j?.music) : selectedMusic();
   targets = sel.map(j => j.id);
   fill(sel[0]?.music.settings ?? musicDefaults());
@@ -94,6 +122,14 @@ export function openMusic(ids = null) {
   $("#dlg-music").showModal();
 }
 
+$("#mu-dest").onchange = () => {
+  const d = dests.find(x => x.id === $("#mu-dest").value);
+  if (d) fill(applyDestination(d, read()));
+  else $("#mu-dest-help").textContent = "";
+};
+// Any change of a field: the destination shown is the one the settings still are (or "my own settings").
+$("#dlg-music").addEventListener("change", e => { if (e.target.id !== "mu-dest" && e.target.id !== "mu-template-pick") fillDestination(read()); });
+$("#mu-template").addEventListener("input", () => fillDestination(read()));
 $("#mu-format").onchange = showFields;
 $("#mu-mp3").onchange = showFields;
 $("#mu-norm").onchange = showFields;

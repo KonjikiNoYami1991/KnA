@@ -445,6 +445,21 @@ public static class MusicRunner
     private static async Task<(byte[] Bytes, string Mime)?> PictureBytesAsync(MusicSource src, string folder, MusicSettings s, string workDir, string tag,
         RunnerContext ctx, CancellationToken ct)
     {
+        var picture = await OriginalPictureAsync(src, folder, s, workDir, tag, ctx, ct);
+        if (picture is null || s.CoverMaxSize <= 0) return picture;
+        // A size limit: the picture scaled down as the attached pictures of the other formats are.
+        var input = Path.Combine(workDir, $"cover-{tag}-in");
+        var resized = Path.Combine(workDir, $"cover-{tag}-small.jpg");
+        await File.WriteAllBytesAsync(input, picture.Value.Bytes, ct);
+        var r = await ProcessRunner.RunAsync(ctx.Tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-i", input,
+            "-frames:v", "1", "-filter:v", MusicPlanner.CoverFilter(s.CoverMaxSize), "-c:v", "mjpeg", "-q:v", "2", "-f", "image2", resized],
+            timeout: TimeSpan.FromMinutes(1), ct: ct);
+        return r.ExitCode == 0 && File.Exists(resized) ? (await File.ReadAllBytesAsync(resized, ct), "image/jpeg") : picture;
+    }
+
+    private static async Task<(byte[] Bytes, string Mime)?> OriginalPictureAsync(MusicSource src, string folder, MusicSettings s, string workDir, string tag,
+        RunnerContext ctx, CancellationToken ct)
+    {
         if (src.PictureIndex is { } pi)
         {
             var ext = src.PictureCodec == "png" ? ".png" : ".jpg";
