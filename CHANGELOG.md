@@ -34,6 +34,8 @@
 - **Test the connection**: the server's name and version, its API version, OpenSubsonic or classic, its extensions, how
   KnA signed in, and plain words for every error (wrong password, invalid API key, not a Subsonic server at that
   address, plain HTTP outside the local network…). Browsing and converting come next.
+- On a server with accounts each user keeps their own libraries (account dialog → "My Subsonic libraries");
+  administrators keep the shared ones in Settings, and only they can test a connection from the server.
 
 **Audio converter: quick destinations** (desktop and web)
 - "Where is it going?" in the Music window, and "Music goes to" in quick mode's side panel: **Phone** (AAC 256 kbps
@@ -552,6 +554,8 @@
 - **Prova la connessione**: nome e versione del server, versione dell'API, OpenSubsonic o classico, le estensioni, come
   KnA ha fatto l'accesso, e parole chiare per ogni errore (password sbagliata, chiave API non valida, nessun server
   Subsonic a quell'indirizzo, HTTP semplice fuori dalla rete locale…). Sfoglia e converti arrivano dopo.
+- Su un server con account ogni utente ha le sue librerie (finestra dell'account → "Le mie librerie Subsonic");
+  gli amministratori tengono quelle condivise nelle Impostazioni, e solo loro possono provare una connessione dal server.
 
 **Convertitore audio: destinazioni rapide** (desktop e web)
 - "Dove va?" nella finestra Musica, e "La musica va su" nel pannello della modalità rapida: **Telefono** (AAC 256 kbps

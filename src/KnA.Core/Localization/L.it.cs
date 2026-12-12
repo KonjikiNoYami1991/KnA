@@ -2665,6 +2665,7 @@ public static partial class L
         ["Sign in with"] = "Accedi con",
         ["Signed in with"] = "Accesso con",
         ["Subsonic libraries"] = "Librerie Subsonic",
+        ["My Subsonic libraries"] = "Le mie librerie Subsonic",
         ["Test"] = "Prova",
         ["Test the connection"] = "Prova la connessione",
         ["Only an administrator can test the connection from the server."] = "Solo un amministratore può provare la connessione dal server.",

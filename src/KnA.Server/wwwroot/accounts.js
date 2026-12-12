@@ -1,6 +1,7 @@
 // Sign-in, first start (create the administrator), own password and the administrators' account list.
 import { $, esc, state, t, api, post, toast, guard, fillSelect } from "./core.js";
 import { renderOutbox } from "./outbox.js";
+import { loadSubsonic } from "./subsonic.js";
 
 // ---------------------------------------------------------------- sign in / first start
 /** The signed-in user; when nobody is, shows the sign-in (or "create the administrator") screen and waits. */
@@ -53,6 +54,10 @@ export function initUserUi(user) {
   $("#btn-settings").hidden = !user.isAdmin;
   $("#btn-detect").hidden = !user.isAdmin;
   $("#s-tab-accounts").hidden = !user.isAdmin || !accountsOn;
+  // Users have no Settings dialog: their own Subsonic libraries live in their account dialog (asked by the user, 2026-12-12).
+  const ownLibraries = !user.isAdmin && accountsOn;
+  if (ownLibraries) $("#user-subsonic-box").append($("#sub-box"));
+  $("#user-subsonic-box").hidden = !ownLibraries;
   $("#btn-user").onclick = () => {
     $("#user-title").textContent = user.name;
     $("#user-info").textContent = (user.isAdmin ? t("Administrator") : t("User"))
@@ -67,6 +72,7 @@ export function initUserUi(user) {
     // Results of the user's desktop apps waiting here (shown when there are any).
     $("#user-outbox-box").hidden = true;
     renderOutbox($("#user-outbox"), user.isAdmin).then(o => $("#user-outbox-box").hidden = !o.items.length && !o.expired.length).catch(() => { });
+    if (ownLibraries) loadSubsonic().catch(e => toast(e.message, "err"));
     $("#dlg-user").showModal();
   };
 }

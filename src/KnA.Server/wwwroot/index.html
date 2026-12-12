@@ -446,6 +446,7 @@
         <div id="s-outbox-list"></div>
       </section>
       <section data-pane="subsonic" hidden>
+        <div id="sub-box">
         <p class="muted small" data-i18n>Music libraries of a Subsonic / OpenSubsonic server (Navidrome, gonic, Airsonic-Advanced, Ampache, LMS…): KnA reads them through the server's API. The password stays on this KnA server and is never sent back to the browser. Changes here are saved at once.</p>
         <div id="sub-list" class="acc-list"></div>
         <div class="row"><button class="btn sm" type="button" id="sub-add"><svg><use href="#i-plus"/></svg><span data-i18n>Add a library</span></button></div>
@@ -467,6 +468,7 @@
             <button class="btn primary sm" type="button" id="sub-save"><span data-i18n>Save</span></button>
           </div>
           <div id="sub-result" class="muted small"></div>
+        </div>
         </div>
       </section>
       <section data-pane="accounts" hidden>
@@ -520,6 +522,9 @@
         <label class="field"><span data-i18n>Repeat the password</span><input id="user-pw-new2" type="password" autocomplete="new-password"></label>
       </div>
       <small class="muted" data-i18n>Your other devices are signed out when the password changes.</small>
+      </div>
+      <div id="user-subsonic-box" hidden>
+        <h3 data-i18n>My Subsonic libraries</h3>
       </div>
       <div id="user-outbox-box" hidden>
         <h3 data-i18n>Results waiting for the desktop app</h3>
