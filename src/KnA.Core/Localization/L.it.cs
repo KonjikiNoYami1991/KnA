@@ -2667,6 +2667,7 @@ public static partial class L
         ["Subsonic libraries"] = "Librerie Subsonic",
         ["Test"] = "Prova",
         ["Test the connection"] = "Prova la connessione",
+        ["Only an administrator can test the connection from the server."] = "Solo un amministratore può provare la connessione dal server.",
         ["The Subsonic server's trial period is over."] = "Il periodo di prova del server Subsonic è finito.",
         ["The server also accepts API keys: one can be used instead of the password."] = "Il server accetta anche chiavi API: se ne può usare una al posto della password.",
         ["The server answered HTTP {0}: not a Subsonic answer (wrong address?)."] = "Il server ha risposto HTTP {0}: non è una risposta Subsonic (indirizzo sbagliato?).",
