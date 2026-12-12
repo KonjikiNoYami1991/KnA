@@ -404,8 +404,8 @@ should then know the new file.
   `subsonic.js`. Checked against subsonic.org/pages/api.jsp and opensubsonic.github.io (2026-12-09); tested against a
   fake server (unit tests) and in Chromium, **not yet against a real Navidrome / gonic** (to do with 7.S2). The test
   (`/api/subsonic/test`) is for administrators only (asked by the user, 2026-12-12): it makes the server contact any
-  address typed. **Open**: web users (not administrators) have no Settings dialog, so they cannot add their own
-  libraries from the web yet (`/api/subsonic` and `UserSettings.Subsonic` are ready): to decide with the user in 7.S2.
+  address typed. Web users (not administrators) have no Settings dialog: their own libraries are in their account
+  dialog, "My Subsonic libraries" (the same `#sub-box` moved there; decided by the user, 2026-12-12).
 
 - Audio converter, slice 5 (point 7, SACD ISO): `SacdImage` (Master TOC at sector 510, area TOCs with the backup
   copy when the first is damaged, track lists, disc / album / track text in the disc's character set, `Tags`),

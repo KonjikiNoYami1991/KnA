@@ -1,4 +1,4 @@
-// Settings → Subsonic libraries: accounts of Subsonic / OpenSubsonic servers (Navidrome, gonic, Airsonic-Advanced,
+// Settings → Subsonic libraries (users: their account dialog, "My Subsonic libraries"): accounts of Subsonic / OpenSubsonic servers (Navidrome, gonic, Airsonic-Advanced,
 // Ampache, LMS…). Passwords and API keys stay on the KnA server: the browser sends one only when it is typed.
 import { $, esc, t, api, post, toast, guard, fillSelect, state } from "./core.js";
 
@@ -73,6 +73,8 @@ export async function loadSubsonic() {
 }
 
 $("#sub-add").onclick = () => edit(null);
+// In the account dialog (a form) Enter would close it: it saves the library instead.
+$("#sub-edit").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); $("#sub-save").click(); } });
 $("#sub-auth").onchange = showAuth;
 $("#sub-cancel").onclick = () => { $("#sub-edit").hidden = true; };
 $("#sub-test").onclick = guard(async () => {
