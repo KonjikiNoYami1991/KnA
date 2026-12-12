@@ -671,9 +671,10 @@ app.MapPut("/api/subsonic", (SubsonicSaveRequest req, HttpContext ctx) =>
     else { queue.Settings.Subsonic = merged; queue.SaveSettings(); }
     return Results.Ok(new { accounts = KnA.Core.Music.SubsonicAccounts.Public(merged) });
 });
+// The test makes the server contact any address typed: administrators only (asked by the user, 2026-12-12).
 app.MapPost("/api/subsonic/test", async (KnA.Core.Music.SubsonicAccount account, HttpContext ctx, CancellationToken ct) =>
     Results.Ok(await KnA.Core.Music.SubsonicCheck.TestAsync(subsonicHttp, account,
-        KnA.Core.Music.SubsonicAccounts.SecretFor(SubsonicOf(ctx.CurrentUser()), account), ct)));
+        KnA.Core.Music.SubsonicAccounts.SecretFor(SubsonicOf(ctx.CurrentUser()), account), ct))).AdminOnly();
 app.MapPost("/api/jobs/remove", (IdsRequest req, HttpContext ctx) => { queue.Remove(OwnIds(ctx, req.Ids)); return Results.Ok(); });
 app.MapPost("/api/jobs/clear", (ClearRequest req, HttpContext ctx) =>
 {

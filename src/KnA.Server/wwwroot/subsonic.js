@@ -1,8 +1,10 @@
 // Settings → Subsonic libraries: accounts of Subsonic / OpenSubsonic servers (Navidrome, gonic, Airsonic-Advanced,
 // Ampache, LMS…). Passwords and API keys stay on the KnA server: the browser sends one only when it is typed.
-import { $, esc, t, api, post, toast, guard, fillSelect } from "./core.js";
+import { $, esc, t, api, post, toast, guard, fillSelect, state } from "./core.js";
 
 let accounts = [];
+// The test makes the server contact the address: administrators only.
+const canTest = () => !state.user || state.user.isAdmin;
 let editing = null; // the account being edited (a new one has no hasSecret)
 
 function renderList() {
@@ -12,7 +14,7 @@ function renderList() {
       <span class="chip">${esc(a.auth === "ApiKey" ? t("API key") : a.user)}</span>
       ${a.hasSecret ? "" : `<span class="chip warn">${esc(t("no password saved"))}</span>`}
       <span class="grow"></span>
-      <button class="btn ghost sm" type="button" data-sa="test">${esc(t("Test"))}</button>
+      ${canTest() ? `<button class="btn ghost sm" type="button" data-sa="test">${esc(t("Test"))}</button>` : ""}
       <button class="btn ghost sm" type="button" data-sa="edit">${esc(t("Edit"))}</button>
       <button class="btn ghost icon sm" type="button" data-sa="delete" title="${esc(t("Remove"))}"><svg><use href="#i-trash"/></svg></button>
       ${a.name ? `<span class="note">${esc(a.url)}</span>` : ""}
@@ -37,7 +39,8 @@ function edit(a) {
   $("#sub-user").value = editing.user;
   $("#sub-secret").value = "";
   fillSelect($("#sub-auth"), [{ value: "Password", label: t("User and password") }, { value: "ApiKey", label: t("API key (OpenSubsonic)") }], editing.auth);
-  $("#sub-result").innerHTML = "";
+  $("#sub-test").hidden = !canTest();
+  $("#sub-result").textContent = canTest() ? "" : t("Only an administrator can test the connection from the server.");
   $("#sub-edit").hidden = false;
   showAuth();
 }
