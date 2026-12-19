@@ -42,7 +42,7 @@ Point 7 — audio converter (details in point 7 below):
 - [x] **7.A3 Autotagger: in jobs, rules and Subsonic libraries** — a step of the conversion, "Fix the tags" in quick
   mode, rules on libraries (needs 7.S3).
 - [x] **7.F0 foobar2000: study only** — design written in point 7 (licence, command line, SDK, 64-bit, Mac).
-- [ ] **7.F1 foobar2000: find the user's install** — detection (Windows paths / registry / portable, macOS app), version
+- [x] **7.F1 foobar2000: find the user's install** — detection (Windows paths / registry / portable, macOS app), version
   and x86/x64, list of installed components; Settings → foobar2000 on desktop and web; said plainly when missing.
 - [ ] **7.F2 foo_kna component: decode to KnA** — C++ component (SDK 2026-12-03), local pipe protocol, PCM out with
   format info; built in CI for x64 / x86 (Windows); KnA installs it into the user's profile on request; FFmpeg stays
@@ -440,6 +440,17 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- foobar2000, slice 7.F1 (point 7): `Tools/Foobar2000.cs` finds the user's copy: `AppSettings.Foobar2000Path` (folder,
+  foobar2000.exe or the .app), else `$KNA_FOOBAR2000`, the Uninstall keys whose DisplayName starts with "foobar2000"
+  (InstallLocation, else DisplayIcon / UninstallString's folder; HKLM and HKCU, both views), Program Files (x86); macOS
+  `/Applications` and `~/Applications`; Linux Wine's default prefix (said, not assumed to work). Version from the
+  VS_FIXEDFILEINFO and the build from the PE header (read directly, every platform), Info.plist on macOS. Checked on
+  foobar2000.org/changelog (2026-12-19): portable = "profile" subfolder (1.6); non-portable profile
+  `%appdata%\foobar2000-v2` (2.0), x64 needs x64 components (2.0). `user-components-x64` comes from users' listings
+  on hydrogenaudio (not an official page), so any `user-components*` folder is read when the expected one is missing;
+  the `portable_mode_enabled` marker is accepted too (not checked). The macOS profile is **not** guessed (undocumented).
+  Known input components mapped to the formats they add. Desktop Settings → foobar2000, web tab + `foobar2000.js`,
+  `GET/PUT /api/foobar2000` (admin). **Not tried on a real Windows install.**
 - foobar2000 study, slice 7.F0 (point 7, no code): licence, command line and SDK checked on the official pages; the
   design (a `foo_kna` companion component, KnA's own engine as the fallback) is in point 7 and split into 7.F1–7.F4.
 - Autotagger, slice 7.A3 (point 7): `MusicSettings.AutoTag` ("Fix the tags from MusicBrainz when the match is sure",

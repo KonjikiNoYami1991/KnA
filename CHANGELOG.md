@@ -44,6 +44,13 @@
 - MusicBrainz's rules are followed by themselves: one request a second, a User-Agent that says who KnA is. No account
   or key needed.
 
+**foobar2000: your own copy, found by itself** (desktop and web)
+- Settings → foobar2000 finds the foobar2000 on the machine (Windows registry and default folders, a portable copy
+  you point to, `/Applications` on macOS, Wine's prefix on Linux) and shows its version, 32/64-bit build, profile, the
+  components you installed and the formats they add (TAK, OptimFROG, SACD, game and tracker music…). KnA never ships
+  foobar2000 itself (its licence allows only unmodified installers); it says plainly when there is none. Using it to
+  convert comes next.
+
 **Subsonic libraries: automatic rules** (desktop and web)
 - A rule converts **new albums of a library by itself** when they match its conditions: file types, at least a bit
   depth / sample rate, genre, artist, only albums of a playlist. It converts with a quick destination (phone, car…) or
@@ -618,6 +625,13 @@
   nulla e il job lo dice.
 - Le regole di MusicBrainz vengono rispettate da sole: una richiesta al secondo, uno User-Agent che dice chi è KnA.
   Nessun account né chiave.
+
+**foobar2000: la tua copia, trovata da sola** (desktop e web)
+- Impostazioni → foobar2000 trova il foobar2000 sulla macchina (registro di Windows e cartelle predefinite, una copia
+  portable che indichi tu, `/Applications` su macOS, il prefisso di Wine su Linux) e mostra versione, build 32/64 bit,
+  profilo, i componenti che hai installato e i formati che aggiungono (TAK, OptimFROG, SACD, musica di videogiochi e
+  tracker…). KnA non distribuisce mai foobar2000 (la sua licenza permette solo gli installer non modificati) e dice
+  chiaramente quando non c'è. Usarlo per convertire arriva dopo.
 
 **Librerie Subsonic: regole automatiche** (desktop e web)
 - Una regola **converte da sola i nuovi album di una libreria** che soddisfano le sue condizioni: tipi di file, almeno

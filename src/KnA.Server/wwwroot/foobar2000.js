@@ -1,0 +1,38 @@
+// foobar2000 (point 7, slice 7.F1): the user's own install on the server's machine. KnA never ships foobar2000
+// (foobar2000.org/license); it finds it, says plainly when it is missing, and lists what its components add.
+// Same features as the desktop's Settings → foobar2000.
+import { $, esc, t, api, guard } from "./core.js";
+
+export async function loadFoobar2000() {
+  show(await api("GET", "api/foobar2000"));
+}
+
+const sourceName = s => ({
+  settings: t("the folder in Settings"), registry: t("the Windows registry"), "default folder": t("the default folder"),
+  wine: t("Wine's default prefix (not assumed to work)"), applications: t("the Applications folder"), environment: "KNA_FOOBAR2000",
+})[s] ?? s;
+
+function show(s) {
+  $("#fb-path").value = s.path ?? "";
+  const f = s.found;
+  if (!f) {
+    $("#fb-result").innerHTML = `<p class="warn">${esc(s.path
+      ? t("No foobar2000 in that folder (foobar2000.exe, or foobar2000.app on macOS, was not found).")
+      : t("foobar2000 was not found in the usual places. Install it from foobar2000.org, or enter the folder of a portable copy."))}</p>`;
+    return;
+  }
+  const rows = [
+    [t("Folder"), f.folder],
+    [t("Version"), f.version ?? t("unknown")],
+    [t("Architecture"), f.architecture + (f.portable ? " · " + t("portable") : "")],
+    [t("Profile"), f.profile ?? t("not known on this system")],
+    [t("Found in"), sourceName(f.source)],
+    [t("Formats its components add"), f.extraFormats.length ? f.extraFormats.join(", ") : t("none beyond FFmpeg's")],
+    [t("Your components"), f.userComponents.length ? f.userComponents.join(", ") : t("none")],
+    [t("Bundled components"), f.bundled.length ? f.bundled.join(", ") : t("none")],
+  ];
+  $("#fb-result").innerHTML = `<p class="ok">✓ ${esc(t("foobar2000 found"))}</p><table class="kv">${rows.map(([k, v]) =>
+    `<tr><th>${esc(k)}</th><td class="mono">${esc(v)}</td></tr>`).join("")}</table>`;
+}
+
+$("#fb-check").onclick = guard(async () => show(await api("PUT", "api/foobar2000", { path: $("#fb-path").value })));
