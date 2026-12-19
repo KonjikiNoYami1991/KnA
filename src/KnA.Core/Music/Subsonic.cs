@@ -310,3 +310,33 @@ public static class SubsonicAccounts
         account.Secret is { Length: > 0 } s && s != "-" ? s
         : stored.FirstOrDefault(o => o.Id == account.Id && o.Url == account.Url && o.User == account.User && o.Auth == account.Auth)?.Secret;
 }
+
+/// <summary>
+/// Which Subsonic servers a KnA server may contact for its users: an address a user typed would otherwise let them
+/// reach anything the server reaches (SSRF). Administrators' libraries are not limited.
+/// </summary>
+public static class SubsonicAccess
+{
+    /// <summary>"music.example.com", "192.168.1.20:4533", "*.example.com" (any subdomain), one per entry.</summary>
+    public static bool Allowed(string url, IEnumerable<string> rules)
+    {
+        Uri uri;
+        try { uri = SubsonicClient.NormalizeUrl(url); }
+        catch (SubsonicException) { return false; }
+        foreach (var raw in rules)
+        {
+            var rule = raw.Trim().ToLowerInvariant();
+            if (rule.Contains("://", StringComparison.Ordinal)) rule = rule[(rule.IndexOf("://", StringComparison.Ordinal) + 3)..];
+            rule = rule.TrimEnd('/');
+            if (rule.Length == 0) continue;
+            int? port = null;
+            var colon = rule.LastIndexOf(':');
+            if (colon > 0 && !rule.EndsWith(']') && int.TryParse(rule[(colon + 1)..], out var p)) { port = p; rule = rule[..colon]; }
+            if (port is { } pp && pp != uri.Port) continue;
+            var host = uri.Host.ToLowerInvariant();
+            if (rule.StartsWith("*.", StringComparison.Ordinal) ? host.EndsWith(rule[1..], StringComparison.Ordinal) : host == rule.Trim('[', ']')) return true;
+        }
+        return false;
+    }
+}
+

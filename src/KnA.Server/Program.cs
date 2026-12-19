@@ -678,12 +678,31 @@ app.MapPost("/api/subsonic/test", async (KnA.Core.Music.SubsonicAccount account,
 // Browsing and converting: the server contacts the library saved in the account. Whether a user's own address may be
 // contacted is decided here and only here (SubsonicDenied), so a rule (administrators only, allowed addresses) fits in one place.
 var subsonicDownloads = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-IResult? SubsonicDenied(HttpContext ctx, KnA.Core.Music.SubsonicAccount account) => null;
+// Default (2026-12-19, to confirm with the user): administrators' libraries are not limited; a user's own library is
+// read only when an administrator allowed its server in Settings → Subsonic libraries (empty list: none).
+string? SubsonicRefusal(bool admin, string url) => admin || KnA.Core.Music.SubsonicAccess.Allowed(url, queue.Settings.SubsonicAllowedHosts) ? null
+    : L.T("An administrator has not allowed this Subsonic server for users: ask them to add {0} in Settings → Subsonic libraries.", SubsonicHost(url));
+static string SubsonicHost(string url) { try { return KnA.Core.Music.SubsonicClient.NormalizeUrl(url).Authority; } catch (KnA.Core.Music.SubsonicException) { return url; } }
+IResult? SubsonicDenied(HttpContext ctx, KnA.Core.Music.SubsonicAccount account) =>
+    SubsonicRefusal(ctx.CurrentUser().IsAdmin, account.Url) is { } why ? Results.Problem(why, statusCode: 403) : null;
+app.MapGet("/api/subsonic/allowed", () => Results.Ok(new { hosts = queue.Settings.SubsonicAllowedHosts })).AdminOnly();
+app.MapPut("/api/subsonic/allowed", (SubsonicAllowedRequest req) =>
+{
+    queue.Settings.SubsonicAllowedHosts = req.Hosts.Select(h => h.Trim()).Where(h => h.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    queue.SaveSettings();
+    return Results.Ok(new { hosts = queue.Settings.SubsonicAllowedHosts });
+}).AdminOnly();
 KnA.Core.Music.SubsonicClient? SubsonicClientOf(IReadOnlyList<KnA.Core.Music.SubsonicAccount> list, string id, HttpClient http) =>
     list.FirstOrDefault(a => a.Id == id) is { Secret: { Length: > 0 } secret } a ? new KnA.Core.Music.SubsonicClient(http, a.Url, a.Auth, a.User, secret) : null;
 // a job converts with its owner's library (the shared ones for administrators' jobs)
-queue.SubsonicClients = (job, id) => SubsonicClientOf(
-    job.Owner is { } o ? accounts.Find(o) is { } acc ? SubsonicOf(AppUser.From(acc)) : [] : queue.Settings.Subsonic, id, subsonicDownloads);
+queue.SubsonicClients = (job, id) =>
+{
+    var owner = job.Owner is { } o ? accounts.Find(o) is { } acc ? AppUser.From(acc) : null : AppUser.Everybody;
+    if (owner is null) return null;
+    var list = SubsonicOf(owner);
+    if (list.FirstOrDefault(a => a.Id == id) is { } account && SubsonicRefusal(owner.IsAdmin, account.Url) is { } why) throw new InvalidOperationException(why);
+    return SubsonicClientOf(list, id, subsonicDownloads);
+};
 app.MapGet("/api/subsonic/{account}/browse", async (string account, string view, string? id, string? q, HttpContext ctx, CancellationToken ct) =>
 {
     var list = SubsonicOf(ctx.CurrentUser());

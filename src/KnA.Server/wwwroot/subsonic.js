@@ -70,7 +70,17 @@ export async function loadSubsonic() {
   accounts = (await api("GET", "api/subsonic")).accounts;
   $("#sub-edit").hidden = true;
   renderList();
+  // administrators: which servers users' own libraries may be read from (accounts switched off: nobody else)
+  const admin = !!state.user?.isAdmin;
+  $("#sub-allowed-field").hidden = !admin;
+  if (admin) $("#sub-allowed").value = ((await api("GET", "api/subsonic/allowed")).hosts ?? []).join("\n");
 }
+
+$("#sub-allowed").addEventListener("change", guard(async () => {
+  const hosts = $("#sub-allowed").value.split("\n").map(h => h.trim()).filter(Boolean);
+  $("#sub-allowed").value = (await api("PUT", "api/subsonic/allowed", { hosts })).hosts.join("\n");
+  toast(t("Saved"), "ok");
+}));
 
 $("#sub-add").onclick = () => edit(null);
 // In the account dialog (a form) Enter would close it: it saves the library instead.

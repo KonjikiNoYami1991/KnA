@@ -87,6 +87,11 @@ public sealed class AppSettings
     public KnA.Core.Music.MusicSettings Music { get; set; } = new();
     /// <summary>Subsonic / OpenSubsonic libraries (passwords in the keychain on the desktop, here on the server).</summary>
     public List<KnA.Core.Music.SubsonicAccount> Subsonic { get; set; } = [];
+    /// <summary>
+    /// On a KnA server: the Subsonic servers users (not administrators) may have their libraries read from, as
+    /// "host", "host:port" or "*.domain". Empty = none: the server never contacts an address a user typed (SSRF).
+    /// </summary>
+    public List<string> SubsonicAllowedHosts { get; set; } = [];
 
     /// <summary>Quick mode's last choice (destination, limit, maximum size).</summary>
     public QuickChoice Quick { get; set; } = new();
