@@ -113,6 +113,27 @@ jobs:
           Get-ChildItem -Recurse $profile | Select-Object -First 30 | Format-Table FullName
           Start-Process "$dir\foobar2000.exe" -ArgumentList "/hide"
           "FB2K=$dir" >> $env:GITHUB_ENV
+          Start-Sleep -Seconds 15
+          Get-Process foobar2000 -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, MainWindowTitle, Responding
+          [IO.Directory]::GetFiles("\\.\pipe\") | Where-Object { $_ -like "*kna*" }
+          Get-ChildItem $profile | Format-Table Name, Length
+
+      - name: Screenshot (what foobar2000 shows)
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
+          [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$env:RUNNER_TEMP\screen.png")
+          Get-Process | Where-Object { $_.MainWindowTitle } | Format-Table Id, ProcessName, MainWindowTitle
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-screen
+          path: ${{ runner.temp }}/screen.png
 
       - name: Decode a WAV through foo_kna
         shell: pwsh
