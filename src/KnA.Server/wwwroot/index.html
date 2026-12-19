@@ -321,6 +321,7 @@
     <footer class="dialog-foot">
       <span class="muted small" id="sb-picked"></span>
       <div class="grow"></div>
+      <select id="sb-delivery" class="sm"></select>
       <span class="muted small" id="sb-settings"></span>
       <button class="btn primary" type="button" id="sb-convert" disabled data-i18n>Convert selected</button>
     </footer>
@@ -491,6 +492,9 @@
             <label class="field"><span id="sub-secret-label"></span><input id="sub-secret" type="password" autocomplete="new-password">
               <small class="muted" id="sub-secret-note"></small></label>
           </div>
+          <label class="field"><span data-i18n>Music folder, to write results back</span>
+            <div class="row"><input id="sub-folder" class="mono" data-i18n-ph="Optional: the library's folder as KnA sees it (share, volume…)"><button class="btn sm" type="button" id="sub-folder-pick" data-i18n>Change…</button><button class="btn sm" type="button" id="sub-folder-test" data-i18n>Test writing</button></div>
+            <small class="muted" id="sub-folder-note" data-i18n>The Subsonic API cannot upload files: to put results next to the originals KnA needs the library's folder (a mounted share, a Docker volume…). Empty = results are only downloaded.</small></label>
           <div class="row">
             <button class="btn sm" type="button" id="sub-test"><span data-i18n>Test the connection</span></button>
             <span class="grow"></span>

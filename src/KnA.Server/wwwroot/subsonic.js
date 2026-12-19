@@ -1,6 +1,7 @@
 // Settings → Subsonic libraries (users: their account dialog, "My Subsonic libraries"): accounts of Subsonic / OpenSubsonic servers (Navidrome, gonic, Airsonic-Advanced,
 // Ampache, LMS…). Passwords and API keys stay on the KnA server: the browser sends one only when it is typed.
 import { $, esc, t, api, post, toast, guard, fillSelect, state } from "./core.js";
+import { openExplorer } from "./explorer.js";
 
 let accounts = [];
 // The test makes the server contact the address: administrators only.
@@ -33,8 +34,9 @@ function showAuth() {
 }
 
 function edit(a) {
-  editing = a ?? { id: newId(), name: "", url: "", user: "", auth: "Password" };
+  editing = a ?? { id: newId(), name: "", url: "", user: "", auth: "Password", writeFolder: null };
   $("#sub-name").value = editing.name;
+  $("#sub-folder").value = editing.writeFolder ?? "";
   $("#sub-url").value = editing.url;
   $("#sub-user").value = editing.user;
   $("#sub-secret").value = "";
@@ -49,7 +51,8 @@ function edit(a) {
 function fromForm() {
   const auth = $("#sub-auth").value;
   return { id: editing.id, name: $("#sub-name").value.trim(), url: $("#sub-url").value.trim(),
-    user: auth === "ApiKey" ? "" : $("#sub-user").value.trim(), auth, secret: $("#sub-secret").value };
+    user: auth === "ApiKey" ? "" : $("#sub-user").value.trim(), auth, secret: $("#sub-secret").value,
+    writeFolder: $("#sub-folder").value.trim() || null };
 }
 
 /** The test result said plainly: what the server is, how KnA signed in, what it supports. */
@@ -114,4 +117,13 @@ $("#sub-list").onclick = guard(async e => {
     out.textContent = t("Connecting…");
     out.innerHTML = describe(await post("api/subsonic/test", a));
   }
+});
+
+$("#sub-folder-pick").onclick = guard(async () => {
+  const picked = await openExplorer({ mode: "pick", pick: "folder", title: t("Music folder, to write results back"), label: t("Choose this folder"), needWritable: true });
+  if (picked?.[0]) $("#sub-folder").value = picked[0];
+});
+$("#sub-folder-test").onclick = guard(async () => {
+  const r = await post("api/subsonic/writetest", { folder: $("#sub-folder").value.trim() });
+  $("#sub-result").textContent = (r.ok ? "✓ " : "✕ ") + r.message;
 });

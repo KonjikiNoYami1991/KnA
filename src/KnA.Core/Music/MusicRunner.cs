@@ -31,6 +31,7 @@ public static class MusicRunner
         job.StartedAt = DateTimeOffset.Now;
         ctx.Changed(job);
         var s = music.Settings;
+        string? writeBackProblem = null;
         try
         {
             job.AppendLog($"KnA {AppInfo.Version} · {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
@@ -42,6 +43,18 @@ public static class MusicRunner
 
             // ------------------------------------------------------------ download (songs of a Subsonic library)
             var notFetched = music.Subsonic is { } sub ? await FetchAsync(job, music, sub, ctx, ct) : [];
+            // written back: the library's folder must be writable (tested now, as before each job)
+            string? writeBack = null;
+            if (music.Subsonic is { Delivery: not SubsonicDelivery.Download } wb)
+            {
+                if (SubsonicWriteBack.Test(wb.WriteFolder) is { } why)
+                {
+                    if (wb.Delivery == SubsonicDelivery.WriteBack) throw new InvalidOperationException(L.T("Cannot write back into the library: {0}", why));
+                    job.AppendLog("Warning: not written back, downloaded only: " + why);
+                    writeBackProblem = L.T("Not written back into the library, downloaded only: {0}", why);
+                }
+                else writeBack = wb.WriteFolder;
+            }
 
             // ------------------------------------------------------------ analyse
             job.BeginStage(L.T("Analysing tracks"), 0);
@@ -149,6 +162,10 @@ public static class MusicRunner
                 Update();
             });
 
+            // ------------------------------------------------------------ written back into a Subsonic library
+            if (writeBack is not null) await WriteBackAsync(job, music, writeBack, s.Overwrite, ctx, ct);
+            if (writeBackProblem is not null) warnings.Add(writeBackProblem);
+
             // ------------------------------------------------------------ result
             int failed = music.Failed, skipped = music.Tracks.Count(t => t.Status == MusicTrackStatus.Skipped);
             int warned = music.Tracks.Count(t => t.Status == MusicTrackStatus.Warning);
@@ -159,8 +176,12 @@ public static class MusicRunner
             // the result: the album's own folder (with a name template, the deepest folder holding all its tracks)
             if (CommonFolder(music.Tracks.Select(t => t.Output).OfType<string>().ToList()) is { } common
                 && (string.IsNullOrWhiteSpace(s.NameTemplate) ? null : common) is { } narrowed) job.OutputPath = narrowed;
-            if (music.Subsonic?.Playlist is { } playlist) WritePlaylist(job, music, playlist, sources, outputRoot);
-            if (failed == 0) ForgetDownloads(music, ctx.Store);   // the originals were only needed for this conversion
+            if (music.Subsonic?.Playlist is { } playlist && music.Subsonic.Delivery != SubsonicDelivery.WriteBack) WritePlaylist(job, music, playlist, sources, outputRoot);
+            // the originals were only needed for this conversion (results not written back stay, and are shown)
+            var stagingDir = Path.GetDirectoryName(music.Root) + Path.DirectorySeparatorChar;
+            var stranded = music.Tracks.Where(t => t.Output?.StartsWith(stagingDir, StringComparison.Ordinal) == true).Select(t => t.Output!).ToList();
+            if (music.Subsonic is not null && stranded.Count > 0) job.OutputPath = CommonFolder(stranded) ?? job.OutputPath;
+            else if (failed == 0) ForgetDownloads(music, ctx.Store);
             var status = failed == music.Tracks.Count ? JobStatus.Error
                 : failed > 0 || warned > 0 || skipped > 0 || warnings.Count > 0 ? JobStatus.Warning : JobStatus.Done;
             Complete(job, status, message, ctx);
@@ -229,6 +250,62 @@ public static class MusicRunner
             Report();
         });
         return failed;
+    }
+
+    /// <summary>
+    /// Each converted track copied next to its original in the library's folder (the API's path mapped to it), then the
+    /// server asked to rescan. A track that cannot be written back keeps its result and says why.
+    /// </summary>
+    private static async Task WriteBackAsync(QueueJob job, MusicJob music, string folder, bool overwrite, RunnerContext ctx, CancellationToken ct)
+    {
+        var sub = music.Subsonic!;
+        var done = music.Tracks.Where(t => t.Status is MusicTrackStatus.Done or MusicTrackStatus.Warning && t.Output is { } o && File.Exists(o) && t.Remote is not null).ToList();
+        if (done.Count == 0) return;
+        job.BeginStage(L.T("Writing back into {0}", sub.Library), 0);
+        ctx.Changed(job);
+        SubsonicClient? client = null;
+        try { client = ctx.Subsonic?.Invoke(job, sub.AccountId); }
+        catch (InvalidOperationException ex) { job.AppendLog("Subsonic: " + ex.Message); }
+        // not while the server is reading its library (up to 10 minutes; servers without getScanStatus are not waited for)
+        if (client is not null)
+            for (int i = 0; i < 120; i++)
+            {
+                try { if (!await client.ScanningAsync(ct)) break; }
+                catch (SubsonicException) { break; }
+                if (i == 0) job.AppendLog("The library is being scanned: waiting before writing.");
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+            }
+        int? skip = null;
+        var written = new List<string>();
+        int n = 0;
+        foreach (var t in done)
+        {
+            var original = SubsonicWriteBack.Locate(folder, t.Remote!.Path, t.Remote.Size, ref skip);
+            try
+            {
+                if (original is null) throw new IOException(L.T("Not written back: the original is not in {0} (the API says {1}).", folder, t.Remote.Path ?? "?"));
+                var dest = await SubsonicWriteBack.WriteAsync(t.Output!, original, overwrite, ct);
+                written.Add(dest);
+                job.AppendLog($"{t.Relative}: written back to {dest}");
+                if (sub.Delivery == SubsonicDelivery.WriteBack) t.Output = dest;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                t.Status = MusicTrackStatus.Warning;
+                t.Message = FirstLine(ex.Message);
+                job.AppendLog($"Warning {t.Relative}: {ex.Message}");
+            }
+            job.StagePercent = ++n * 100.0 / done.Count;
+            ctx.Changed(job);
+        }
+        if (sub.Delivery == SubsonicDelivery.WriteBack && CommonFolder(written) is { } common) job.OutputPath = common;
+        if (written.Count == 0 || client is null) return;
+        try
+        {
+            await client.StartScanAsync(ct);
+            job.AppendLog("Subsonic: library rescan started.");
+        }
+        catch (SubsonicException ex) { job.AppendLog("Subsonic: rescan not started (" + ex.Message + "): the server's own watcher will see the files."); }
     }
 
     /// <summary>The song's original is already here (from an earlier run that stopped).</summary>

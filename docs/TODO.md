@@ -19,7 +19,7 @@ Point 7 — audio converter (details in point 7 below):
 - [x] **7.S2 Subsonic: browse and convert** — artists / albums / songs / search / playlists / starred, select and
   convert with a preset or quick destination; originals through `download` (JSON error with HTTP 200 handled);
   result downloaded; playlist folder with `.m3u8`.
-- [ ] **7.S3 Subsonic: write back (mounted folder)** — path mapping from the API's `path`, write test, atomic write,
+- [x] **7.S3 Subsonic: write back (mounted folder)** — path mapping from the API's `path`, write test, atomic write,
   rescan (`startScan` / `getScanStatus`); "downloaded / written back / both" per job.
 - [ ] **7.S4 Subsonic: SFTP / SMB client** — check licence and platforms of the libraries (SSH.NET, SMBLibrary…) before
   choosing; host key pinned; same write test and atomic write; bundled in every package.
@@ -393,6 +393,17 @@ should then know the new file.
   short (jobs cancelled "not acquired by Runner"): re-run the failed jobs.
 
 ## Done (details in CHANGELOG)
+
+- Subsonic, slice 7.S3 (point 7): `SubsonicAccount.WriteFolder` (the library's folder as KnA sees it; on the server
+  inside the account's writable roots), `SubsonicWriteBack` (write test with a temporary file; `Locate` maps the API's
+  `path` by trying its ends under the folder, checked by size, the number of leading folders learnt from the first
+  match; `WriteAsync` copies under a temporary name then renames, one writer per file, never over the original, an
+  existing file only with "Replace"), `SubsonicDelivery` Download / WriteBack / Both per job (browser dialogs, web and
+  desktop; written back only = converted in the job's own folder, then moved). Before writing KnA waits while
+  `getScanStatus` says scanning (10 min at most), then `startScan` (refused by some servers to non-admins: said, the
+  server's watcher sees the files). A track not written back keeps its result (kept and shown as the job's output).
+  The API has no upload (no endpoint or extension on opensubsonic.github.io, 2026-12-19). **Not done on purpose**:
+  replacing the originals (the TODO said "if asked"): too destructive without an undo; to add with 7.A3's undo if wanted.
 
 - Subsonic, slice 7.S2 (point 7): `SubsonicClient` gains `getArtists` / `getArtist` / `getAlbum` / `search3` /
   `getPlaylists` / `getPlaylist` / `getStarred2` / `getSong` / `getCoverArt` and `DownloadAsync` (`download`, the

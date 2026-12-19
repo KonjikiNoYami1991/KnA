@@ -28,12 +28,16 @@ public static class SubsonicImport
         }
     }
 
+    /// <summary>Why results cannot go where asked (written back needs the library's folder, writable), or null.</summary>
+    public static string? DeliveryProblem(SubsonicAccount account, SubsonicDelivery delivery) =>
+        delivery == SubsonicDelivery.Download ? null : SubsonicWriteBack.Test(account.WriteFolder);
+
     /// <summary>
     /// The jobs of what was picked: albums (<paramref name="kind"/> "album"), playlists ("playlist") or songs ("song",
     /// one job per album), each read from the library first so the job knows its songs before downloading them.
     /// </summary>
     public static async Task<IReadOnlyList<MusicJob>> JobsAsync(SubsonicClient client, string staging, SubsonicAccount account, string kind,
-        IReadOnlyList<string> ids, MusicSettings settings, CancellationToken ct = default)
+        IReadOnlyList<string> ids, MusicSettings settings, CancellationToken ct = default, SubsonicDelivery delivery = SubsonicDelivery.Download)
     {
         var jobs = new List<MusicJob>();
         switch (kind)
@@ -60,6 +64,7 @@ public static class SubsonicImport
             default:
                 throw new ArgumentException(L.T("Unknown kind of item: {0}", kind));
         }
+        foreach (var j in jobs) j.Subsonic = j.Subsonic! with { Delivery = delivery, WriteFolder = delivery == SubsonicDelivery.Download ? null : account.WriteFolder };
         return jobs;
     }
 
@@ -143,7 +148,7 @@ public static class SubsonicImport
 
     private static MusicTrack Track(string root, string relative, SubsonicSong s) => new()
     {
-        Source = Path.Combine(root, relative), Relative = relative, Remote = new MusicRemoteTrack(s.Id, s.Size),
+        Source = Path.Combine(root, relative), Relative = relative, Remote = new MusicRemoteTrack(s.Id, s.Size, s.Path),
         Summary = s.Summary, DurationSeconds = s.DurationSeconds,
     };
 

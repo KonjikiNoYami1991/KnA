@@ -452,6 +452,9 @@ public static class MusicPlanner
     public static string OutputRoot(MusicJob job, string? outputDirectory)
     {
         var s = job.Settings;
+        // written back only: converted in KnA's own folder of the job, then moved next to the originals
+        if (job.Subsonic is { Delivery: SubsonicDelivery.WriteBack })
+            return Path.Combine(Path.GetDirectoryName(job.Root) ?? job.Root, "out", Path.GetFileName(job.Root.TrimEnd(Path.DirectorySeparatorChar, '/')));
         var baseDir = !string.IsNullOrWhiteSpace(s.OutputFolder) ? s.OutputFolder!
             : !string.IsNullOrWhiteSpace(outputDirectory) ? outputDirectory!
             : job.Subsonic is not null ? SubsonicImport.DefaultOutput   // next to the source would be KnA's own download folder

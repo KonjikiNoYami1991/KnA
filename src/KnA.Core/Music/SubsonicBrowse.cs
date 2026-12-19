@@ -64,6 +64,13 @@ public sealed partial class SubsonicClient
             .OrderBy(s => s.Disc ?? 1).ThenBy(s => s.Track ?? int.MaxValue).ToList());
     }
 
+    /// <summary><c>getScanStatus</c>: whether the server is scanning its library now.</summary>
+    public async Task<bool> ScanningAsync(CancellationToken ct = default) =>
+        (await CallAsync("getScanStatus", ct: ct)).TryGetProperty("scanStatus", out var s) && s.TryGetProperty("scanning", out var b) && b.ValueKind == JsonValueKind.True;
+
+    /// <summary><c>startScan</c>: asks the server to read its library again (some servers allow it to administrators only).</summary>
+    public async Task StartScanAsync(CancellationToken ct = default) => await CallAsync("startScan", ct: ct);
+
     /// <summary><c>getSong</c>: one song (picked in a search or among the starred ones).</summary>
     public async Task<SubsonicSong> SongAsync(string id, CancellationToken ct = default) =>
         Song((await CallAsync("getSong", [new("id", id)], ct)).GetProperty("song"));

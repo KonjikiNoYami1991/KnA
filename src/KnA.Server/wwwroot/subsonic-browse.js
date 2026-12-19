@@ -73,13 +73,22 @@ export async function openSubsonicBrowser(musicSettings, done) {
   fillSelect($("#sb-account"), accounts.map(a => ({ value: a.id, label: a.name || a.url })), $("#sb-account").value || accounts[0].id);
   picked.clear();
   count();
+  fillDelivery();
   $("#sb-settings").textContent = t("Converted as set in the music panel.");
   $("#dlg-subsonic").showModal();
   await tab("artists");
 }
 
 $("#sb-tabs").onclick = guard(async e => { const v = e.target.closest("[data-view]")?.dataset.view; if (v) await tab(v); });
-$("#sb-account").onchange = guard(async () => { picked.clear(); count(); await tab(stack[0]?.view ?? "artists"); });
+// where the results go: written back only for a library whose folder KnA can reach
+function fillDelivery() {
+  const a = accounts.find(x => x.id === acc());
+  const items = [{ value: "Download", label: t("Results: into the output folder") }];
+  if (a?.writeFolder) items.push({ value: "WriteBack", label: t("Results: next to the originals in the library") }, { value: "Both", label: t("Results: both") });
+  fillSelect($("#sb-delivery"), items, "Download");
+  $("#sb-delivery").hidden = items.length === 1;
+}
+$("#sb-account").onchange = guard(async () => { picked.clear(); count(); fillDelivery(); await tab(stack[0]?.view ?? "artists"); });
 $("#sb-back").onclick = guard(async () => {
   stack.pop();
   const top = stack[stack.length - 1];
@@ -108,7 +117,7 @@ $("#sb-convert").onclick = guard(async () => {
   $("#sb-convert").disabled = true;
   try {
     for (const [kind, ids] of Object.entries(byKind)) {
-      const r = await post(`api/subsonic/${encodeURIComponent(acc())}/convert`, { kind, ids, settings });
+      const r = await post(`api/subsonic/${encodeURIComponent(acc())}/convert`, { kind, ids, settings, delivery: $("#sb-delivery").value || "Download" });
       jobs += r.added; tracks += r.tracks;
     }
   } finally { count(); }

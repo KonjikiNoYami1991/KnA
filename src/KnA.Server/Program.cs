@@ -674,6 +674,9 @@ app.MapGet("/api/subsonic", (HttpContext ctx) => Results.Ok(new { accounts = KnA
 app.MapPut("/api/subsonic", (SubsonicSaveRequest req, HttpContext ctx) =>
 {
     var user = ctx.CurrentUser();
+    // the folder results are written back into: inside the folders this account may write, like any output folder
+    if (req.Accounts.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a.WriteFolder) && !B(ctx).IsWritable(a.WriteFolder!.Trim())) is { } outside)
+        return Results.Problem(L.T("The music folder of {0} is outside the folders KnA may write.", outside.Display), statusCode: 403);
     // Read, merge and save in one step: two saves at the same time never lose each other's change.
     List<KnA.Core.Music.SubsonicAccount> merged = [];
     if (user.HasOwnData)
@@ -718,6 +721,14 @@ queue.SubsonicClients = (job, id) =>
     if (list.FirstOrDefault(a => a.Id == id) is { } account && SubsonicRefusal(owner.IsAdmin, account.Url) is { } why) throw new InvalidOperationException(why);
     return SubsonicClientOf(list, id, subsonicDownloads);
 };
+// Can KnA write into this folder (a library's music folder, for writing results back)? A temporary file, made and removed.
+app.MapPost("/api/subsonic/writetest", (SubsonicFolderRequest req, HttpContext ctx) =>
+{
+    if (req.Folder is not { Length: > 0 } f || !B(ctx).IsWritable(f.Trim()))
+        return Results.Ok(new { ok = false, message = L.T("Outside the folders KnA may write.") });
+    var why = KnA.Core.Music.SubsonicWriteBack.Test(f.Trim());
+    return Results.Ok(new { ok = why is null, message = why ?? L.T("KnA can write into this folder.") });
+});
 app.MapGet("/api/subsonic/{account}/browse", async (string account, string view, string? id, string? q, HttpContext ctx, CancellationToken ct) =>
 {
     var list = SubsonicOf(ctx.CurrentUser());
@@ -752,10 +763,16 @@ app.MapPost("/api/subsonic/{account}/convert", async (string account, SubsonicCo
     var settings = req.Settings ?? MusicFor(user);
     if (settings.OutputFolder is { Length: > 0 } of && !B(ctx).IsWritable(of))
         return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
+    if (req.Delivery != KnA.Core.Music.SubsonicDelivery.Download)
+    {
+        if (acc.WriteFolder is not { Length: > 0 } wf || !B(ctx).IsWritable(wf))
+            return Results.Problem(L.T("Set the library's music folder (as KnA sees it) to write results back."), statusCode: 400);
+        if (KnA.Core.Music.SubsonicImport.DeliveryProblem(acc, req.Delivery) is { } why) return Results.Problem(why, statusCode: 409);
+    }
     var staging = KnA.Core.Music.SubsonicImport.StagingRoot(store.DataDirectory);
     try
     {
-        var jobs = await KnA.Core.Music.SubsonicImport.JobsAsync(c, staging, acc, req.Kind, req.Ids, settings, ct);
+        var jobs = await KnA.Core.Music.SubsonicImport.JobsAsync(c, staging, acc, req.Kind, req.Ids, settings, ct, req.Delivery);
         var added = queue.AddSubsonic(jobs, user.OwnerId);
         return Results.Ok(new { added = added.Count, tracks = added.Sum(j => j.Music!.Tracks.Count), jobs = added.Select(j => j.Id) });
     }
