@@ -171,6 +171,45 @@ public static class Foobar2000
         return [.. names.Select(n => n!).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
+    /// <summary>foo_kna's package shipped with KnA (Windows packages: tools/foo_kna), or $KNA_FOO_KNA.</summary>
+    public static string? BundledCompanion()
+    {
+        if (Settings.AppEnv.Get("FOO_KNA") is { } env && File.Exists(env)) return env;
+        var bundled = Path.Combine(AppContext.BaseDirectory, "tools", "foo_kna", "foo_kna.fb2k-component");
+        return File.Exists(bundled) ? bundled : null;
+    }
+
+    /// <summary>
+    /// Installs foo_kna into the profile's user-components folder for this build (what foobar2000 itself does with a
+    /// .fb2k-component: one folder per component). foobar2000 must be closed, or the DLL in use could not be replaced
+    /// and the new one would load only at the next start. Returns the DLL written; throws with the reason.
+    /// </summary>
+    public static string InstallCompanion(Foobar2000Install fb, string package, Func<bool>? running = null)
+    {
+        if (fb.Architecture == "macos") throw new InvalidOperationException(Localization.L.T("foo_kna is not built for foobar2000 for Mac yet."));
+        if (fb.Profile is null) throw new InvalidOperationException(Localization.L.T("foobar2000's profile folder is not known on this system."));
+        if ((running ?? IsRunning)()) throw new InvalidOperationException(Localization.L.T("Close foobar2000 first: its components can be changed only while it is closed."));
+        // the package's layout: the 32-bit DLL at the root, "x64/" and "ARM64EC/" for the others
+        var entryName = fb.Architecture switch { "x86" => "foo_kna.dll", "x64" => "x64/foo_kna.dll", _ => "ARM64EC/foo_kna.dll" };
+        using var zip = System.IO.Compression.ZipFile.OpenRead(package);
+        var entry = zip.Entries.FirstOrDefault(e => e.FullName.Replace('\\', '/').Equals(entryName, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException(Localization.L.T("This foo_kna package has no {0} build.", fb.Architecture));
+        var folder = Path.Combine(fb.Profile, fb.Architecture == "x86" ? "user-components" : "user-components-" + fb.Architecture, "foo_kna");
+        Directory.CreateDirectory(folder);
+        var dll = Path.Combine(folder, "foo_kna.dll");
+        var tmp = dll + ".new";
+        System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, tmp, overwrite: true);
+        File.Move(tmp, dll, overwrite: true);
+        return dll;
+    }
+
+    private static bool IsRunning()
+    {
+        var all = System.Diagnostics.Process.GetProcessesByName("foobar2000");
+        foreach (var p in all) p.Dispose();
+        return all.Length > 0;
+    }
+
     /// <summary>The PE header's machine type: 0x14C x86, 0x8664 x64 (also ARM64EC / ARM64X), 0xAA64 arm64.</summary>
     public static string? PeArchitecture(string exe)
     {

@@ -60,11 +60,11 @@ jobs:
       - name: Package foo_kna.fb2k-component
         shell: pwsh
         run: |
-          # a .fb2k-component is a zip: the 32-bit DLL at the root, the 64-bit one in "x64" (foobar2000 v2)
+          # a .fb2k-component is a zip: the 32-bit DLL at the root, the others in "x64" and "ARM64EC" (as in stuerp/foo_sid's Build-FB2KComponent.ps1)
           New-Item -ItemType Directory pkg/x64 -Force | Out-Null
           Copy-Item sdk/out/Win32/foo_kna.dll pkg/
           Copy-Item sdk/out/x64/foo_kna.dll pkg/x64/
-          if (Test-Path sdk/out/ARM64EC/foo_kna.dll) { New-Item -ItemType Directory pkg/arm64ec -Force | Out-Null; Copy-Item sdk/out/ARM64EC/foo_kna.dll pkg/arm64ec/ }
+          if (Test-Path sdk/out/ARM64EC/foo_kna.dll) { New-Item -ItemType Directory pkg/ARM64EC -Force | Out-Null; Copy-Item sdk/out/ARM64EC/foo_kna.dll pkg/ARM64EC/ }
           Copy-Item sdk/sdk-license.txt pkg/ -ErrorAction SilentlyContinue
           Compress-Archive -Path pkg/* -DestinationPath foo_kna.zip
           Move-Item foo_kna.zip foo_kna.fb2k-component
@@ -74,3 +74,89 @@ jobs:
         with:
           name: foo_kna
           path: foo_kna.fb2k-component
+
+  # A real check of the component: foobar2000 (downloaded here for the test only, never redistributed) loads
+  # foo_kna, and a WAV decoded through it must come back sample for sample. Informative: it never blocks a release.
+  smoke:
+    needs: build
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: foo_kna
+      - name: Install foobar2000 (x64) and foo_kna
+        shell: pwsh
+        run: |
+          $page = (Invoke-WebRequest -UseBasicParsing https://www.foobar2000.org/download).Content
+          $m = [regex]::Match($page, 'href="([^"]*foobar2000-x64_v[^"]*\.exe)"')
+          if (-not $m.Success) { $page.Substring(0, [Math]::Min(3000, $page.Length)); throw "No x64 installer link on foobar2000.org/download" }
+          $url = [Uri]::new([Uri]"https://www.foobar2000.org/", $m.Groups[1].Value).AbsoluteUri
+          Write-Host "Installer page: $url"
+          $r = Invoke-WebRequest -UseBasicParsing $url -OutFile fb2k.exe -PassThru
+          if ((Get-Item fb2k.exe).Length -lt 1MB) {
+            # a "getfile" page: follow its download link
+            $inner = Get-Content fb2k.exe -Raw
+            $m2 = [regex]::Match($inner, 'href="([^"]*\.exe)"')
+            if (-not $m2.Success) { throw "No installer behind $url" }
+            Invoke-WebRequest -UseBasicParsing ([Uri]::new([Uri]$url, $m2.Groups[1].Value).AbsoluteUri) -OutFile fb2k.exe
+          }
+          $dir = "$env:RUNNER_TEMP\fb2k"
+          Start-Process fb2k.exe -ArgumentList "/S", "/D=$dir" -Wait
+          if (-not (Test-Path "$dir\foobar2000.exe")) { throw "foobar2000 did not install" }
+          $profile = "$env:APPDATA\foobar2000-v2"
+          if (Test-Path "$dir\profile") { $profile = "$dir\profile" }
+          New-Item -ItemType Directory "$profile\user-components-x64\foo_kna" -Force | Out-Null
+          Expand-Archive foo_kna.fb2k-component pkg
+          Copy-Item pkg\x64\foo_kna.dll "$profile\user-components-x64\foo_kna\"
+          Get-ChildItem -Recurse $profile | Select-Object -First 30 | Format-Table FullName
+          Start-Process "$dir\foobar2000.exe" -ArgumentList "/hide"
+          "FB2K=$dir" >> $env:GITHUB_ENV
+
+      - name: Decode a WAV through foo_kna
+        shell: pwsh
+        run: |
+          # 1 s of a 16-bit stereo sine
+          $rate = 44100; $n = $rate
+          $ms = [IO.MemoryStream]::new(); $w = [IO.BinaryWriter]::new($ms)
+          $w.Write([Text.Encoding]::ASCII.GetBytes("RIFF")); $w.Write([int](36 + $n * 4)); $w.Write([Text.Encoding]::ASCII.GetBytes("WAVEfmt "))
+          $w.Write([int]16); $w.Write([int16]1); $w.Write([int16]2); $w.Write([int]$rate); $w.Write([int]($rate * 4)); $w.Write([int16]4); $w.Write([int16]16)
+          $w.Write([Text.Encoding]::ASCII.GetBytes("data")); $w.Write([int]($n * 4))
+          $expected = New-Object int[] $n
+          for ($i = 0; $i -lt $n; $i++) { $v = [int16][Math]::Round([Math]::Sin($i * 2 * [Math]::PI * 440 / $rate) * 16000); $expected[$i] = $v; $w.Write($v); $w.Write([int16](-$v)) }
+          $w.Flush(); [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\sine.wav", $ms.ToArray())
+
+          $user = -join ([Environment]::UserName.ToCharArray() | ForEach-Object { if ($_ -match '[A-Za-z0-9]') { $_ } else { '_' } })
+          $pipeName = "kna-foobar2000-$user"
+          function Open-Pipe {
+            for ($t = 0; $t -lt 60; $t++) {
+              $p = [IO.Pipes.NamedPipeClientStream]::new(".", $pipeName, [IO.Pipes.PipeDirection]::InOut)
+              try { $p.Connect(1000); return $p } catch { $p.Dispose(); Start-Sleep -Seconds 1 }
+            }
+            throw "foo_kna did not answer on $pipeName"
+          }
+          function Read-Line($p) { $b = New-Object Collections.Generic.List[byte]; while (($c = $p.ReadByte()) -ge 0 -and $c -ne 10) { $b.Add([byte]$c) }; [Text.Encoding]::UTF8.GetString($b.ToArray()) }
+          function Send($p, $obj) { $bytes = [Text.Encoding]::UTF8.GetBytes(($obj | ConvertTo-Json -Compress) + "`n"); $p.Write($bytes, 0, $bytes.Length); $p.Flush() }
+
+          $p = Open-Pipe; Send $p @{ op = "hello"; v = 1 }; $hello = Read-Line $p; $p.Dispose()
+          Write-Host "hello: $hello"
+          $p = Open-Pipe; Send $p @{ op = "decode"; v = 1; path = "$env:RUNNER_TEMP\sine.wav"; subsong = 0 }
+          $header = Read-Line $p; Write-Host "header: $header"
+          $h = $header | ConvertFrom-Json
+          if (-not $h.ok -or $h.rate -ne 44100 -or $h.channels -ne 2 -or $h.bits -ne 16) { throw "bad header" }
+          $frames = 0; $bad = 0; $len = New-Object byte[] 4
+          while ($true) {
+            $p.ReadExactly($len, 0, 4); $size = [BitConverter]::ToInt32($len, 0)
+            if ($size -eq 0) { break }
+            $buf = New-Object byte[] $size; $p.ReadExactly($buf, 0, $size)
+            for ($o = 0; $o -lt $size; $o += 8) {
+              $l = [Math]::Round([BitConverter]::ToSingle($buf, $o) * 32768); $r = [Math]::Round([BitConverter]::ToSingle($buf, $o + 4) * 32768)
+              if ($l -ne $expected[$frames] -or $r -ne -$expected[$frames]) { $bad++ }
+              $frames++
+            }
+          }
+          $trailer = Read-Line $p; Write-Host "trailer: $trailer"; $p.Dispose()
+          Write-Host "frames: $frames, differing: $bad"
+          if ($frames -ne $n -or $bad -ne 0 -or -not ($trailer | ConvertFrom-Json).ok) { throw "decode check failed" }
+          Write-Host "foo_kna decoded the WAV sample for sample."

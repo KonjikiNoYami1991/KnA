@@ -283,6 +283,20 @@ public sealed class SettingsWindow : Window
                 var value = new TextBlock { Text = v, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap };
                 result.Children.Add(Ui.Field(k, value));
             }
+            if (f.UserComponents.Contains("foo_kna", StringComparer.OrdinalIgnoreCase)) return;
+            if (Foobar2000.BundledCompanion() is not { } package)
+            {
+                result.Children.Add(Ui.Muted(L.T("foo_kna comes with KnA's Windows packages; this copy of KnA does not have it.")));
+                return;
+            }
+            result.Children.Add(Ui.Row(8, Ui.Button(L.T("Install foo_kna"), () =>
+            {
+                try { Foobar2000.InstallCompanion(f, package); Show(); }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    result.Children.Add(Ui.Note(ex.Message, error: true));
+                }
+            }), Ui.Muted(L.T("foobar2000 must be closed."))));
         }
         var check = Ui.Button(L.T("Save and check"), () =>
         {
