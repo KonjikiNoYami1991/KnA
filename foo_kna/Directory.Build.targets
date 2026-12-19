@@ -1,0 +1,9 @@
+<Project>
+  <!-- Copied to the SDK's root by .github/workflows/foo_kna.yml. Imported after each project's own settings, so the
+       SDK's projects (whose Release uses the DLL runtime) build with the static runtime like foo_kna. -->
+  <ItemDefinitionGroup Condition="'$(Configuration)' == 'Release'">
+    <ClCompile>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>

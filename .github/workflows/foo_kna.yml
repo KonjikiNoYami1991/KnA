@@ -34,6 +34,8 @@ jobs:
           Get-ChildItem sdk/foobar2000 | Format-Table Name
           Get-ChildItem sdk/foobar2000/shared -Filter *.lib | Format-Table Name
           Copy-Item -Recurse foo_kna sdk/foobar2000/foo_kna
+          # every project (SDK, pfc, component client, foo_kna) with the static C runtime: the DLL needs nothing installed
+          Copy-Item foo_kna/Directory.Build.targets sdk/
 
       - uses: microsoft/setup-msbuild@v2
 
