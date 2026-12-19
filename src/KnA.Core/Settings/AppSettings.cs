@@ -93,6 +93,9 @@ public sealed class AppSettings
     /// </summary>
     public List<string> SubsonicAllowedHosts { get; set; } = [];
 
+    /// <summary>Automatic rules on the Subsonic libraries (the desktop's, or the administrators' shared ones).</summary>
+    public List<KnA.Core.Music.SubsonicRule> SubsonicRules { get; set; } = [];
+
     /// <summary>Quick mode's last choice (destination, limit, maximum size).</summary>
     public QuickChoice Quick { get; set; } = new();
     public List<string> FolderExtensions { get; set; } = [.. MediaExtensions.Video];

@@ -18,6 +18,8 @@ public sealed record UserSettings
     public KnA.Core.Music.MusicSettings? Music { get; init; }
     /// <summary>The account's own Subsonic libraries (with their passwords: never sent to the browser).</summary>
     public List<KnA.Core.Music.SubsonicAccount>? Subsonic { get; init; }
+    /// <summary>The account's automatic rules on its own libraries.</summary>
+    public List<KnA.Core.Music.SubsonicRule>? SubsonicRules { get; init; }
 
     /// <summary>The settings as an administrator's browser sees them: the Subsonic passwords and keys stay on the server.</summary>
     public UserSettings WithoutSecrets() => this with { Subsonic = Subsonic?.Select(a => a.WithoutSecrets()).ToList() };
@@ -103,10 +105,10 @@ public sealed class UserDataStore(string dataDirectory, PresetStore shared)
     }
 
     /// <summary>
-    /// Back to the shared settings: the account's own values go, its Subsonic libraries (with their passwords) stay,
-    /// since they are not settings with a shared counterpart.
+    /// Back to the shared settings: the account's own values go, its Subsonic libraries (with their passwords) and
+    /// their rules stay, since they are not settings with a shared counterpart.
     /// </summary>
-    public void ResetSettings(Guid id) => UpdateSettings(id, s => new UserSettings { Subsonic = s.Subsonic });
+    public void ResetSettings(Guid id) => UpdateSettings(id, s => new UserSettings { Subsonic = s.Subsonic, SubsonicRules = s.SubsonicRules });
 
     /// <summary>
     /// Reads, changes and saves the account's settings as one step, so two saves at the same time (the theme from one
@@ -133,6 +135,18 @@ public sealed class UserDataStore(string dataDirectory, PresetStore shared)
         {
             if (SettingsOf(id).Subsonic is not { Count: > 0 }) return taken;
             UpdateSettings(id, s => { taken = s.Subsonic!; return s with { Subsonic = null }; });
+        }
+        return taken;
+    }
+
+    /// <summary>Takes the account's own Subsonic rules out of its settings (it became an administrator), as <see cref="TakeSubsonic"/>.</summary>
+    public List<KnA.Core.Music.SubsonicRule> TakeSubsonicRules(Guid id)
+    {
+        List<KnA.Core.Music.SubsonicRule> taken = [];
+        lock (_lock)
+        {
+            if (SettingsOf(id).SubsonicRules is not { Count: > 0 }) return taken;
+            UpdateSettings(id, s => { taken = s.SubsonicRules!; return s with { SubsonicRules = null }; });
         }
         return taken;
     }

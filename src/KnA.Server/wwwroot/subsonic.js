@@ -2,6 +2,7 @@
 // Ampache, LMS…). Passwords and API keys stay on the KnA server: the browser sends one only when it is typed.
 import { $, esc, t, api, post, toast, guard, fillSelect, state } from "./core.js";
 import { openExplorer } from "./explorer.js";
+import { loadRules } from "./subsonic-rules.js";
 
 let accounts = [];
 // The test makes the server contact the address: administrators only.
@@ -95,12 +96,15 @@ async function save(list) {
   const r = await api("PUT", "api/subsonic", { accounts: list });
   accounts = r.accounts;
   renderList();
+  loadRules(accounts).catch(() => {});
 }
 
 export async function loadSubsonic() {
   accounts = (await api("GET", "api/subsonic")).accounts;
   $("#sub-edit").hidden = true;
   renderList();
+  $("#sr-edit").hidden = true;
+  await loadRules(accounts);
   // administrators: which servers users' own libraries may be read from (accounts switched off: nobody else)
   const admin = !!state.user?.isAdmin;
   $("#sub-allowed-field").hidden = !admin;

@@ -25,6 +25,16 @@
   uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
   uploaded album once it is home.
 
+**Subsonic libraries: automatic rules** (desktop and web)
+- A rule converts **new albums of a library by itself** when they match its conditions: file types, at least a bit
+  depth / sample rate, genre, artist, only albums of a playlist. It converts with a quick destination (phone, car…) or
+  the music settings of the moment, and puts the results in the output folder, next to the originals, or both.
+- KnA looks at the library every so often (15 minutes to 7 days: the Subsonic API cannot notify it). A new rule is
+  **off** until it is turned on, and **"Try it"** shows what it would convert without converting anything. Albums
+  already in the library are left alone unless asked. Each album is converted once, also after a restart.
+- Each rule keeps a **log**; a library offline, a password refused or a library removed is written there and retried
+  next time. "Run now" runs it at once.
+
 **Subsonic libraries: results written back over SFTP or SMB** (desktop and web)
 - A library's folder that KnA cannot mount can be reached by KnA's own **SFTP** or **SMB (Windows / Samba share)**
   client: host, user, password (in the keychain / the server's settings), share and folder; "Test writing" checks it.
@@ -568,6 +578,18 @@
 - **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
   altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
   server cancella l'album caricato quando è tornato a casa.
+
+**Librerie Subsonic: regole automatiche** (desktop e web)
+- Una regola **converte da sola i nuovi album di una libreria** che soddisfano le sue condizioni: tipi di file, almeno
+  una certa profondità di bit / frequenza, genere, artista, solo album di una playlist. Converte con una destinazione
+  rapida (telefono, auto…) o con le impostazioni musica del momento, e mette i risultati nella cartella di uscita,
+  accanto agli originali o in entrambi.
+- KnA controlla la libreria di tanto in tanto (da 15 minuti a 7 giorni: l'API Subsonic non può avvisarlo). Una regola
+  nuova è **spenta** finché non la accendi, e **"Provalo"** mostra cosa convertirebbe senza convertire nulla. Gli album
+  già presenti restano come sono, se non chiedi altrimenti. Ogni album viene convertito una volta sola, anche dopo un
+  riavvio.
+- Ogni regola tiene un **log**; una libreria offline, una password rifiutata o una libreria rimossa vengono scritte lì e
+  si riprova al giro dopo. "Esegui ora" la avvia subito.
 
 **Librerie Subsonic: risultati riscritti via SFTP o SMB** (desktop e web)
 - La cartella di una libreria che KnA non può montare si raggiunge col client **SFTP** o **SMB (condivisione Windows /

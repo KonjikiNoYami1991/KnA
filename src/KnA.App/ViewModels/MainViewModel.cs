@@ -31,6 +31,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>This computer's engine: settings, presets, hardware and the local queue.</summary>
     public QueueService Queue { get; }
+    /// <summary>The automatic rules on the Subsonic libraries (Settings → Subsonic libraries).</summary>
+    public KnA.Core.Music.SubsonicRuleService SubsonicRules { get; }
     /// <summary>The KnA server the queue runs on (client mode); null = this computer.</summary>
     public RemoteQueue? Remote { get; private set; }
     /// <summary>The queue shown: the server's in client mode, this computer's otherwise.</summary>
@@ -128,6 +130,11 @@ public sealed partial class MainViewModel : ObservableObject
         queue.SubsonicClients ??= (_, id) => queue.Settings.Subsonic.FirstOrDefault(a => a.Id == id) is { } a
             ? KnA.App.Views.SubsonicKeychain.Client(a, download: true) : null;
         queue.SubsonicFolders ??= (_, id) => queue.Settings.Subsonic.FirstOrDefault(a => a.Id == id) is { } a ? KnA.App.Views.SubsonicKeychain.Folder(a) : null;
+        // automatic rules on the libraries: they queue here (not in client mode, where this queue does not encode)
+        SubsonicRules = new KnA.Core.Music.SubsonicRuleService(queue, new KnA.Core.Music.SubsonicRuleStore(queue.Store.DataDirectory),
+            () => IsRemote ? [] : queue.Settings.SubsonicRules.Select(r => new KnA.Core.Music.SubsonicRuleService.Entry(null, r,
+                queue.Settings.Subsonic.FirstOrDefault(a => a.Id == r.AccountId), queue.Settings.Music)).ToList(),
+            (_, a) => KnA.App.Views.SubsonicKeychain.Client(a));
         queue.QueueCompleted += action => Dispatcher.UIThread.Post(() =>
             PowerActions.Run(action, () => Dialogs?.CloseApp()));
         Jobs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
