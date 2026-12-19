@@ -66,6 +66,8 @@ AutoUpdateResult autoUpdate = new(AutoUpdateState.UpToDate, "", new UpdateCheck(
 var hub = app.Services.GetRequiredService<EventHub>();
 // Each account's own presets and settings (users); administrators use the shared ones.
 var userData = new UserDataStore(store.DataDirectory, queue.Presets);
+// Guards the shared Subsonic list (administrators' saves, a promoted user's libraries joining it).
+var subsonicLock = new object();
 JobDto.OwnerNames = id => accounts.Find(id)?.Name;
 IReadOnlyList<Preset> PresetsFor(AppUser u) => userData.Visible(u.Id, u.HasOwnData);
 Preset? PresetOf(AppUser u, string name) => userData.Get(u.Id, u.HasOwnData, name);
@@ -200,7 +202,13 @@ app.MapAuth(accounts, throttle, userBrowsers.For, id =>
     userData.Delete(id);
     queue.Remove(queue.Jobs.Where(j => j.Owner == id).Select(j => j.Id));
     PresetsChanged();
-}, sso);
+}, sso, (id, before, after) =>
+{
+    // A user who becomes an administrator sees the shared libraries: their own ones join that list instead of
+    // vanishing from view. An administrator who becomes a user starts with their own (empty) list; the shared ones stay.
+    if (after != AccountRole.Admin || userData.TakeSubsonic(id) is not { Count: > 0 } own) return;
+    lock (subsonicLock) { queue.Settings.Subsonic = KnA.Core.Music.SubsonicAccounts.Adopt(queue.Settings.Subsonic, own); queue.SaveSettings(); }
+});
 
 // Hand-written scripts and arguments run on the server: an account without advanced mode may keep those already in
 // the presets, the defaults or the job, never bring in new ones.
@@ -666,9 +674,16 @@ app.MapGet("/api/subsonic", (HttpContext ctx) => Results.Ok(new { accounts = KnA
 app.MapPut("/api/subsonic", (SubsonicSaveRequest req, HttpContext ctx) =>
 {
     var user = ctx.CurrentUser();
-    var merged = KnA.Core.Music.SubsonicAccounts.Merge(SubsonicOf(user), req.Accounts);
-    if (user.HasOwnData) userData.SaveSettings(user.Id, userData.SettingsOf(user.Id) with { Subsonic = merged });
-    else { queue.Settings.Subsonic = merged; queue.SaveSettings(); }
+    // Read, merge and save in one step: two saves at the same time never lose each other's change.
+    List<KnA.Core.Music.SubsonicAccount> merged = [];
+    if (user.HasOwnData)
+        userData.UpdateSettings(user.Id, s => s with { Subsonic = merged = KnA.Core.Music.SubsonicAccounts.Merge(s.Subsonic ?? [], req.Accounts) });
+    else lock (subsonicLock)
+    {
+        merged = KnA.Core.Music.SubsonicAccounts.Merge(queue.Settings.Subsonic, req.Accounts);
+        queue.Settings.Subsonic = merged;
+        queue.SaveSettings();
+    }
     return Results.Ok(new { accounts = KnA.Core.Music.SubsonicAccounts.Public(merged) });
 });
 // The test makes the server contact any address typed: administrators only (asked by the user, 2026-12-12).
@@ -1161,18 +1176,18 @@ app.MapPut("/api/settings", (SettingsUpdate u, HttpContext ctx) =>
     if (user.HasOwnData)
     {
         if (u.Defaults is not null && DenyAdvanced(ctx, u.Defaults) is { } denied) return denied;
-        var mine = userData.SettingsOf(user.Id);
-        if (u.Defaults is not null) mine = mine with { Defaults = u.Defaults };
-        if (u.Theme is not null) mine = mine with { Theme = u.Theme };
-        if (u.Pro is { } upro) mine = mine with { Pro = upro };
-        if (u.Quick is not null) mine = mine with { Quick = u.Quick };
-        if (u.Music is not null)
+        if (u.Music?.OutputFolder is { Length: > 0 } uo && !B(ctx).IsWritable(uo))
+            return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
+        // Read, change and save in one step (a Subsonic library saved at the same time is kept).
+        userData.UpdateSettings(user.Id, mine =>
         {
-            if (u.Music.OutputFolder is { Length: > 0 } uo && !B(ctx).IsWritable(uo))
-                return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
-            mine = mine with { Music = u.Music };
-        }
-        userData.SaveSettings(user.Id, mine);
+            if (u.Defaults is not null) mine = mine with { Defaults = u.Defaults };
+            if (u.Theme is not null) mine = mine with { Theme = u.Theme };
+            if (u.Pro is { } upro) mine = mine with { Pro = upro };
+            if (u.Quick is not null) mine = mine with { Quick = u.Quick };
+            if (u.Music is not null) mine = mine with { Music = u.Music };
+            return mine;
+        });
         return Results.Ok(new { settings = SettingsFor(user), tools = Mapping.Tools(queue), advancedAllowed = false });
     }
     if (!user.IsAdmin) return Results.Problem(L.T("Only an administrator can do this."), statusCode: 403);

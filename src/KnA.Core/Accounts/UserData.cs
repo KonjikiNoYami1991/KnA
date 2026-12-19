@@ -106,7 +106,36 @@ public sealed class UserDataStore(string dataDirectory, PresetStore shared)
     /// Back to the shared settings: the account's own values go, its Subsonic libraries (with their passwords) stay,
     /// since they are not settings with a shared counterpart.
     /// </summary>
-    public void ResetSettings(Guid id) => SaveSettings(id, new UserSettings { Subsonic = SettingsOf(id).Subsonic });
+    public void ResetSettings(Guid id) => UpdateSettings(id, s => new UserSettings { Subsonic = s.Subsonic });
+
+    /// <summary>
+    /// Reads, changes and saves the account's settings as one step, so two saves at the same time (the theme from one
+    /// tab, a Subsonic library from another) never lose each other's change. Returns the saved settings.
+    /// </summary>
+    public UserSettings UpdateSettings(Guid id, Func<UserSettings, UserSettings> change)
+    {
+        lock (_lock)
+        {
+            var updated = change(SettingsOf(id));
+            SaveSettings(id, updated);
+            return updated;
+        }
+    }
+
+    /// <summary>
+    /// Takes the account's own Subsonic libraries out of its settings (it became an administrator: they join the shared
+    /// list). Returns them, passwords included; none when it had none.
+    /// </summary>
+    public List<KnA.Core.Music.SubsonicAccount> TakeSubsonic(Guid id)
+    {
+        List<KnA.Core.Music.SubsonicAccount> taken = [];
+        lock (_lock)
+        {
+            if (SettingsOf(id).Subsonic is not { Count: > 0 }) return taken;
+            UpdateSettings(id, s => { taken = s.Subsonic!; return s with { Subsonic = null }; });
+        }
+        return taken;
+    }
 
     /// <summary>The account was deleted: its presets and settings go with it.</summary>
     public void Delete(Guid id)

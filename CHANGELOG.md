@@ -47,7 +47,8 @@
   address, plain HTTP outside the local network…). Browsing and converting come next.
 - On a server with accounts each user keeps their own libraries (account dialog → "My Subsonic libraries");
   administrators keep the shared ones in Settings, and only they can test a connection from the server. A user's
-  passwords never reach an administrator's browser either, and "Reset to the shared ones" keeps the user's libraries.
+  passwords never reach an administrator's browser either, and "Reset to the shared ones" keeps the user's libraries;
+  a user who becomes an administrator brings their libraries into the shared list.
 
 **Audio converter: quick destinations** (desktop and web)
 - "Where is it going?" in the Music window, and "Music goes to" in quick mode's side panel: **Phone** (AAC 256 kbps
@@ -582,7 +583,7 @@
 - Su un server con account ogni utente ha le sue librerie (finestra dell'account → "Le mie librerie Subsonic");
   gli amministratori tengono quelle condivise nelle Impostazioni, e solo loro possono provare una connessione dal server.
   Le password di un utente non arrivano nemmeno al browser di un amministratore, e "Riporta a quelle condivise" tiene
-  le librerie dell'utente.
+  le librerie dell'utente; un utente che diventa amministratore porta le sue librerie nella lista condivisa.
 
 **Convertitore audio: destinazioni rapide** (desktop e web)
 - "Dove va?" nella finestra Musica, e "La musica va su" nel pannello della modalità rapida: **Telefono** (AAC 256 kbps

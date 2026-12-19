@@ -305,6 +305,21 @@ public static class SubsonicAccounts
             return a with { Name = a.Name.Trim(), Url = a.Url.Trim(), User = a.User.Trim(), Secret = secret };
         }).GroupBy(a => a.Id).Select(g => g.First()).ToList();
 
+    /// <summary>
+    /// The shared list with a promoted user's own libraries added: one already there (same id, or same address, user
+    /// and kind of sign-in) is not added twice.
+    /// </summary>
+    public static List<SubsonicAccount> Adopt(IReadOnlyList<SubsonicAccount> shared, IEnumerable<SubsonicAccount> own)
+    {
+        var result = shared.ToList();
+        foreach (var a in own)
+            if (!result.Any(o => o.Id == a.Id || (Same(o.Url, a.Url) && o.User == a.User && o.Auth == a.Auth)))
+                result.Add(a);
+        return result;
+
+        static bool Same(string x, string y) => string.Equals(x.TrimEnd('/'), y.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>The password to test with: the one typed, else the stored one of the same account.</summary>
     public static string? SecretFor(IReadOnlyList<SubsonicAccount> stored, SubsonicAccount account) =>
         account.Secret is { Length: > 0 } s && s != "-" ? s
