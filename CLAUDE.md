@@ -22,7 +22,8 @@ lack. Releases are made only when the user asks (tag `v*` → draft release, pub
 ## Working style
 
 - The user writes in Italian; answers in Italian. Code, comments and commit messages in English.
-- Work on `master`; commit and push when asked, never publish releases unless asked.
+- Work on `master`; commit and push automatically after every change so nothing is lost (asked by the user,
+  2026-12-19); `git pull --rebase` before pushing. Never publish releases unless asked.
 - UI text goes through `L.T(...)` with the Italian translation in `src/KnA.Core/Localization/L.it.cs`.
 - Always check the sources (official docs, upstream code, changelogs) before relying on a third-party tool's options,
   defaults, ranges or behaviour — they change and gain additions; cite them and say plainly what could not be checked.
@@ -45,6 +46,9 @@ required manual step, or a silent loss the user would have to notice and fix, is
 be done automatically, KnA says so plainly and does the best safe thing. Confirmed by the user.
 
 ## Decisions
+
+- **Subsonic SSRF default**: administrators' libraries are unlimited; a user's own library is read only from the
+  servers in `AppSettings.SubsonicAllowedHosts` (empty = none). Confirmed by the user.
 
 - **Blu-ray profiles (Blu-ray AAC / AC-3)**: keep KnA's values (H.264 High@4.1, `-maxrate 40000k -bufsize 30000k`,
   `-bluray-compat 1` with x264, see `VideoEncoders.AddProfileConstraints`), not the old TnA ones (50000k / 70000k).
