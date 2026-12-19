@@ -23,7 +23,7 @@ Point 7 — audio converter (details in point 7 below):
   rescan (`startScan` / `getScanStatus`); "downloaded / written back / both" per job.
 - [x] **7.S4 Subsonic: SFTP / SMB client** — check licence and platforms of the libraries (SSH.NET, SMBLibrary…) before
   choosing; host key pinned; same write test and atomic write; bundled in every package.
-- [ ] **7.S5 Subsonic: automatic rules** — polling for new albums, conditions and actions, dry run, log, idempotent,
+- [x] **7.S5 Subsonic: automatic rules** — polling for new albums, conditions and actions, dry run, log, idempotent,
   offline / revoked password said.
 - [ ] **7.A1 Autotagger: MusicBrainz lookup by tags and durations** — check MusicBrainz's API terms, rate limit and
   User-Agent rules first; match scoring; manual review list (desktop + web); tags written per format; undo.
@@ -394,6 +394,21 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Subsonic, slice 7.S5 (point 7): `SubsonicRule` (library, conditions: file types, min bit depth / sample rate from
+  OpenSubsonic's `bitDepth` / `samplingRate` — a server without them never matches a minimum —, genre and artist
+  "contains", albums with a song in a playlist; action: quick music destination or the music settings, delivery,
+  interval 15 min–7 days; off until turned on). Polling `getAlbumList2?type=newest` (300 newest per run, 25 albums
+  queued at most per run), each candidate read with `getAlbum`. State in `subsonic-rules.json` (`SubsonicRuleStore`,
+  atomic): albums queued (never twice, also after a restart), the baseline taken at the first run (albums already there
+  are left alone unless "also the albums already in the library"), albums read and not matching (not read again until
+  the conditions change; not kept for playlist rules), last run / message / failure, a log of 200 lines.
+  `SubsonicRuleService` (loop every minute) runs on the server (shared rules in `AppSettings.SubsonicRules`, each user's
+  own in `UserSettings.SubsonicRules`, queued as that user, users' libraries only from allowed servers) and in the
+  desktop app (keychain; not in client mode). Endpoints `GET/PUT /api/subsonic/rules`, `POST …/rules/dryrun`,
+  `POST …/rules/{id}/run`. A user promoted to administrator brings their rules along with their libraries. UI on web
+  (Settings → Subsonic libraries / the account dialog) and desktop (`SubsonicRulesPanel`): list with state and log,
+  "Run now", form with "Try it". **Not done**: rules in desktop client mode (the server's own rules work), a condition
+  on the date added (the window of the 300 newest is what "new" means).
 - Subsonic, slice 7.S4 (point 7): libraries checked first (nuget.org, 2026-12-19): **SSH.NET 2026.0.1** (MIT, net8.0+,
   pure .NET) for SFTP and **SMBLibrary 1.5.8.1** (LGPL-3.0-or-later, netstandard2.0, pure .NET; SMB 1/2/2.1/3.0; KnA is
   GPL-3.0 and links it as its own DLL) for SMB: both are NuGet assemblies, so every package carries them, nothing to

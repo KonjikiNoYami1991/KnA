@@ -513,6 +513,35 @@
           </div>
           <div id="sub-result" class="muted small"></div>
         </div>
+        <h3 data-i18n>Automatic rules</h3>
+        <p class="muted small" data-i18n>New albums of a library that match a rule are converted by themselves (KnA looks at the library now and then: the Subsonic API cannot tell it). A rule stays off until you turn it on; “Try it” shows what it would convert, without converting anything.</p>
+        <div id="sr-list" class="acc-list"></div>
+        <div class="row"><button class="btn sm" type="button" id="sr-add"><svg><use href="#i-plus"/></svg><span data-i18n>Add a rule</span></button></div>
+        <div id="sr-edit" class="acc-edit" hidden>
+          <div class="grid2">
+            <label class="field"><span data-i18n>Name</span><input id="sr-name" autocomplete="off" data-i18n-ph="Optional"></label>
+            <label class="field"><span data-i18n>Library</span><select id="sr-account"></select></label>
+            <label class="field"><span data-i18n>File types</span><input id="sr-formats" autocomplete="off" placeholder="flac, wav, dsf"><small class="muted" data-i18n>Empty = any.</small></label>
+            <label class="field"><span data-i18n>At least</span><span class="row"><select id="sr-bits"></select><select id="sr-rate"></select></span></label>
+            <label class="field"><span data-i18n>Genre contains</span><input id="sr-genre" autocomplete="off" data-i18n-ph="Any"></label>
+            <label class="field"><span data-i18n>Artist contains</span><input id="sr-artist" autocomplete="off" data-i18n-ph="Any"></label>
+          </div>
+          <label class="field"><span data-i18n>Only albums of the playlist</span><select id="sr-playlist"></select></label>
+          <div class="grid2">
+            <label class="field"><span data-i18n>Convert for</span><select id="sr-dest"></select></label>
+            <label class="field"><span data-i18n>Results</span><select id="sr-delivery"></select></label>
+            <label class="field"><span data-i18n>Look every (minutes)</span><input id="sr-interval" type="number" min="15" max="10080" step="15"></label>
+          </div>
+          <label class="toggle"><input type="checkbox" id="sr-existing"><span class="switch"></span><span data-i18n>Also the albums already in the library</span></label>
+          <label class="toggle"><input type="checkbox" id="sr-enabled"><span class="switch"></span><span data-i18n>Turned on</span></label>
+          <div class="row">
+            <button class="btn sm" type="button" id="sr-try" data-i18n>Try it</button>
+            <span class="grow"></span>
+            <button class="btn ghost sm" type="button" id="sr-cancel" data-i18n>Cancel</button>
+            <button class="btn primary sm" type="button" id="sr-save" data-i18n>Save</button>
+          </div>
+          <div id="sr-result" class="muted small"></div>
+        </div>
         <label class="field" id="sub-allowed-field" hidden><span data-i18n>Subsonic servers users may use</span>
           <textarea id="sub-allowed" class="mono" rows="3" placeholder="music.example.com&#10;192.168.1.20:4533&#10;*.example.com"></textarea>
           <small class="muted" data-i18n>One per line. The KnA server reads a user's own library only from these servers (none = users' libraries are not read), so nobody can make it contact other addresses. Your own libraries are not limited.</small></label>

@@ -210,6 +210,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-2); width: 
 .chip.hw { color: color-mix(in srgb, var(--accent-2) 75%, var(--text)); border-color: color-mix(in srgb, var(--accent-2) 45%, var(--border)); }
 .chip.bit { color: color-mix(in srgb, var(--accent) 80%, var(--text)); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .chip.warn { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, var(--border)); }
+.chip.ok { color: var(--ok, #4ade80); border-color: color-mix(in srgb, var(--ok, #4ade80) 45%, var(--border)); }
 .job .media { grid-column: 2 / 4; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .job .media.err { color: var(--err); }
 .job .progress { grid-column: 2 / 4; margin-top: 10px; }

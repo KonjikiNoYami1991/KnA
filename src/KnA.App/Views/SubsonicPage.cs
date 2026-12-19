@@ -34,7 +34,7 @@ public sealed class SubsonicPage : StackPanel
     private readonly Control _userField;
     private readonly TextBlock _secretLabel = Ui.Label("Password"), _secretNote = Ui.Muted(""), _result = Ui.Muted("", 13);
 
-    public SubsonicPage(QueueService queue, Window owner)
+    public SubsonicPage(QueueService queue, Window owner, SubsonicRuleService? rules = null)
     {
         _queue = queue;
         _owner = owner;
@@ -100,6 +100,7 @@ public sealed class SubsonicPage : StackPanel
         _form.Children.Add(buttons);
         _form.Children.Add(_result);
         Children.Add(Ui.Card(_form));
+        Children.Add(Ui.Card(new SubsonicRulesPanel(queue, owner, rules)));
         RenderList();
     }
 

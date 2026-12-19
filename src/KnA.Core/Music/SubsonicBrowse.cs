@@ -9,7 +9,12 @@ namespace KnA.Core.Music;
 public sealed record SubsonicArtist(string Id, string Name, int AlbumCount, string? CoverArt);
 
 /// <summary>An album (AlbumID3).</summary>
-public sealed record SubsonicAlbum(string Id, string Name, string? Artist, string? ArtistId, int? Year, int SongCount, int DurationSeconds, string? CoverArt);
+public sealed record SubsonicAlbum(string Id, string Name, string? Artist, string? ArtistId, int? Year, int SongCount, int DurationSeconds, string? CoverArt)
+{
+    public string? Genre { get; init; }
+    /// <summary>When the server added it (ISO 8601), as it says.</summary>
+    public string? Created { get; init; }
+}
 
 /// <summary>
 /// A song (the API's Child). <see cref="Path"/>, <see cref="Suffix"/>, <see cref="Size"/> are the original file's;
@@ -62,6 +67,14 @@ public sealed partial class SubsonicClient
         var a = r.GetProperty("album");
         return (Album(a), Items(a, "song").Select(Song).Where(s => !s.IsVideo)
             .OrderBy(s => s.Disc ?? 1).ThenBy(s => s.Track ?? int.MaxValue).ToList());
+    }
+
+    /// <summary><c>getAlbumList2</c> by <c>newest</c> (most recently added first), <paramref name="size"/> at most 500.</summary>
+    public async Task<IReadOnlyList<SubsonicAlbum>> NewestAlbumsAsync(int size, int offset = 0, CancellationToken ct = default)
+    {
+        var r = await CallAsync("getAlbumList2", [new("type", "newest"), new("size", Math.Clamp(size, 1, 500).ToString(CultureInfo.InvariantCulture)),
+            new("offset", offset.ToString(CultureInfo.InvariantCulture))], ct);
+        return r.TryGetProperty("albumList2", out var l) ? Items(l, "album").Select(Album).ToList() : [];
     }
 
     /// <summary><c>getScanStatus</c>: whether the server is scanning its library now.</summary>
@@ -226,7 +239,7 @@ public sealed partial class SubsonicClient
 
     private static SubsonicAlbum Album(JsonElement a) =>
         new(Str(a, "id") ?? "", Str(a, "name") ?? Str(a, "title") ?? Str(a, "album") ?? "", Str(a, "artist"), Str(a, "artistId"), Int(a, "year"),
-            Int(a, "songCount") ?? 0, Int(a, "duration") ?? 0, Str(a, "coverArt"));
+            Int(a, "songCount") ?? 0, Int(a, "duration") ?? 0, Str(a, "coverArt")) { Genre = Str(a, "genre"), Created = Str(a, "created") };
 
     private static SubsonicSong Song(JsonElement s) =>
         new(Str(s, "id") ?? "", Str(s, "title") ?? "", Str(s, "album"), Str(s, "albumId"), Str(s, "artist"), Int(s, "track"), Int(s, "discNumber"),

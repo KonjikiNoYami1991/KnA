@@ -274,6 +274,7 @@ public sealed record AddMusicRequest(List<string> Paths, KnA.Core.Music.MusicSet
 public sealed record UpdateMusicRequest(List<Guid> Ids, KnA.Core.Music.MusicSettings Settings);
 public sealed record SubsonicSaveRequest(List<KnA.Core.Music.SubsonicAccount> Accounts);
 public sealed record SubsonicAllowedRequest(List<string> Hosts);
+public sealed record SubsonicRulesRequest(List<KnA.Core.Music.SubsonicRule> Rules);
 /// <summary>Albums, playlists or songs of a Subsonic library to convert (<see cref="Kind"/>: album, playlist or song).</summary>
 public sealed record SubsonicConvertRequest(string Kind, List<string> Ids, KnA.Core.Music.MusicSettings? Settings = null,
     KnA.Core.Music.SubsonicDelivery Delivery = KnA.Core.Music.SubsonicDelivery.Download);
@@ -325,7 +326,7 @@ public static class Mapping
             ai["hasApiKey"] = s.Ai.HasApiKey;
         }
         // Subsonic libraries carry their passwords: they go through /api/subsonic, without them.
-        if (node is System.Text.Json.Nodes.JsonObject root) root.Remove("subsonic");
+        if (node is System.Text.Json.Nodes.JsonObject root) { root.Remove("subsonic"); root.Remove("subsonicRules"); }
         return node;
     }
 }

@@ -144,6 +144,17 @@ public class MusicUiTests
         Assert.Contains(texts, t => t?.Contains(KnA.Core.Localization.L.T("No password is saved for this library: edit it and enter it again.")) == true);
         Shot(browser, "subsonic-browser.png");
         browser.Close();
+
+        // Settings → Subsonic libraries: the automatic rules, a new rule off until turned on
+        queue.Settings.SubsonicRules.Add(new SubsonicRule { Id = "r", Name = "Hi-res jazz", AccountId = "acc", Formats = ["flac"] });
+        var settings = new SettingsWindow(queue, "subsonic", vm: vm);
+        settings.Show();
+        await Pump(400);
+        var words = settings.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains(KnA.Core.Localization.L.T("Automatic rules"), words);
+        Assert.Contains("Hi-res jazz", words);
+        Assert.Contains(KnA.Core.Localization.L.T("Not run yet."), words);
+        settings.Close();
         w.Close();
         try { Directory.Delete(root, true); } catch (IOException) { }
     }

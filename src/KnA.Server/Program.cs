@@ -207,7 +207,14 @@ app.MapAuth(accounts, throttle, userBrowsers.For, id =>
     // A user who becomes an administrator sees the shared libraries: their own ones join that list instead of
     // vanishing from view. An administrator who becomes a user starts with their own (empty) list; the shared ones stay.
     if (after != AccountRole.Admin || userData.TakeSubsonic(id) is not { Count: > 0 } own) return;
-    lock (subsonicLock) { queue.Settings.Subsonic = KnA.Core.Music.SubsonicAccounts.Adopt(queue.Settings.Subsonic, own); queue.SaveSettings(); }
+    var ownRules = userData.TakeSubsonicRules(id);
+    lock (subsonicLock)
+    {
+        // the rules follow their libraries (one the shared list already had keeps its id there)
+        queue.Settings.SubsonicRules = KnA.Core.Music.SubsonicRules.Adopt(queue.Settings.SubsonicRules, queue.Settings.Subsonic, own, ownRules);
+        queue.Settings.Subsonic = KnA.Core.Music.SubsonicAccounts.Adopt(queue.Settings.Subsonic, own);
+        queue.SaveSettings();
+    }
 });
 
 // Hand-written scripts and arguments run on the server: an account without advanced mode may keep those already in
@@ -799,6 +806,88 @@ app.MapPost("/api/subsonic/{account}/convert", async (string account, SubsonicCo
     }
     catch (KnA.Core.Music.SubsonicException ex) { return Results.Problem(ex.Message, statusCode: 502); }
     catch (ArgumentException ex) { return Results.Problem(ex.Message, statusCode: 400); }
+});
+// ---------------------------------------------------------------- Subsonic automatic rules (slice 7.S5)
+// Each account's rules work on its own libraries (administrators: the shared ones) and queue jobs as that account.
+List<KnA.Core.Music.SubsonicRule> RulesOf(AppUser u) => u.HasOwnData ? userData.SettingsOf(u.Id).SubsonicRules ?? [] : queue.Settings.SubsonicRules;
+var subsonicRules = new KnA.Core.Music.SubsonicRuleService(queue, new KnA.Core.Music.SubsonicRuleStore(store.DataDirectory), () =>
+{
+    var shared = queue.Settings.Subsonic;
+    var entries = queue.Settings.SubsonicRules.Select(r => new KnA.Core.Music.SubsonicRuleService.Entry(null, r, shared.FirstOrDefault(a => a.Id == r.AccountId), queue.Settings.Music)).ToList();
+    foreach (var v in accounts.All.Where(v => !v.IsAdmin && !v.Disabled))
+    {
+        if (accounts.Find(v.Id) is not { } acc) continue;
+        var user = AppUser.From(acc);
+        var mine = userData.SettingsOf(v.Id);
+        foreach (var r in mine.SubsonicRules ?? [])
+            entries.Add(new(v.Id, r, (mine.Subsonic ?? []).FirstOrDefault(a => a.Id == r.AccountId), MusicFor(user)));
+    }
+    return entries;
+}, (owner, account) =>
+{
+    // a user's library: only from the servers an administrator allowed (the same rule as browsing it)
+    if (owner is not null && SubsonicRefusal(false, account.Url) is { } why) throw new InvalidOperationException(why);
+    return account.Secret is { Length: > 0 } secret ? new KnA.Core.Music.SubsonicClient(subsonicHttp, account.Url, account.Auth, account.User, secret) : null;
+});
+app.Lifetime.ApplicationStopping.Register(subsonicRules.Dispose);
+KnA.Core.Music.SubsonicRuleService.Entry EntryOf(AppUser u, KnA.Core.Music.SubsonicRule r) =>
+    new(u.OwnerId is { } o && u.HasOwnData ? o : null, r, SubsonicOf(u).FirstOrDefault(a => a.Id == r.AccountId), MusicFor(u));
+object RulesView(AppUser u)
+{
+    var rules = RulesOf(u);
+    return new
+    {
+        rules,
+        states = rules.ToDictionary(r => r.Id, r => subsonicRules.Store.Peek(r.Id) is { } st
+            ? new { st.LastRun, st.LastMessage, st.LastFailed, log = st.Log.Take(50), done = st.Done.Count } : null),
+    };
+}
+// a rule's problem as this account would save it (null: fine)
+string? RuleProblem(HttpContext ctx, KnA.Core.Music.SubsonicRule r)
+{
+    var user = ctx.CurrentUser();
+    var list = SubsonicOf(user);
+    if (KnA.Core.Music.SubsonicRules.Problem(r, list) is { } why) return why;
+    var acc = list.First(a => a.Id == r.AccountId);
+    if (SubsonicRefusal(user.IsAdmin, acc.Url) is { } refused) return refused;
+    if (r.Delivery != KnA.Core.Music.SubsonicDelivery.Download)
+    {
+        if (acc.Remote is null && !B(ctx).IsWritable(acc.WriteFolder!)) return L.T("Set the library's music folder (as KnA sees it) to write results back.");
+        if (acc.Remote is { Host.Length: > 0 } rm && SubsonicRefusal(user.IsAdmin, rm.Host + ":" + rm.EffectivePort) is { } no) return no;
+    }
+    return null;
+}
+app.MapGet("/api/subsonic/rules", (HttpContext ctx) => Results.Ok(RulesView(ctx.CurrentUser())));
+app.MapPut("/api/subsonic/rules", (SubsonicRulesRequest req, HttpContext ctx) =>
+{
+    var user = ctx.CurrentUser();
+    var old = RulesOf(user).Select(r => System.Text.Json.JsonSerializer.Serialize(r)).ToHashSet();
+    // only the rules that changed are checked again (a library offline must not block removing another rule)
+    foreach (var r in req.Rules.Where(r => !old.Contains(System.Text.Json.JsonSerializer.Serialize(r))))
+        if (RuleProblem(ctx, r) is { } why) return Results.Problem($"{r.Name}: {why}", statusCode: 400);
+    if (req.Rules.Select(r => r.Id).Distinct().Count() != req.Rules.Count) return Results.Problem("Duplicate rule id.", statusCode: 400);
+    if (user.HasOwnData) userData.UpdateSettings(user.Id, s => s with { SubsonicRules = req.Rules });
+    else lock (subsonicLock) { queue.Settings.SubsonicRules = req.Rules; queue.SaveSettings(); }
+    return Results.Ok(RulesView(user));
+});
+app.MapPost("/api/subsonic/rules/dryrun", async (KnA.Core.Music.SubsonicRule rule, HttpContext ctx, CancellationToken ct) =>
+{
+    var user = ctx.CurrentUser();
+    if (RuleProblem(ctx, rule) is { } why) return Results.Problem(why, statusCode: 400);
+    // a rule being edited keeps what its saved version did, so the dry run shows what turning it on would do
+    var run = await subsonicRules.RunAsync(EntryOf(user, rule), dryRun: true, ct);
+    return Results.Ok(new
+    {
+        run.Message, run.Looked, run.Existing,
+        albums = run.Matches.Select(m => new { m.Album.Id, m.Album.Name, m.Album.Artist, m.Album.Year, songs = m.Songs.Count, m.Why }),
+    });
+});
+app.MapPost("/api/subsonic/rules/{id}/run", async (string id, HttpContext ctx, CancellationToken ct) =>
+{
+    var user = ctx.CurrentUser();
+    if (RulesOf(user).FirstOrDefault(r => r.Id == id) is not { } rule) return Results.NotFound();
+    var run = await subsonicRules.RunAsync(EntryOf(user, rule), dryRun: false, CancellationToken.None);
+    return Results.Ok(new { run.Message, queued = run.Matches.Count, view = RulesView(user) });
 });
 app.MapPost("/api/jobs/remove", (IdsRequest req, HttpContext ctx) => { queue.Remove(OwnIds(ctx, req.Ids)); return Results.Ok(); });
 app.MapPost("/api/jobs/clear", (ClearRequest req, HttpContext ctx) =>
