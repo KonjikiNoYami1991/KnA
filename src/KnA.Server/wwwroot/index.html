@@ -401,6 +401,7 @@
       <button type="button" data-tab="accounts" id="s-tab-accounts" data-i18n>Accounts</button>
       <button type="button" data-tab="outbox" data-i18n>Outbox</button>
       <button type="button" data-tab="subsonic" data-i18n>Subsonic libraries</button>
+      <button type="button" data-tab="foobar2000" id="s-tab-fb2k">foobar2000</button>
     </nav>
     <div class="dialog-body">
       <section data-pane="general">
@@ -517,6 +518,12 @@
             <small class="muted" data-i18n>0 = no limit. Beyond it the oldest results are deleted first; the newest always stays.</small></label>
         </div>
         <div id="s-outbox-list"></div>
+      </section>
+      <section data-pane="foobar2000" hidden>
+        <p class="muted small" data-i18n>KnA can use your own foobar2000 for the formats only its components read (TAK, OptimFROG, game and tracker music…). KnA never ships foobar2000: it finds the one on this machine, installed or portable. Leave the folder empty to look in the usual places.</p>
+        <label class="field"><span data-i18n>foobar2000 folder (installed or portable)</span>
+          <div class="row"><input id="fb-path" class="mono grow" data-i18n-ph="Auto-detect"><button class="btn sm" type="button" id="fb-check" data-i18n>Save and check</button></div></label>
+        <div id="fb-result" class="small"></div>
       </section>
       <section data-pane="subsonic" hidden>
         <div id="sub-box">

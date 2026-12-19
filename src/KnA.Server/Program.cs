@@ -939,6 +939,26 @@ app.MapPut("/api/tagger/acoustid", (AcoustIdKeyRequest req) =>
     queue.SaveSettings();
     return Results.Ok();
 }).AdminOnly();
+// ---- foobar2000 (point 7, slice 7.F1): the user's own install on the server's machine, never shipped by KnA
+object Foobar2000State()
+{
+    var fb = KnA.Core.Tools.Foobar2000.Find(queue.Settings.Foobar2000Path);
+    return new
+    {
+        path = queue.Settings.Foobar2000Path,
+        found = fb is null ? null : new
+        {
+            fb.Folder, fb.Version, fb.Architecture, fb.Portable, fb.Profile, fb.Bundled, fb.UserComponents, fb.ExtraFormats, fb.Source,
+        },
+    };
+}
+app.MapGet("/api/foobar2000", () => Results.Ok(Foobar2000State())).AdminOnly();
+app.MapPut("/api/foobar2000", (Foobar2000Request req) =>
+{
+    queue.Settings.Foobar2000Path = req.Path?.Trim() is { Length: > 0 } p ? p : null;
+    queue.SaveSettings();
+    return Results.Ok(Foobar2000State());
+}).AdminOnly();
 app.MapPost("/api/tagger/acoustid/link", async (HttpContext ctx, CancellationToken ct) =>
 {
     if (KnA.Core.Music.AcoustIdClient.ClientKey(queue.Settings.AcoustIdClientKey) is not { } client)

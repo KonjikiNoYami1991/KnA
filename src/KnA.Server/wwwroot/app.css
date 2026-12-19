@@ -661,3 +661,10 @@ body.quick .pro-only, body.quick .job [data-a="edit"], body.quick .job [data-a="
 .tg-table th, .tg-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .tg-table td input { width: 100%; }
 .tg-table .far { color: var(--err); }
+
+/* Settings → foobar2000 */
+#fb-result .warn { color: var(--warn); }
+#fb-result .ok { color: #3cb371; }
+#fb-result table.kv { border-collapse: collapse; }
+#fb-result table.kv th { text-align: left; font-weight: 500; padding: 2px 12px 2px 0; vertical-align: top; white-space: nowrap; }
+#fb-result table.kv td { padding: 2px 0; word-break: break-all; }

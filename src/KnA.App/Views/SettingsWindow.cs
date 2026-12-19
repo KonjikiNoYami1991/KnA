@@ -78,6 +78,7 @@ public sealed class SettingsWindow : Window
         Add("advanced", "Advanced", Advanced());
         Add("updates", "Updates & components", Updates());
         Add("subsonic", "Subsonic libraries", new SubsonicPage(queue, this, vm?.SubsonicRules));
+        Add("foobar2000", "foobar2000", Foobar2000Page());
         if (vm is not null) Add("server", "KnA server", new ServerPage(vm, this));
         tabs.SelectedItem = tabs.Items.OfType<TabItem>().FirstOrDefault(t => (string?)t.Tag == tab) ?? tabs.Items[0];
 
@@ -241,6 +242,67 @@ public sealed class SettingsWindow : Window
                 main.HasBluray ? "✓" : "✕", main.HasDvdVideo ? "✓" : "✕")));
         return page;
     }
+
+    /// <summary>
+    /// The user's own foobar2000 (point 7, slice 7.F1): KnA never ships it (foobar2000.org/license), it finds it and
+    /// says what its components add. Saved at once, like the web page's tab.
+    /// </summary>
+    private Control Foobar2000Page()
+    {
+        var result = new StackPanel { Spacing = 4 };
+        var path = Ui.Text(_queue.Settings.Foobar2000Path, _ => { }, L.T("Auto-detect"), mono: true);
+        void Show()
+        {
+            result.Children.Clear();
+            var f = Foobar2000.Find(_queue.Settings.Foobar2000Path);
+            if (f is null)
+            {
+                result.Children.Add(Ui.Note(_queue.Settings.Foobar2000Path is { Length: > 0 }
+                    ? L.T("No foobar2000 in that folder (foobar2000.exe, or foobar2000.app on macOS, was not found).")
+                    : L.T("foobar2000 was not found in the usual places. Install it from foobar2000.org, or enter the folder of a portable copy."), error: true));
+                return;
+            }
+            result.Children.Add(Ui.Note("✓ " + L.T("foobar2000 found")));
+            (string, string)[] rows =
+            [
+                (L.T("Folder"), f.Folder),
+                (L.T("Version"), f.Version ?? L.T("unknown")),
+                (L.T("Architecture"), f.Architecture + (f.Portable ? " · " + L.T("portable") : "")),
+                (L.T("Profile"), f.Profile ?? L.T("not known on this system")),
+                (L.T("Found in"), Foobar2000Source(f.Source)),
+                (L.T("Formats its components add"), f.ExtraFormats.Count > 0 ? string.Join(", ", f.ExtraFormats) : L.T("none beyond FFmpeg's")),
+                (L.T("Your components"), f.UserComponents.Count > 0 ? string.Join(", ", f.UserComponents) : L.T("none")),
+                (L.T("Bundled components"), f.Bundled.Count > 0 ? string.Join(", ", f.Bundled) : L.T("none")),
+            ];
+            foreach (var (k, v) in rows)
+            {
+                var value = new TextBlock { Text = v, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap };
+                result.Children.Add(Ui.Field(k, value));
+            }
+        }
+        var check = Ui.Button(L.T("Save and check"), () =>
+        {
+            _queue.Settings.Foobar2000Path = NullIfEmpty(path.Text ?? "");
+            _queue.SaveSettings();
+            Show();
+        });
+        Show();
+        return Page(
+            Ui.Muted(L.T("KnA can use your own foobar2000 for the formats only its components read (TAK, OptimFROG, game and tracker music…). KnA never ships foobar2000: it finds the one on this machine, installed or portable. Leave the folder empty to look in the usual places.")),
+            Ui.Field(L.T("foobar2000 folder (installed or portable)"), Ui.Row(8, WithBrowse(path, true), check)),
+            result);
+    }
+
+    private static string Foobar2000Source(string s) => s switch
+    {
+        "settings" => L.T("the folder in Settings"),
+        "registry" => L.T("the Windows registry"),
+        "default folder" => L.T("the default folder"),
+        "wine" => L.T("Wine's default prefix (not assumed to work)"),
+        "applications" => L.T("the Applications folder"),
+        "environment" => "KNA_FOOBAR2000",
+        _ => s,
+    };
 
     private Control Advanced()
     {
