@@ -50,8 +50,11 @@ Point 7 — audio converter (details in point 7 below):
   blocks, meta); a Windows CI workflow building x64 / x86 (the SDK downloaded there: foobar2000.org is not reachable
   from Claude's container); the `.fb2k-component` in KnA's Windows packages; Settings → foobar2000 "Install foo_kna"
   (copy into the profile's user-components folder while foobar2000 is closed). FFmpeg stays the default.
-- [ ] **7.F3 foo_kna: DSP presets and "Send to KnA"** — a named DSP chain of the user on the way (resamplers,
-  dither); context menu "Send to KnA" (files, playlists, album + CUE) with a preset or a quick destination.
+- [x] **7.F3a foo_kna: "Send to KnA"** — foobar2000's context menu starts KnA's desktop app with the selected files.
+- [ ] **7.F3b foo_kna: the user's DSP chain on the way** — study first: the SDK exposes the playback chain
+  (`dsp_config_manager`) and `dsp_manager` to run one; whether named DSP presets (Preferences → DSP Manager) can be
+  read through documented APIs is not known. Then: an optional "dsp" field in the decode request, the music panel
+  choosing it, the log saying which chain ran.
 - [ ] **7.F4 foo_kna: tags and macOS** — read / write through foobar2000's tag engine (optional), the macOS build
   (Xcode SDK) if foobar2000 for Mac loads it.
 
@@ -443,6 +446,12 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- foobar2000, slice 7.F3a (point 7): foo_kna's `contextmenu_item_simple` "Send to KnA" (root of the context menu)
+  starts the program written in `kna.txt` next to the DLL (KnA's desktop exe, written by "Install foo_kna" from the
+  desktop app) with the selected `file://` paths (deduplicated, batched under the command line's limit; archives and
+  streams are said in a popup, not sent). KnA's single-instance forwarding queues them (audio files become music
+  jobs). CI: `/context_command:Send to KnA` on a WAV with `kna.txt` = notepad started `notepad.exe "…\sine.wav"`.
+  Installed from the web page there is no desktop program to start: the page says to install it from the desktop app.
 - foobar2000, slice 7.F2b (point 7): `foo_kna/main.cpp` (+ vcxproj, Directory.Build.targets): an initquit service
   listening on the per-user pipe, one thread per connection; decode = `input_entry::g_open_for_decoding` + `get_info` +
   `initialize(input_flag_simpledecode)` + `run`, float32 blocks, meta / codec / encoding / bitspersample in the header;

@@ -52,6 +52,7 @@
 - A file FFmpeg cannot read (OptimFROG…) is decoded by your foobar2000 through **foo_kna**, KnA's companion
   component, with its tags, bit for bit; KnA starts foobar2000 hidden when needed. foo_kna comes with the Windows
   packages (32-bit, 64-bit and ARM64EC builds of foobar2000 v2): Settings → foobar2000 → "Install foo_kna".
+- **Send to KnA**: in foobar2000, right-click files or a playlist selection → "Send to KnA" opens KnA with them.
 
 **Subsonic libraries: automatic rules** (desktop and web)
 - A rule converts **new albums of a library by itself** when they match its conditions: file types, at least a bit
@@ -637,6 +638,7 @@
 - Un file che FFmpeg non legge (OptimFROG…) viene decodificato dal tuo foobar2000 tramite **foo_kna**, il componente
   compagno di KnA, con i suoi tag, bit per bit; KnA avvia foobar2000 nascosto quando serve. foo_kna è incluso nei
   pacchetti Windows (build 32 bit, 64 bit e ARM64EC di foobar2000 v2): Impostazioni → foobar2000 → "Installa foo_kna".
+- **Invia a KnA**: in foobar2000, clic destro su file o su una selezione di playlist → "Send to KnA" li apre in KnA.
 
 **Librerie Subsonic: regole automatiche** (desktop e web)
 - Una regola **converte da sola i nuovi album di una libreria** che soddisfano le sue condizioni: tipi di file, almeno
