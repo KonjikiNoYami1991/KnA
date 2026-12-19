@@ -29,7 +29,7 @@ Point 7 — audio converter (details in point 7 below):
   (1 request/s, a meaningful User-Agent, 503 when exceeded); release search + lookup; match scoring on track count,
   durations, titles, album and artist; tags written per format (TagLibSharp, LGPL-2.1: checked) with MBIDs as Picard
   names them; undo (previous tags kept); written on a copy then swapped in.
-- [ ] **7.A1b Autotagger: review list on desktop and web** — pick an album, candidates side by side with the current
+- [x] **7.A1b Autotagger: review list on desktop and web** — pick an album, candidates side by side with the current
   tags, pick the release, edit fields, write; undo button; "Fix the tags" in quick mode.
 - [ ] **7.A2 Autotagger: fingerprints and covers** — Chromaprint (`fpcalc` bundled, or FFmpeg's muxer) + AcoustID;
   Cover Art Archive; automatic mode above the threshold.
@@ -398,6 +398,15 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Autotagger, slice 7.A1b (point 7): "Fix the tags…" in the music panel (web dialog `#dlg-tagger`, `tagger.js`;
+  desktop `TaggerWindow`): an album folder (and its disc folders) looked up, the candidates with score, ✓ when certain,
+  date / country / formats / label and what did not fit, a link to the release; the chosen one side by side with the
+  files' titles and lengths, album / album artist / date / each title editable; written with undo kept per account
+  (users: their own folder; administrators: the shared one), the list of writes to undo below. Server:
+  `POST /api/tagger/lookup` (folder readable), `POST /api/tagger/write` (folder writable; the release read again by
+  id), `GET /api/tagger/undo`, `POST /api/tagger/undo/{id}` (the files still writable for the account);
+  `KNA_MUSICBRAINZ_URL` for a mirror of one's own. The quick mode uses the same button (the music panel is in both).
+  Desktop in client mode: says to use the server's web page. **Not done**: several albums at once (7.A3), covers (7.A2).
 - Autotagger, slice 7.A1a (point 7): checked first (2026-12-19): MusicBrainz's web service (musicbrainz.org/doc/
   MusicBrainz_API and …/Rate_Limiting): a meaningful User-Agent with contact ("KnA/<version> ( github URL )"), one
   request per second on average per address (503 for everything above), free for non-commercial use, no key;

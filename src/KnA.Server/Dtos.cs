@@ -275,6 +275,9 @@ public sealed record UpdateMusicRequest(List<Guid> Ids, KnA.Core.Music.MusicSett
 public sealed record SubsonicSaveRequest(List<KnA.Core.Music.SubsonicAccount> Accounts);
 public sealed record SubsonicAllowedRequest(List<string> Hosts);
 public sealed record SubsonicRulesRequest(List<KnA.Core.Music.SubsonicRule> Rules);
+/// <summary>An album folder to look up on MusicBrainz, and the release chosen for it (with the user's changes).</summary>
+public sealed record TaggerLookupRequest(string Folder);
+public sealed record TaggerWriteRequest(string Folder, string ReleaseId, KnA.Core.Music.TagEdits? Edits = null);
 /// <summary>Albums, playlists or songs of a Subsonic library to convert (<see cref="Kind"/>: album, playlist or song).</summary>
 public sealed record SubsonicConvertRequest(string Kind, List<string> Ids, KnA.Core.Music.MusicSettings? Settings = null,
     KnA.Core.Music.SubsonicDelivery Delivery = KnA.Core.Music.SubsonicDelivery.Download);

@@ -15,6 +15,9 @@ public sealed record TagCandidate(MbRelease Release, double Score, IReadOnlyList
     public bool Certain { get; init; }
 }
 
+/// <summary>What the user changed in the review before writing (null: as MusicBrainz has it).</summary>
+public sealed record TagEdits(string? Album = null, string? AlbumArtist = null, string? Date = null, Dictionary<string, string>? Titles = null);
+
 /// <summary>A file and the release's track it becomes (null: no track for it).</summary>
 public sealed record TagPair(LocalTrack Local, MbTrack? Track, double? LengthDifference);
 
@@ -34,6 +37,11 @@ public static class AutoTagger
     public static readonly string[] Extensions = [".flac", ".mp3", ".m4a", ".mp4", ".aac", ".alac", ".ogg", ".oga", ".opus", ".wv", ".ape", ".wav", ".aif", ".aiff", ".dsf", ".mpc", ".wma"];
 
     public static bool IsTaggable(string path) => Extensions.Contains(System.IO.Path.GetExtension(path).ToLowerInvariant());
+
+    /// <summary>The taggable files of a folder and its subfolders (disc folders), at most <paramref name="max"/>.</summary>
+    public static IReadOnlyList<string> FilesOf(string folder, int max = 500) =>
+        Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 3 })
+            .Where(f => IsTaggable(f) && !Path.GetFileName(f).StartsWith(MusicRunner.TempPrefix, StringComparison.Ordinal)).Take(max).ToList();
 
     /// <summary>The album's files with their tags, in disc / track order (or the files' order when the numbers do not say).</summary>
     public static IReadOnlyList<LocalTrack> Read(IEnumerable<string> files, List<string>? problems = null)
@@ -235,6 +243,19 @@ public static class AutoTagger
             plan.Add((p.Local.Path, tags));
         }
         return plan;
+    }
+
+    /// <summary>The user's changes put into the plan.</summary>
+    public static void Edit(IReadOnlyList<(string Path, Dictionary<string, string[]> Tags)> plan, TagEdits? edits)
+    {
+        if (edits is null) return;
+        foreach (var (path, tags) in plan)
+        {
+            if (edits.Album is { Length: > 0 } album) tags["ALBUM"] = [album.Trim()];
+            if (edits.AlbumArtist is { Length: > 0 } aa) tags["ALBUMARTIST"] = [aa.Trim()];
+            if (edits.Date is { } date) { if (date.Trim().Length > 0) tags["DATE"] = [date.Trim()]; else tags.Remove("DATE"); }
+            if (edits.Titles?.GetValueOrDefault(path) is { Length: > 0 } title) tags["TITLE"] = [title.Trim()];
+        }
     }
 
     /// <summary>

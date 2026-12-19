@@ -187,8 +187,18 @@ public sealed class MusicWindow : Window
             if (browser.Queued) Close();
         });
         subsonic.IsVisible = vm.Queue.Settings.Subsonic.Count > 0;
+        // the Autotagger: an album's tags looked up on MusicBrainz and fixed (files of this computer)
+        var tagger = Ui.Button(L.T("Fix the tags…"), async () =>
+        {
+            if (_vm.Remote is not null)
+            {
+                await TextWindow.ShowAsync(this, L.T("Fix the tags"), L.T("Connected to a KnA server: open the server's web page to fix the tags of albums on the server; albums of this computer can be fixed when the app is not connected."));
+                return;
+            }
+            await new TaggerWindow(vm.Queue.Store.DataDirectory) { Icon = Icon }.ShowDialog(this);
+        });
         var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-        var buttons = Ui.Row(8, save, apply, subsonic, addFiles, addFolder);
+        var buttons = Ui.Row(8, save, apply, tagger, subsonic, addFiles, addFolder);
         DockPanel.SetDock(buttons, Dock.Right);
         footer.Children.Add(buttons);
         footer.Children.Add(target);

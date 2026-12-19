@@ -158,4 +158,22 @@ public class MusicUiTests
         w.Close();
         try { Directory.Delete(root, true); } catch (IOException) { }
     }
+
+    [AvaloniaFact]
+    public async Task The_tagger_window_lists_the_writes_that_can_be_undone()
+    {
+        var root = Directory.CreateTempSubdirectory("kna-tagger-ui-").FullName;
+        new TagUndoStore(root).Add("Miles Davis - Kind of Blue", [new TagUndoFile(Path.Combine(root, "01.flac"), new() { ["TITLE"] = ["so what"] })]);
+        var w = new TaggerWindow(root);
+        w.Show();
+        await Pump(300);
+        w.GetVisualDescendants().OfType<Expander>().Single().IsExpanded = true;
+        await Pump(300);
+        var texts = w.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains("Miles Davis - Kind of Blue", texts);
+        Assert.Equal(KnA.Core.Localization.L.T("Fix the tags"), w.Title);
+        Shot(w, "tagger.png");
+        w.Close();
+        try { Directory.Delete(root, true); } catch (IOException) { }
+    }
 }

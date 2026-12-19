@@ -889,6 +889,67 @@ app.MapPost("/api/subsonic/rules/{id}/run", async (string id, HttpContext ctx, C
     var run = await subsonicRules.RunAsync(EntryOf(user, rule), dryRun: false, CancellationToken.None);
     return Results.Ok(new { run.Message, queued = run.Matches.Count, view = RulesView(user) });
 });
+// ---------------------------------------------------------------- Autotagger (slice 7.A1b): MusicBrainz review list
+// KNA_MUSICBRAINZ_URL: a MusicBrainz mirror of your own (the default is musicbrainz.org)
+var musicBrainz = new KnA.Core.Music.MusicBrainzClient(new HttpClient { Timeout = TimeSpan.FromSeconds(20) }, Environment.GetEnvironmentVariable("KNA_MUSICBRAINZ_URL") is { Length: > 0 } mbUrl ? mbUrl : null);
+// each account undoes only its own writes (administrators: the shared list)
+KnA.Core.Music.TagUndoStore UndoOf(AppUser u) => new(u.HasOwnData ? userData.FolderOf(u.Id) : store.DataDirectory);
+object CandidateView(KnA.Core.Music.TagCandidate c) => new
+{
+    c.Release.Id, c.Release.Title, c.Release.Artist, c.Release.Date, c.Release.Country, c.Release.Status, c.Release.Label,
+    c.Release.CatalogNumber, c.Release.Barcode, c.Release.Disambiguation, formats = c.Release.Formats, tracks = c.Release.Tracks.Count(),
+    c.Score, c.Certain, c.Notes,
+    pairs = c.Pairs.Select(p => new
+    {
+        p.Local.Path, name = Path.GetFileName(p.Local.Path), current = p.Local.Title, seconds = p.Local.Seconds,
+        title = p.Track?.Title, artist = p.Track?.Artist, disc = p.Track?.Disc, number = p.Track?.Number, difference = p.LengthDifference,
+    }),
+};
+app.MapPost("/api/tagger/lookup", async (TaggerLookupRequest req, HttpContext ctx, CancellationToken ct) =>
+{
+    if (!B(ctx).IsAllowed(req.Folder) || !Directory.Exists(req.Folder)) return Results.Problem(L.T("Folder not found or not allowed."), statusCode: 403);
+    var problems = new List<string>();
+    var tracks = KnA.Core.Music.AutoTagger.Read(KnA.Core.Music.AutoTagger.FilesOf(req.Folder), problems);
+    if (tracks.Count == 0) return Results.Problem(L.T("No music files found"), statusCode: 404);
+    var (album, artist) = KnA.Core.Music.AutoTagger.Query(tracks);
+    try
+    {
+        var candidates = await KnA.Core.Music.AutoTagger.LookupAsync(musicBrainz, tracks, ct: ct);
+        return Results.Ok(new
+        {
+            album, artist, problems, writable = B(ctx).IsWritable(req.Folder),
+            files = tracks.Select(t => new { t.Path, name = Path.GetFileName(t.Path), t.Title, t.Artist, t.Album, t.Track, t.Disc, t.Seconds }),
+            candidates = candidates.Select(CandidateView),
+        });
+    }
+    catch (KnA.Core.Music.MusicBrainzException ex) { return Results.Problem(ex.Message, statusCode: 502); }
+});
+app.MapPost("/api/tagger/write", async (TaggerWriteRequest req, HttpContext ctx, CancellationToken ct) =>
+{
+    var user = ctx.CurrentUser();
+    if (!B(ctx).IsWritable(req.Folder) || !Directory.Exists(req.Folder)) return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
+    var tracks = KnA.Core.Music.AutoTagger.Read(KnA.Core.Music.AutoTagger.FilesOf(req.Folder));
+    try
+    {
+        var candidate = KnA.Core.Music.AutoTagger.Score(tracks, await musicBrainz.ReleaseAsync(req.ReleaseId, ct));
+        var plan = KnA.Core.Music.AutoTagger.Plan(candidate);
+        KnA.Core.Music.AutoTagger.Edit(plan, req.Edits);
+        var label = $"{candidate.Release.Artist} - {req.Edits?.Album ?? candidate.Release.Title}";
+        var problems = await KnA.Core.Music.AutoTagger.WriteAsync(plan, UndoOf(user), label, CancellationToken.None);
+        return Results.Ok(new { written = plan.Count - problems.Count, problems });
+    }
+    catch (KnA.Core.Music.MusicBrainzException ex) { return Results.Problem(ex.Message, statusCode: 502); }
+});
+app.MapGet("/api/tagger/undo", (HttpContext ctx) => Results.Ok(UndoOf(ctx.CurrentUser()).List().Select(e => new { e.Id, e.When, e.Label, files = e.Files.Count })));
+app.MapPost("/api/tagger/undo/{id}", (string id, HttpContext ctx) =>
+{
+    var undo = UndoOf(ctx.CurrentUser());
+    // the files must still be where this account may write
+    if (undo.List().FirstOrDefault(e => e.Id == id) is { } e && e.Files.Any(f => !B(ctx).IsWritable(f.Path)))
+        return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
+    var problems = undo.Undo(id);
+    return Results.Ok(new { problems, list = undo.List().Select(x => new { x.Id, x.When, x.Label, files = x.Files.Count }) });
+});
 app.MapPost("/api/jobs/remove", (IdsRequest req, HttpContext ctx) => { queue.Remove(OwnIds(ctx, req.Ids)); return Results.Ok(); });
 app.MapPost("/api/jobs/clear", (ClearRequest req, HttpContext ctx) =>
 {

@@ -293,6 +293,7 @@
       <button class="btn" type="button" id="mu-save" data-i18n>Save as default</button>
       <button class="btn" type="button" id="mu-apply" data-i18n>Apply to selected</button>
       <button class="btn" type="button" id="mu-subsonic" data-i18n hidden>From a Subsonic library…</button>
+      <button class="btn" type="button" id="mu-tagger" data-i18n>Fix the tags…</button>
       <button class="btn primary" type="button" id="mu-add" data-i18n>Add music from server</button>
     </footer>
   </form>
@@ -324,6 +325,37 @@
       <select id="sb-delivery" class="sm"></select>
       <span class="muted small" id="sb-settings"></span>
       <button class="btn primary" type="button" id="sb-convert" disabled data-i18n>Convert selected</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="dlg-tagger" class="dialog wide">
+  <form method="dialog" class="dialog-inner">
+    <header class="dialog-head">
+      <h2 data-i18n>Fix the tags</h2>
+      <div class="grow"></div>
+      <button class="btn icon ghost" value="cancel" data-i18n-title="Close"><svg><use href="#i-x"/></svg></button>
+    </header>
+    <div class="dialog-body">
+      <p class="muted small" data-i18n>KnA looks the album up on MusicBrainz by its tags and the tracks' lengths, then shows the releases that fit, the best first. Pick one, change what you like, then write: what the files had before is kept, so it can be undone.</p>
+      <div class="row"><input id="tg-folder" class="mono grow" readonly data-i18n-ph="An album folder"><button class="btn sm" type="button" id="tg-pick" data-i18n>Change…</button>
+        <button class="btn sm primary" type="button" id="tg-lookup" data-i18n>Look up</button></div>
+      <div id="tg-status" class="muted small"></div>
+      <div id="tg-cands" class="acc-list"></div>
+      <div id="tg-review" hidden>
+        <div class="grid2">
+          <label class="field"><span data-i18n>Album</span><input id="tg-album" autocomplete="off"></label>
+          <label class="field"><span data-i18n>Album artist</span><input id="tg-albumartist" autocomplete="off"></label>
+          <label class="field"><span data-i18n>Date</span><input id="tg-date" autocomplete="off" placeholder="1959-08-17"></label>
+        </div>
+        <div class="sb-list"><table class="tg-table"><thead><tr><th data-i18n>File</th><th data-i18n>Now</th><th data-i18n>Becomes</th><th></th></tr></thead><tbody id="tg-rows"></tbody></table></div>
+      </div>
+      <details id="tg-undo-box"><summary data-i18n>Undo a previous write</summary><div id="tg-undo" class="acc-list"></div></details>
+    </div>
+    <footer class="dialog-foot">
+      <span class="muted small" id="tg-note"></span>
+      <div class="grow"></div>
+      <button class="btn primary" type="button" id="tg-write" disabled data-i18n>Write the tags</button>
     </footer>
   </form>
 </dialog>

@@ -25,6 +25,17 @@
   uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
   uploaded album once it is home.
 
+**Fix the tags: MusicBrainz Autotagger** (desktop and web)
+- "Fix the tags…" in the music panel: KnA looks an album up on **MusicBrainz** by its tags and the tracks' lengths
+  (the folder's name when it has no tags) and shows the releases that fit, the best first, with a score and ✓ when the
+  match is sure (same number of tracks, every length within 5 s).
+- Pick one, see each file next to the track it becomes, change the album, album artist, date or any title, then write.
+  Tags are written in every format the way MusicBrainz Picard writes them (FLAC / Ogg / Opus, MP3, M4A, WavPack / APE,
+  WAV, AIFF, DSF), MusicBrainz ids included; each file is tagged on a copy that replaces it only when complete.
+- **Undo**: what the files had before is kept, and any write can be put back from the list below.
+- MusicBrainz's rules are followed by themselves: one request a second, a User-Agent that says who KnA is. No account
+  or key needed.
+
 **Subsonic libraries: automatic rules** (desktop and web)
 - A rule converts **new albums of a library by itself** when they match its conditions: file types, at least a bit
   depth / sample rate, genre, artist, only albums of a playlist. It converts with a quick destination (phone, car…) or
@@ -578,6 +589,18 @@
 - **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
   altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
   server cancella l'album caricato quando è tornato a casa.
+
+**Sistema i tag: Autotagger MusicBrainz** (desktop e web)
+- "Sistema i tag…" nel pannello musica: KnA cerca un album su **MusicBrainz** in base ai tag e alle durate delle tracce
+  (il nome della cartella se non ha tag) e mostra le edizioni compatibili, la migliore per prima, con un punteggio e ✓
+  quando la corrispondenza è sicura (stesso numero di tracce, ogni durata entro 5 s).
+- Ne scegli una, vedi ogni file accanto alla traccia che diventa, cambi album, artista dell'album, data o qualsiasi
+  titolo, poi scrivi. I tag vengono scritti in ogni formato come li scrive MusicBrainz Picard (FLAC / Ogg / Opus, MP3,
+  M4A, WavPack / APE, WAV, AIFF, DSF), ID MusicBrainz compresi; ogni file viene taggato su una copia che lo sostituisce
+  solo a lavoro finito.
+- **Annulla**: ciò che i file avevano prima viene conservato, e ogni scrittura si può ripristinare dalla lista sotto.
+- Le regole di MusicBrainz vengono rispettate da sole: una richiesta al secondo, uno User-Agent che dice chi è KnA.
+  Nessun account né chiave.
 
 **Librerie Subsonic: regole automatiche** (desktop e web)
 - Una regola **converte da sola i nuovi album di una libreria** che soddisfano le sue condizioni: tipi di file, almeno
