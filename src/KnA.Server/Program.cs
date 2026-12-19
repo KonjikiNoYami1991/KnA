@@ -1113,7 +1113,7 @@ app.MapDelete("/api/presets/{name}", (string name, HttpContext ctx) =>
 app.MapGet("/api/accounts/{id:guid}/data", (Guid id) => Results.Ok(new
 {
     presets = userData.PresetsOf(id).User,
-    settings = userData.SettingsOf(id),
+    settings = userData.SettingsOf(id).WithoutSecrets(),
     jobs = queue.Jobs.Count(j => j.Owner == id),
     waiting = queue.Jobs.Count(j => j.Owner == id && j.Status is JobStatus.Ready or JobStatus.Running or JobStatus.Paused),
 })).AdminOnly();
@@ -1130,7 +1130,7 @@ app.MapPost("/api/accounts/{id:guid}/presets/{name}/share", (Guid id, string nam
     PresetsChanged();
     return Results.Ok(saved);
 }).AdminOnly();
-app.MapDelete("/api/accounts/{id:guid}/settings", (Guid id) => { userData.SaveSettings(id, new UserSettings()); return Results.Ok(); }).AdminOnly();
+app.MapDelete("/api/accounts/{id:guid}/settings", (Guid id) => { userData.ResetSettings(id); return Results.Ok(); }).AdminOnly();
 // Preset wizard: the questions that apply to the answers so far (with their defaults), and the resulting settings.
 app.MapPost("/api/presets/wizard/steps", (Dictionary<string, string> answers) =>
 {

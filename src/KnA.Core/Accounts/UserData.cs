@@ -18,6 +18,9 @@ public sealed record UserSettings
     public KnA.Core.Music.MusicSettings? Music { get; init; }
     /// <summary>The account's own Subsonic libraries (with their passwords: never sent to the browser).</summary>
     public List<KnA.Core.Music.SubsonicAccount>? Subsonic { get; init; }
+
+    /// <summary>The settings as an administrator's browser sees them: the Subsonic passwords and keys stay on the server.</summary>
+    public UserSettings WithoutSecrets() => this with { Subsonic = Subsonic?.Select(a => a with { Secret = null }).ToList() };
 }
 
 /// <summary>
@@ -98,6 +101,12 @@ public sealed class UserDataStore(string dataDirectory, PresetStore shared)
             File.Move(tmp, path, overwrite: true);
         }
     }
+
+    /// <summary>
+    /// Back to the shared settings: the account's own values go, its Subsonic libraries (with their passwords) stay,
+    /// since they are not settings with a shared counterpart.
+    /// </summary>
+    public void ResetSettings(Guid id) => SaveSettings(id, new UserSettings { Subsonic = SettingsOf(id).Subsonic });
 
     /// <summary>The account was deleted: its presets and settings go with it.</summary>
     public void Delete(Guid id)

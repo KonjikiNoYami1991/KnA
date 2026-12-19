@@ -82,6 +82,58 @@ public sealed class UserDataTests : IDisposable
         Assert.Null(back.SettingsOf(Alice).Defaults);
     }
 
+    private static KnA.Core.Music.SubsonicAccount Library(string url, string secret) =>
+        new() { Name = "Home", Url = url, User = "me", Secret = secret };
+
+    [Fact]
+    public void Subsonic_libraries_are_each_accounts_own()
+    {
+        var data = new UserDataStore(_dir, new PresetStore(_dir));
+        data.SaveSettings(Alice, new UserSettings { Subsonic = [Library("http://alice:4533", "a-secret")] });
+        data.SaveSettings(Bob, new UserSettings { Subsonic = [Library("http://bob:4533", "b-secret")] });
+
+        var back = new UserDataStore(_dir, new PresetStore(_dir));
+        var alice = Assert.Single(back.SettingsOf(Alice).Subsonic!);
+        Assert.Equal(("http://alice:4533", "a-secret"), (alice.Url, alice.Secret));
+        var bob = Assert.Single(back.SettingsOf(Bob).Subsonic!);
+        Assert.Equal(("http://bob:4533", "b-secret"), (bob.Url, bob.Secret));
+        Assert.Null(back.SettingsOf(Guid.NewGuid()).Subsonic);
+    }
+
+    [Fact]
+    public void Administrators_see_a_users_libraries_without_their_passwords()
+    {
+        var data = new UserDataStore(_dir, new PresetStore(_dir));
+        data.SaveSettings(Alice, new UserSettings { Theme = "Dark", Subsonic = [Library("http://alice:4533", "a-secret")] });
+
+        var shown = data.SettingsOf(Alice).WithoutSecrets();
+        Assert.Equal("Dark", shown.Theme);
+        Assert.Null(Assert.Single(shown.Subsonic!).Secret);
+        Assert.DoesNotContain("a-secret", System.Text.Json.JsonSerializer.Serialize(shown, SettingsStore.Json));
+        Assert.Equal("a-secret", data.SettingsOf(Alice).Subsonic![0].Secret);   // the stored one is untouched
+        Assert.Null(new UserSettings().WithoutSecrets().Subsonic);
+    }
+
+    [Fact]
+    public void Resetting_the_settings_keeps_the_subsonic_libraries()
+    {
+        var data = new UserDataStore(_dir, new PresetStore(_dir));
+        data.SaveSettings(Alice, new UserSettings
+        {
+            Defaults = new JobSettings { Resolution = 720 }, Theme = "Dark",
+            Subsonic = [Library("http://alice:4533", "a-secret")],
+        });
+
+        data.ResetSettings(Alice);
+        var after = data.SettingsOf(Alice);
+        Assert.Null(after.Defaults);
+        Assert.Null(after.Theme);
+        Assert.Equal("a-secret", Assert.Single(after.Subsonic!).Secret);
+
+        data.ResetSettings(Bob);   // an account with nothing saved stays empty
+        Assert.Null(data.SettingsOf(Bob).Subsonic);
+    }
+
     // ------------------------------------------------------------------ jobs
 
     private string Video(string name)
