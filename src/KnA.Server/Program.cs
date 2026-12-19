@@ -892,12 +892,13 @@ app.MapPost("/api/subsonic/rules/{id}/run", async (string id, HttpContext ctx, C
 // ---------------------------------------------------------------- Autotagger (slice 7.A1b): MusicBrainz review list
 // KNA_MUSICBRAINZ_URL: a MusicBrainz mirror of your own (the default is musicbrainz.org)
 var musicBrainz = new KnA.Core.Music.MusicBrainzClient(new HttpClient { Timeout = TimeSpan.FromSeconds(20) }, Environment.GetEnvironmentVariable("KNA_MUSICBRAINZ_URL") is { Length: > 0 } mbUrl ? mbUrl : null);
+var coverArt = new KnA.Core.Music.CoverArtClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, Environment.GetEnvironmentVariable("KNA_COVERART_URL") is { Length: > 0 } caaUrl ? caaUrl : null);
 // each account undoes only its own writes (administrators: the shared list)
 KnA.Core.Music.TagUndoStore UndoOf(AppUser u) => new(u.HasOwnData ? userData.FolderOf(u.Id) : store.DataDirectory);
 object CandidateView(KnA.Core.Music.TagCandidate c) => new
 {
     c.Release.Id, c.Release.Title, c.Release.Artist, c.Release.Date, c.Release.Country, c.Release.Status, c.Release.Label,
-    c.Release.CatalogNumber, c.Release.Barcode, c.Release.Disambiguation, formats = c.Release.Formats, tracks = c.Release.Tracks.Count(),
+    c.Release.CatalogNumber, c.Release.Barcode, c.Release.Disambiguation, c.Release.HasFront, formats = c.Release.Formats, tracks = c.Release.Tracks.Count(),
     c.Score, c.Certain, c.Notes,
     pairs = c.Pairs.Select(p => new
     {
@@ -935,8 +936,16 @@ app.MapPost("/api/tagger/write", async (TaggerWriteRequest req, HttpContext ctx,
         var plan = KnA.Core.Music.AutoTagger.Plan(candidate);
         KnA.Core.Music.AutoTagger.Edit(plan, req.Edits);
         var label = $"{candidate.Release.Artist} - {req.Edits?.Album ?? candidate.Release.Title}";
-        var problems = await KnA.Core.Music.AutoTagger.WriteAsync(plan, UndoOf(user), label, CancellationToken.None);
-        return Results.Ok(new { written = plan.Count - problems.Count, problems });
+        // the front cover where the album has none (a missing or unreachable cover never stops the tags)
+        byte[]? cover = null;
+        var notes = new List<string>();
+        if ((req.Edits?.Cover ?? true) && candidate.Release.HasFront)
+            try { cover = await coverArt.FrontAsync(candidate.Release.Id, ct); }
+            catch (KnA.Core.Music.MusicBrainzException ex) { notes.Add(ex.Message); }
+        var problems = await KnA.Core.Music.AutoTagger.WriteAsync(plan, UndoOf(user), label, CancellationToken.None, cover);
+        var written = plan.Count - problems.Count;
+        problems.AddRange(notes);
+        return Results.Ok(new { written, problems });
     }
     catch (KnA.Core.Music.MusicBrainzException ex) { return Results.Problem(ex.Message, statusCode: 502); }
 });

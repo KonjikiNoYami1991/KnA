@@ -45,6 +45,7 @@ async function lookup() {
       <b>${esc(c.title)}</b> <span>${esc(c.artist)}</span>
       <span class="chip ${c.certain ? "ok" : ""}">${esc(pct(c.score))}${c.certain ? " ✓" : ""}</span>
       <span class="chip">${esc([c.date, c.country, c.formats, t("{0} tracks", c.tracks)].filter(Boolean).join(" · "))}</span>
+      ${c.hasFront ? `<span class="chip">🖼 ${esc(t("cover"))}</span>` : ""}
       <a class="small" href="https://musicbrainz.org/release/${encodeURIComponent(c.id)}" target="_blank" rel="noopener">MusicBrainz ↗</a>
       ${c.label || c.catalogNumber || c.disambiguation ? `<span class="note">${esc([c.label, c.catalogNumber, c.disambiguation].filter(Boolean).join(" · "))}</span>` : ""}
       ${c.notes.length ? `<span class="note">⚠ ${esc(c.notes.join(" · "))}</span>` : ""}
@@ -57,6 +58,7 @@ function choose(i) {
   $("#tg-album").value = chosen.title;
   $("#tg-albumartist").value = chosen.artist;
   $("#tg-date").value = chosen.date ?? "";
+  $("#tg-cover-field").hidden = !chosen.hasFront;
   $("#tg-rows").innerHTML = chosen.pairs.map(p => `
     <tr data-path="${esc(p.path)}">
       <td class="mono small">${esc(p.name)}</td>
@@ -90,7 +92,7 @@ $("#tg-write").onclick = guard(async () => {
   if (!chosen) return;
   const titles = {};
   for (const row of $("#tg-rows").querySelectorAll("tr[data-path]")) { const i = row.querySelector("input"); if (i) titles[row.dataset.path] = i.value; }
-  const edits = { album: $("#tg-album").value, albumArtist: $("#tg-albumartist").value, date: $("#tg-date").value, titles };
+  const edits = { album: $("#tg-album").value, albumArtist: $("#tg-albumartist").value, date: $("#tg-date").value, titles, cover: $("#tg-cover").checked };
   $("#tg-write").disabled = true;
   try {
     const r = await post("api/tagger/write", { folder: $("#tg-folder").value, releaseId: chosen.id, edits });

@@ -15,6 +15,8 @@ namespace KnA.App.Views;
 public sealed class TaggerWindow : Window
 {
     private static readonly MusicBrainzClient Mb = new(new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
+    private static readonly CoverArtClient Covers = new(new HttpClient { Timeout = TimeSpan.FromSeconds(30) });
+    private readonly CheckBox _cover = new() { IsChecked = true, Content = L.T("Add the cover from MusicBrainz where there is none (cover.jpg and in the files)") };
     private readonly TagUndoStore _undo;
     private readonly TextBox _folder = Ui.Text("", _ => { }, L.T("An album folder"), mono: true);
     private readonly TextBlock _status = Ui.Muted(""), _note = Ui.Muted("");
@@ -46,6 +48,7 @@ public sealed class TaggerWindow : Window
         folderRow.Children.Add(buttons);
         folderRow.Children.Add(_folder);
         _review.Children.Add(Ui.Columns(Ui.Field("Album", _album), Ui.Field("Album artist", _albumArtist), Ui.Field("Date", _date)));
+        _review.Children.Add(_cover);
         _review.Children.Add(_rows);
         _undoBox = new Expander { Header = L.T("Undo a previous write"), Content = _undoList, HorizontalAlignment = HorizontalAlignment.Stretch };
 
@@ -108,7 +111,7 @@ public sealed class TaggerWindow : Window
                     Children =
                     {
                         new TextBlock { Text = $"{r.Title} — {r.Artist}   {Math.Round(c.Score * 100)}%{(c.Certain ? " ✓" : "")}", FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                        Ui.Muted(string.Join(" · ", new[] { r.Date, r.Country, r.Formats, L.T("{0} tracks", r.Tracks.Count()), r.Label, r.CatalogNumber, r.Disambiguation }.Where(x => !string.IsNullOrEmpty(x)))),
+                        Ui.Muted(string.Join(" · ", new[] { r.Date, r.Country, r.Formats, L.T("{0} tracks", r.Tracks.Count()), r.Label, r.CatalogNumber, r.Disambiguation, r.HasFront ? "🖼 " + L.T("cover") : null }.Where(x => !string.IsNullOrEmpty(x)))),
                         Ui.Muted(c.Notes.Count > 0 ? "⚠ " + string.Join(" · ", c.Notes) : ""),
                     },
                 },
@@ -125,6 +128,7 @@ public sealed class TaggerWindow : Window
         _album.Text = c.Release.Title;
         _albumArtist.Text = c.Release.Artist;
         _date.Text = c.Release.Date ?? "";
+        _cover.IsVisible = c.Release.HasFront;
         _rows.Children.Clear();
         _titles.Clear();
         _rows.Children.Add(Ui.Columns(Ui.Label("File"), Ui.Label("Now"), Ui.Label("Becomes")));
@@ -155,8 +159,14 @@ public sealed class TaggerWindow : Window
         {
             var plan = AutoTagger.Plan(c);
             AutoTagger.Edit(plan, new TagEdits(_album.Text, _albumArtist.Text, _date.Text, _titles.ToDictionary(kv => kv.Key, kv => kv.Value.Text ?? "")));
-            var problems = await AutoTagger.WriteAsync(plan, _undo, $"{c.Release.Artist} - {_album.Text}");
-            _note.Text = L.T("Tags written to {0} files", plan.Count - problems.Count) + (problems.Count > 0 ? " · ⚠ " + string.Join("; ", problems) : "");
+            byte[]? cover = null;
+            string? coverProblem = null;
+            if (_cover.IsChecked == true && c.Release.HasFront)
+                try { cover = await Covers.FrontAsync(c.Release.Id); }
+                catch (MusicBrainzException ex) { coverProblem = ex.Message; }
+            var problems = await AutoTagger.WriteAsync(plan, _undo, $"{c.Release.Artist} - {_album.Text}", default, cover);
+            if (coverProblem is not null) problems.Add(coverProblem);
+            _note.Text = L.T("Tags written to {0} files", plan.Count - problems.Count + (coverProblem is null ? 0 : 1)) + (problems.Count > 0 ? " · ⚠ " + string.Join("; ", problems) : "");
             RenderUndo();
         }
         finally { _write.IsEnabled = true; }

@@ -164,4 +164,56 @@ public class AutoTaggerTests
         var r = await ProcessRunner.RunAsync(ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-i", file, "-map", "0:a", "-f", "md5", "-"]);
         return r.StdOut.Trim();
     }
+
+    private sealed class Covers : HttpMessageHandler
+    {
+        public byte[] Image = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            await Task.Yield();
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/release/none/front-1200" || path == "/release/none/front") return new HttpResponseMessage(HttpStatusCode.NotFound);
+            if (path.EndsWith("/front-1200")) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Image) { Headers = { ContentType = new("image/jpeg") } } };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+    }
+
+    [Fact]
+    public async Task A_cover_is_added_where_there_is_none_and_undone()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-cover-").FullName;
+        try
+        {
+            if (FfmpegLocator.Locate(null, dir) is not { } tools) return;
+            var jpg = Path.Combine(dir, "src.jpg");
+            Assert.Equal(0, (await ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64", "-frames:v", "1", jpg])).ExitCode);
+            var covers = new Covers { Image = await File.ReadAllBytesAsync(jpg) };
+            var caa = new CoverArtClient(new HttpClient(covers), "https://caa.test/");
+            Assert.Null(await caa.FrontAsync("none"));
+            var image = await caa.FrontAsync(ReleaseId);
+            Assert.NotNull(image);
+
+            var album = Directory.CreateDirectory(Path.Combine(dir, "Album", "CD1")).FullName;
+            var files = new List<string>();
+            foreach (var (ext, codec) in new (string, string[])[] { (".flac", ["-c:a", "flac"]), (".mp3", ["-c:a", "libmp3lame"]), (".m4a", ["-c:a", "aac"]) })
+            {
+                var f = Path.Combine(album, "01 Song" + ext);
+                if ((await ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=1", .. codec, f])).ExitCode == 0) files.Add(f);
+            }
+            var undo = new TagUndoStore(Path.Combine(dir, "data"));
+            var plan = files.Select(f => (f, new Dictionary<string, string[]> { ["ALBUM"] = ["Album"] })).ToList();
+            Assert.Empty(await AutoTagger.WriteAsync(plan, undo, "Album", default, image));
+            Assert.True(File.Exists(Path.Combine(album, "cover.jpg")));   // one disc folder: next to the files
+            foreach (var f in files) Assert.True(TagFields.Read(f, [TagFields.Picture])[TagFields.Picture] is not null, f);
+
+            // a second write never replaces the picture nor the cover.jpg
+            Assert.Empty(await AutoTagger.WriteAsync(plan, undo, "Album again", default, [1, 2, 3]));
+            Assert.Equal(image!.Length, new FileInfo(Path.Combine(album, "cover.jpg")).Length);
+
+            foreach (var e in undo.List()) Assert.Empty(undo.Undo(e.Id));
+            Assert.False(File.Exists(Path.Combine(album, "cover.jpg")));
+            foreach (var f in files) Assert.Null(TagFields.Read(f, [TagFields.Picture])[TagFields.Picture]);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }
