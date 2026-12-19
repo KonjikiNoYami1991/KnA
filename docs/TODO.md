@@ -44,9 +44,12 @@ Point 7 — audio converter (details in point 7 below):
 - [x] **7.F0 foobar2000: study only** — design written in point 7 (licence, command line, SDK, 64-bit, Mac).
 - [x] **7.F1 foobar2000: find the user's install** — detection (Windows paths / registry / portable, macOS app), version
   and x86/x64, list of installed components; Settings → foobar2000 on desktop and web; said plainly when missing.
-- [ ] **7.F2 foo_kna component: decode to KnA** — C++ component (SDK 2026-12-03), local pipe protocol, PCM out with
-  format info; built in CI for x64 / x86 (Windows); KnA installs it into the user's profile on request; FFmpeg stays
-  the default, foobar2000 used for formats FFmpeg lacks (TAK, OptimFROG, tracker / game) or when asked.
+- [x] **7.F2a foobar2000 decode, KnA's side** — protocol (docs/foo_kna-protocol.md), `Foobar2000Companion`, music jobs
+  decode what FFmpeg cannot read through foo_kna (WAV in the work folder, tags from foobar2000), tested with a fake.
+- [ ] **7.F2b foo_kna component itself** — C++ (SDK 2026-12-03) speaking that protocol (input_helper decode, float32
+  blocks, meta); a Windows CI workflow building x64 / x86 (the SDK downloaded there: foobar2000.org is not reachable
+  from Claude's container); the `.fb2k-component` in KnA's Windows packages; Settings → foobar2000 "Install foo_kna"
+  (copy into the profile's user-components folder while foobar2000 is closed). FFmpeg stays the default.
 - [ ] **7.F3 foo_kna: DSP presets and "Send to KnA"** — a named DSP chain of the user on the way (resamplers,
   dither); context menu "Send to KnA" (files, playlists, album + CUE) with a preset or a quick destination.
 - [ ] **7.F4 foo_kna: tags and macOS** — read / write through foobar2000's tag engine (optional), the macOS build
@@ -440,6 +443,15 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- foobar2000, slice 7.F2a (point 7): protocol v1 in docs/foo_kna-protocol.md (per-user named pipe, one JSON line per
+  message, float32 blocks with a length prefix, a trailer so a failure midway is never a short file).
+  `Music/Foobar2000Companion.cs` (+ `WavWriter`: extensible WAV, 16 / 24-bit integer or float32, RF64 past 4 GB).
+  `MusicRunner.DecodeWithFoobar2000Async`: files ffprobe could not read are decoded before the CUE check, probed,
+  their tags taken from foobar2000 (`OwnTags`), lossy sources keep a lossy codec name so the warnings stay right. Not
+  reachable: KnA starts foobar2000 `/hide` (Windows, foo_kna installed) and waits 20 s; otherwise `.ofr` / `.ofs`
+  tracks say what would read them. Settings → foobar2000 shows whether foo_kna answers. Tests with a fake component
+  (lossless 24-bit round trip with tags, failure midway, nothing installed). Game / tracker extensions are not imported
+  yet (to add with 7.F3, when the component exists).
 - foobar2000, slice 7.F1 (point 7): `Tools/Foobar2000.cs` finds the user's copy: `AppSettings.Foobar2000Path` (folder,
   foobar2000.exe or the .app), else `$KNA_FOOBAR2000`, the Uninstall keys whose DisplayName starts with "foobar2000"
   (InstallLocation, else DisplayIcon / UninstallString's folder; HKLM and HKCU, both views), Program Files (x86); macOS
