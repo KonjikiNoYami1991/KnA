@@ -50,8 +50,8 @@
   components you installed and the formats they add (TAK, OptimFROG, SACD, game and tracker music…). KnA never ships
   foobar2000 itself (its licence allows only unmodified installers); it says plainly when there is none.
 - A file FFmpeg cannot read (OptimFROG…) is decoded by your foobar2000 through **foo_kna**, KnA's companion
-  component, with its tags, bit for bit; KnA starts foobar2000 hidden when needed. The component itself comes in a
-  next step: until then such a track says what would read it.
+  component, with its tags, bit for bit; KnA starts foobar2000 hidden when needed. foo_kna comes with the Windows
+  packages (32-bit, 64-bit and ARM64EC builds of foobar2000 v2): Settings → foobar2000 → "Install foo_kna".
 
 **Subsonic libraries: automatic rules** (desktop and web)
 - A rule converts **new albums of a library by itself** when they match its conditions: file types, at least a bit
@@ -635,8 +635,8 @@
   tracker…). KnA non distribuisce mai foobar2000 (la sua licenza permette solo gli installer non modificati) e dice
   chiaramente quando non c'è.
 - Un file che FFmpeg non legge (OptimFROG…) viene decodificato dal tuo foobar2000 tramite **foo_kna**, il componente
-  compagno di KnA, con i suoi tag, bit per bit; KnA avvia foobar2000 nascosto quando serve. Il componente arriva in
-  un passo successivo: fino ad allora la traccia dice cosa la leggerebbe.
+  compagno di KnA, con i suoi tag, bit per bit; KnA avvia foobar2000 nascosto quando serve. foo_kna è incluso nei
+  pacchetti Windows (build 32 bit, 64 bit e ARM64EC di foobar2000 v2): Impostazioni → foobar2000 → "Installa foo_kna".
 
 **Librerie Subsonic: regole automatiche** (desktop e web)
 - Una regola **converte da sola i nuovi album di una libreria** che soddisfano le sue condizioni: tipi di file, almeno
