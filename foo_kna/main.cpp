@@ -10,6 +10,8 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <future>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <stdexcept>
@@ -17,7 +19,7 @@
 #include <thread>
 #include <vector>
 
-#define KNA_COMPONENT_VERSION "1.0.0"
+#define KNA_COMPONENT_VERSION "1.1.0"
 
 DECLARE_COMPONENT_VERSION("KnA companion", KNA_COMPONENT_VERSION,
     "Lets KnA (https://github.com/KonjikiNoYami1991/KnA) decode files through foobar2000's own input components.\n"
@@ -173,11 +175,52 @@ std::mutex g_lock;
 std::set<HANDLE> g_pipes;
 std::thread g_listener;
 
+// Runs f on foobar2000's main thread (the DSP preset API is valid there only) and waits for it, at most 10 s.
+template <typename F> void OnMainThread(F f) {
+    auto done = std::make_shared<std::promise<void>>();
+    auto future = done->get_future();
+    fb2k::inMainThread([f, done] {
+        try { f(); done->set_value(); } catch (...) { done->set_exception(std::current_exception()); }
+    });
+    if (future.wait_for(std::chrono::seconds(10)) != std::future_status::ready) throw std::runtime_error("foobar2000 is busy");
+    future.get();
+}
+
+// The user's DSP presets (Preferences -> Playback -> DSP Manager), by name.
+std::vector<std::string> DspPresets() {
+    std::vector<std::string> names;
+    OnMainThread([&] {
+        auto m = dsp_config_manager_v2::get();
+        for (size_t i = 0; i < m->get_preset_count(); ++i) {
+            pfc::string8 n;
+            m->get_preset_name(i, n);
+            names.emplace_back(n.c_str());
+        }
+    });
+    return names;
+}
+
+// "playback": the chain playback uses now; any other name: the DSP preset with that name.
+void DspChain(const std::string& which, dsp_chain_config_impl& out) {
+    bool found = false;
+    OnMainThread([&] {
+        auto m = dsp_config_manager_v2::get();
+        if (which == "playback") { m->get_core_settings(out); found = true; return; }
+        for (size_t i = 0; i < m->get_preset_count(); ++i) {
+            pfc::string8 n;
+            m->get_preset_name(i, n);
+            if (which == n.c_str()) { m->get_preset_data(i, out); found = true; return; }
+        }
+    });
+    if (!found) throw std::runtime_error(("no DSP preset named \"" + which + "\"").c_str());
+}
+
 void Decode(HANDLE pipe, const std::string& request) {
-    std::string path;
+    std::string path, dspName;
     long long subsong = 0;
     if (!JsonString(request, "path", path)) { WriteLine(pipe, Error("no path")); return; }
     JsonInt(request, "subsong", subsong);
+    JsonString(request, "dsp", dspName);
     if (path.find("://") == std::string::npos) path = "file://" + path;
     bool streaming = false;
     try {
@@ -187,54 +230,78 @@ void Decode(HANDLE pipe, const std::string& request) {
         dec->get_info(static_cast<t_uint32>(subsong), info, *g_abort);
         dec->initialize(static_cast<t_uint32>(subsong), input_flag_simpledecode, *g_abort);
 
-        audio_chunk_impl chunk;
-        bool have = dec->run(chunk, *g_abort);
-        unsigned rate = have ? chunk.get_sample_rate() : static_cast<unsigned>(info.info_get_int("samplerate"));
-        unsigned channels = have ? chunk.get_channels() : static_cast<unsigned>(info.info_get_int("channels"));
-        unsigned mask = have ? chunk.get_channel_config() : audio_chunk::g_guess_channel_config(channels);
-        if (rate == 0 || channels == 0) { WriteLine(pipe, Error("no audio")); return; }
-
-        const char* encoding = info.info_get("encoding");
-        const char* extra = info.info_get("bitspersample_extra");
-        std::string header = "{\"ok\":true";
-        header += ",\"rate\":" + std::to_string(rate);
-        header += ",\"channels\":" + std::to_string(channels);
-        header += ",\"mask\":" + std::to_string(mask);
-        header += ",\"bits\":" + std::to_string(info.info_get_int("bitspersample"));
-        header += std::string(",\"float\":") + (extra && strstr(extra, "floating") ? "true" : "false");
-        header += std::string(",\"lossless\":") + (encoding && _stricmp(encoding, "lossy") == 0 ? "false" : "true");
-        char len[64];
-        snprintf(len, sizeof len, "%.6f", info.get_length() > 0 ? info.get_length() : 0.0);
-        header += std::string(",\"length\":") + len;
-        if (const char* codec = info.info_get("codec")) header += ",\"codec\":\"" + Escape(codec) + "\"";
-        header += ",\"meta\":{";
-        for (t_size i = 0; i < info.meta_get_count(); ++i) {
-            if (i) header += ",";
-            header += "\"" + Escape(info.meta_enum_name(i)) + "\":[";
-            for (t_size v = 0; v < info.meta_enum_value_count(i); ++v) {
-                if (v) header += ",";
-                header += "\"" + Escape(info.meta_enum_value(i, v)) + "\"";
-            }
-            header += "]";
+        std::unique_ptr<dsp_manager> dsp;
+        metadb_handle_ptr track;
+        if (!dspName.empty()) {
+            dsp_chain_config_impl chain;
+            DspChain(dspName, chain);
+            dsp = std::make_unique<dsp_manager>();
+            dsp->set_config(chain);
+            playable_location_impl loc(path.c_str(), static_cast<t_uint32>(subsong));
+            metadb::get()->handle_create(track, loc);
         }
-        header += "}}";
-        WriteLine(pipe, header);
-        streaming = true;
 
+        unsigned rate = 0, channels = 0;
         std::vector<float> block;
-        while (have) {
-            if (chunk.get_sample_rate() != rate || chunk.get_channels() != channels) throw std::runtime_error("format changed");
-            size_t n = chunk.get_sample_count() * channels;
-            if (n > 0) {
-                block.resize(n);
-                const audio_sample* data = chunk.get_data();
-                for (size_t i = 0; i < n; ++i) block[i] = static_cast<float>(data[i]);
-                int32_t bytes = static_cast<int32_t>(n * sizeof(float));
-                WriteAll(pipe, &bytes, 4);
-                WriteAll(pipe, block.data(), static_cast<size_t>(bytes));
+        // Sends one chunk; the header goes before the first (after the DSP, whose output format is what KnA gets).
+        auto emit = [&](const audio_chunk& c) {
+            if (c.get_sample_count() == 0) return;
+            if (!streaming) {
+                rate = c.get_sample_rate();
+                channels = c.get_channels();
+                const char* encoding = info.info_get("encoding");
+                const char* extra = info.info_get("bitspersample_extra");
+                std::string header = "{\"ok\":true";
+                header += ",\"rate\":" + std::to_string(rate);
+                header += ",\"channels\":" + std::to_string(channels);
+                header += ",\"mask\":" + std::to_string(c.get_channel_config());
+                header += ",\"bits\":" + std::to_string(info.info_get_int("bitspersample"));
+                header += std::string(",\"float\":") + (extra && strstr(extra, "floating") ? "true" : "false");
+                header += std::string(",\"lossless\":") + (encoding && _stricmp(encoding, "lossy") == 0 ? "false" : "true");
+                char len[64];
+                snprintf(len, sizeof len, "%.6f", info.get_length() > 0 ? info.get_length() : 0.0);
+                header += std::string(",\"length\":") + len;
+                if (const char* codec = info.info_get("codec")) header += ",\"codec\":\"" + Escape(codec) + "\"";
+                if (dsp) header += ",\"dsp\":\"" + Escape(dspName.c_str()) + "\"";
+                header += ",\"meta\":{";
+                for (t_size i = 0; i < info.meta_get_count(); ++i) {
+                    if (i) header += ",";
+                    header += "\"" + Escape(info.meta_enum_name(i)) + "\":[";
+                    for (t_size v = 0; v < info.meta_enum_value_count(i); ++v) {
+                        if (v) header += ",";
+                        header += "\"" + Escape(info.meta_enum_value(i, v)) + "\"";
+                    }
+                    header += "]";
+                }
+                header += "}}";
+                WriteLine(pipe, header);
+                streaming = true;
             }
-            have = dec->run(chunk, *g_abort);
+            if (c.get_sample_rate() != rate || c.get_channels() != channels) throw std::runtime_error("format changed");
+            size_t n = c.get_sample_count() * channels;
+            block.resize(n);
+            const audio_sample* data = c.get_data();
+            for (size_t i = 0; i < n; ++i) block[i] = static_cast<float>(data[i]);
+            int32_t bytes = static_cast<int32_t>(n * sizeof(float));
+            WriteAll(pipe, &bytes, 4);
+            WriteAll(pipe, block.data(), static_cast<size_t>(bytes));
+        };
+
+        audio_chunk_impl chunk;
+        dsp_chunk_list_impl list;
+        while (dec->run(chunk, *g_abort)) {
+            if (!dsp) { emit(chunk); continue; }
+            list.remove_all();
+            list.add_chunk(&chunk);
+            dsp->run(&list, track, 0, *g_abort);
+            for (t_size i = 0; i < list.get_count(); ++i) emit(*list.get_item(i));
         }
+        if (dsp) {   // what the DSPs still hold (resamplers, delays)
+            list.remove_all();
+            dsp->run(&list, track, dsp::END_OF_TRACK | dsp::FLUSH, *g_abort);
+            for (t_size i = 0; i < list.get_count(); ++i) emit(*list.get_item(i));
+        }
+        if (!streaming) { WriteLine(pipe, Error("no audio")); return; }
         int32_t end = 0;
         WriteAll(pipe, &end, 4);
         WriteLine(pipe, "{\"ok\":true}");
@@ -252,8 +319,12 @@ void Serve(HANDLE pipe) {
         std::string request, op;
         if (ReadLine(pipe, request) && JsonString(request, "op", op)) {
             if (op == "hello")
+            {
+                std::string presets;
+                try { for (auto& n : DspPresets()) presets += (presets.empty() ? "\"" : ",\"") + Escape(n.c_str()) + "\""; } catch (...) {}
                 WriteLine(pipe, std::string("{\"ok\":true,\"v\":1,\"component\":\"" KNA_COMPONENT_VERSION "\",\"foobar2000\":\"")
-                    + Escape(core_version_info::g_get_version_string()) + "\",\"arch\":\"" + kArch + "\"}");
+                    + Escape(core_version_info::g_get_version_string()) + "\",\"arch\":\"" + kArch + "\",\"dspPresets\":[" + presets + "]}");
+            }
             else if (op == "decode") Decode(pipe, request);
             else WriteLine(pipe, Error("unknown request"));
         }
