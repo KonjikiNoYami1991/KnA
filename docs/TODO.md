@@ -51,7 +51,7 @@ Point 7 — audio converter (details in point 7 below):
   from Claude's container); the `.fb2k-component` in KnA's Windows packages; Settings → foobar2000 "Install foo_kna"
   (copy into the profile's user-components folder while foobar2000 is closed). FFmpeg stays the default.
 - [x] **7.F3a foo_kna: "Send to KnA"** — foobar2000's context menu starts KnA's desktop app with the selected files.
-- [ ] **7.F3b foo_kna: the user's DSP chain on the way** — study first: the SDK exposes the playback chain
+- [x] **7.F3b foo_kna: the user's DSP chain on the way** — study first: the SDK exposes the playback chain
   (`dsp_config_manager`) and `dsp_manager` to run one; whether named DSP presets (Preferences → DSP Manager) can be
   read through documented APIs is not known. Then: an optional "dsp" field in the decode request, the music panel
   choosing it, the log saying which chain ran.
@@ -446,6 +446,15 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- foobar2000, slice 7.F3b (point 7): foo_kna 1.1: hello lists the user's DSP presets (`dsp_config_manager_v2`,
+  read on the main thread via `fb2k::inMainThread`, 10 s at most); decode takes `"dsp"` ("playback" = the core
+  chain, else a preset name; unknown = error) and runs it through `dsp_manager`, flushed at the end; the header
+  carries `dsp` and the DSP's output format. KnA: `MusicSettings.Foobar2000Dsp` (music panel on desktop and web,
+  kept by quick destinations, presets offered when foo_kna answers; `GET /api/foobar2000/dsp` for any user): every
+  track is then decoded by foobar2000, written as float WAV (dithered later by the planner), never read by FFmpeg
+  instead; without foobar2000 every track fails saying why. CI with the real foobar2000 2.26.4: playback chain
+  (empty) → 44100 frames, unknown preset refused, hello `dspPresets: []`. **Not tried**: a non-empty chain or a
+  real preset (no way to create one headless in CI).
 - foobar2000, slice 7.F3a (point 7): foo_kna's `contextmenu_item_simple` "Send to KnA" (root of the context menu)
   starts the program written in `kna.txt` next to the DLL (KnA's desktop exe, written by "Install foo_kna" from the
   desktop app) with the selected `file://` paths (deduplicated, batched under the command line's limit; archives and

@@ -53,6 +53,8 @@
   component, with its tags, bit for bit; KnA starts foobar2000 hidden when needed. foo_kna comes with the Windows
   packages (32-bit, 64-bit and ARM64EC builds of foobar2000 v2): Settings → foobar2000 → "Install foo_kna".
 - **Send to KnA**: in foobar2000, right-click files or a playlist selection → "Send to KnA" opens KnA with them.
+- **foobar2000's DSP on the way**: the music panel can run foobar2000's playback chain or one of your DSP presets
+  (resamplers, dither…) on every track.
 
 **Subsonic libraries: automatic rules** (desktop and web)
 - A rule converts **new albums of a library by itself** when they match its conditions: file types, at least a bit
@@ -639,6 +641,8 @@
   compagno di KnA, con i suoi tag, bit per bit; KnA avvia foobar2000 nascosto quando serve. foo_kna è incluso nei
   pacchetti Windows (build 32 bit, 64 bit e ARM64EC di foobar2000 v2): Impostazioni → foobar2000 → "Installa foo_kna".
 - **Invia a KnA**: in foobar2000, clic destro su file o su una selezione di playlist → "Send to KnA" li apre in KnA.
+- **DSP di foobar2000 durante la conversione**: il pannello musica può applicare a ogni traccia la catena di
+  riproduzione di foobar2000 o uno dei tuoi preset DSP (resampler, dither…).
 
 **Librerie Subsonic: regole automatiche** (desktop e web)
 - Una regola **converte da sola i nuovi album di una libreria** che soddisfano le sue condizioni: tipi di file, almeno
