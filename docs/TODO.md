@@ -16,7 +16,7 @@ Point 7 — audio converter (details in point 7 below):
 - [x] **7.S1 Subsonic: account and connection** — check the Subsonic / OpenSubsonic docs first; settings entry (URL,
   user, password in the keychain / server secrets), token + salt auth, API key extension, `ping` +
   `getOpenSubsonicExtensions`, test button saying what the server supports; desktop + web; tests against a fake server.
-- [ ] **7.S2 Subsonic: browse and convert** — artists / albums / songs / search / playlists / starred, select and
+- [x] **7.S2 Subsonic: browse and convert** — artists / albums / songs / search / playlists / starred, select and
   convert with a preset or quick destination; originals through `download` (JSON error with HTTP 200 handled);
   result downloaded; playlist folder with `.m3u8`.
 - [ ] **7.S3 Subsonic: write back (mounted folder)** — path mapping from the API's `path`, write test, atomic write,
@@ -393,6 +393,23 @@ should then know the new file.
   short (jobs cancelled "not acquired by Runner"): re-run the failed jobs.
 
 ## Done (details in CHANGELOG)
+
+- Subsonic, slice 7.S2 (point 7): `SubsonicClient` gains `getArtists` / `getArtist` / `getAlbum` / `search3` /
+  `getPlaylists` / `getPlaylist` / `getStarred2` / `getSong` / `getCoverArt` and `DownloadAsync` (`download`, the
+  original bytes; an XML / JSON / text answer is an error whatever the HTTP status; temporary name, then rename);
+  classic Subsonic's single objects instead of arrays read too. `SubsonicImport` makes the jobs (album, playlist, songs
+  → one job per album; names from the API's `path`, "CD<n>/" for several discs) in `<data>/subsonic/<id>/<Album>`;
+  `MusicRunner` downloads before analysing (3 at a time, `ping` first, cover as `cover.jpg`), writes the playlist's
+  `.m3u8` (UTF-8, relative "/" paths, `#EXTINF`) **inside** the playlist folder (so the folder is self-contained), and
+  deletes the downloads when no track failed or the job is removed. Results: the output folder, else the queue's, else
+  Music/KnA (never the download folder). Server: `/api/subsonic/{account}/browse` and `/convert`, every server-side
+  contact behind one `SubsonicDenied` check (no rule yet: the user is deciding between none, an address allowlist or
+  administrators only). Desktop `SubsonicBrowserWindow` (from the Music window), web `subsonic-browse.js`. Checked
+  against opensubsonic.github.io (download, search3, getStarred2, getPlaylist, getArtists, getArtist, getAlbum, Child;
+  2026-12-19). Tested with a fake server (unit, a real FFmpeg run of a playlist) and in Chromium against a fake
+  Subsonic (browse, tick a playlist, convert to Opus, .m3u8). **Not yet against a real Navidrome / gonic.**
+  Follow-up: the desktop app **in client mode** does not convert from Subsonic (it says to use the server's web page,
+  where the libraries must be added); sending the job to the server with the desktop's keychain password is to design.
 
 - Subsonic, slice 7.S1 (point 7): `SubsonicClient` (`f=json`, `v=1.16.1`, `c=KnA`; token + salt, falling back by itself
   to `p=enc:<hex>` on errors 41 / 42 and to the server's own `v` on error 30, hex below 1.13.0; `apiKey` alone, no

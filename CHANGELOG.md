@@ -25,6 +25,17 @@
   uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
   uploaded album once it is home.
 
+**Subsonic libraries, second part: browse and convert** (desktop and web)
+- Music → **From a Subsonic library…**: artists → albums → songs, **playlists**, **starred** items and **search**; tick
+  albums, playlists or single songs and they are converted with the Music window's settings (format, destination,
+  names, output folder). Songs picked one by one become one job per album.
+- KnA converts the **original files** (the API's `download`, never a server-side transcode): downloaded when the job
+  runs, with a bar, named as on the server, the album's cover taken too; an error sent instead of the audio (XML or
+  JSON, even with HTTP 200) is said on its track. The downloads are deleted when the album is done (or removed).
+- A **playlist** keeps its order: one folder, tracks numbered "01 - Artist - Title", and `Playlist.m3u8` inside it.
+- Results go to the output folder (with none set, the Music folder, "KnA"); on the web the result is downloaded from
+  the queue as for any album. A library offline, removed or without its password stops the job and says why.
+
 **Subsonic libraries, first part: account and connection** (desktop and web)
 - Settings → **Subsonic libraries**: any server with the Subsonic / OpenSubsonic API (Navidrome, gonic,
   Airsonic-Advanced, Ampache, LMS…), with user and password or an OpenSubsonic **API key**. The password is in the
@@ -543,6 +554,19 @@
 - **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
   altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
   server cancella l'album caricato quando è tornato a casa.
+
+**Librerie Subsonic, seconda parte: sfoglia e converti** (desktop e web)
+- Musica → **Da una libreria Subsonic…**: artisti → album → brani, **playlist**, **preferiti** e **ricerca**; spunta
+  album, playlist o singoli brani e vengono convertiti con le impostazioni della finestra Musica (formato, destinazione,
+  nomi, cartella di uscita). I brani scelti uno per uno diventano un job per album.
+- KnA converte i **file originali** (il `download` dell'API, mai una transcodifica del server): scaricati quando il job
+  parte, con una barra, con i nomi che hanno sul server, presa anche la copertina dell'album; un errore inviato al posto
+  dell'audio (XML o JSON, anche con HTTP 200) viene detto sulla sua traccia. I download si cancellano quando l'album è
+  finito (o tolto).
+- Una **playlist** mantiene il suo ordine: una cartella, tracce numerate "01 - Artista - Titolo", e `Playlist.m3u8`
+  dentro.
+- I risultati vanno nella cartella di uscita (se non è impostata, nella cartella Musica, "KnA"); dal web il risultato si
+  scarica dalla coda come per ogni album. Una libreria spenta, tolta o senza password ferma il job e dice perché.
 
 **Librerie Subsonic, prima parte: account e connessione** (desktop e web)
 - Impostazioni → **Librerie Subsonic**: qualsiasi server con l'API Subsonic / OpenSubsonic (Navidrome, gonic,

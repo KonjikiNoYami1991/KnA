@@ -27,6 +27,8 @@ public sealed class MusicTrack
     public MusicCue? Cue { get; init; }
     /// <summary>A track of a SACD image (<see cref="Source"/> is the .iso), extracted by sacd_extract when it is converted.</summary>
     public MusicSacdTrack? Sacd { get; init; }
+    /// <summary>A song of a Subsonic library: <see cref="Source"/> is where its original file is downloaded when the job runs.</summary>
+    public MusicRemoteTrack? Remote { get; init; }
 
     [JsonIgnore] public bool IsFinished => Status is MusicTrackStatus.Done or MusicTrackStatus.Warning or MusicTrackStatus.Skipped;
 
@@ -43,6 +45,15 @@ public sealed class MusicTrack
 /// <summary>Track <paramref name="Number"/> of a SACD's <paramref name="Area"/>; <paramref name="Problem"/>: why the image cannot be read.</summary>
 public sealed record MusicSacdTrack(SacdArea Area, int Number, string? Problem = null);
 
+/// <summary>Song <paramref name="SongId"/> of the job's Subsonic library; <paramref name="Size"/>: of the original file (0 = unknown).</summary>
+public sealed record MusicRemoteTrack(string SongId, long Size);
+
+/// <summary>
+/// Where a music job's songs come from: a Subsonic library (<paramref name="AccountId"/>, shown as <paramref name="Library"/>).
+/// <paramref name="Playlist"/>: the playlist converted (its order kept, an .m3u8 written with the result).
+/// </summary>
+public sealed record MusicSubsonicSource(string AccountId, string Library, string? Playlist = null, string? CoverArt = null);
+
 /// <summary>A music job: an album (or the files dropped together from one folder) converted track by track.</summary>
 public sealed class MusicJob
 {
@@ -52,6 +63,8 @@ public sealed class MusicJob
     public List<MusicTrack> Tracks { get; init; } = [];
     /// <summary>The folder the album was written to (set when the job runs).</summary>
     public string? OutputRoot { get; set; }
+    /// <summary>Songs of a Subsonic library (downloaded into <see cref="Root"/>, a folder of KnA's own, when the job runs).</summary>
+    public MusicSubsonicSource? Subsonic { get; init; }
 
     [JsonIgnore] public int Finished => Tracks.Count(t => t.IsFinished);
     [JsonIgnore] public int Failed => Tracks.Count(t => t.Status == MusicTrackStatus.Error);

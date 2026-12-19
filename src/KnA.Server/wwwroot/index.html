@@ -292,7 +292,37 @@
       <div class="grow"></div>
       <button class="btn" type="button" id="mu-save" data-i18n>Save as default</button>
       <button class="btn" type="button" id="mu-apply" data-i18n>Apply to selected</button>
+      <button class="btn" type="button" id="mu-subsonic" data-i18n hidden>From a Subsonic library…</button>
       <button class="btn primary" type="button" id="mu-add" data-i18n>Add music from server</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Subsonic library: browse, pick, convert with the music panel's settings -->
+<dialog id="dlg-subsonic" class="dialog wide">
+  <form method="dialog" class="dialog-inner">
+    <header class="dialog-head">
+      <h2 data-i18n>Subsonic library</h2>
+      <select id="sb-account" class="sm"></select>
+      <div class="grow"></div>
+      <button class="btn icon ghost" value="cancel" data-i18n-title="Close"><svg><use href="#i-x"/></svg></button>
+    </header>
+    <nav class="tabs" id="sb-tabs">
+      <button type="button" data-view="artists" data-i18n>Artists</button>
+      <button type="button" data-view="playlists" data-i18n>Playlists</button>
+      <button type="button" data-view="starred" data-i18n>Starred</button>
+      <button type="button" data-view="search" data-i18n>Search</button>
+    </nav>
+    <div class="dialog-body">
+      <div class="row" id="sb-search-row" hidden><input id="sb-q" type="search" data-i18n-ph="Artist, album or song"><button class="btn sm" type="button" id="sb-go" data-i18n>Search</button></div>
+      <div class="row"><button class="btn ghost sm" type="button" id="sb-back" hidden data-i18n>Back</button><b id="sb-title"></b></div>
+      <div id="sb-list" class="sb-list"></div>
+    </div>
+    <footer class="dialog-foot">
+      <span class="muted small" id="sb-picked"></span>
+      <div class="grow"></div>
+      <span class="muted small" id="sb-settings"></span>
+      <button class="btn primary" type="button" id="sb-convert" disabled data-i18n>Convert selected</button>
     </footer>
   </form>
 </dialog>

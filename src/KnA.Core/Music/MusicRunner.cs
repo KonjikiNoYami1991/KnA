@@ -40,6 +40,9 @@ public static class MusicRunner
             if (MusicFormats.Encoder(s.Format) is { } needed && !env.Encoders.Has(needed))
                 throw new InvalidOperationException(L.T("This FFmpeg has no {0} encoder ({1}): choose another format or another FFmpeg build in Settings.", MusicFormats.Name(s.Format), needed));
 
+            // ------------------------------------------------------------ download (songs of a Subsonic library)
+            var notFetched = music.Subsonic is { } sub ? await FetchAsync(job, music, sub, ctx, ct) : [];
+
             // ------------------------------------------------------------ analyse
             job.BeginStage(L.T("Analysing tracks"), 0);
             ctx.Changed(job);
@@ -48,7 +51,7 @@ public static class MusicRunner
             foreach (var t in music.Tracks.Where(t => t.Cue?.Problem is not null)) { t.Status = MusicTrackStatus.Error; t.Message = t.Cue!.Problem; }
             // SACD tracks: known from the image's table of contents, extracted by sacd_extract one by one when converted
             ReadSacds(job, music, workDir, sources, ctx);
-            var live = music.Tracks.Where(t => t.Cue?.Problem is null && t.Sacd is null).ToList();
+            var live = music.Tracks.Where(t => t.Cue?.Problem is null && t.Sacd is null && !notFetched.Contains(t)).ToList();
             var probes = new ConcurrentDictionary<string, MusicSource>(StringComparer.Ordinal);
             var unreadable = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
             var paths = live.Select(t => t.Source).Distinct().ToList();
@@ -156,6 +159,8 @@ public static class MusicRunner
             // the result: the album's own folder (with a name template, the deepest folder holding all its tracks)
             if (CommonFolder(music.Tracks.Select(t => t.Output).OfType<string>().ToList()) is { } common
                 && (string.IsNullOrWhiteSpace(s.NameTemplate) ? null : common) is { } narrowed) job.OutputPath = narrowed;
+            if (music.Subsonic?.Playlist is { } playlist) WritePlaylist(job, music, playlist, sources, outputRoot);
+            if (failed == 0) ForgetDownloads(music, ctx.Store);   // the originals were only needed for this conversion
             var status = failed == music.Tracks.Count ? JobStatus.Error
                 : failed > 0 || warned > 0 || skipped > 0 || warnings.Count > 0 ? JobStatus.Warning : JobStatus.Done;
             Complete(job, status, message, ctx);
@@ -175,6 +180,95 @@ public static class MusicRunner
             try { if (Directory.Exists(workDir)) Directory.Delete(workDir, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             JobRunner.WriteLogFile(job, ctx.Store);
         }
+    }
+
+    /// <summary>
+    /// Downloads the original of each song not converted yet (<c>download</c>: the file as it is on the server, never
+    /// a transcode). Returns the songs that could not be downloaded, each with its reason; the library offline or its
+    /// password refused stops the job with the reason said plainly.
+    /// </summary>
+    private static async Task<HashSet<MusicTrack>> FetchAsync(QueueJob job, MusicJob music, MusicSubsonicSource sub, RunnerContext ctx, CancellationToken ct)
+    {
+        var failed = new HashSet<MusicTrack>();
+        var pending = music.Tracks.Where(t => t.Remote is not null && !t.IsFinished && !Downloaded(t)).ToList();
+        if (pending.Count == 0) return failed;
+        job.BeginStage(L.T("Downloading from {0}", sub.Library), 0);
+        ctx.Changed(job);
+        var client = ctx.Subsonic?.Invoke(job, sub.AccountId)
+                     ?? throw new InvalidOperationException(L.T("The Subsonic library “{0}” is no longer in KnA, or its password is not saved: add it again in Settings → Subsonic libraries.", sub.Library));
+        try { await client.PingAsync(ct); }
+        catch (SubsonicException ex) { throw new InvalidOperationException(L.T("Subsonic library “{0}”: {1}", sub.Library, ex.Message)); }
+        job.AppendLog($"Subsonic: {sub.Library} ({client.BaseUri}), {pending.Count} original file(s) to download");
+        Directory.CreateDirectory(music.Root);
+        if (sub.CoverArt is { } cover && FolderCover(music.Root) is null && await client.CoverArtAsync(cover, ct) is { } art)
+            try { await File.WriteAllBytesAsync(Path.Combine(music.Root, art.MediaType.Contains("png", StringComparison.OrdinalIgnoreCase) ? "cover.png" : "cover.jpg"), art.Bytes, ct); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        long total = Math.Max(1, pending.Sum(t => Math.Max(1, t.Remote!.Size)));
+        var progress = new System.Collections.Concurrent.ConcurrentDictionary<MusicTrack, double>();
+        void Report()
+        {
+            job.StagePercent = Math.Clamp(pending.Sum(t => Math.Max(1, t.Remote!.Size) * progress.GetValueOrDefault(t)) * 100 / total, 0, 100);
+            ctx.Changed(job);
+        }
+        await Parallel.ForEachAsync(pending, new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = ct }, async (t, c) =>
+        {
+            try
+            {
+                await client.DownloadAsync(t.Remote!.SongId, t.Source, p => { progress[t] = p; Report(); }, c);
+                progress[t] = 1;
+                if (t.Remote.Size > 0 && new FileInfo(t.Source).Length != t.Remote.Size)
+                    job.AppendLog($"{t.Relative}: {new FileInfo(t.Source).Length} bytes downloaded, the server said {t.Remote.Size}.");
+            }
+            catch (Exception ex) when (ex is SubsonicException or IOException or UnauthorizedAccessException)
+            {
+                lock (failed) failed.Add(t);
+                t.Status = MusicTrackStatus.Error;
+                t.Message = L.T("Not downloaded: {0}", FirstLine(ex.Message));
+                job.AppendLog($"ERROR {t.Relative}: download: {ex.Message}");
+            }
+            Report();
+        });
+        return failed;
+    }
+
+    /// <summary>The song's original is already here (from an earlier run that stopped).</summary>
+    private static bool Downloaded(MusicTrack t)
+    {
+        try { return File.Exists(t.Source) && (t.Remote!.Size <= 0 || new FileInfo(t.Source).Length == t.Remote.Size); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>A converted playlist: "Name.m3u8" in its folder, the outputs in the playlist's order.</summary>
+    private static void WritePlaylist(QueueJob job, MusicJob music, string playlist, IReadOnlyDictionary<MusicTrack, MusicSource> sources, string outputRoot)
+    {
+        var entries = music.Tracks.Where(t => t.Output is { } o && File.Exists(o)).Select(t =>
+        {
+            var src = sources.GetValueOrDefault(t);
+            var title = src is null ? null : (src.Tag("artist") is { } a ? a + " - " : "") + (src.Tag("title") ?? Path.GetFileNameWithoutExtension(t.Output!));
+            return (t.Output!, t.DurationSeconds, title);
+        }).ToList();
+        if (entries.Count == 0) return;
+        var folder = CommonFolder(entries.Select(e => e.Item1).ToList()) ?? outputRoot;
+        if (!folder.StartsWith(outputRoot, StringComparison.OrdinalIgnoreCase)) folder = outputRoot;
+        var name = MusicPlanner.SafeComponent(playlist);
+        var file = Path.Combine(folder, (name.Length > 0 ? name : "playlist") + ".m3u8");
+        try
+        {
+            File.WriteAllText(file, SubsonicImport.M3u8(folder, entries), new System.Text.UTF8Encoding(false));
+            job.AppendLog("Playlist: " + file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { job.AppendLog("Warning: playlist not written: " + ex.Message); }
+    }
+
+    /// <summary>The originals downloaded for a Subsonic job (KnA's own folder, never the user's files).</summary>
+    public static void ForgetDownloads(MusicJob music, Settings.SettingsStore store)
+    {
+        if (music.Subsonic is null) return;
+        var staging = Path.GetDirectoryName(music.Root);
+        var root = Path.GetFullPath(SubsonicImport.StagingRoot(store.DataDirectory)) + Path.DirectorySeparatorChar;
+        if (staging is null || !Path.GetFullPath(staging).StartsWith(root, StringComparison.Ordinal)) return;
+        try { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private static async Task ConvertTrackAsync(QueueJob job, MusicTrack t, MusicSource src, MusicTrackPlan plan, MusicSettings s,

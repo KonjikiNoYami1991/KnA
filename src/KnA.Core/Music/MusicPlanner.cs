@@ -453,7 +453,9 @@ public static class MusicPlanner
     {
         var s = job.Settings;
         var baseDir = !string.IsNullOrWhiteSpace(s.OutputFolder) ? s.OutputFolder!
-            : !string.IsNullOrWhiteSpace(outputDirectory) ? outputDirectory! : Path.GetDirectoryName(job.Root) ?? job.Root;
+            : !string.IsNullOrWhiteSpace(outputDirectory) ? outputDirectory!
+            : job.Subsonic is not null ? SubsonicImport.DefaultOutput   // next to the source would be KnA's own download folder
+            : Path.GetDirectoryName(job.Root) ?? job.Root;
         if (!string.IsNullOrWhiteSpace(s.NameTemplate)) return baseDir;
         var name = Path.GetFileName(job.Root.TrimEnd(Path.DirectorySeparatorChar, '/'));
         if (File.Exists(job.Root)) name = Path.GetFileNameWithoutExtension(name);   // a disc image: "Album.iso" → "Album [FLAC]"

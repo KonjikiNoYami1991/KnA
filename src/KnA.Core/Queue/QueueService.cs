@@ -48,6 +48,12 @@ public sealed class QueueService : IDisposable, IQueueEngine
     public SettingsStore Store { get; }
     public AppSettings Settings { get; private set; }
     public FfmpegTools? Tools { get; private set; }
+
+    /// <summary>
+    /// The client of a Subsonic library for a job (by the job and the account's id; null when the account or its
+    /// password is gone): given by the app (keychain) or the server (each account's own libraries).
+    /// </summary>
+    public Func<QueueJob, string, Music.SubsonicClient?>? SubsonicClients { get; set; }
     public PresetStore Presets { get; }
     public PreviewService Preview { get; }
     public ComponentManager Components { get; }
@@ -354,6 +360,16 @@ public sealed class QueueService : IDisposable, IQueueEngine
         return added;
     }
 
+    /// <summary>Music jobs of a Subsonic library (see <see cref="Music.SubsonicImport"/>), queued as they are.</summary>
+    public IReadOnlyList<QueueJob> AddSubsonic(IEnumerable<Music.MusicJob> jobs, Guid? owner = null)
+    {
+        var added = jobs.Where(m => m.Tracks.Count > 0).Select(m => new QueueJob { SourcePath = m.Root, Music = m, Owner = owner }).ToList();
+        lock (_lock) _jobs.AddRange(added);
+        foreach (var j in added) JobChanged?.Invoke(j);
+        if (added.Count > 0) QueueChanged?.Invoke();
+        return added;
+    }
+
     /// <summary>Title paths to queue for a disc (every episode-length title, or the main one).</summary>
     private IEnumerable<string> DiscTitles(Media.Discs.Disc disc) =>
         Task.Run(() => Media.Discs.DiscSource.TitlePathsAsync(disc, Tools?.Ffprobe, Settings.DiscAllTitles)).GetAwaiter().GetResult();
@@ -407,7 +423,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         await _probeGate.WaitAsync();
         try
         {
-            foreach (var t in music.Tracks.Where(t => t.Summary is null))
+            foreach (var t in music.Tracks.Where(t => t.Summary is null && (t.Remote is null || File.Exists(t.Source))))
             {
                 try
                 {
@@ -508,6 +524,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         {
             Preview.Forget(j.Id);
             WorkFolders.Forget(j, Store);   // its resumable pieces and segments are no longer needed
+            if (j.Music is { Subsonic: not null } m) Music.MusicRunner.ForgetDownloads(m, Store);
             JobRemoved?.Invoke(j.Id);
         }
         if (removed.Count > 0) QueueChanged?.Invoke();
@@ -754,7 +771,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                 if (next is null) { completed = true; break; }
                 CurrentJob = next;
                 QueueChanged?.Invoke();
-                var ctx = new RunnerContext(Tools!, Settings, Store, _processes!, j => JobChanged?.Invoke(j));
+                var ctx = new RunnerContext(Tools!, Settings, Store, _processes!, j => JobChanged?.Invoke(j), SubsonicClients);
                 using var jobCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 _jobCts = jobCts;
                 try { await JobRunner.RunAsync(next, ctx, jobCts.Token); }

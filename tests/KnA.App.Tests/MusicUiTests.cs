@@ -109,4 +109,42 @@ public class MusicUiTests
     }
 
     private static string L(string text) => KnA.Core.Localization.L.T(text).ToUpper(System.Globalization.CultureInfo.CurrentCulture);
+
+    [AvaloniaFact]
+    public async Task Songs_of_a_subsonic_library_queue_as_an_album_and_the_browser_says_what_is_missing()
+    {
+        var root = Directory.CreateTempSubdirectory("kna-subsonic-ui-").FullName;
+        var queue = new QueueService(new SettingsStore(Path.Combine(root, "data")), restoreQueue: false);
+        var account = new SubsonicAccount { Id = "acc", Name = "Home", Url = "127.0.0.1:9", User = "nobody-" + Guid.NewGuid().ToString("N") };
+        queue.Settings.Subsonic.Add(account);
+        var vm = new MainViewModel(queue) { IsPro = true };
+        var w = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
+        vm.Dialogs = w;
+        w.Show();
+        await Pump(300);
+
+        var songs = new[]
+        {
+            new SubsonicSong("s1", "Intro", "Album", "al", "Artist", 1, 1, 2001, 60, 100, "flac", null, 0, 24, 96000, 2, "Artist/Album/01 Intro.flac", null, false),
+            new SubsonicSong("s2", "Song", "Album", "al", "Artist", 2, 1, 2001, 61, 100, "flac", null, 0, 24, 96000, 2, "Artist/Album/02 Song.flac", null, false),
+        };
+        var music = SubsonicImport.Album(SubsonicImport.StagingRoot(queue.Store.DataDirectory), account,
+            new SubsonicAlbum("al", "Album", "Artist", null, 2001, 2, 121, null), songs, new MusicSettings());
+        queue.AddSubsonic([music]);
+        await Pump(400);
+        var job = Assert.Single(vm.Jobs);
+        Assert.True(job.IsMusic);
+        Assert.Equal(2, job.Tracks.Count);
+
+        // no password in the keychain for this made-up user: said plainly instead of a list
+        var browser = new SubsonicBrowserWindow(vm, new MusicSettings());
+        browser.Show();
+        await Pump(600);
+        var texts = browser.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains(texts, t => t?.Contains(KnA.Core.Localization.L.T("No password is saved for this library: edit it and enter it again.")) == true);
+        Shot(browser, "subsonic-browser.png");
+        browser.Close();
+        w.Close();
+        try { Directory.Delete(root, true); } catch (IOException) { }
+    }
 }

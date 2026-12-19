@@ -173,8 +173,22 @@ public sealed class MusicWindow : Window
             });
             await AddAsync(r.Select(f => f.TryGetLocalPath()).OfType<string>().ToList());
         });
+        // the Subsonic libraries of Settings: albums and playlists converted with these settings (on this computer:
+        // a desktop app connected to a KnA server would need the library on the server)
+        var subsonic = Ui.Button(L.T("From a Subsonic library…"), async () =>
+        {
+            if (_vm.Remote is not null)
+            {
+                await TextWindow.ShowAsync(this, L.T("Subsonic library"), L.T("Connected to a KnA server: open the server's web page and convert from your Subsonic libraries there (My Subsonic libraries in your account)."));
+                return;
+            }
+            var browser = new SubsonicBrowserWindow(_vm, _s) { Icon = Icon };
+            await browser.ShowDialog(this);
+            if (browser.Queued) Close();
+        });
+        subsonic.IsVisible = vm.Queue.Settings.Subsonic.Count > 0;
         var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-        var buttons = Ui.Row(8, save, apply, addFiles, addFolder);
+        var buttons = Ui.Row(8, save, apply, subsonic, addFiles, addFolder);
         DockPanel.SetDock(buttons, Dock.Right);
         footer.Children.Add(buttons);
         footer.Children.Add(target);

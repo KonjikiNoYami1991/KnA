@@ -1,6 +1,7 @@
 // The audio converter (point 7 of docs/TODO.md): its settings dialog and the music jobs in the queue.
 import { $, esc, state, t, api, post, toast, guard, fmtTime, fillSelect } from "./core.js";
 import { openExplorer } from "./explorer.js";
+import { openSubsonicBrowser, subsonicAccounts } from "./subsonic-browse.js";
 
 const LOSSY = ["Opus", "Aac", "Mp3", "Vorbis"];
 const TEMPLATES = [
@@ -123,7 +124,10 @@ export async function openMusic(ids = null) {
   $("#mu-apply").disabled = sel.length === 0;
   $("#mu-apply").textContent = sel.length ? t("Apply to {0} selected", sel.length) : t("Apply to selected");
   $("#mu-target").textContent = sel.length ? t("{0} album(s) selected", sel.length) : t("for new music");
+  $("#mu-subsonic").hidden = true;
   $("#dlg-music").showModal();
+  // the user's Subsonic libraries: albums and playlists converted with these settings
+  $("#mu-subsonic").hidden = !(await subsonicAccounts()).length;
 }
 
 $("#mu-dest").onchange = () => {
@@ -161,6 +165,11 @@ $("#mu-add").onclick = guard(async () => {
   const r = await post("api/music", { paths, settings });
   toast(r.added ? t("{0} album(s) queued, {1} tracks", r.added, r.tracks) : t("No music files found"), r.added ? "ok" : "err");
   if (r.added) $("#dlg-music").close();
+});
+
+$("#mu-subsonic").onclick = guard(async () => {
+  const s = read();
+  await openSubsonicBrowser(s, () => $("#dlg-music").close());
 });
 
 // ---------------------------------------------------------------- the queue's music jobs
