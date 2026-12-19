@@ -1,0 +1,74 @@
+# foo_kna: KnA's companion component for the user's own foobar2000 (docs/foo_kna-protocol.md).
+# The foobar2000 SDK is downloaded here from foobar2000.org (BSD-style licence, sdk-license.txt) and never committed.
+# Also called by release.yml so every Windows package carries the component.
+name: foo_kna
+
+on:
+  push:
+    branches: [master]
+    paths: ["foo_kna/**", ".github/workflows/foo_kna.yml"]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the foobar2000 SDK
+        shell: pwsh
+        run: |
+          $page = (Invoke-WebRequest -UseBasicParsing https://www.foobar2000.org/SDK).Content
+          $m = [regex]::Match($page, 'href="(/?files/[^"]*SDK[^"]*\.7z)"')
+          if (-not $m.Success) { $m = [regex]::Match($page, 'href="([^"]*\.7z)"') }
+          if (-not $m.Success) { throw "No SDK link found on foobar2000.org/SDK" }
+          $url = [Uri]::new([Uri]"https://www.foobar2000.org/", $m.Groups[1].Value).AbsoluteUri
+          Write-Host "SDK: $url"
+          Invoke-WebRequest -UseBasicParsing $url -OutFile sdk.7z
+          7z x sdk.7z -osdk -y | Out-Null
+          Get-ChildItem sdk | Format-Table Name
+          Get-ChildItem sdk/foobar2000 | Format-Table Name
+          Get-ChildItem sdk/foobar2000/shared -Filter *.lib | Format-Table Name
+          Copy-Item -Recurse foo_kna sdk/foobar2000/foo_kna
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build x86 and x64
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path sdk).Path + "\"
+          foreach ($p in "Win32", "x64") {
+            msbuild sdk/foobar2000/foo_kna/foo_kna.vcxproj /m /nologo /v:minimal /p:Configuration=Release /p:Platform=$p "/p:SolutionDir=$root"
+            if ($LASTEXITCODE -ne 0) { throw "build $p failed" }
+          }
+
+      - name: Build ARM64EC (optional)
+        id: arm64ec
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path sdk).Path + "\"
+          msbuild sdk/foobar2000/foo_kna/foo_kna.vcxproj /m /nologo /v:minimal /p:Configuration=Release /p:Platform=ARM64EC "/p:SolutionDir=$root"
+          if ($LASTEXITCODE -ne 0) { throw "build ARM64EC failed" }
+
+      - name: Package foo_kna.fb2k-component
+        shell: pwsh
+        run: |
+          # a .fb2k-component is a zip: the 32-bit DLL at the root, the 64-bit one in "x64" (foobar2000 v2)
+          New-Item -ItemType Directory pkg/x64 -Force | Out-Null
+          Copy-Item sdk/out/Win32/foo_kna.dll pkg/
+          Copy-Item sdk/out/x64/foo_kna.dll pkg/x64/
+          if (Test-Path sdk/out/ARM64EC/foo_kna.dll) { New-Item -ItemType Directory pkg/arm64ec -Force | Out-Null; Copy-Item sdk/out/ARM64EC/foo_kna.dll pkg/arm64ec/ }
+          Copy-Item sdk/sdk-license.txt pkg/ -ErrorAction SilentlyContinue
+          Compress-Archive -Path pkg/* -DestinationPath foo_kna.zip
+          Move-Item foo_kna.zip foo_kna.fb2k-component
+          Get-ChildItem -Recurse pkg | Format-Table FullName, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foo_kna
+          path: foo_kna.fb2k-component
