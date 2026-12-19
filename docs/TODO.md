@@ -25,8 +25,12 @@ Point 7 — audio converter (details in point 7 below):
   choosing; host key pinned; same write test and atomic write; bundled in every package.
 - [x] **7.S5 Subsonic: automatic rules** — polling for new albums, conditions and actions, dry run, log, idempotent,
   offline / revoked password said.
-- [ ] **7.A1 Autotagger: MusicBrainz lookup by tags and durations** — check MusicBrainz's API terms, rate limit and
-  User-Agent rules first; match scoring; manual review list (desktop + web); tags written per format; undo.
+- [x] **7.A1a Autotagger engine: MusicBrainz lookup by tags and durations** — MusicBrainz's API rules checked
+  (1 request/s, a meaningful User-Agent, 503 when exceeded); release search + lookup; match scoring on track count,
+  durations, titles, album and artist; tags written per format (TagLibSharp, LGPL-2.1: checked) with MBIDs as Picard
+  names them; undo (previous tags kept); written on a copy then swapped in.
+- [ ] **7.A1b Autotagger: review list on desktop and web** — pick an album, candidates side by side with the current
+  tags, pick the release, edit fields, write; undo button; "Fix the tags" in quick mode.
 - [ ] **7.A2 Autotagger: fingerprints and covers** — Chromaprint (`fpcalc` bundled, or FFmpeg's muxer) + AcoustID;
   Cover Art Archive; automatic mode above the threshold.
 - [ ] **7.A3 Autotagger: in jobs, rules and Subsonic libraries** — a step of the conversion, "Fix the tags" in quick
@@ -394,6 +398,21 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Autotagger, slice 7.A1a (point 7): checked first (2026-12-19): MusicBrainz's web service (musicbrainz.org/doc/
+  MusicBrainz_API and …/Rate_Limiting): a meaningful User-Agent with contact ("KnA/<version> ( github URL )"), one
+  request per second on average per address (503 for everything above), free for non-commercial use, no key;
+  **TagLibSharp 2.3.0** (LGPL-2.1-only, netstandard2.0, no dependencies; GPL-3.0-compatible, its own DLL) for the tags.
+  `MusicBrainzClient` (one gate a second apart for the whole process, 503 waited out three times, release search
+  `release:"…" AND artist:"…"` with Lucene escaping, lookup `inc=recordings+artist-credits+release-groups+labels`).
+  `AutoTagger`: reads an album (TagLibSharp; order by disc/track when unique, else natural path order; album/artist
+  from the tags most files agree on, else the folder name "Artist - Album (year)"), reads the 5 best search results
+  (right track count first), scores 0–1 (lengths 45 %, titles 25 %, album 15 %, artist 15 %, halved when the track
+  count differs; Various Artists compared per track), "certain" = same count, every length within 5 s, score ≥ 0.9.
+  `TagFields`: one name per tag (Vorbis style) mapped to Vorbis comments, ID3v2 (frames / TXXX / UFID, TDRC on v2.4,
+  TYER on v2.3), MP4 atoms and `----:com.apple.iTunes` boxes, APEv2, as Picard writes them; written on a `.kna-tag-`
+  copy, read back (length checked), then swapped in. `TagUndoStore` (`tag-undo/`, newest 100) keeps what each file
+  had; undo writes it back (absent tags removed). Tested on FLAC, MP3, AAC/M4A, Opus and WavPack made by FFmpeg (the
+  FLAC's decoded samples unchanged). **Not tested against the real musicbrainz.org** (the container cannot reach it).
 - Subsonic, slice 7.S5 (point 7): `SubsonicRule` (library, conditions: file types, min bit depth / sample rate from
   OpenSubsonic's `bitDepth` / `samplingRate` — a server without them never matches a minimum —, genre and artist
   "contains", albums with a song in a playlist; action: quick music destination or the music settings, delivery,
