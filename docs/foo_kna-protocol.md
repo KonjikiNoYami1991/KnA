@@ -1,0 +1,57 @@
+# foo_kna ↔ KnA protocol (version 1)
+
+`foo_kna` is KnA's companion component for the user's own foobar2000 (point 7 of docs/TODO.md). KnA never ships
+foobar2000 itself; the component is KnA's code and may be shipped by KnA. KnA's side is
+`src/KnA.Core/Music/Foobar2000Companion.cs`, tested against a fake component in
+`tests/KnA.Core.Tests/Foobar2000CompanionTests.cs`.
+
+## Transport
+
+- A local named pipe, `\\.\pipe\kna-foobar2000-<user name>` (letters and digits kept, anything else `_`): pipes are
+  machine-wide on Windows, so each user has their own. `KNA_FOOBAR2000_PIPE` overrides the name on KnA's side.
+- One request per connection. The component accepts several connections at once (one decode each).
+- Every JSON message is one UTF-8 line ending with `\n`.
+
+## Requests
+
+### hello
+
+```json
+{"op":"hello","v":1}
+```
+
+Answer: `{"ok":true,"v":1,"component":"1.0.0","foobar2000":"2.26","arch":"x64"}`.
+
+### decode
+
+```json
+{"op":"decode","v":1,"path":"D:\\Music\\a.ofr","subsong":0}
+```
+
+1. A header line. Success:
+
+   ```json
+   {"ok":true,"rate":44100,"channels":2,"mask":3,"bits":24,"float":false,"lossless":true,"length":215.4,
+    "codec":"OptimFROG","meta":{"ARTIST":["A","B"],"TITLE":["…"]}}
+   ```
+
+   - `rate`, `channels`, `mask` (WAVE_FORMAT_EXTENSIBLE channel mask, foobar2000's own order) of the decoded audio.
+   - `bits`: the source's bits per sample from its info (`bitspersample`), 0 when it has none (synthesised music).
+   - `float`: the source itself is floating point. `lossless`: foobar2000's `encoding` info is not `lossy`.
+   - `length` in seconds (0 when unknown), `codec` from the info, `meta`: every field with all its values.
+   - Failure: `{"ok":false,"error":"…"}` and the pipe is closed.
+2. The samples: blocks of `int32 length` (little-endian, bytes) + that many bytes of little-endian **float32**
+   interleaved samples (a whole number of frames). A block of length 0 ends them.
+3. A trailer line: `{"ok":true}`, or `{"ok":false,"error":"…"}` when decoding failed midway. KnA keeps nothing
+   from a failed decode (no silent short file).
+
+The format may not change within one decode (foobar2000 can change it between chunks): the component then ends
+with `{"ok":false,"error":"format changed"}` (a later version may resample instead).
+
+## KnA's side
+
+- Files FFmpeg cannot read are decoded into a WAV in the job's work folder: integer PCM at the source's own depth
+  when it has 16 or 24 bits (foobar2000's float samples hold those exactly), float32 otherwise; RF64 past 4 GB.
+  Tags come from `meta` (TRACKNUMBER → track, DISCNUMBER → disc, ALBUM ARTIST → album_artist).
+- When nothing answers, KnA finds foobar2000 (Settings → foobar2000) and, on Windows, starts it with `/hide` when
+  foo_kna is installed, then waits up to 20 s for `hello`.

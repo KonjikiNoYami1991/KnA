@@ -27,6 +27,7 @@ function show(s) {
     [t("Architecture"), f.architecture + (f.portable ? " · " + t("portable") : "")],
     [t("Profile"), f.profile ?? t("not known on this system")],
     [t("Found in"), sourceName(f.source)],
+    ["foo_kna", s.companion ? t("answering (version {0})", s.companion) : s.companionInstalled ? t("installed, starts with foobar2000") : t("not installed yet")],
     [t("Formats its components add"), f.extraFormats.length ? f.extraFormats.join(", ") : t("none beyond FFmpeg's")],
     [t("Your components"), f.userComponents.length ? f.userComponents.join(", ") : t("none")],
     [t("Bundled components"), f.bundled.length ? f.bundled.join(", ") : t("none")],

@@ -80,6 +80,7 @@ public static class MusicRunner
                 job.StagePercent = Interlocked.Increment(ref probed) * 100.0 / Math.Max(1, paths.Count);
                 ctx.Changed(job);
             });
+            if (!unreadable.IsEmpty) await DecodeWithFoobar2000Async(job, unreadable, probes, workDir, ctx, ct);
             var misfit = await CheckCuesAsync(job, live, probes, ctx, ct);
             foreach (var t in live)
             {
@@ -220,6 +221,54 @@ public static class MusicRunner
     /// a transcode). Returns the songs that could not be downloaded, each with its reason; the library offline or its
     /// password refused stops the job with the reason said plainly.
     /// </summary>
+    /// <summary>How foo_kna is reached (tests put a fake one here).</summary>
+    public static Func<string?, CancellationToken, Task<(Foobar2000Companion? Companion, string? Why)>> Foobar2000Link { get; set; } = Foobar2000Companion.ConnectAsync;
+
+    /// <summary>Extensions FFmpeg has no decoder for and foobar2000's components do (said on the track when nothing reads them).</summary>
+    private static readonly string[] Foobar2000Only = [".ofr", ".ofs"];
+
+    /// <summary>
+    /// Files FFmpeg could not read, decoded by the user's foobar2000 through foo_kna (point 7, slice 7.F2a) into a WAV
+    /// in the work folder; their tags come from foobar2000. Without it, the reason is said on the track.
+    /// </summary>
+    private static async Task DecodeWithFoobar2000Async(QueueJob job, ConcurrentDictionary<string, string> unreadable, ConcurrentDictionary<string, MusicSource> probes,
+        string workDir, RunnerContext ctx, CancellationToken ct)
+    {
+        var (link, why) = await Foobar2000Link(ctx.Settings.Foobar2000Path, ct);
+        if (link is null)
+        {
+            job.AppendLog("foobar2000: " + why);
+            foreach (var path in unreadable.Keys.Where(p => Foobar2000Only.Contains(Path.GetExtension(p).ToLowerInvariant())))
+                unreadable[path] = L.T("FFmpeg cannot read this format; foobar2000 with KnA's foo_kna component can. {0}", why ?? "");
+            return;
+        }
+        Directory.CreateDirectory(workDir);
+        foreach (var path in unreadable.Keys.Order(StringComparer.Ordinal).ToList())
+        {
+            var key = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(path)))[..12];
+            var wav = Path.Combine(workDir, "fb2k-" + key + ".wav");
+            try
+            {
+                var info = await link.DecodeAsync(path, 0, wav, null, ct);
+                var probe = await MusicProbe.ProbeAsync(ctx.Tools.Ffprobe, wav, ct);
+                probes[path] = probe with
+                {
+                    Tags = info.Tags, OwnTags = true,
+                    Codec = info.Lossless ? probe.Codec : (info.Codec ?? "lossy").ToLowerInvariant(),
+                    Bits = info.Bits > 0 && !info.Float ? info.Bits : probe.Bits,
+                };
+                unreadable.TryRemove(path, out _);
+                job.AppendLog($"foobar2000 decoded {Path.GetFileName(path)}: {info.Codec ?? "?"}, {info.Rate} Hz, {info.Channels} ch"
+                              + (info.Bits > 0 ? $", {info.Bits} bit" : "") + (info.Lossless ? "" : " (lossy)"));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException or System.Text.Json.JsonException or TimeoutException)
+            {
+                unreadable[path] = L.T("foobar2000 could not decode it either: {0}", FirstLine(ex.Message));
+                job.AppendLog($"foobar2000 {Path.GetFileName(path)}: {ex.Message}");
+            }
+        }
+    }
+
     private static async Task<HashSet<MusicTrack>> FetchAsync(QueueJob job, MusicJob music, MusicSubsonicSource sub, RunnerContext ctx, CancellationToken ct)
     {
         var failed = new HashSet<MusicTrack>();

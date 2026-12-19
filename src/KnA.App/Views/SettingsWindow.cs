@@ -251,10 +251,12 @@ public sealed class SettingsWindow : Window
     {
         var result = new StackPanel { Spacing = 4 };
         var path = Ui.Text(_queue.Settings.Foobar2000Path, _ => { }, L.T("Auto-detect"), mono: true);
-        void Show()
+        async void Show()
         {
             result.Children.Clear();
             var f = Foobar2000.Find(_queue.Settings.Foobar2000Path);
+            var hello = f is null ? null : await new KnA.Core.Music.Foobar2000Companion(AppEnv.Get("FOOBAR2000_PIPE")).HelloAsync(TimeSpan.FromMilliseconds(400), CancellationToken.None);
+            result.Children.Clear();
             if (f is null)
             {
                 result.Children.Add(Ui.Note(_queue.Settings.Foobar2000Path is { Length: > 0 }
@@ -270,6 +272,8 @@ public sealed class SettingsWindow : Window
                 (L.T("Architecture"), f.Architecture + (f.Portable ? " · " + L.T("portable") : "")),
                 (L.T("Profile"), f.Profile ?? L.T("not known on this system")),
                 (L.T("Found in"), Foobar2000Source(f.Source)),
+                ("foo_kna", hello is { } h ? L.T("answering (version {0})", h.Component)
+                    : f.UserComponents.Contains("foo_kna", StringComparer.OrdinalIgnoreCase) ? L.T("installed, starts with foobar2000") : L.T("not installed yet")),
                 (L.T("Formats its components add"), f.ExtraFormats.Count > 0 ? string.Join(", ", f.ExtraFormats) : L.T("none beyond FFmpeg's")),
                 (L.T("Your components"), f.UserComponents.Count > 0 ? string.Join(", ", f.UserComponents) : L.T("none")),
                 (L.T("Bundled components"), f.Bundled.Count > 0 ? string.Join(", ", f.Bundled) : L.T("none")),
