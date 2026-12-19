@@ -176,3 +176,18 @@ jobs:
           Write-Host "frames: $frames, differing: $bad"
           if ($frames -ne $n -or $bad -ne 0 -or -not ($trailer | ConvertFrom-Json).ok) { throw "decode check failed" }
           Write-Host "foo_kna decoded the WAV sample for sample."
+
+      - name: "\"Send to KnA\" from foobar2000's command line"
+        shell: pwsh
+        run: |
+          # the component starts the program named in kna.txt with the files: notepad stands in for KnA here
+          $kna = "$env:APPDATA\foobar2000-v2\user-components-x64\foo_kna\kna.txt"
+          [IO.File]::WriteAllText($kna, "C:\Windows\System32\notepad.exe")
+          & "$env:FB2K\foobar2000.exe" "/context_command:Send to KnA" "$env:RUNNER_TEMP\sine.wav"
+          for ($i = 0; $i -lt 20; $i++) {
+            $p = Get-CimInstance Win32_Process -Filter "Name = 'notepad.exe'" | Where-Object { $_.CommandLine -like "*sine.wav*" }
+            if ($p) { Write-Host "Started: $($p.CommandLine)"; exit 0 }
+            Start-Sleep -Seconds 1
+          }
+          Get-CimInstance Win32_Process | Where-Object { $_.Name -like "*notepad*" -or $_.Name -like "foobar*" } | Format-Table Name, CommandLine
+          throw "\"Send to KnA\" did not start the program"
