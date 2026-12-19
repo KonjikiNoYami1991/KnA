@@ -105,6 +105,10 @@ jobs:
           $dir = "$env:RUNNER_TEMP\fb2k"
           Start-Process fb2k.exe -ArgumentList "/S", "/D=$dir" -Wait
           if (-not (Test-Path "$dir\foobar2000.exe")) { throw "foobar2000 did not install" }
+          # the installer starts foobar2000 at its end: close it, or the component would load only at the next start
+          Start-Sleep -Seconds 3
+          Get-Process foobar2000 -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 2
           $profile = "$env:APPDATA\foobar2000-v2"
           if (Test-Path "$dir\profile") { $profile = "$dir\profile" }
           New-Item -ItemType Directory "$profile\user-components-x64\foo_kna" -Force | Out-Null
@@ -115,25 +119,9 @@ jobs:
           "FB2K=$dir" >> $env:GITHUB_ENV
           Start-Sleep -Seconds 15
           Get-Process foobar2000 -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, MainWindowTitle, Responding
+          Write-Host "foo_kna loaded: $([bool]((Get-Process foobar2000).Modules | Where-Object ModuleName -eq 'foo_kna.dll'))"
           [IO.Directory]::GetFiles("\\.\pipe\") | Where-Object { $_ -like "*kna*" }
           Get-ChildItem $profile | Format-Table Name, Length
-
-      - name: Screenshot (what foobar2000 shows)
-        if: always()
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
-          [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("$env:RUNNER_TEMP\screen.png")
-          Get-Process | Where-Object { $_.MainWindowTitle } | Format-Table Id, ProcessName, MainWindowTitle
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smoke-screen
-          path: ${{ runner.temp }}/screen.png
 
       - name: Decode a WAV through foo_kna
         shell: pwsh
