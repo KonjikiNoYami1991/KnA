@@ -120,6 +120,13 @@ jobs:
           Start-Sleep -Seconds 15
           Get-Process foobar2000 -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, MainWindowTitle, Responding
           Write-Host "foo_kna loaded: $([bool]((Get-Process foobar2000).Modules | Where-Object ModuleName -eq 'foo_kna.dll'))"
+          (Get-Process foobar2000).Modules | Where-Object { $_.FileName -notlike "C:\Windows\*" } | Format-Table ModuleName, FileName
+          # can the DLL be loaded at all (shared.dll comes from foobar2000's folder)?
+          $env:PATH = "$dir;$env:PATH"
+          Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32", SetLastError=true, CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibraryW(string p); [DllImport("kernel32", CharSet=CharSet.Ansi)] public static extern IntPtr GetProcAddress(IntPtr h, string n);'
+          $h = [W.K]::LoadLibraryW("$profile\user-components-x64\foo_kna\foo_kna.dll")
+          Write-Host "LoadLibrary: $h error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()) entry $([W.K]::GetProcAddress($h, 'foobar2000_get_interface'))"
+          Get-ChildItem $dir | Select-Object -First 40 | Format-Table Name
           [IO.Directory]::GetFiles("\\.\pipe\") | Where-Object { $_ -like "*kna*" }
           Get-ChildItem $profile | Format-Table Name, Length
 
