@@ -949,6 +949,7 @@ async Task<object> Foobar2000State()
         path = queue.Settings.Foobar2000Path,
         companion = hello?.Component,
         companionInstalled = fb?.UserComponents.Contains("foo_kna", StringComparer.OrdinalIgnoreCase) == true,
+        companionPackage = KnA.Core.Tools.Foobar2000.BundledCompanion() is not null,
         found = fb is null ? null : new
         {
             fb.Folder, fb.Version, fb.Architecture, fb.Portable, fb.Profile, fb.Bundled, fb.UserComponents, fb.ExtraFormats, fb.Source,
@@ -956,6 +957,14 @@ async Task<object> Foobar2000State()
     };
 }
 app.MapGet("/api/foobar2000", async () => Results.Ok(await Foobar2000State())).AdminOnly();
+app.MapPost("/api/foobar2000/install", async () =>
+{
+    if (KnA.Core.Tools.Foobar2000.Find(queue.Settings.Foobar2000Path) is not { } fb) return Results.Problem(L.T("foobar2000 was not found (Settings → foobar2000)."), statusCode: 409);
+    if (KnA.Core.Tools.Foobar2000.BundledCompanion() is not { } package) return Results.Problem(L.T("foo_kna comes with KnA's Windows packages; this copy of KnA does not have it."), statusCode: 409);
+    try { KnA.Core.Tools.Foobar2000.InstallCompanion(fb, package); }
+    catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException) { return Results.Problem(ex.Message, statusCode: 409); }
+    return Results.Ok(await Foobar2000State());
+}).AdminOnly();
 app.MapPut("/api/foobar2000", async (Foobar2000Request req) =>
 {
     queue.Settings.Foobar2000Path = req.Path?.Trim() is { Length: > 0 } p ? p : null;

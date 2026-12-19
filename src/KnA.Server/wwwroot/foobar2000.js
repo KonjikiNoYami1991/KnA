@@ -1,7 +1,7 @@
 // foobar2000 (point 7, slice 7.F1): the user's own install on the server's machine. KnA never ships foobar2000
 // (foobar2000.org/license); it finds it, says plainly when it is missing, and lists what its components add.
 // Same features as the desktop's Settings → foobar2000.
-import { $, esc, t, api, guard } from "./core.js";
+import { $, esc, t, api, post, guard, toast } from "./core.js";
 
 export async function loadFoobar2000() {
   show(await api("GET", "api/foobar2000"));
@@ -33,7 +33,12 @@ function show(s) {
     [t("Bundled components"), f.bundled.length ? f.bundled.join(", ") : t("none")],
   ];
   $("#fb-result").innerHTML = `<p class="ok">✓ ${esc(t("foobar2000 found"))}</p><table class="kv">${rows.map(([k, v]) =>
-    `<tr><th>${esc(k)}</th><td class="mono">${esc(v)}</td></tr>`).join("")}</table>`;
+    `<tr><th>${esc(k)}</th><td class="mono">${esc(v)}</td></tr>`).join("")}</table>`
+    + (s.companionInstalled ? "" : s.companionPackage
+      ? `<div class="row"><button class="btn sm" type="button" id="fb-install">${esc(t("Install foo_kna"))}</button><small class="muted">${esc(t("foobar2000 must be closed."))}</small></div>`
+      : `<p class="muted small">${esc(t("foo_kna comes with KnA's Windows packages; this copy of KnA does not have it."))}</p>`);
+  const b = $("#fb-install");
+  if (b) b.onclick = guard(async () => { show(await post("api/foobar2000/install")); toast(t("foo_kna installed: it starts with foobar2000."), "ok"); });
 }
 
 $("#fb-check").onclick = guard(async () => show(await api("PUT", "api/foobar2000", { path: $("#fb-path").value })));

@@ -116,4 +116,31 @@ public class Foobar2000Tests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void Foo_kna_is_installed_into_the_profile_for_this_build_and_only_while_foobar2000_is_closed()
+    {
+        var dir = Temp();
+        try
+        {
+            File.WriteAllBytes(Path.Combine(dir, "foobar2000.exe"), FakeExe(0x8664, 2, 26));
+            Directory.CreateDirectory(Path.Combine(dir, "profile"));
+            var package = Path.Combine(dir, "foo_kna.fb2k-component");
+            using (var zip = System.IO.Compression.ZipFile.Open(package, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var w = new StreamWriter(zip.CreateEntry("foo_kna.dll").Open())) w.Write("x86");
+                using (var w = new StreamWriter(zip.CreateEntry("x64/foo_kna.dll").Open())) w.Write("x64");
+            }
+            var fb = Foobar2000.Inspect(dir, "settings")!;
+
+            var ex = Assert.Throws<InvalidOperationException>(() => Foobar2000.InstallCompanion(fb, package, () => true));
+            Assert.Contains("Close foobar2000", ex.Message);
+
+            var dll = Foobar2000.InstallCompanion(fb, package, () => false);
+            Assert.Equal(Path.Combine(dir, "profile", "user-components-x64", "foo_kna", "foo_kna.dll"), dll);
+            Assert.Equal("x64", File.ReadAllText(dll));
+            Assert.Contains("foo_kna", Foobar2000.Inspect(dir, "settings")!.UserComponents);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }
