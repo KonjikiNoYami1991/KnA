@@ -46,7 +46,7 @@ Point 7 — audio converter (details in point 7 below):
   and x86/x64, list of installed components; Settings → foobar2000 on desktop and web; said plainly when missing.
 - [x] **7.F2a foobar2000 decode, KnA's side** — protocol (docs/foo_kna-protocol.md), `Foobar2000Companion`, music jobs
   decode what FFmpeg cannot read through foo_kna (WAV in the work folder, tags from foobar2000), tested with a fake.
-- [ ] **7.F2b foo_kna component itself** — C++ (SDK 2026-12-03) speaking that protocol (input_helper decode, float32
+- [x] **7.F2b foo_kna component itself** — C++ (SDK 2026-12-03) speaking that protocol (input_helper decode, float32
   blocks, meta); a Windows CI workflow building x64 / x86 (the SDK downloaded there: foobar2000.org is not reachable
   from Claude's container); the `.fb2k-component` in KnA's Windows packages; Settings → foobar2000 "Install foo_kna"
   (copy into the profile's user-components folder while foobar2000 is closed). FFmpeg stays the default.
@@ -443,6 +443,19 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- foobar2000, slice 7.F2b (point 7): `foo_kna/main.cpp` (+ vcxproj, Directory.Build.targets): an initquit service
+  listening on the per-user pipe, one thread per connection; decode = `input_entry::g_open_for_decoding` + `get_info` +
+  `initialize(input_flag_simpledecode)` + `run`, float32 blocks, meta / codec / encoding / bitspersample in the header;
+  the abort callback is created in `on_init` (its constructor asks the core for `abort_notify_manager`: as a global it
+  made the DLL fail to load, error 1114). `.github/workflows/foo_kna.yml` downloads the SDK from foobar2000.org/SDK
+  (SDK-2026-12-03), builds x86, x64, ARM64EC with the static runtime, packages `foo_kna.fb2k-component` (x86 at the
+  root, `x64/`, `ARM64EC/`, as stuerp/foo_sid's Build-FB2KComponent.ps1 does), and a **smoke job installs the real
+  foobar2000 2.26.4 x64, adds the component and decodes a WAV through the pipe: 44100 frames, 0 differing** (run of
+  2026-12-19). release.yml calls it and every Windows package carries `tools/foo_kna/` (missing = error).
+  Settings → foobar2000 → "Install foo_kna" copies the DLL for the install's build into the profile's
+  `user-components[-x64]/foo_kna/` while foobar2000 is closed. **Not tried**: the x86 and ARM64EC builds in a real
+  foobar2000, the profile folder for a native ARM64 foobar2000 (assumed `user-components-arm64`, unverified),
+  KnA itself (rather than the PowerShell client) against the real component.
 - foobar2000, slice 7.F2a (point 7): protocol v1 in docs/foo_kna-protocol.md (per-user named pipe, one JSON line per
   message, float32 blocks with a length prefix, a trailer so a failure midway is never a short file).
   `Music/Foobar2000Companion.cs` (+ `WavWriter`: extensible WAV, 16 / 24-bit integer or float32, RF64 past 4 GB).

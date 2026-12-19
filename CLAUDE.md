@@ -11,6 +11,8 @@ for programs. Every package of `.github/workflows/release.yml` must already cont
 - macOS: the tools live inside `KnA.app` (Homebrew builds made relocatable with dylibbundler);
 - Linux: self-built static programs (fdkaac, Tesseract) so no system package is needed;
 - Windows on Arm: native where possible, x64 builds (emulated) otherwise.
+- Windows: `tools/foo_kna/foo_kna.fb2k-component` (KnA's companion for the user's own foobar2000, built by
+  `.github/workflows/foo_kna.yml`); foobar2000 itself is never shipped (its licence).
 
 Only two things stay outside the packages, because they weigh gigabytes and depend on the GPU: **PaddleOCR** and
 **PyTorch** (AI upscaler). They install with one click from Settings → Components, and KnA says so clearly when a
