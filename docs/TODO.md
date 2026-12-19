@@ -547,7 +547,7 @@ should then know the new file.
   Music/KnA (never the download folder). Server: `/api/subsonic/{account}/browse` and `/convert`, every server-side
   contact behind one `SubsonicDenied` check: administrators' libraries unlimited, a user's own library read only
   from servers an administrator allowed (`AppSettings.SubsonicAllowedHosts`, web Settings → Subsonic libraries; empty =
-  none). Default chosen on 2026-12-19 while the user was away, **to confirm**; easy to change in that one place. Desktop `SubsonicBrowserWindow` (from the Music window), web `subsonic-browse.js`. Checked
+  none). Default chosen on 2026-12-19 and **confirmed by the user** the same day; it lives in that one place. Desktop `SubsonicBrowserWindow` (from the Music window), web `subsonic-browse.js`. Checked
   against opensubsonic.github.io (download, search3, getStarred2, getPlaylist, getArtists, getArtist, getAlbum, Child;
   2026-12-19). Tested with a fake server (unit, a real FFmpeg run of a playlist) and in Chromium against a fake
   Subsonic (browse, tick a playlist, convert to Opus, .m3u8). **Not yet against a real Navidrome / gonic.**
