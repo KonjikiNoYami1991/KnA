@@ -12,8 +12,12 @@ namespace KnA.Core.Music;
 /// <param name="Bits">The source's own bits per sample (0 when it has none, e.g. synthesised music).</param>
 /// <param name="Float">The source itself is floating point.</param>
 /// <param name="Lossless">foobar2000's "encoding" info is "lossless" (or the music is synthesised: nothing was lost).</param>
+/// <param name="Dsp">The DSP chain or preset that ran on the way (null: none): the samples are no longer the source's.</param>
 public sealed record FoobarDecodeInfo(int Rate, int Channels, uint Mask, int Bits, bool Float, bool Lossless, double Length,
-    string? Codec, IReadOnlyDictionary<string, string> Tags);
+    string? Codec, IReadOnlyDictionary<string, string> Tags, string? Dsp = null);
+
+/// <summary>What foo_kna answers to hello: its version, foobar2000's, and the user's DSP preset names.</summary>
+public sealed record FoobarHello(string Component, string? Foobar2000, IReadOnlyList<string> DspPresets);
 
 /// <summary>
 /// Talks to foo_kna, KnA's companion component inside the user's own foobar2000 (point 7, slice 7.F2a): files only
@@ -30,7 +34,7 @@ public sealed class Foobar2000Companion(string? pipe = null)
     public string Pipe { get; } = pipe ?? DefaultPipe;
 
     /// <summary>The component's and foobar2000's versions, or null when nothing answers within <paramref name="timeout"/>.</summary>
-    public async Task<(string Component, string? Foobar2000)?> HelloAsync(TimeSpan timeout, CancellationToken ct)
+    public async Task<FoobarHello?> HelloAsync(TimeSpan timeout, CancellationToken ct)
     {
         try
         {
@@ -39,7 +43,9 @@ public sealed class Foobar2000Companion(string? pipe = null)
             using var doc = JsonDocument.Parse(await ReadLineAsync(p, ct) ?? "{}");
             var r = doc.RootElement;
             if (!r.TryGetProperty("ok", out var ok) || !ok.GetBoolean()) return null;
-            return (Str(r, "component") ?? "?", Str(r, "foobar2000"));
+            var presets = r.TryGetProperty("dspPresets", out var d) && d.ValueKind == JsonValueKind.Array
+                ? d.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList() : [];
+            return new(Str(r, "component") ?? "?", Str(r, "foobar2000"), presets);
         }
         catch (Exception e) when (e is TimeoutException or IOException or JsonException or InvalidOperationException or UnauthorizedAccessException) { return null; }
     }
@@ -49,13 +55,16 @@ public sealed class Foobar2000Companion(string? pipe = null)
     /// PCM at the source's own depth when it has one of 16 or 24 bits (foobar2000's float samples hold those exactly),
     /// 32-bit float otherwise. Throws with the component's reason when it fails, also in the middle of the stream.
     /// </summary>
-    public async Task<FoobarDecodeInfo> DecodeAsync(string source, int subsong, string wav, Action<double>? progress, CancellationToken ct)
+    public async Task<FoobarDecodeInfo> DecodeAsync(string source, int subsong, string wav, Action<double>? progress, CancellationToken ct, string? dsp = null)
     {
         await using var p = await ConnectAsync(TimeSpan.FromSeconds(5), ct);
-        await SendAsync(p, new() { ["op"] = "decode", ["v"] = ProtocolVersion, ["path"] = source, ["subsong"] = subsong }, ct);
+        var request = new Dictionary<string, object> { ["op"] = "decode", ["v"] = ProtocolVersion, ["path"] = source, ["subsong"] = subsong };
+        if (dsp is { Length: > 0 }) request["dsp"] = dsp;
+        await SendAsync(p, request, ct);
         var header = await ReadLineAsync(p, ct) ?? throw new IOException(L.T("foobar2000 closed the connection without an answer."));
         var info = ParseHeader(header);
-        int outBits = !info.Float && info.Bits is 16 or 24 ? info.Bits : 32;
+        // after a DSP the samples are the DSP's float output: kept as float, never truncated to the source's depth
+        int outBits = info.Dsp is null && !info.Float && info.Bits is 16 or 24 ? info.Bits : 32;
         long frames = 0;
         var tmp = wav + ".part";
         await using (var w = new WavWriter(tmp, info.Rate, info.Channels, info.Mask, outBits, outBits == 32))
@@ -106,7 +115,7 @@ public sealed class Foobar2000Companion(string? pipe = null)
         if (rate <= 0 || channels is <= 0 or > 32) throw new InvalidDataException("foo_kna: bad format " + rate + " Hz, " + channels + " ch");
         return new(rate, channels, (uint)Int(r, "mask"), Int(r, "bits"), r.TryGetProperty("float", out var f) && f.ValueKind == JsonValueKind.True,
             !r.TryGetProperty("lossless", out var l) || l.ValueKind != JsonValueKind.False,
-            r.TryGetProperty("length", out var len) && len.ValueKind == JsonValueKind.Number ? len.GetDouble() : 0, Str(r, "codec"), tags);
+            r.TryGetProperty("length", out var len) && len.ValueKind == JsonValueKind.Number ? len.GetDouble() : 0, Str(r, "codec"), tags, Str(r, "dsp"));
     }
 
     /// <summary>foobar2000's field names as ffprobe gives them (what the planner reads).</summary>

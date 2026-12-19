@@ -957,6 +957,12 @@ async Task<object> Foobar2000State()
     };
 }
 app.MapGet("/api/foobar2000", async () => Results.Ok(await Foobar2000State())).AdminOnly();
+// the DSP choices for the music panel (any signed-in user: the presets' names only)
+app.MapGet("/api/foobar2000/dsp", async () =>
+{
+    var hello = await new KnA.Core.Music.Foobar2000Companion(KnA.Core.Settings.AppEnv.Get("FOOBAR2000_PIPE")).HelloAsync(TimeSpan.FromMilliseconds(400), CancellationToken.None);
+    return Results.Ok(new { available = hello is not null, presets = hello?.DspPresets ?? [] });
+});
 app.MapPost("/api/foobar2000/install", async () =>
 {
     if (KnA.Core.Tools.Foobar2000.Find(queue.Settings.Foobar2000Path) is not { } fb) return Results.Problem(L.T("foobar2000 was not found (Settings → foobar2000)."), statusCode: 409);

@@ -177,6 +177,18 @@ jobs:
           if ($frames -ne $n -or $bad -ne 0 -or -not ($trailer | ConvertFrom-Json).ok) { throw "decode check failed" }
           Write-Host "foo_kna decoded the WAV sample for sample."
 
+          # the same through the playback DSP chain (empty on a fresh install: the samples must not change either)
+          $p = Open-Pipe; Send $p @{ op = "decode"; v = 1; path = "$env:RUNNER_TEMP\sine.wav"; subsong = 0; dsp = "playback" }
+          $header = Read-Line $p; Write-Host "dsp header: $header"
+          if (-not ($header | ConvertFrom-Json).dsp) { throw "no dsp in the header" }
+          $frames = 0
+          while ($true) { $p.ReadExactly($len, 0, 4); $size = [BitConverter]::ToInt32($len, 0); if ($size -eq 0) { break }; $buf = New-Object byte[] $size; $p.ReadExactly($buf, 0, $size); $frames += $size / 8 }
+          $trailer = Read-Line $p; $p.Dispose(); Write-Host "dsp frames: $frames, trailer: $trailer"
+          if ($frames -ne $n) { throw "the playback chain changed the length" }
+          $p = Open-Pipe; Send $p @{ op = "decode"; v = 1; path = "$env:RUNNER_TEMP\sine.wav"; subsong = 0; dsp = "No such preset" }
+          $bad = Read-Line $p; $p.Dispose(); Write-Host "unknown preset: $bad"
+          if (($bad | ConvertFrom-Json).ok) { throw "an unknown preset was accepted" }
+
       - name: "\"Send to KnA\" from foobar2000's command line"
         shell: pwsh
         run: |

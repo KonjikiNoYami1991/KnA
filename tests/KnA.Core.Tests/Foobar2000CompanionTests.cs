@@ -19,6 +19,7 @@ public class Foobar2000CompanionTests
         public string Pipe { get; } = "kna-test-" + Guid.NewGuid().ToString("N")[..8];
         public bool FailMidway { get; set; }
         public List<string> Decoded { get; } = [];
+        public List<string> Dsps { get; } = [];
         private readonly CancellationTokenSource _stop = new();
         private readonly Task _loop;
 
@@ -35,11 +36,13 @@ public class Foobar2000CompanionTests
                 while (await p.ReadAsync(one) == 1 && one[0] != '\n') line.Add(one[0]);
                 using var req = JsonDocument.Parse(System.Text.Encoding.UTF8.GetString([.. line]));
                 async Task Say(object o) => await p.WriteAsync(System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(o) + "\n"));
-                if (req.RootElement.GetProperty("op").GetString() == "hello") { await Say(new { ok = true, v = 1, component = "test", foobar2000 = "2.26" }); continue; }
+                if (req.RootElement.GetProperty("op").GetString() == "hello") { await Say(new { ok = true, v = 1, component = "test", foobar2000 = "2.26", dspPresets = new[] { "Upsample" } }); continue; }
                 lock (Decoded) Decoded.Add(req.RootElement.GetProperty("path").GetString()!);
+                var dsp = req.RootElement.TryGetProperty("dsp", out var d) ? d.GetString() : null;
+                if (dsp is not null) lock (Dsps) Dsps.Add(dsp);
                 await Say(new
                 {
-                    ok = true, rate = 44100, channels = 2, mask = 3, bits = 24, @float = false, lossless = true, length = 1.0, codec = "OptimFROG",
+                    ok = true, rate = 44100, channels = 2, mask = 3, bits = 24, @float = false, lossless = true, length = 1.0, codec = "OptimFROG", dsp,
                     meta = new Dictionary<string, string[]> { ["TITLE"] = ["Ofr Song"], ["ARTIST"] = ["A", "B"], ["TRACKNUMBER"] = ["1"], ["ALBUM"] = ["Odd Formats"] },
                 });
                 var block = new byte[4410 * 2 * 4];
@@ -169,5 +172,38 @@ public class Foobar2000CompanionTests
             Assert.Equal(24, probe.Bits);
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task With_a_foobar2000_dsp_every_track_goes_through_it_and_without_foobar2000_none_is_converted()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-fb2kdsp-").FullName;
+        var old = MusicRunner.Foobar2000Link;
+        await using var fake = new FakeComponent();
+        try
+        {
+            if (FfmpegLocator.Locate(null, dir) is not { } tools) return;
+            var root = Directory.CreateDirectory(Path.Combine(dir, "Album")).FullName;
+            var flac = Path.Combine(root, "01 a.flac");
+            Assert.Equal(0, (await ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=1", "-c:a", "flac", flac])).ExitCode);
+            var s = new MusicSettings { Format = MusicFormat.Flac, OutputFolder = Path.Combine(dir, "out"), Foobar2000Dsp = "Upsample" };
+            var c = new Foobar2000Companion(fake.Pipe);
+            Assert.Equal(["Upsample"], (await c.HelloAsync(TimeSpan.FromSeconds(5), CancellationToken.None))!.DspPresets);
+
+            MusicRunner.Foobar2000Link = (_, _) => Task.FromResult<(Foobar2000Companion?, string?)>((c, null));
+            var job = new QueueJob { SourcePath = root, Music = MusicLibrary.Create(root, [flac], s) };
+            await JobRunner.RunAsync(job, new RunnerContext(tools, new AppSettings(), new SettingsStore(Path.Combine(dir, "data")), new ProcessGroup(), _ => { }), CancellationToken.None);
+            Assert.True(job.Status is JobStatus.Done or JobStatus.Warning, job.Log);
+            Assert.Equal([flac], fake.Decoded);       // FFmpeg reads FLAC, but the DSP was asked for
+            Assert.Equal(["Upsample"], fake.Dsps);
+            Assert.Contains("foobar2000 DSP \"Upsample\"", job.Log);
+
+            MusicRunner.Foobar2000Link = (_, _) => Task.FromResult<(Foobar2000Companion?, string?)>((null, "foobar2000 was not found (Settings → foobar2000)."));
+            var none = new QueueJob { SourcePath = root, Music = MusicLibrary.Create(root, [flac], s with { OutputFolder = Path.Combine(dir, "out2") }) };
+            await JobRunner.RunAsync(none, new RunnerContext(tools, new AppSettings(), new SettingsStore(Path.Combine(dir, "data")), new ProcessGroup(), _ => { }), CancellationToken.None);
+            Assert.Equal(JobStatus.Error, none.Status);
+            Assert.Contains("Upsample", none.Music!.Tracks[0].Message);
+        }
+        finally { MusicRunner.Foobar2000Link = old; Directory.Delete(dir, true); }
     }
 }
