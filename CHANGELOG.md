@@ -34,6 +34,9 @@
   WAV, AIFF, DSF), MusicBrainz ids included; each file is tagged on a copy that replaces it only when complete.
 - **Cover**: the release's front image from the Cover Art Archive is added where the album has none (`cover.jpg` and
   inside the files), never replacing one that is there.
+- **By its sound**: when the tags say nothing useful, KnA recognises the music with **AcoustID** fingerprints
+  (Chromaprint's `fpcalc` is in every package). AcoustID needs an application key and, from 2027, each person links
+  their own free account once from the same window.
 - **Undo**: what the files had before is kept, and any write can be put back from the list below.
 - MusicBrainz's rules are followed by themselves: one request a second, a User-Agent that says who KnA is. No account
   or key needed.
@@ -602,6 +605,9 @@
   solo a lavoro finito.
 - **Copertina**: l'immagine frontale dell'edizione dal Cover Art Archive viene aggiunta dove l'album non ne ha
   (`cover.jpg` e dentro i file), senza mai sostituirne una presente.
+- **Dal suono**: quando i tag non dicono nulla di utile, KnA riconosce la musica con le impronte **AcoustID**
+  (`fpcalc` di Chromaprint è in ogni pacchetto). AcoustID richiede una chiave applicazione e, dal 2027, ogni persona
+  collega una volta il proprio account gratuito dalla stessa finestra.
 - **Annulla**: ciò che i file avevano prima viene conservato, e ogni scrittura si può ripristinare dalla lista sotto.
 - Le regole di MusicBrainz vengono rispettate da sole: una richiesta al secondo, uno User-Agent che dice chi è KnA.
   Nessun account né chiave.

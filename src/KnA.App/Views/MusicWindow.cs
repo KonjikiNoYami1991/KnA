@@ -195,7 +195,7 @@ public sealed class MusicWindow : Window
                 await TextWindow.ShowAsync(this, L.T("Fix the tags"), L.T("Connected to a KnA server: open the server's web page to fix the tags of albums on the server; albums of this computer can be fixed when the app is not connected."));
                 return;
             }
-            await new TaggerWindow(vm.Queue.Store.DataDirectory) { Icon = Icon }.ShowDialog(this);
+            await new TaggerWindow(vm.Queue) { Icon = Icon }.ShowDialog(this);
         });
         var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
         var buttons = Ui.Row(8, save, apply, tagger, subsonic, addFiles, addFolder);

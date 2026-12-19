@@ -33,7 +33,7 @@ Point 7 — audio converter (details in point 7 below):
   tags, pick the release, edit fields, write; undo button; "Fix the tags" in quick mode.
 - [x] **7.A2a Autotagger: covers** — Cover Art Archive's front image for the chosen release: `cover.jpg` and embedded
   pictures added where there are none (never replaced), undoable.
-- [ ] **7.A2b Autotagger: acoustic fingerprints** — Chromaprint (`fpcalc` bundled in every package, or FFmpeg's
+- [x] **7.A2b Autotagger: acoustic fingerprints** — Chromaprint (`fpcalc` bundled in every package, or FFmpeg's
   `chromaprint` muxer) + AcoustID lookup. Checked 2026-12-19 (acoustid.org/webservice): an application key registered
   by whoever ships KnA (acoustid.org/new-application; asked to the user), at most 3 requests/s, non-commercial / open
   source free; **from 1 January 2027 every lookup needs the person's own user key** — got with AcoustID's link flow
@@ -404,6 +404,18 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Autotagger, slice 7.A2b (point 7): `fpcalc` 1.6.2 (Chromaprint, MIT; acoustid.org/chromaprint) bundled in every
+  package (`tools/fpcalc`, Windows on Arm with the x64 build; `$KNA_FPCALC`), else FFmpeg's `chromaprint` muxer
+  (base64, algorithm 1 as fpcalc; the packaged FFmpeg may lack it). `AcoustIdClient` (POST form, 3 requests/s gate,
+  429 / code 14 waited out, code 21 "user key needed" said plainly; `meta=recordings+releasegroups+compress`), link
+  flow (`user/request_link` → code + URL → `user/link_status` polled every 4 s until approved / expired). Fingerprints
+  are used when the tag search finds nothing sure or there are no tags: up to 3 tracks fingerprinted, recordings with
+  score ≥ 0.8, their releases (MusicBrainz browse `release?recording=`) voted, the best read and scored ("found by
+  its sound"). Application key: `AppSettings.AcoustIdClientKey` (admins / desktop), else `$ACOUSTID_CLIENT_KEY`, else
+  the release's (`-p:AcoustIdClientKey` from the `ACOUSTID_CLIENT_KEY` secret of release.yml, as AssemblyMetadata).
+  User key: desktop keychain `acoustid-user`; server per account (`UserSettings` / `AppSettings.AcoustIdUserKey`,
+  never sent to the browser). UI in the "Fix the tags" window (desktop and web). **Waiting on the user**: registering
+  KnA at acoustid.org/new-application and the secret (or a key in Settings); not tried against the real AcoustID.
 - Autotagger, slice 7.A2a (point 7): Cover Art Archive checked (musicbrainz.org/doc/Cover_Art_Archive/API,
   2026-12-19): `/release/{mbid}/front-1200` (307 to archive.org, 404 when none), `/front` the original, no key.
   `MbRelease.HasFront` from the lookup's `cover-art-archive.front`; `CoverArtClient`. On "Write the tags" (option on by

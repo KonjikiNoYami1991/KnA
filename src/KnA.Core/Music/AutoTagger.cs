@@ -22,6 +22,9 @@ public sealed record TagEdits(string? Album = null, string? AlbumArtist = null, 
     public bool Cover { get; init; } = true;
 }
 
+/// <summary>How to fingerprint (fpcalc, else FFmpeg's chromaprint muxer) and whom to ask (AcoustID).</summary>
+public sealed record FingerprintSource(AcoustIdClient AcoustId, string? Fpcalc, string? Ffmpeg);
+
 /// <summary>A file and the release's track it becomes (null: no track for it).</summary>
 public sealed record TagPair(LocalTrack Local, MbTrack? Track, double? LengthDifference);
 
@@ -103,16 +106,51 @@ public static class AutoTagger
     /// The candidates for an album, best first: up to <paramref name="read"/> releases of the search read in full
     /// (one request each, a second apart) and scored.
     /// </summary>
-    public static async Task<IReadOnlyList<TagCandidate>> LookupAsync(MusicBrainzClient mb, IReadOnlyList<LocalTrack> tracks, int read = 5, CancellationToken ct = default)
+    public static async Task<IReadOnlyList<TagCandidate>> LookupAsync(MusicBrainzClient mb, IReadOnlyList<LocalTrack> tracks, int read = 5,
+        CancellationToken ct = default, FingerprintSource? fingerprints = null, List<string>? problems = null)
     {
         var (album, artist) = Query(tracks);
-        if (album is null) throw new MusicBrainzException(L.T("The files have no album title to search with: an acoustic fingerprint is needed."));
-        var found = await mb.SearchAsync(album, artist, 15, ct);
-        // the search's own score first, then the ones with the right number of tracks
-        var pick = found.OrderByDescending(r => r.TrackCount == tracks.Count).ThenByDescending(r => r.SearchScore).Take(read).ToList();
         var scored = new List<TagCandidate>();
-        foreach (var r in pick) scored.Add(Score(tracks, await mb.ReleaseAsync(r.Id, ct) with { SearchScore = r.SearchScore }));
+        if (album is not null)
+        {
+            var found = await mb.SearchAsync(album, artist, 15, ct);
+            // the right number of tracks first, then the search's own score
+            var pick = found.OrderByDescending(r => r.TrackCount == tracks.Count).ThenByDescending(r => r.SearchScore).Take(read).ToList();
+            foreach (var r in pick) scored.Add(Score(tracks, await mb.ReleaseAsync(r.Id, ct) with { SearchScore = r.SearchScore }));
+        }
+        // no tags to search with, or nothing sure: what the music sounds like (AcoustID), when it is set up
+        if (fingerprints is not null && !scored.Any(c => c.Certain))
+        {
+            IReadOnlyList<string> ids = [];
+            try { ids = await ReleasesByFingerprintAsync(mb, tracks, fingerprints, ct); }
+            catch (AcoustIdException ex) when (album is not null || problems is not null) { problems?.Add(ex.Message); }
+            foreach (var id in ids.Where(id => scored.All(c => c.Release.Id != id)).Take(read))
+            {
+                var c = Score(tracks, await mb.ReleaseAsync(id, ct));
+                scored.Add(c with { Notes = [.. c.Notes, L.T("found by its sound")] });
+            }
+        }
+        else if (album is null) throw new MusicBrainzException(L.T("The files have no album title to search with: an acoustic fingerprint is needed."));
         return scored.OrderByDescending(c => c.Score).ToList();
+    }
+
+    /// <summary>
+    /// Releases the album's sound points to: a few tracks fingerprinted, their recordings asked to AcoustID, the
+    /// releases those recordings are on counted (the release most tracks share first).
+    /// </summary>
+    private static async Task<IReadOnlyList<string>> ReleasesByFingerprintAsync(MusicBrainzClient mb, IReadOnlyList<LocalTrack> tracks, FingerprintSource f, CancellationToken ct)
+    {
+        var sample = tracks.Count <= 3 ? tracks : [tracks[0], tracks[tracks.Count / 2], tracks[^1]];
+        var votes = new Dictionary<string, int>();
+        foreach (var t in sample)
+        {
+            if (await Fingerprint.ComputeAsync(t.Path, f.Fpcalc, f.Ffmpeg, t.Seconds, ct) is not { } fp) continue;
+            var best = (await f.AcoustId.LookupAsync(fp.Fingerprint, fp.Duration, ct)).Where(m => m.Score >= 0.8).Take(2);
+            foreach (var m in best)
+                foreach (var r in await mb.ReleasesOfRecordingAsync(m.RecordingId, ct))
+                    votes[r.Id] = votes.GetValueOrDefault(r.Id) + (r.TrackCount == tracks.Count ? 2 : 1);
+        }
+        return votes.OrderByDescending(v => v.Value).Select(v => v.Key).ToList();
     }
 
     /// <summary>How well the files fit the release (0–1), the file → track pairs and what did not fit.</summary>

@@ -351,6 +351,13 @@
         <label class="toggle" id="tg-cover-field"><input type="checkbox" id="tg-cover" checked><span class="switch"></span><span data-i18n>Add the cover from MusicBrainz where there is none (cover.jpg and in the files)</span></label>
         <div class="sb-list"><table class="tg-table"><thead><tr><th data-i18n>File</th><th data-i18n>Now</th><th data-i18n>Becomes</th><th></th></tr></thead><tbody id="tg-rows"></tbody></table></div>
       </div>
+      <details id="tg-aid-box"><summary data-i18n>Acoustic fingerprints (AcoustID)</summary>
+        <p class="muted small" data-i18n>When the tags say nothing useful, KnA can recognise the music by its sound with AcoustID (free for non-commercial use). From 2027 AcoustID asks each person to link their own free account once.</p>
+        <div id="tg-aid-status" class="muted small"></div>
+        <div class="row" id="tg-aid-key-row" hidden><input id="tg-aid-key" class="mono grow" autocomplete="off" data-i18n-ph="AcoustID application key (optional)"><button class="btn sm" type="button" id="tg-aid-key-save" data-i18n>Save</button></div>
+        <div class="row"><button class="btn sm" type="button" id="tg-aid-link" data-i18n>Link my AcoustID account</button><button class="btn ghost sm" type="button" id="tg-aid-unlink" hidden data-i18n>Unlink</button></div>
+        <div id="tg-aid-code" class="small"></div>
+      </details>
       <details id="tg-undo-box"><summary data-i18n>Undo a previous write</summary><div id="tg-undo" class="acc-list"></div></details>
     </div>
     <footer class="dialog-foot">

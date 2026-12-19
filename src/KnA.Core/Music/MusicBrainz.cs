@@ -113,6 +113,13 @@ public sealed class MusicBrainzClient(HttpClient http, string? baseUrl = null)
         return r.TryGetProperty("releases", out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().Select(Release).ToList() : [];
     }
 
+    /// <summary>The releases a recording is on (browse <c>release?recording=</c>), for a fingerprint's recording.</summary>
+    public async Task<IReadOnlyList<MbRelease>> ReleasesOfRecordingAsync(string recordingId, CancellationToken ct = default)
+    {
+        var r = await GetAsync($"release?recording={Uri.EscapeDataString(recordingId)}&limit=50", ct);
+        return r.TryGetProperty("releases", out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().Select(Release).ToList() : [];
+    }
+
     /// <summary>A release with its media and tracks (<c>inc=recordings+artist-credits+release-groups+labels</c>).</summary>
     public async Task<MbRelease> ReleaseAsync(string id, CancellationToken ct = default) =>
         Release(await GetAsync($"release/{Uri.EscapeDataString(id)}?inc=recordings+artist-credits+release-groups+labels", ct));

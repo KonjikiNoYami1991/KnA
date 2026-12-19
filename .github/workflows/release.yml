@@ -198,9 +198,14 @@ jobs:
         run: echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
       - name: Publish
         shell: bash
+        env:
+          # the AcoustID application key KnA is registered with (acoustid.org/new-application); empty: fingerprints need
+          # a key in Settings or $ACOUSTID_CLIENT_KEY
+          ACOUSTID_CLIENT_KEY: ${{ secrets.ACOUSTID_CLIENT_KEY }}
         run: |
           # One executable (the .NET runtime and every assembly inside) plus the few native libraries Avalonia/Skia load.
           sf="-p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none"
+          if [ -n "$ACOUSTID_CLIENT_KEY" ]; then sf="$sf -p:AcoustIdClientKey=$ACOUSTID_CLIENT_KEY"; else echo "::warning::No ACOUSTID_CLIENT_KEY secret: acoustic fingerprints need a key in Settings"; fi
           dotnet publish src/KnA.App -c Release -r ${{ matrix.rid }} --self-contained $sf -p:Version=$VERSION -o out/desktop
           if [ "${{ matrix.server }}" = true ]; then
             dotnet publish src/KnA.Server -c Release -r ${{ matrix.rid }} --self-contained $sf -p:Version=$VERSION -o out/server
@@ -291,6 +296,23 @@ jobs:
           printf '%s\n' "FFmpeg $asset - https://github.com/BtbN/FFmpeg-Builds (build scripts) and https://ffmpeg.org (source code)." \
             "GPL licensed: see LICENSE.txt. KnA runs it as a separate program." > "$b/tools/ffmpeg/SOURCE.txt"
           fi
+
+          # fpcalc (Chromaprint 1.6.2, MIT: acoustid.org/chromaprint) for the Autotagger's acoustic fingerprints.
+          # Windows on Arm runs the x64 build (no native one is published).
+          case "${{ matrix.rid }}" in
+            win-*) fp=windows-x86_64.zip ;; linux-x64) fp=linux-x86_64.tar.gz ;; linux-arm64) fp=linux-arm64.tar.gz ;;
+            osx-arm64) fp=macos-arm64.tar.gz ;; osx-x64) fp=macos-x86_64.tar.gz ;;
+          esac
+          gh release download v1.6.2 -R acoustid/chromaprint -p "chromaprint-fpcalc-1.6.2-$fp" -D fpdl
+          mkdir -p fpx "$b/tools/fpcalc"
+          case "$fp" in
+            *.zip) if command -v unzip >/dev/null; then unzip -q "fpdl/chromaprint-fpcalc-1.6.2-$fp" -d fpx; else 7z x -ofpx "fpdl/chromaprint-fpcalc-1.6.2-$fp" >/dev/null; fi ;;
+            *) tar -xzf "fpdl/chromaprint-fpcalc-1.6.2-$fp" -C fpx ;;
+          esac
+          f=$(find fpx -type f \( -name fpcalc -o -name fpcalc.exe \) | head -1)
+          [ -n "$f" ] || { echo "::error::fpcalc not found in chromaprint-fpcalc-1.6.2-$fp"; exit 1; }
+          cp "$f" "$b/tools/fpcalc/" && chmod 755 "$b/tools/fpcalc/"fpcalc*
+          printf '%s\n' "fpcalc 1.6.2 from https://github.com/acoustid/chromaprint (MIT). KnA runs it as a separate program." > "$b/tools/fpcalc/SOURCE.txt"
 
           # Everything else is installed by KnA's own component manager (same folders and checks as in the app).
           models="model:realesr-animevideov3,model:RealESRGAN_x4plus_anime_6B,model:realesr-general-x4v3,model:RealESRGAN_x4plus,model:RealESRGAN_x2plus"

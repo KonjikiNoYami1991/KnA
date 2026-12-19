@@ -1,6 +1,6 @@
 // Fix the tags (Autotagger, point 7): an album folder looked up on MusicBrainz, the releases that fit side by side with
 // the files' tags, the chosen one written (with the user's changes) and undoable. Same features as the desktop's TaggerWindow.
-import { $, esc, t, api, post, toast, guard } from "./core.js";
+import { $, esc, t, api, post, toast, guard, state } from "./core.js";
 import { openExplorer } from "./explorer.js";
 
 let found = null, chosen = null;
@@ -16,7 +16,7 @@ export async function openTagger(folder) {
   $("#tg-note").textContent = "";
   $("#tg-write").disabled = true;
   $("#dlg-tagger").showModal();
-  await loadUndo();
+  await Promise.all([loadUndo(), loadAcoustId()]);
   if (!folder) await pick();
 }
 
@@ -106,4 +106,41 @@ $("#tg-undo").onclick = guard(async e => {
   const r = await post(`api/tagger/undo/${encodeURIComponent(row.dataset.id)}`, {});
   renderUndo(r.list);
   toast(r.problems.length ? "⚠ " + r.problems.join("; ") : t("Tags put back"), r.problems.length ? "err" : "ok");
+});
+
+// ---------------------------------------------------------------- AcoustID: application key (admins) and the person's link
+let polling = null;
+async function loadAcoustId() {
+  let a;
+  try { a = await api("GET", "api/tagger/acoustid"); } catch { return; }
+  const admin = !state.user || state.user.isAdmin;
+  $("#tg-aid-key-row").hidden = !admin;
+  $("#tg-aid-status").textContent = [
+    a.appKey ? t("Application key: set") : t("Application key: missing"),
+    a.linked ? t("Your account: linked") : t("Your account: not linked"),
+    a.fingerprinter === "fpcalc" ? "fpcalc ✓" : a.fingerprinter === "ffmpeg" ? t("Fingerprints with FFmpeg (when it has Chromaprint)") : t("No fingerprinter found"),
+  ].join(" · ");
+  $("#tg-aid-link").hidden = a.linked || !a.appKey;
+  $("#tg-aid-unlink").hidden = !a.linked;
+}
+$("#tg-aid-key-save").onclick = guard(async () => {
+  await api("PUT", "api/tagger/acoustid", { clientKey: $("#tg-aid-key").value });
+  $("#tg-aid-key").value = "";
+  toast(t("Saved"), "ok");
+  await loadAcoustId();
+});
+$("#tg-aid-unlink").onclick = guard(async () => { await api("DELETE", "api/tagger/acoustid/link"); await loadAcoustId(); });
+$("#tg-aid-link").onclick = guard(async () => {
+  const l = await post("api/tagger/acoustid/link", {});
+  $("#tg-aid-code").innerHTML = `${esc(t("Open the link and approve the code:"))} <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.url)}</a> · <b class="mono">${esc(l.code)}</b>`;
+  clearInterval(polling);
+  const until = l.expires ? Date.parse(l.expires) : Date.now() + 15 * 60000;
+  polling = setInterval(async () => {
+    if (Date.now() > until || !$("#dlg-tagger").open) { clearInterval(polling); return; }
+    let r; try { r = await api("GET", "api/tagger/acoustid/link"); } catch { return; }
+    if (r.state === "pending") return;
+    clearInterval(polling);
+    $("#tg-aid-code").textContent = r.state === "approved" ? "✓ " + t("AcoustID account linked.") : "✕ " + t("The link was not approved ({0}).", r.state);
+    await loadAcoustId();
+  }, 4000);
 });

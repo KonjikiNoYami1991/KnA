@@ -164,10 +164,11 @@ public class MusicUiTests
     {
         var root = Directory.CreateTempSubdirectory("kna-tagger-ui-").FullName;
         new TagUndoStore(root).Add("Miles Davis - Kind of Blue", [new TagUndoFile(Path.Combine(root, "01.flac"), new() { ["TITLE"] = ["so what"] })]);
-        var w = new TaggerWindow(root);
+        using var queue = new QueueService(new SettingsStore(root), restoreQueue: false);
+        var w = new TaggerWindow(queue);
         w.Show();
         await Pump(300);
-        w.GetVisualDescendants().OfType<Expander>().Single().IsExpanded = true;
+        foreach (var x in w.GetVisualDescendants().OfType<Expander>()) x.IsExpanded = true;
         await Pump(300);
         var texts = w.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
         Assert.Contains("Miles Davis - Kind of Blue", texts);

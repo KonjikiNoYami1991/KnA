@@ -4,6 +4,8 @@ using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using KnA.Core.Localization;
 using KnA.Core.Music;
+using KnA.Core.Queue;
+using KnA.Core.Remote;
 
 namespace KnA.App.Views;
 
@@ -29,9 +31,18 @@ public sealed class TaggerWindow : Window
     private TagCandidate? _chosen;
     private readonly Dictionary<string, TextBox> _titles = [];
 
-    public TaggerWindow(string dataDirectory, string? folder = null)
+    private const string UserKeyName = "acoustid-user";
+    private static readonly HttpClient AcoustIdHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private readonly QueueService _queue;
+    private readonly ISecretStore _secrets = SecretStores.ForThisSystem();
+    private readonly TextBlock _aidStatus = Ui.Muted(""), _aidCode = Ui.Muted("");
+    private readonly TextBox _aidKey = Ui.Text("", _ => { }, L.T("AcoustID application key (optional)"), mono: true);
+    private Button? _link, _unlink;
+
+    public TaggerWindow(QueueService queue, string? folder = null)
     {
-        _undo = new TagUndoStore(dataDirectory);
+        _queue = queue;
+        _undo = new TagUndoStore(queue.Store.DataDirectory);
         Title = L.T("Fix the tags");
         Width = 860; Height = 700; MinWidth = 560; MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -51,6 +62,30 @@ public sealed class TaggerWindow : Window
         _review.Children.Add(_cover);
         _review.Children.Add(_rows);
         _undoBox = new Expander { Header = L.T("Undo a previous write"), Content = _undoList, HorizontalAlignment = HorizontalAlignment.Stretch };
+        _link = Ui.Button(L.T("Link my AcoustID account"), LinkAsync);
+        _unlink = Ui.Button(L.T("Unlink"), () => { SetUserKey(null); ShowAcoustId(); });
+        var aid = new Expander
+        {
+            Header = L.T("Acoustic fingerprints (AcoustID)"), HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = new StackPanel
+            {
+                Spacing = 8,
+                Children =
+                {
+                    Ui.Muted(L.T("When the tags say nothing useful, KnA can recognise the music by its sound with AcoustID (free for non-commercial use). From 2027 AcoustID asks each person to link their own free account once.")),
+                    _aidStatus,
+                    Ui.Row(8, _aidKey, Ui.Button(L.T("Save"), () =>
+                    {
+                        _queue.Settings.AcoustIdClientKey = string.IsNullOrWhiteSpace(_aidKey.Text) ? null : _aidKey.Text.Trim();
+                        _queue.SaveSettings();
+                        _aidKey.Text = "";
+                        ShowAcoustId();
+                    })),
+                    Ui.Row(8, _link, _unlink), _aidCode,
+                },
+            },
+        };
+        _aidKey.Width = 320;
 
         var body = new StackPanel
         {
@@ -58,7 +93,7 @@ public sealed class TaggerWindow : Window
             Children =
             {
                 Ui.Muted(L.T("KnA looks the album up on MusicBrainz by its tags and the tracks' lengths, then shows the releases that fit, the best first. Pick one, change what you like, then write: what the files had before is kept, so it can be undone.")),
-                folderRow, _status, _candidates, _review, _undoBox,
+                folderRow, _status, _candidates, _review, aid, _undoBox,
             },
         };
         var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
@@ -71,6 +106,7 @@ public sealed class TaggerWindow : Window
         root.Children.Add(new ScrollViewer { Content = body });
         Content = root;
         RenderUndo();
+        ShowAcoustId();
         Opened += async (_, _) => { if (_folder.Text is { Length: > 0 }) await LookupAsync(); };
     }
 
@@ -93,7 +129,7 @@ public sealed class TaggerWindow : Window
         var problems = new List<string>();
         var tracks = await Task.Run(() => AutoTagger.Read(AutoTagger.FilesOf(folder), problems));
         if (tracks.Count == 0) { _status.Text = "✕ " + L.T("No music files found"); return; }
-        try { _found = await AutoTagger.LookupAsync(Mb, tracks); }
+        try { _found = await AutoTagger.LookupAsync(Mb, tracks, fingerprints: Fingerprints(), problems: problems); }
         catch (MusicBrainzException ex) { _status.Text = "✕ " + ex.Message; return; }
         var (album, artist) = AutoTagger.Query(tracks);
         _status.Text = L.T("{0} files · searched for {1}", tracks.Count, string.Join(" · ", new[] { album, artist }.OfType<string>()))
@@ -120,6 +156,64 @@ public sealed class TaggerWindow : Window
             _candidates.Children.Add(radio);
         }
         ((RadioButton)_candidates.Children[0]).IsChecked = true;
+    }
+
+    // ------------------------------------------------------------------ AcoustID
+
+    private string? UserKey()
+    {
+        if (_secrets.Unavailable is not null) return null;
+        try { return _secrets.Read(UserKeyName); }
+        catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException or RemoteException) { return null; }
+    }
+
+    private void SetUserKey(string? key)
+    {
+        if (_secrets.Unavailable is not null) return;
+        try { if (key is null) _secrets.Delete(UserKeyName); else _secrets.Write(UserKeyName, key); }
+        catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException or RemoteException) { _aidCode.Text = "⚠ " + ex.Message; }
+    }
+
+    private string? Fpcalc() => KnA.Core.Tools.FfmpegLocator.LocateFpcalc(_queue.Store.DataDirectory);
+
+    private FingerprintSource? Fingerprints() =>
+        AcoustIdClient.ClientKey(_queue.Settings.AcoustIdClientKey) is { } client && (Fpcalc() is not null || _queue.Tools is not null)
+            ? new(new AcoustIdClient(AcoustIdHttp, client, UserKey()), Fpcalc(), _queue.Tools?.Ffmpeg) : null;
+
+    private void ShowAcoustId()
+    {
+        var app = AcoustIdClient.ClientKey(_queue.Settings.AcoustIdClientKey) is not null;
+        var linked = UserKey() is { Length: > 0 };
+        _aidStatus.Text = string.Join(" · ",
+            app ? L.T("Application key: set") : L.T("Application key: missing"),
+            linked ? L.T("Your account: linked") : L.T("Your account: not linked"),
+            Fpcalc() is not null ? "fpcalc ✓" : _queue.Tools is not null ? L.T("Fingerprints with FFmpeg (when it has Chromaprint)") : L.T("No fingerprinter found"));
+        if (_link is not null) _link.IsVisible = app && !linked;
+        if (_unlink is not null) _unlink.IsVisible = linked;
+    }
+
+    private async Task LinkAsync()
+    {
+        if (AcoustIdClient.ClientKey(_queue.Settings.AcoustIdClientKey) is not { } client) return;
+        var aid = new AcoustIdClient(AcoustIdHttp, client);
+        try
+        {
+            var link = await aid.RequestLinkAsync("KnA " + Environment.MachineName);
+            _aidCode.Text = L.T("Open the link and approve the code:") + $" {link.Url} · {link.Code}";
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link.Url) { UseShellExecute = true }); } catch (Exception) { }
+            var until = link.Expires ?? DateTimeOffset.Now.AddMinutes(15);
+            while (DateTimeOffset.Now < until && IsVisible)
+            {
+                await Task.Delay(4000);
+                var state = await aid.LinkStatusAsync(link.UserKey);
+                if (state == "pending") continue;
+                if (state == "approved") SetUserKey(link.UserKey);
+                _aidCode.Text = state == "approved" ? "✓ " + L.T("AcoustID account linked.") : "✕ " + L.T("The link was not approved ({0}).", state);
+                break;
+            }
+        }
+        catch (AcoustIdException ex) { _aidCode.Text = "✕ " + ex.Message; }
+        ShowAcoustId();
     }
 
     private void Choose(TagCandidate c)
