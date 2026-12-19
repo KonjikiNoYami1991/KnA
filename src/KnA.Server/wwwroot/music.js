@@ -25,9 +25,9 @@ export async function musicDestinations() {
   catalog ??= await api("GET", "api/quick");
   return catalog.music ?? [];
 }
-const KEEP = ["outputFolder", "overwrite", "parallel", "autoTag"];
+const KEEP = ["outputFolder", "overwrite", "parallel", "autoTag", "foobar2000Dsp"];
 /** A destination's settings, keeping where the files go and how (as MusicDestination.Apply). */
-export const applyDestination = (d, s) => ({ ...d.settings, outputFolder: s.outputFolder ?? null, overwrite: !!s.overwrite, parallel: s.parallel ?? 0, autoTag: !!s.autoTag });
+export const applyDestination = (d, s) => ({ ...d.settings, outputFolder: s.outputFolder ?? null, overwrite: !!s.overwrite, parallel: s.parallel ?? 0, autoTag: !!s.autoTag, foobar2000Dsp: s.foobar2000Dsp ?? null });
 /** The destination the settings are exactly, or null. */
 export const matchDestination = (dests, s) =>
   dests.find(d => Object.keys(d.settings).every(k => KEEP.includes(k) || (d.settings[k] ?? null) === (s[k] ?? null))) ?? null;
@@ -81,6 +81,8 @@ function fill(s) {
   $("#mu-out").value = s.outputFolder ?? "";
   $("#mu-verify").checked = s.verify !== false;
   $("#mu-autotag").checked = !!s.autoTag;
+  $("#mu-fb2k-dsp").value = s.foobar2000Dsp ?? "";
+  loadFoobarDsp(s);
   $("#mu-overwrite").checked = !!s.overwrite;
   fillDestination(s);
   showFields();
@@ -114,6 +116,7 @@ function read() {
     replayGain: $("#mu-gain").value, normalize: $("#mu-norm").value, targetLufs: +$("#mu-lufs").value,
     nameTemplate: $("#mu-template").value.trim() || null, outputFolder: $("#mu-out").value.trim() || null,
     verify: $("#mu-verify").checked, parallel: 0, overwrite: $("#mu-overwrite").checked, autoTag: $("#mu-autotag").checked,
+    foobar2000Dsp: $("#mu-fb2k-dsp").value.trim() || null,
   };
 }
 
@@ -221,4 +224,12 @@ export function musicJobHtml(j, statusText, statusClass) {
     ${j.message ? `<div class="msg ${j.status === "Error" || j.status === "Stopped" ? "err" : j.status === "Warning" ? "warn" : ""}">${esc(j.message)}</div>` : ""}
     ${j.issues?.length ? `<div class="msg warn">${j.issues.map(i => esc(i.message)).join("<br>")}</div>` : ""}
     <details class="tracks" ${state.openTracks?.has(j.id) ? "open" : ""}><summary>${esc(t("Tracks"))} (${m.finished}/${m.tracks.length})</summary><ol>${rows}</ol></details>`;
+}
+
+// foobar2000's DSP (slice 7.F3b): shown when foo_kna answers on the server's machine, or when a job already asks for it
+async function loadFoobarDsp(s) {
+  let d = null;
+  try { d = await api("GET", "api/foobar2000/dsp"); } catch { /* older server or no foobar2000 */ }
+  $("#mu-fb2k-field").hidden = !(d?.available || s.foobar2000Dsp);
+  $("#mu-fb2k-presets").innerHTML = ["playback", ...(d?.presets ?? [])].map(p => `<option value="${esc(p)}">`).join("");
 }

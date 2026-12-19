@@ -287,6 +287,9 @@
       <label class="toggle"><input type="checkbox" id="mu-verify"><span class="switch"></span><span data-i18n>Check lossless outputs sample by sample</span></label>
       <label class="toggle"><input type="checkbox" id="mu-overwrite"><span class="switch"></span><span data-i18n>Replace files that are already there</span></label>
       <label class="toggle"><input type="checkbox" id="mu-autotag"><span class="switch"></span><span data-i18n>Fix the tags from MusicBrainz when the match is sure</span></label>
+      <label class="field" id="mu-fb2k-field" hidden><span data-i18n>foobar2000 DSP on the way</span>
+        <input id="mu-fb2k-dsp" list="mu-fb2k-presets" data-i18n-ph="None"><datalist id="mu-fb2k-presets"></datalist>
+        <small class="muted" data-i18n>“playback” = the chain foobar2000 plays with; or the name of one of your DSP presets. Every track is then decoded by foobar2000.</small></label>
     </div>
     <footer class="dialog-foot">
       <span class="muted small" id="mu-target"></span>

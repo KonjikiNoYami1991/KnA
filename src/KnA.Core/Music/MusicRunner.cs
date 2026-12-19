@@ -80,7 +80,9 @@ public static class MusicRunner
                 job.StagePercent = Interlocked.Increment(ref probed) * 100.0 / Math.Max(1, paths.Count);
                 ctx.Changed(job);
             });
-            if (!unreadable.IsEmpty) await DecodeWithFoobar2000Async(job, unreadable, probes, workDir, ctx, ct);
+            if (s.Foobar2000Dsp is { Length: > 0 })   // the user's foobar2000 DSP on every track: all decoded there
+                foreach (var path in paths) unreadable.TryAdd(path, "");
+            if (!unreadable.IsEmpty) await DecodeWithFoobar2000Async(job, unreadable, probes, workDir, s.Foobar2000Dsp, ctx, ct);
             var misfit = await CheckCuesAsync(job, live, probes, ctx, ct);
             foreach (var t in live)
             {
@@ -232,12 +234,19 @@ public static class MusicRunner
     /// in the work folder; their tags come from foobar2000. Without it, the reason is said on the track.
     /// </summary>
     private static async Task DecodeWithFoobar2000Async(QueueJob job, ConcurrentDictionary<string, string> unreadable, ConcurrentDictionary<string, MusicSource> probes,
-        string workDir, RunnerContext ctx, CancellationToken ct)
+        string workDir, string? dsp, RunnerContext ctx, CancellationToken ct)
     {
+        dsp = dsp is { Length: > 0 } ? dsp.Trim() : null;
         var (link, why) = await Foobar2000Link(ctx.Settings.Foobar2000Path, ct);
         if (link is null)
         {
             job.AppendLog("foobar2000: " + why);
+            if (dsp is not null)   // asked for: every track says why, none is converted without it
+            {
+                foreach (var path in unreadable.Keys) unreadable[path] = L.T("The foobar2000 DSP \"{0}\" was asked for, but foobar2000 cannot be used: {1}", dsp, why ?? "");
+                probes.Clear();
+                return;
+            }
             foreach (var path in unreadable.Keys.Where(p => Foobar2000Only.Contains(Path.GetExtension(p).ToLowerInvariant())))
                 unreadable[path] = L.T("FFmpeg cannot read this format; foobar2000 with KnA's foo_kna component can. {0}", why ?? "");
             return;
@@ -249,21 +258,25 @@ public static class MusicRunner
             var wav = Path.Combine(workDir, "fb2k-" + key + ".wav");
             try
             {
-                var info = await link.DecodeAsync(path, 0, wav, null, ct);
+                var info = await link.DecodeAsync(path, 0, wav, null, ct, dsp);
                 var probe = await MusicProbe.ProbeAsync(ctx.Tools.Ffprobe, wav, ct);
                 probes[path] = probe with
                 {
                     Tags = info.Tags, OwnTags = true,
                     Codec = info.Lossless ? probe.Codec : (info.Codec ?? "lossy").ToLowerInvariant(),
+                    // after a DSP: float samples, the source's depth still says what the output should keep
                     Bits = info.Bits > 0 && !info.Float ? info.Bits : probe.Bits,
+                    SampleFormat = info.Dsp is null ? probe.SampleFormat : "flt",
                 };
                 unreadable.TryRemove(path, out _);
                 job.AppendLog($"foobar2000 decoded {Path.GetFileName(path)}: {info.Codec ?? "?"}, {info.Rate} Hz, {info.Channels} ch"
-                              + (info.Bits > 0 ? $", {info.Bits} bit" : "") + (info.Lossless ? "" : " (lossy)"));
+                              + (info.Bits > 0 ? $", {info.Bits} bit" : "") + (info.Lossless ? "" : " (lossy)")
+                              + (info.Dsp is { } ran ? $", foobar2000 DSP \"{ran}\"" : ""));
             }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException or System.Text.Json.JsonException or TimeoutException)
             {
                 unreadable[path] = L.T("foobar2000 could not decode it either: {0}", FirstLine(ex.Message));
+                probes.TryRemove(path, out _);   // with a DSP asked for, FFmpeg's reading must not stand in silently
                 job.AppendLog($"foobar2000 {Path.GetFileName(path)}: {ex.Message}");
             }
         }

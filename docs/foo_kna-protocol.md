@@ -20,13 +20,19 @@ foobar2000 itself; the component is KnA's code and may be shipped by KnA. KnA's 
 {"op":"hello","v":1}
 ```
 
-Answer: `{"ok":true,"v":1,"component":"1.0.0","foobar2000":"2.26","arch":"x64"}`.
+Answer: `{"ok":true,"v":1,"component":"1.1.0","foobar2000":"foobar2000 v2.26.4","arch":"x64","dspPresets":["…"]}`.
+`dspPresets` (since 1.1): the names of the user's DSP presets (Preferences → Playback → DSP Manager), read on
+foobar2000's main thread through `dsp_config_manager_v2` (SDK: valid from the main thread only).
 
 ### decode
 
 ```json
-{"op":"decode","v":1,"path":"D:\\Music\\a.ofr","subsong":0}
+{"op":"decode","v":1,"path":"D:\\Music\\a.ofr","subsong":0,"dsp":"playback"}
 ```
+
+`dsp` (optional, since 1.1): `playback` runs the chain playback uses now (`get_core_settings`), any other value the
+DSP preset with that name (unknown name = an error); the chain runs through `dsp_manager`, flushed at the end
+(`END_OF_TRACK | FLUSH`). The header then carries `"dsp":"<name>"` and describes the DSP's output format.
 
 1. A header line. Success:
 

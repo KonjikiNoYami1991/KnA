@@ -111,6 +111,12 @@ public sealed record MusicSettings
     /// <summary>The converted album's tags fixed from MusicBrainz when the match is sure (otherwise said, nothing written).</summary>
     public bool AutoTag { get; init; }
 
+    /// <summary>
+    /// The user's foobar2000 DSP on the way (slice 7.F3b): "playback" (the chain playback uses) or a DSP preset's name;
+    /// empty = none. When set, every track is decoded by foobar2000 through foo_kna.
+    /// </summary>
+    public string? Foobar2000Dsp { get; init; }
+
     /// <summary>A short description for the queue, e.g. "FLAC 8", "Opus 160k", "MP3 V0".</summary>
     [JsonIgnore]
     public string Label => Format switch

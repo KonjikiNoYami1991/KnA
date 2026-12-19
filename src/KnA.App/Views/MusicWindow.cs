@@ -146,6 +146,22 @@ public sealed class MusicWindow : Window
         body.Children.Add(_verify);
         body.Children.Add(overwrite);
         body.Children.Add(autoTag);
+        // foobar2000's DSP (slice 7.F3b): shown when foo_kna answers, or when these settings already ask for it
+        var dspBox = Ui.Text(_s.Foobar2000Dsp, v => _s = _s with { Foobar2000Dsp = string.IsNullOrWhiteSpace(v) ? null : v.Trim() }, L.T("None"));
+        var dspHint = Ui.Muted(L.T("“playback” = the chain foobar2000 plays with; or the name of one of your DSP presets. Every track is then decoded by foobar2000."));
+        var dspField = Ui.Field("foobar2000 DSP on the way", new StackPanel { Spacing = 4, Children = { dspBox, dspHint } });
+        dspField.IsVisible = _s.Foobar2000Dsp is { Length: > 0 };
+        body.Children.Add(dspField);
+        _ = Task.Run(async () =>
+        {
+            var hello = await new Foobar2000Companion(AppEnv.Get("FOOBAR2000_PIPE")).HelloAsync(TimeSpan.FromMilliseconds(400), CancellationToken.None);
+            if (hello is null) return;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                dspField.IsVisible = true;
+                dspHint.Text += " " + L.T("Presets: {0}", hello.DspPresets.Count > 0 ? string.Join(", ", hello.DspPresets) : L.T("none"));
+            });
+        });
 
         var target = Ui.Muted(_targets.Count > 0 ? L.T("{0} album(s) selected", _targets.Count) : L.T("for new music"));
         target.VerticalAlignment = VerticalAlignment.Center;
