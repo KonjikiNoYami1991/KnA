@@ -225,4 +225,17 @@ public class SubsonicBrowseTests
         Assert.Equal("Car / night", Assert.Single(await SubsonicImport.JobsAsync(c, "/data/subsonic", Account, "playlist", ["pl-1"], new MusicSettings())).Subsonic!.Playlist);
         await Assert.ThrowsAsync<ArgumentException>(() => SubsonicImport.JobsAsync(c, "/data/subsonic", Account, "video", ["x"], new MusicSettings()));
     }
+
+    [Theory]
+    [InlineData("music.example.com", "music.example.com", true)]
+    [InlineData("https://music.example.com/rest", "music.example.com:443", true)]
+    [InlineData("music.example.com", "music.example.com:4533", false)]
+    [InlineData("192.168.1.20:4533", "192.168.1.20:4533", true)]
+    [InlineData("192.168.1.20:4533", "192.168.1.21", false)]
+    [InlineData("nas.home.lan:4533", "*.home.lan", true)]
+    [InlineData("evilhome.lan", "*.home.lan", false)]
+    [InlineData("169.254.169.254", "", false)]
+    [InlineData("localhost:8585", "https://localhost:8585/", true)]
+    public void Users_reach_only_the_servers_an_administrator_allowed(string url, string rule, bool allowed) =>
+        Assert.Equal(allowed, SubsonicAccess.Allowed(url, [rule]));
 }

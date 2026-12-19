@@ -499,6 +499,9 @@
           </div>
           <div id="sub-result" class="muted small"></div>
         </div>
+        <label class="field" id="sub-allowed-field" hidden><span data-i18n>Subsonic servers users may use</span>
+          <textarea id="sub-allowed" class="mono" rows="3" placeholder="music.example.com&#10;192.168.1.20:4533&#10;*.example.com"></textarea>
+          <small class="muted" data-i18n>One per line. The KnA server reads a user's own library only from these servers (none = users' libraries are not read), so nobody can make it contact other addresses. Your own libraries are not limited.</small></label>
         </div>
       </section>
       <section data-pane="accounts" hidden>
