@@ -102,6 +102,7 @@ public sealed class MusicWindow : Window
         });
         _verify = Ui.Check(L.T("Check lossless outputs sample by sample"), _s.Verify, v => _s = _s with { Verify = v });
         var overwrite = Ui.Check(L.T("Replace files that are already there"), _s.Overwrite, v => _s = _s with { Overwrite = v });
+        var autoTag = Ui.Check(L.T("Fix the tags from MusicBrainz when the match is sure"), _s.AutoTag, v => _s = _s with { AutoTag = v });
 
         var body = new StackPanel { Spacing = 12 };
         body.Children.Add(Ui.Muted(L.T("Drop an album, a folder or a whole discography: each album becomes one job, its tracks converted side by side. Tags and covers are carried over; KnA resamples, adds dither or mixes down only when the format needs it.")));
@@ -144,6 +145,7 @@ public sealed class MusicWindow : Window
         body.Children.Add(Ui.Field("Output folder", outRow));
         body.Children.Add(_verify);
         body.Children.Add(overwrite);
+        body.Children.Add(autoTag);
 
         var target = Ui.Muted(_targets.Count > 0 ? L.T("{0} album(s) selected", _targets.Count) : L.T("for new music"));
         target.VerticalAlignment = VerticalAlignment.Center;

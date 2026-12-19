@@ -2,6 +2,8 @@ using System.Net;
 using System.Web;
 using KnA.Core.Music;
 using KnA.Core.Processing;
+using KnA.Core.Queue;
+using KnA.Core.Settings;
 using KnA.Core.Tools;
 using Xunit;
 
@@ -301,5 +303,49 @@ public class AutoTaggerTests
             foreach (var f in files) Assert.Null(TagFields.Read(f, [TagFields.Picture])[TagFields.Picture]);
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task A_music_job_fixes_the_tags_when_the_match_is_sure_and_says_so_otherwise()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-autotag-").FullName;
+        var (mb, spacing) = (MusicRunner.Mb, MusicBrainzClient.Spacing);
+        try
+        {
+            MusicBrainzClient.Spacing = TimeSpan.Zero;
+            if (FfmpegLocator.Locate(null, dir) is not { } tools) return;
+            var root = Directory.CreateDirectory(Path.Combine(dir, "Kind Of Blue")).FullName;
+            var titles = new[] { "so what", "Freddie Freeloader", "Blue In Green" };
+            var files = new List<string>();
+            for (int i = 0; i < 3; i++)
+            {
+                var f = Path.Combine(root, $"0{i + 1} {titles[i]}.flac");
+                Assert.Equal(0, (await ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=2", "-c:a", "flac",
+                    "-metadata", $"title={titles[i]}", "-metadata", "album=Kind Of Blue", "-metadata", "artist=Miles Davis", "-metadata", $"track={i + 1}", f])).ExitCode);
+                files.Add(f);
+            }
+            MusicRunner.Mb = new MusicBrainzClient(new HttpClient(new MusicBrainz()));
+            var store = new SettingsStore(Path.Combine(dir, "data"));
+            var s = new MusicSettings { Format = MusicFormat.Opus, OutputFolder = Path.Combine(dir, "out"), AutoTag = true };
+            var job = new QueueJob { SourcePath = root, Music = MusicLibrary.Create(root, files, s) };
+            await JobRunner.RunAsync(job, new RunnerContext(tools, new AppSettings(), store, new ProcessGroup(), _ => { }), CancellationToken.None);
+            Assert.True(job.Status == JobStatus.Done, job.Log);
+            var outputs = job.Music!.Tracks.Select(t => t.Output!).ToList();
+            Assert.Equal("So What", TagFields.Read(outputs[0], ["TITLE"])["TITLE"]?[0]);
+            Assert.Equal(ReleaseId, TagFields.Read(outputs[2], ["MUSICBRAINZ_ALBUMID"])["MUSICBRAINZ_ALBUMID"]?[0]);
+            Assert.Single(new TagUndoStore(store.DataDirectory).List());
+
+            // two files only: no sure match, nothing written, said
+            var two = new QueueJob { SourcePath = root, Music = MusicLibrary.Create(root, files.Take(2).ToList(), s with { OutputFolder = Path.Combine(dir, "out2") }) };
+            await JobRunner.RunAsync(two, new RunnerContext(tools, new AppSettings(), store, new ProcessGroup(), _ => { }), CancellationToken.None);
+            Assert.Equal(JobStatus.Warning, two.Status);
+            Assert.Contains(two.Issues!, i => i.Message.Contains("MusicBrainz"));
+            Assert.Equal("so what", TagFields.Read(two.Music!.Tracks[0].Output!, ["TITLE"])["TITLE"]?[0]);
+        }
+        finally
+        {
+            (MusicRunner.Mb, MusicBrainzClient.Spacing) = (mb, spacing);
+            Directory.Delete(dir, true);
+        }
     }
 }

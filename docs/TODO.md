@@ -39,7 +39,7 @@ Point 7 — audio converter (details in point 7 below):
   source free; **from 1 January 2027 every lookup needs the person's own user key** — got with AcoustID's link flow
   (`user/request_link`, a code the person approves at acoustid.org/link, `user/link_status`), kept in the keychain /
   server secrets. Then the automatic mode above the threshold.
-- [ ] **7.A3 Autotagger: in jobs, rules and Subsonic libraries** — a step of the conversion, "Fix the tags" in quick
+- [x] **7.A3 Autotagger: in jobs, rules and Subsonic libraries** — a step of the conversion, "Fix the tags" in quick
   mode, rules on libraries (needs 7.S3).
 - [ ] **7.F0 foobar2000: study only** — what it exposes (command line, converter, SDK component), 64-bit v2 components,
   Mac version, licences; write the design into point 7 and split 7.F1+ here. No code.
@@ -404,6 +404,15 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Autotagger, slice 7.A3 (point 7): `MusicSettings.AutoTag` ("Fix the tags from MusicBrainz when the match is sure",
+  music panel on desktop and web; kept by quick destinations like the output folder): after the conversion, before a
+  Subsonic write-back, the album's outputs are looked up (tags, then AcoustID with the job owner's link when set up);
+  only a **certain** match is written (with the cover where there is none, undo in the owner's list), otherwise the
+  job ends with a warning and the log names the best candidate. MusicBrainz offline never fails the job.
+  `SubsonicRule.AutoTag` turns it on for a rule's jobs, so new albums of a library are converted and tagged (and
+  written back tagged). `QueueService.Fingerprints` (server: the owner's AcoustID key; desktop: the keychain's).
+  **Not done**: tagging a Subsonic library in place without converting (write access + rescan: a later slice if
+  wanted); a whole-library dry run (the review window works one album at a time).
 - Autotagger, slice 7.A2b (point 7): `fpcalc` 1.6.2 (Chromaprint, MIT; acoustid.org/chromaprint) bundled in every
   package (`tools/fpcalc`, Windows on Arm with the x64 build; `$KNA_FPCALC`), else FFmpeg's `chromaprint` muxer
   (base64, algorithm 1 as fpcalc; the packaged FFmpeg may lack it). `AcoustIdClient` (POST form, 3 requests/s gate,

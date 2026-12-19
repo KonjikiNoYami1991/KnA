@@ -25,9 +25,9 @@ export async function musicDestinations() {
   catalog ??= await api("GET", "api/quick");
   return catalog.music ?? [];
 }
-const KEEP = ["outputFolder", "overwrite", "parallel"];
+const KEEP = ["outputFolder", "overwrite", "parallel", "autoTag"];
 /** A destination's settings, keeping where the files go and how (as MusicDestination.Apply). */
-export const applyDestination = (d, s) => ({ ...d.settings, outputFolder: s.outputFolder ?? null, overwrite: !!s.overwrite, parallel: s.parallel ?? 0 });
+export const applyDestination = (d, s) => ({ ...d.settings, outputFolder: s.outputFolder ?? null, overwrite: !!s.overwrite, parallel: s.parallel ?? 0, autoTag: !!s.autoTag });
 /** The destination the settings are exactly, or null. */
 export const matchDestination = (dests, s) =>
   dests.find(d => Object.keys(d.settings).every(k => KEEP.includes(k) || (d.settings[k] ?? null) === (s[k] ?? null))) ?? null;
@@ -80,6 +80,7 @@ function fill(s) {
   $("#mu-template").value = s.nameTemplate ?? "";
   $("#mu-out").value = s.outputFolder ?? "";
   $("#mu-verify").checked = s.verify !== false;
+  $("#mu-autotag").checked = !!s.autoTag;
   $("#mu-overwrite").checked = !!s.overwrite;
   fillDestination(s);
   showFields();
@@ -112,7 +113,7 @@ function read() {
     coverMaxSize: +$("#mu-coversize").value,
     replayGain: $("#mu-gain").value, normalize: $("#mu-norm").value, targetLufs: +$("#mu-lufs").value,
     nameTemplate: $("#mu-template").value.trim() || null, outputFolder: $("#mu-out").value.trim() || null,
-    verify: $("#mu-verify").checked, parallel: 0, overwrite: $("#mu-overwrite").checked,
+    verify: $("#mu-verify").checked, parallel: 0, overwrite: $("#mu-overwrite").checked, autoTag: $("#mu-autotag").checked,
   };
 }
 

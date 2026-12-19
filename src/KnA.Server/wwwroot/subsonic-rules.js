@@ -75,6 +75,7 @@ async function edit(r) {
   fillDelivery();
   $("#sr-interval").value = Math.max(15, editing.intervalMinutes || 60);
   $("#sr-existing").checked = !!editing.includeExisting;
+  $("#sr-autotag").checked = !!editing.autoTag;
   $("#sr-enabled").checked = !!editing.enabled;
   $("#sr-result").textContent = "";
   $("#sr-edit").hidden = false;
@@ -87,7 +88,7 @@ function fromForm() {
     formats: [...new Set($("#sr-formats").value.split(/[,;\s]+/).map(f => f.replace(/^\./, "").toLowerCase()).filter(Boolean))],
     minBitDepth: +$("#sr-bits").value, minSampleRate: +$("#sr-rate").value, genre: text($("#sr-genre").value), artist: text($("#sr-artist").value),
     playlistId: $("#sr-playlist").value || null, destinationId: $("#sr-dest").value || null, delivery: $("#sr-delivery").value || "Download",
-    intervalMinutes: Math.max(15, +$("#sr-interval").value || 60), includeExisting: $("#sr-existing").checked, enabled: $("#sr-enabled").checked };
+    intervalMinutes: Math.max(15, +$("#sr-interval").value || 60), includeExisting: $("#sr-existing").checked, autoTag: $("#sr-autotag").checked, enabled: $("#sr-enabled").checked };
 }
 
 $("#sr-add").onclick = guard(() => edit(null));

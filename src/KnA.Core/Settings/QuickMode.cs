@@ -68,7 +68,7 @@ public sealed record MusicDestination
 
     /// <summary>The destination's settings, keeping where the files go and how (output folder, overwrite, parallel tracks).</summary>
     public KnA.Core.Music.MusicSettings Apply(KnA.Core.Music.MusicSettings current) =>
-        Settings with { OutputFolder = current.OutputFolder, Overwrite = current.Overwrite, Parallel = current.Parallel };
+        Settings with { OutputFolder = current.OutputFolder, Overwrite = current.Overwrite, Parallel = current.Parallel, AutoTag = current.AutoTag };
 }
 
 /// <summary>A group of destinations in the pickers (Messages, Social networks…).</summary>

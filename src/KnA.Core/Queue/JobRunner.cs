@@ -15,7 +15,8 @@ public sealed record RunnerContext(
     ProcessGroup Processes,
     Action<QueueJob> Changed,
     Func<QueueJob, string, Music.SubsonicClient?>? Subsonic = null,
-    Func<QueueJob, string, Music.ISubsonicFolder?>? SubsonicFolder = null);
+    Func<QueueJob, string, Music.ISubsonicFolder?>? SubsonicFolder = null,
+    Func<QueueJob, Music.FingerprintSource?>? Fingerprints = null);
 
 /// <summary>Runs a single job end to end: probe → validate → prepare → encode → verify → log → clean up.</summary>
 public static class JobRunner
