@@ -41,8 +41,16 @@ Point 7 — audio converter (details in point 7 below):
   server secrets. Then the automatic mode above the threshold.
 - [x] **7.A3 Autotagger: in jobs, rules and Subsonic libraries** — a step of the conversion, "Fix the tags" in quick
   mode, rules on libraries (needs 7.S3).
-- [ ] **7.F0 foobar2000: study only** — what it exposes (command line, converter, SDK component), 64-bit v2 components,
-  Mac version, licences; write the design into point 7 and split 7.F1+ here. No code.
+- [x] **7.F0 foobar2000: study only** — design written in point 7 (licence, command line, SDK, 64-bit, Mac).
+- [ ] **7.F1 foobar2000: find the user's install** — detection (Windows paths / registry / portable, macOS app), version
+  and x86/x64, list of installed components; Settings → foobar2000 on desktop and web; said plainly when missing.
+- [ ] **7.F2 foo_kna component: decode to KnA** — C++ component (SDK 2026-12-03), local pipe protocol, PCM out with
+  format info; built in CI for x64 / x86 (Windows); KnA installs it into the user's profile on request; FFmpeg stays
+  the default, foobar2000 used for formats FFmpeg lacks (TAK, OptimFROG, tracker / game) or when asked.
+- [ ] **7.F3 foo_kna: DSP presets and "Send to KnA"** — a named DSP chain of the user on the way (resamplers,
+  dither); context menu "Send to KnA" (files, playlists, album + CUE) with a preset or a quick destination.
+- [ ] **7.F4 foo_kna: tags and macOS** — read / write through foobar2000's tag engine (optional), the macOS build
+  (Xcode SDK) if foobar2000 for Mac loads it.
 
 Point 8 — *arr integration: its open questions go to the user first; then it is split here the same way.
 
@@ -318,6 +326,34 @@ Lidarr (point 8). Desktop and web, quick mode and Pro.
     KnA's request); 64-bit foobar2000 v2 and which components exist for it; foobar2000 for Mac (fewer components);
     Linux only through Wine (said, not assumed). Where foobar2000 is not available, every feature still works with
     KnA's own engine.
+  - **Design (slice 7.F0, study of 2026-12-19; no code)**. What was checked, and where:
+    - *Licence* (foobar2000.org/license): "Only unmodified installers can be redistributed; redistribution of
+      foobar2000 binaries in any other form is not permitted". So KnA **never ships foobar2000 nor its components**:
+      it finds the user's own (Windows: `%ProgramFiles%\foobar2000`, portable folders the user points to, the
+      registry's install path; macOS: `/Applications/foobar2000.app`) and says plainly when it is missing.
+    - *Command line* (hydrogenaudio wiki, "foobar2000: Commandline Guide", switches since v1.1): `/add`, `/immediate`,
+      `/play`…, `/show`, `/hide`, `/exit`, `/command:<menu command>`, `/context_command:<context command> <files>`;
+      `/runcmd…` comes from the Run Commands component (foo_runcmd), `/tag:` from Masstagger. **Nothing documented
+      starts the Converter with a preset and an output folder and waits for it**, and the core has no "decode to
+      stdout". `/context_command:"Convert/<preset>"` opens the converter's own dialog / works with its last settings
+      (not checked: to try on a real install) — not good enough for an autoencoder (no progress, no result, no error).
+    - *SDK* (foobar2000.org/SDK): latest 2026-12-03, project files for Visual Studio 2022/2026 and Xcode 13–27 (C++).
+      Its licence (`sdk-license.txt`, as found in component repositories; the 2026 copy itself not checked): BSD-style,
+      redistribution of source and binaries allowed, components must stay within documented APIs. A KnA component is
+      therefore possible and may be shipped **by KnA** (it is ours, not foobar2000's).
+    - *64-bit*: foobar2000 v2 has x64 builds that load only x64 components; many old components are 32-bit only (the
+      SACD decoder `foo_input_sacd` has x64 builds; per component to check when used). *Mac*: foobar2000 for Mac runs
+      components built with the Xcode SDK, far fewer exist. *Linux*: only through Wine (not assumed to work).
+    - **Plan**: a small companion component **`foo_kna`** (C++, foobar2000 SDK; x64 and x86 builds, macOS later) that
+      KnA installs into the user's foobar2000 profile on request and talks to over a local pipe: (1) *decode* any file
+      foobar2000 can play, through the user's input components, to PCM (with ReplayGain / DSP chain optional) streamed
+      to KnA, which encodes it as usual — so TAK, OptimFROG, SACD ISO through `foo_input_sacd`, tracker / game formats
+      become sources; (2) *DSP*: run a named DSP preset of the user's (resamplers like SoX / PPHS, dithering) on the
+      way; (3) *tags*: read / write through foobar2000's tag engine (optional; KnA's TagLibSharp stays the default);
+      (4) "Send to KnA" context menu: files, playlists, album + CUE, with a preset or quick destination. KnA's own
+      engine remains the default; foobar2000 is used only when the user turns it on or when a file is something only
+      foobar2000 can read (said in the job log). Packages: the component's `.fb2k-component` ships inside KnA's
+      packages (Windows; macOS when built), foobar2000 itself never does.
 - **Checks to do when implementing**: FFmpeg's support for each codec in the packaged builds (WavPack/ALAC encoders,
   APE/TAK/DSD decoders), qaac / fdkaac for AAC, a CUE parser tested on a corpus of real broken sheets, gapless and
   sample-exact cuts verified by decoding and comparing samples. The SACD reader in every package (Windows x64 / ARM64,
@@ -404,6 +440,8 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- foobar2000 study, slice 7.F0 (point 7, no code): licence, command line and SDK checked on the official pages; the
+  design (a `foo_kna` companion component, KnA's own engine as the fallback) is in point 7 and split into 7.F1–7.F4.
 - Autotagger, slice 7.A3 (point 7): `MusicSettings.AutoTag` ("Fix the tags from MusicBrainz when the match is sure",
   music panel on desktop and web; kept by quick destinations like the output folder): after the conversion, before a
   Subsonic write-back, the album's outputs are looked up (tags, then AcoustID with the job owner's link when set up);
