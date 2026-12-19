@@ -134,6 +134,43 @@ public sealed class UserDataTests : IDisposable
         Assert.Null(data.SettingsOf(Bob).Subsonic);
     }
 
+    [Fact]
+    public void Saves_at_the_same_time_keep_each_others_changes()
+    {
+        var data = new UserDataStore(_dir, new PresetStore(_dir));
+        // Half the saves change the theme, half add a library: none may be lost.
+        Parallel.For(0, 40, i =>
+        {
+            if (i % 2 == 0) data.UpdateSettings(Alice, s => s with { Theme = "Dark" });
+            else data.UpdateSettings(Alice, s => s with { Subsonic = [.. s.Subsonic ?? [], Library($"http://lib{i}", "x")] });
+        });
+        var after = data.SettingsOf(Alice);
+        Assert.Equal("Dark", after.Theme);
+        Assert.Equal(20, after.Subsonic!.Count);
+    }
+
+    [Fact]
+    public void A_promoted_users_libraries_join_the_shared_list_once()
+    {
+        var data = new UserDataStore(_dir, new PresetStore(_dir));
+        var mine = Library("http://alice:4533/", "a-secret");
+        var already = Library("http://Shared:4533", "s") with { User = "me" };
+        data.SaveSettings(Alice, new UserSettings { Theme = "Dark", Subsonic = [mine, Library("http://shared:4533/", "dup")] });
+
+        var taken = data.TakeSubsonic(Alice);
+        Assert.Equal(2, taken.Count);
+        Assert.Null(data.SettingsOf(Alice).Subsonic);
+        Assert.Equal("Dark", data.SettingsOf(Alice).Theme);   // the rest of the settings stays
+        Assert.Empty(data.TakeSubsonic(Alice));
+        Assert.Empty(data.TakeSubsonic(Bob));
+
+        var shared = KnA.Core.Music.SubsonicAccounts.Adopt([already], taken);
+        Assert.Equal(2, shared.Count);   // the same server, user and sign-in is not added twice
+        Assert.Equal("s", shared[0].Secret);
+        Assert.Equal("a-secret", shared.Single(a => a.Url == mine.Url).Secret);
+        Assert.Single(KnA.Core.Music.SubsonicAccounts.Adopt(shared.Take(1).ToList(), [shared[0]]));   // same id
+    }
+
     // ------------------------------------------------------------------ jobs
 
     private string Video(string name)

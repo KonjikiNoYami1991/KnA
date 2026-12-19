@@ -143,7 +143,7 @@ public static class Auth
     }
 
     public static void MapAuth(this WebApplication app, AccountStore accounts, LoginThrottle throttle, Func<AppUser, FileBrowser> browserFor, Action<Guid>? deleted = null,
-        ProxySso? sso = null)
+        ProxySso? sso = null, Action<Guid, AccountRole, AccountRole>? roleChanged = null)
     {
         object Describe(AppUser u, FileBrowser browser) => new
         {
@@ -226,7 +226,9 @@ public static class Auth
         app.MapPut("/api/accounts/{id:guid}", (Guid id, AccountUpdateRequest req, HttpContext ctx) =>
         {
             if (req.Password is { Length: > 0 } pw) accounts.SetPassword(id, pw, id == ctx.CurrentUser().Id ? ctx.Request.Cookies[CookieName] : null);
+            var before = accounts.Find(id)?.Role;
             var a = accounts.Update(id, req.Name, req.Role, req.Disabled, req.Permissions);
+            if (before is { } b && b != a.Role) roleChanged?.Invoke(id, b, a.Role);
             return Results.Ok(accounts.View(a));
         }).AdminOnly();
         app.MapPost("/api/accounts/{id:guid}/signout", (Guid id) => { accounts.EndSessions(id); return Results.Ok(); }).AdminOnly();
