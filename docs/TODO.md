@@ -31,8 +31,14 @@ Point 7 — audio converter (details in point 7 below):
   names them; undo (previous tags kept); written on a copy then swapped in.
 - [x] **7.A1b Autotagger: review list on desktop and web** — pick an album, candidates side by side with the current
   tags, pick the release, edit fields, write; undo button; "Fix the tags" in quick mode.
-- [ ] **7.A2 Autotagger: fingerprints and covers** — Chromaprint (`fpcalc` bundled, or FFmpeg's muxer) + AcoustID;
-  Cover Art Archive; automatic mode above the threshold.
+- [x] **7.A2a Autotagger: covers** — Cover Art Archive's front image for the chosen release: `cover.jpg` and embedded
+  pictures added where there are none (never replaced), undoable.
+- [ ] **7.A2b Autotagger: acoustic fingerprints** — Chromaprint (`fpcalc` bundled in every package, or FFmpeg's
+  `chromaprint` muxer) + AcoustID lookup. Checked 2026-12-19 (acoustid.org/webservice): an application key registered
+  by whoever ships KnA (acoustid.org/new-application; asked to the user), at most 3 requests/s, non-commercial / open
+  source free; **from 1 January 2027 every lookup needs the person's own user key** — got with AcoustID's link flow
+  (`user/request_link`, a code the person approves at acoustid.org/link, `user/link_status`), kept in the keychain /
+  server secrets. Then the automatic mode above the threshold.
 - [ ] **7.A3 Autotagger: in jobs, rules and Subsonic libraries** — a step of the conversion, "Fix the tags" in quick
   mode, rules on libraries (needs 7.S3).
 - [ ] **7.F0 foobar2000: study only** — what it exposes (command line, converter, SDK component), 64-bit v2 components,
@@ -398,6 +404,13 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Autotagger, slice 7.A2a (point 7): Cover Art Archive checked (musicbrainz.org/doc/Cover_Art_Archive/API,
+  2026-12-19): `/release/{mbid}/front-1200` (307 to archive.org, 404 when none), `/front` the original, no key.
+  `MbRelease.HasFront` from the lookup's `cover-art-archive.front`; `CoverArtClient`. On "Write the tags" (option on by
+  default, shown when the release has a front image): `cover.jpg` (or `.png`) in the album folder (above the disc
+  folders) when no cover / folder / front image is there, and the front picture embedded in each file that has none
+  (FLAC through its picture blocks) — never replaced. Undo removes the added pictures and deletes the cover file.
+  `KNA_COVERART_URL` for a mirror. A cover that cannot be fetched is said and the tags are written anyway.
 - Autotagger, slice 7.A1b (point 7): "Fix the tags…" in the music panel (web dialog `#dlg-tagger`, `tagger.js`;
   desktop `TaggerWindow`): an album folder (and its disc folders) looked up, the candidates with score, ✓ when certain,
   date / country / formats / label and what did not fit, a link to the release; the chosen one side by side with the

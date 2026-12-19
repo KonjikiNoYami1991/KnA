@@ -26,6 +26,8 @@ public sealed record MbRelease(string Id, string Title, string Artist, IReadOnly
     public string? Label { get; init; }
     public string? CatalogNumber { get; init; }
     public string? Disambiguation { get; init; }
+    /// <summary>The Cover Art Archive has a front image for it ("cover-art-archive": {"front": true}).</summary>
+    public bool HasFront { get; init; }
     /// <summary>The search's own score (0–100); 0 for a release read by its id.</summary>
     public int SearchScore { get; init; }
     /// <summary>Tracks in all (from a search: the media's counts, before the tracks themselves are read).</summary>
@@ -173,6 +175,8 @@ public sealed class MusicBrainzClient(HttpClient http, string? baseUrl = null)
             Status = Str(r, "status"),
             Barcode = Str(r, "barcode"),
             Disambiguation = Str(r, "disambiguation"),
+            HasFront = r.TryGetProperty("cover-art-archive", out var caa) && caa.ValueKind == JsonValueKind.Object
+                && caa.TryGetProperty("front", out var front) && front.ValueKind == JsonValueKind.True,
             ReleaseGroupId = group.ValueKind == JsonValueKind.Object ? Str(group, "id") : null,
             PrimaryType = group.ValueKind == JsonValueKind.Object ? Str(group, "primary-type") : null,
             SecondaryTypes = group.ValueKind == JsonValueKind.Object ? Array(group, "secondary-types").Select(s => s.GetString() ?? "").Where(s => s.Length > 0).ToList() : [],
@@ -182,5 +186,36 @@ public sealed class MusicBrainzClient(HttpClient http, string? baseUrl = null)
             TrackCount = count,
             Media = media,
         };
+    }
+}
+
+/// <summary>
+/// The Cover Art Archive (coverartarchive.org, documented on musicbrainz.org/doc/Cover_Art_Archive/API, checked
+/// 2026-12-19): <c>/release/{mbid}/front-1200</c> redirects (307) to the front image at 1200 px, 404 when the release has
+/// none; <c>/front</c> is the original. No key; no rate limit stated, 503 answered when one is hit.
+/// </summary>
+public sealed class CoverArtClient(HttpClient http, string? baseUrl = null)
+{
+    private readonly string _base = (baseUrl ?? "https://coverartarchive.org/").TrimEnd('/') + "/";
+
+    /// <summary>The release's front image (1200 px, else the original), null when it has none.</summary>
+    public async Task<byte[]?> FrontAsync(string releaseId, CancellationToken ct = default)
+    {
+        foreach (var name in new[] { "front-1200", "front" })
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{_base}release/{Uri.EscapeDataString(releaseId)}/{name}");
+            req.Headers.UserAgent.ParseAdd(MusicBrainzClient.UserAgent);
+            try
+            {
+                using var res = await http.SendAsync(req, ct);
+                if (res.StatusCode == HttpStatusCode.NotFound) continue;
+                if (!res.IsSuccessStatusCode) throw new MusicBrainzException(L.T("The Cover Art Archive answered {0}.", (int)res.StatusCode + " " + res.ReasonPhrase));
+                var bytes = await res.Content.ReadAsByteArrayAsync(ct);
+                if (bytes.Length > 0 && (res.Content.Headers.ContentType?.MediaType?.StartsWith("image/", StringComparison.Ordinal) ?? true)) return bytes;
+            }
+            catch (HttpRequestException ex) { throw new MusicBrainzException(L.T("The Cover Art Archive cannot be reached: {0}", ex.Message)); }
+            catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new MusicBrainzException(L.T("The Cover Art Archive did not answer in time.")); }
+        }
+        return null;
     }
 }

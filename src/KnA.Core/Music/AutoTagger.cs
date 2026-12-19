@@ -16,7 +16,11 @@ public sealed record TagCandidate(MbRelease Release, double Score, IReadOnlyList
 }
 
 /// <summary>What the user changed in the review before writing (null: as MusicBrainz has it).</summary>
-public sealed record TagEdits(string? Album = null, string? AlbumArtist = null, string? Date = null, Dictionary<string, string>? Titles = null);
+public sealed record TagEdits(string? Album = null, string? AlbumArtist = null, string? Date = null, Dictionary<string, string>? Titles = null)
+{
+    /// <summary>Add the release's front cover where there is none (cover.jpg and the files' embedded picture).</summary>
+    public bool Cover { get; init; } = true;
+}
 
 /// <summary>A file and the release's track it becomes (null: no track for it).</summary>
 public sealed record TagPair(LocalTrack Local, MbTrack? Track, double? LengthDifference);
@@ -262,10 +266,31 @@ public static class AutoTagger
     /// Writes the plan, keeping what each file had in <paramref name="undo"/> (null: nothing kept). Each file is tagged on
     /// a copy next to it, read back, then swapped in: a crash never leaves half a file. Returns the problems (per file).
     /// </summary>
-    public static async Task<List<string>> WriteAsync(IReadOnlyList<(string Path, Dictionary<string, string[]> Tags)> plan, TagUndoStore? undo, string label, CancellationToken ct = default)
+    public static async Task<List<string>> WriteAsync(IReadOnlyList<(string Path, Dictionary<string, string[]> Tags)> plan, TagUndoStore? undo, string label,
+        CancellationToken ct = default, byte[]? cover = null)
     {
         var problems = new List<string>();
         var before = new List<TagUndoFile>();
+        var created = new List<string>();
+        string? coverFile = null;
+        if (cover is { Length: > 0 } && plan.Count > 0)
+        {
+            // the album's folder (above the disc folders): cover.jpg only where no cover image is there yet
+            var folders = plan.Select(p => System.IO.Path.GetDirectoryName(p.Path)!).Distinct().ToList();
+            var albumFolder = folders.Count == 1 ? folders[0] : CommonFolder(folders);
+            if (!HasCoverImage(albumFolder))
+            {
+                coverFile = System.IO.Path.Combine(albumFolder, "cover." + ImageExtension(cover));
+                try { await File.WriteAllBytesAsync(coverFile, cover, ct); created.Add(coverFile); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add(L.T("{0}: {1}", "cover", ex.Message)); coverFile = null; }
+            }
+            if (coverFile is null)
+            {
+                coverFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kna-cover-" + Guid.NewGuid().ToString("N") + "." + ImageExtension(cover));
+                await File.WriteAllBytesAsync(coverFile, cover, ct);
+            }
+            foreach (var (_, tags) in plan) tags[TagFields.Picture] = [coverFile];
+        }
         foreach (var (path, tags) in plan)
         {
             ct.ThrowIfCancellationRequested();
@@ -279,8 +304,26 @@ public static class AutoTagger
                 problems.Add(L.T("{0}: {1}", System.IO.Path.GetFileName(path), ex.Message));
             }
         }
-        if (before.Count > 0) undo?.Add(label, before);
+        if (coverFile is not null && !created.Contains(coverFile)) File.Delete(coverFile);
+        if (before.Count > 0 || created.Count > 0) undo?.Add(label, before, created);
         return problems;
+    }
+
+    /// <summary>A cover image already next to the album (cover / folder / front, any image type).</summary>
+    public static bool HasCoverImage(string folder) =>
+        Directory.Exists(folder) && Directory.EnumerateFiles(folder).Any(f =>
+            System.IO.Path.GetFileNameWithoutExtension(f).ToLowerInvariant() is "cover" or "folder" or "front"
+            && System.IO.Path.GetExtension(f).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp");
+
+    private static string ImageExtension(byte[] b) => b.Length > 4 && b[0] == 0x89 && b[1] == (byte)'P' ? "png" : "jpg";
+
+    private static string CommonFolder(IReadOnlyList<string> folders)
+    {
+        var common = folders[0];
+        while (folders.Any(f => !(f + System.IO.Path.DirectorySeparatorChar).StartsWith(common + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal))
+               && System.IO.Path.GetDirectoryName(common) is { } up)
+            common = up;
+        return common;
     }
 }
 
@@ -288,7 +331,11 @@ public static class AutoTagger
 public sealed record TagUndoFile(string Path, Dictionary<string, string[]?> Before);
 
 /// <summary>A write that can be undone.</summary>
-public sealed record TagUndoEntry(string Id, DateTimeOffset When, string Label, IReadOnlyList<TagUndoFile> Files);
+public sealed record TagUndoEntry(string Id, DateTimeOffset When, string Label, IReadOnlyList<TagUndoFile> Files)
+{
+    /// <summary>Files KnA made (cover.jpg), deleted by undo.</summary>
+    public IReadOnlyList<string> Created { get; init; } = [];
+}
 
 /// <summary>The tags written by the Autotagger, kept so a wrong match can be put back (the newest 100 writes).</summary>
 public sealed class TagUndoStore(string dataDirectory)
@@ -297,9 +344,12 @@ public sealed class TagUndoStore(string dataDirectory)
     private readonly object _lock = new();
     private string Folder => System.IO.Path.Combine(dataDirectory, "tag-undo");
 
-    public TagUndoEntry Add(string label, IReadOnlyList<TagUndoFile> files)
+    public TagUndoEntry Add(string label, IReadOnlyList<TagUndoFile> files, IReadOnlyList<string>? created = null)
     {
-        var e = new TagUndoEntry(DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture) + Guid.NewGuid().ToString("N")[..6], DateTimeOffset.Now, label, files);
+        var e = new TagUndoEntry(DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture) + Guid.NewGuid().ToString("N")[..6], DateTimeOffset.Now, label, files)
+        {
+            Created = created ?? [],
+        };
         lock (_lock)
         {
             Directory.CreateDirectory(Folder);
@@ -340,6 +390,9 @@ public sealed class TagUndoStore(string dataDirectory)
                 problems.Add(L.T("{0}: {1}", System.IO.Path.GetFileName(f.Path), ex.Message));
             }
         }
+        foreach (var c in e.Created)
+            try { if (File.Exists(c)) File.Delete(c); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add(L.T("{0}: {1}", System.IO.Path.GetFileName(c), ex.Message)); }
         if (problems.Count == 0) lock (_lock) File.Delete(System.IO.Path.Combine(Folder, id + ".json"));
         return problems;
     }

@@ -35,8 +35,15 @@ public static class TagFields
 
     private static readonly string[] Numbers = ["TRACKNUMBER", "TRACKTOTAL", "DISCNUMBER", "DISCTOTAL"];
 
+    /// <summary>
+    /// The embedded front picture: read as "(embedded)" when the file has one; set with an image file's path, added only
+    /// where the file has no picture (never replaced); null removes the pictures (undo of an added one).
+    /// </summary>
+    public const string Picture = "PICTURE";
+    private const string Embedded = "(embedded)";
+
     /// <summary>Every name this class knows.</summary>
-    public static IEnumerable<string> Keys => Text.Select(d => d.Key).Concat(Numbers).Append("MUSICBRAINZ_TRACKID");
+    public static IEnumerable<string> Keys => Text.Select(d => d.Key).Concat(Numbers).Append("MUSICBRAINZ_TRACKID").Append(Picture);
 
     /// <summary>The tag format the file should carry (created when missing).</summary>
     private static TagLib.TagTypes Preferred(string path) => Path.GetExtension(path).ToLowerInvariant() switch
@@ -55,7 +62,7 @@ public static class TagFields
     {
         using var file = TagLib.File.Create(path);
         var tag = file.GetTag(Preferred(path), false) ?? file.Tag;
-        return keys.Distinct().ToDictionary(k => k, k => Get(tag, k));
+        return keys.Distinct().ToDictionary(k => k, k => k == Picture ? (file.Tag.Pictures.Length > 0 ? [Embedded] : null) : Get(tag, k));
     }
 
     /// <summary>
@@ -71,7 +78,7 @@ public static class TagFields
         using (var original = TagLib.File.Create(path))
         {
             var main = original.GetTag(Preferred(path), false) ?? original.Tag;
-            before = values.Keys.ToDictionary(k => k, k => Get(main, k));
+            before = values.Keys.ToDictionary(k => k, k => k == Picture ? (original.Tag.Pictures.Length > 0 ? [Embedded] : null) : Get(main, k));
             length = original.Properties?.Duration.TotalSeconds ?? 0;
         }
         try
@@ -81,7 +88,14 @@ public static class TagFields
             {
                 file.GetTag(Preferred(path), true);
                 var tags = Kinds.Select(k => file.GetTag(k, false)).OfType<TagLib.Tag>().Distinct().ToList();
-                foreach (var (k, v) in values)
+                if (values.TryGetValue(Picture, out var pic))
+                {
+                    // FLAC keeps pictures in its own metadata blocks: the file's combined tag puts them in the right place
+                    if (pic is null) file.Tag.Pictures = [];
+                    else if (file.Tag.Pictures.Length == 0 && pic.FirstOrDefault() is { } image && File.Exists(image))
+                        file.Tag.Pictures = [new TagLib.Picture(image) { Type = TagLib.PictureType.FrontCover }];
+                }
+                foreach (var (k, v) in values.Where(kv => kv.Key != Picture))
                     foreach (var t in tags) Set(t, k, v is { Length: > 0 } && v.Any(x => x.Length > 0) ? v.Where(x => x.Length > 0).ToArray() : null);
                 file.Save();
             }

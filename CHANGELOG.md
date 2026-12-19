@@ -32,6 +32,8 @@
 - Pick one, see each file next to the track it becomes, change the album, album artist, date or any title, then write.
   Tags are written in every format the way MusicBrainz Picard writes them (FLAC / Ogg / Opus, MP3, M4A, WavPack / APE,
   WAV, AIFF, DSF), MusicBrainz ids included; each file is tagged on a copy that replaces it only when complete.
+- **Cover**: the release's front image from the Cover Art Archive is added where the album has none (`cover.jpg` and
+  inside the files), never replacing one that is there.
 - **Undo**: what the files had before is kept, and any write can be put back from the list below.
 - MusicBrainz's rules are followed by themselves: one request a second, a User-Agent that says who KnA is. No account
   or key needed.
@@ -598,6 +600,8 @@
   titolo, poi scrivi. I tag vengono scritti in ogni formato come li scrive MusicBrainz Picard (FLAC / Ogg / Opus, MP3,
   M4A, WavPack / APE, WAV, AIFF, DSF), ID MusicBrainz compresi; ogni file viene taggato su una copia che lo sostituisce
   solo a lavoro finito.
+- **Copertina**: l'immagine frontale dell'edizione dal Cover Art Archive viene aggiunta dove l'album non ne ha
+  (`cover.jpg` e dentro i file), senza mai sostituirne una presente.
 - **Annulla**: ciò che i file avevano prima viene conservato, e ogni scrittura si può ripristinare dalla lista sotto.
 - Le regole di MusicBrainz vengono rispettate da sole: una richiesta al secondo, uno User-Agent che dice chi è KnA.
   Nessun account né chiave.
