@@ -124,6 +124,9 @@ public sealed partial class MainViewModel : ObservableObject
         _onRemoved = id => Dispatcher.UIThread.Post(() => OnJobRemoved(id));
         _onQueue = () => Dispatcher.UIThread.Post(OnQueueChanged);
         Attach(queue);
+        // songs of a Subsonic library are downloaded when their job runs, with the password from the keychain
+        queue.SubsonicClients ??= (_, id) => queue.Settings.Subsonic.FirstOrDefault(a => a.Id == id) is { } a
+            ? KnA.App.Views.SubsonicKeychain.Client(a, download: true) : null;
         queue.QueueCompleted += action => Dispatcher.UIThread.Post(() =>
             PowerActions.Run(action, () => Dialogs?.CloseApp()));
         Jobs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));

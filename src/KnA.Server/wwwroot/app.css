@@ -643,3 +643,14 @@ body.quick .pro-only, body.quick .job [data-a="edit"], body.quick .job [data-a="
 .job .tracks li.warning .name { color: var(--warn); }
 .job .tracks li .note { grid-column: 1 / 4; font-size: 11.5px; color: var(--muted); }
 @media (max-width: 720px) { .job .tracks { grid-column: 1 / 3; } }
+
+/* Subsonic library browser */
+.sb-list { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+.sb-list .sb-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; }
+.sb-list .sb-row:hover { background: var(--surface-2); }
+.sb-list .sb-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-list h3 { font-size: 13px; margin: 12px 0 4px; color: var(--muted); }
+#dlg-subsonic .dialog-head h2 { white-space: nowrap; }
+#dlg-subsonic .dialog-head select { flex: 0 1 280px; }
+.sb-list a { color: var(--text); text-decoration: none; font-weight: 600; }
+.sb-list a:hover { text-decoration: underline; }

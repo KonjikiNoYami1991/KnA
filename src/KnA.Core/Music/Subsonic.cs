@@ -60,7 +60,7 @@ public sealed record SubsonicExtension(string Name, IReadOnlyList<int> Versions)
 /// with errors 42–44), 2026-12-09. With a password it signs in with token + salt; a server that refuses tokens (error
 /// 41, LDAP users; 42) or speaks an API older than 1.13.0 gets the password hex-encoded ("enc:"), by itself.
 /// </summary>
-public sealed class SubsonicClient
+public sealed partial class SubsonicClient
 {
     public const string ClientName = "KnA";
     /// <summary>The newest API version of the Subsonic page (1.16.1, Subsonic 6.1.4).</summary>

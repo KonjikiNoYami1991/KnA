@@ -13,7 +13,8 @@ public sealed record RunnerContext(
     AppSettings Settings,
     SettingsStore Store,
     ProcessGroup Processes,
-    Action<QueueJob> Changed);
+    Action<QueueJob> Changed,
+    Func<QueueJob, string, Music.SubsonicClient?>? Subsonic = null);
 
 /// <summary>Runs a single job end to end: probe → validate → prepare → encode → verify → log → clean up.</summary>
 public static class JobRunner

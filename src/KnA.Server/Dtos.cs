@@ -273,6 +273,8 @@ public sealed record DropRequest(List<string> Paths, Guid? TargetJob, JobSetting
 public sealed record AddMusicRequest(List<string> Paths, KnA.Core.Music.MusicSettings? Settings, bool ForClient = false);
 public sealed record UpdateMusicRequest(List<Guid> Ids, KnA.Core.Music.MusicSettings Settings);
 public sealed record SubsonicSaveRequest(List<KnA.Core.Music.SubsonicAccount> Accounts);
+/// <summary>Albums, playlists or songs of a Subsonic library to convert (<see cref="Kind"/>: album, playlist or song).</summary>
+public sealed record SubsonicConvertRequest(string Kind, List<string> Ids, KnA.Core.Music.MusicSettings? Settings = null);
 
 /// <summary>A music job as the queue shows it: its settings and each track's progress.</summary>
 public sealed record MusicDto(KnA.Core.Music.MusicSettings Settings, string Label, string Root, string? OutputRoot, IReadOnlyList<MusicTrackDto> Tracks, int Finished, int Failed,

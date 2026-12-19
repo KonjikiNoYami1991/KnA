@@ -675,6 +675,59 @@ app.MapPut("/api/subsonic", (SubsonicSaveRequest req, HttpContext ctx) =>
 app.MapPost("/api/subsonic/test", async (KnA.Core.Music.SubsonicAccount account, HttpContext ctx, CancellationToken ct) =>
     Results.Ok(await KnA.Core.Music.SubsonicCheck.TestAsync(subsonicHttp, account,
         KnA.Core.Music.SubsonicAccounts.SecretFor(SubsonicOf(ctx.CurrentUser()), account), ct))).AdminOnly();
+// Browsing and converting: the server contacts the library saved in the account. Whether a user's own address may be
+// contacted is decided here and only here (SubsonicDenied), so a rule (administrators only, allowed addresses) fits in one place.
+var subsonicDownloads = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+IResult? SubsonicDenied(HttpContext ctx, KnA.Core.Music.SubsonicAccount account) => null;
+KnA.Core.Music.SubsonicClient? SubsonicClientOf(IReadOnlyList<KnA.Core.Music.SubsonicAccount> list, string id, HttpClient http) =>
+    list.FirstOrDefault(a => a.Id == id) is { Secret: { Length: > 0 } secret } a ? new KnA.Core.Music.SubsonicClient(http, a.Url, a.Auth, a.User, secret) : null;
+// a job converts with its owner's library (the shared ones for administrators' jobs)
+queue.SubsonicClients = (job, id) => SubsonicClientOf(
+    job.Owner is { } o ? accounts.Find(o) is { } acc ? SubsonicOf(AppUser.From(acc)) : [] : queue.Settings.Subsonic, id, subsonicDownloads);
+app.MapGet("/api/subsonic/{account}/browse", async (string account, string view, string? id, string? q, HttpContext ctx, CancellationToken ct) =>
+{
+    var list = SubsonicOf(ctx.CurrentUser());
+    if (list.FirstOrDefault(a => a.Id == account) is not { } acc) return Results.NotFound();
+    if (SubsonicDenied(ctx, acc) is { } denied) return denied;
+    if (SubsonicClientOf(list, account, subsonicHttp) is not { } c)
+        return Results.Problem(L.T("No password is saved for this library: edit it and enter it again."), statusCode: 409);
+    try
+    {
+        return view switch
+        {
+            "artists" => Results.Ok(new { artists = await c.ArtistsAsync(ct) }),
+            "artist" when id is not null => await c.ArtistAsync(id, ct) is var (artist, albums) ? Results.Ok(new { title = artist.Name, albums }) : Results.NotFound(),
+            "album" when id is not null => await c.AlbumAsync(id, ct) is var (album, songs) ? Results.Ok(new { title = album.Name, album, songs }) : Results.NotFound(),
+            "search" => await c.SearchAsync(q ?? "", 50, ct) is var f ? Results.Ok(new { artists = f.Artists, albums = f.Albums, songs = f.Songs }) : Results.NotFound(),
+            "starred" => await c.StarredAsync(ct) is var s ? Results.Ok(new { artists = s.Artists, albums = s.Albums, songs = s.Songs }) : Results.NotFound(),
+            "playlists" => Results.Ok(new { playlists = await c.PlaylistsAsync(ct) }),
+            "playlist" when id is not null => await c.PlaylistAsync(id, ct) is var (pl, entries) ? Results.Ok(new { title = pl.Name, playlist = pl, songs = entries }) : Results.NotFound(),
+            _ => Results.BadRequest(),
+        };
+    }
+    catch (KnA.Core.Music.SubsonicException ex) { return Results.Problem(ex.Message, statusCode: 502); }
+});
+app.MapPost("/api/subsonic/{account}/convert", async (string account, SubsonicConvertRequest req, HttpContext ctx, CancellationToken ct) =>
+{
+    var user = ctx.CurrentUser();
+    var list = SubsonicOf(user);
+    if (list.FirstOrDefault(a => a.Id == account) is not { } acc) return Results.NotFound();
+    if (SubsonicDenied(ctx, acc) is { } denied) return denied;
+    if (SubsonicClientOf(list, account, subsonicHttp) is not { } c)
+        return Results.Problem(L.T("No password is saved for this library: edit it and enter it again."), statusCode: 409);
+    var settings = req.Settings ?? MusicFor(user);
+    if (settings.OutputFolder is { Length: > 0 } of && !B(ctx).IsWritable(of))
+        return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
+    var staging = KnA.Core.Music.SubsonicImport.StagingRoot(store.DataDirectory);
+    try
+    {
+        var jobs = await KnA.Core.Music.SubsonicImport.JobsAsync(c, staging, acc, req.Kind, req.Ids, settings, ct);
+        var added = queue.AddSubsonic(jobs, user.OwnerId);
+        return Results.Ok(new { added = added.Count, tracks = added.Sum(j => j.Music!.Tracks.Count), jobs = added.Select(j => j.Id) });
+    }
+    catch (KnA.Core.Music.SubsonicException ex) { return Results.Problem(ex.Message, statusCode: 502); }
+    catch (ArgumentException ex) { return Results.Problem(ex.Message, statusCode: 400); }
+});
 app.MapPost("/api/jobs/remove", (IdsRequest req, HttpContext ctx) => { queue.Remove(OwnIds(ctx, req.Ids)); return Results.Ok(); });
 app.MapPost("/api/jobs/clear", (ClearRequest req, HttpContext ctx) =>
 {
