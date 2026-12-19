@@ -190,4 +190,4 @@ jobs:
             Start-Sleep -Seconds 1
           }
           Get-CimInstance Win32_Process | Where-Object { $_.Name -like "*notepad*" -or $_.Name -like "foobar*" } | Format-Table Name, CommandLine
-          throw "\"Send to KnA\" did not start the program"
+          throw 'Send to KnA did not start the program'
