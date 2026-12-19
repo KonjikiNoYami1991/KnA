@@ -2870,6 +2870,8 @@ public static partial class L
         ["Tags not changed: no sure match on MusicBrainz (use Fix the tags to choose)"] = "Tag non modificati: nessuna corrispondenza sicura su MusicBrainz (usa Sistema i tag per scegliere)",
         ["Tags not changed: {0}"] = "Tag non modificati: {0}",
         ["Tags written with problems: {0}"] = "Tag scritti con problemi: {0}",
+        ["Free application key: register KnA at acoustid.org/new-application (any name and version) and paste the key here. It stays on this machine."] = "Chiave applicazione gratuita: registra KnA su acoustid.org/new-application (nome e versione a piacere) e incolla qui la chiave. Resta su questo computer.",
+        ["Fingerprints need an AcoustID application key: ask an administrator to add it."] = "Le impronte acustiche richiedono una chiave applicazione AcoustID: chiedi a un amministratore di aggiungerla.",
         ["hex-encoded password"] = "password codificata in esadecimale",
         ["no password saved"] = "nessuna password salvata",
         ["token + salt (the password is never sent)"] = "token + salt (la password non viene mai inviata)",

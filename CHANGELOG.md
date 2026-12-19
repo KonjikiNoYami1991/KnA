@@ -35,7 +35,8 @@
 - **Cover**: the release's front image from the Cover Art Archive is added where the album has none (`cover.jpg` and
   inside the files), never replacing one that is there.
 - **By its sound**: when the tags say nothing useful, KnA recognises the music with **AcoustID** fingerprints
-  (Chromaprint's `fpcalc` is in every package). AcoustID needs an application key and, from 2027, each person links
+  (Chromaprint's `fpcalc` is in every package). AcoustID needs a free application key, which each person (or the server's admin) registers at
+  acoustid.org/new-application and pastes in the window; from 2027 each person also links
   their own free account once from the same window.
 - **Undo**: what the files had before is kept, and any write can be put back from the list below.
 - **By itself**: "Fix the tags from MusicBrainz when the match is sure" in the music settings (and in a Subsonic rule)
@@ -608,7 +609,8 @@
 - **Copertina**: l'immagine frontale dell'edizione dal Cover Art Archive viene aggiunta dove l'album non ne ha
   (`cover.jpg` e dentro i file), senza mai sostituirne una presente.
 - **Dal suono**: quando i tag non dicono nulla di utile, KnA riconosce la musica con le impronte **AcoustID**
-  (`fpcalc` di Chromaprint è in ogni pacchetto). AcoustID richiede una chiave applicazione e, dal 2027, ogni persona
+  (`fpcalc` di Chromaprint è in ogni pacchetto). AcoustID richiede una chiave applicazione gratuita, che ognuno (o l'admin del server) registra su
+  acoustid.org/new-application e incolla nella finestra; dal 2027 ogni persona
   collega una volta il proprio account gratuito dalla stessa finestra.
 - **Annulla**: ciò che i file avevano prima viene conservato, e ogni scrittura si può ripristinare dalla lista sotto.
 - **Da solo**: "Sistema i tag da MusicBrainz quando la corrispondenza è sicura" nelle impostazioni musica (e in una

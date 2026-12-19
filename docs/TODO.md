@@ -461,8 +461,10 @@ should then know the new file.
   its sound"). Application key: `AppSettings.AcoustIdClientKey` (admins / desktop), else `$ACOUSTID_CLIENT_KEY`, else
   the release's (`-p:AcoustIdClientKey` from the `ACOUSTID_CLIENT_KEY` secret of release.yml, as AssemblyMetadata).
   User key: desktop keychain `acoustid-user`; server per account (`UserSettings` / `AppSettings.AcoustIdUserKey`,
-  never sent to the browser). UI in the "Fix the tags" window (desktop and web). **Waiting on the user**: registering
-  KnA at acoustid.org/new-application and the secret (or a key in Settings); not tried against the real AcoustID.
+  never sent to the browser). UI in the "Fix the tags" window (desktop and web). **Decided by the user** (2026-12-19):
+  each person (desktop) or each server's admin registers their own free key at acoustid.org/new-application and puts
+  it in the window; releases ship no key (the secret stays optional). The window says where to get it, and tells
+  non-admins to ask an admin. Not tried against the real AcoustID.
 - Autotagger, slice 7.A2a (point 7): Cover Art Archive checked (musicbrainz.org/doc/Cover_Art_Archive/API,
   2026-12-19): `/release/{mbid}/front-1200` (307 to archive.org, 404 when none), `/front` the original, no key.
   `MbRelease.HasFront` from the lookup's `cover-art-archive.front`; `CoverArtClient`. On "Write the tags" (option on by
