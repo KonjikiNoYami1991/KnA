@@ -32,6 +32,11 @@ public sealed record SubsonicAccount
     public SubsonicAuth Auth { get; init; } = SubsonicAuth.Password;
     /// <summary>The password or API key, only where there is no keychain (the KnA server's settings).</summary>
     public string? Secret { get; init; }
+    /// <summary>
+    /// The library's music folder as KnA sees it (a mounted share, a Docker volume…), to write results back next to the
+    /// originals; empty = results are only downloaded.
+    /// </summary>
+    public string? WriteFolder { get; init; }
 
     [JsonIgnore] public string Display => Name.Length > 0 ? Name : Url;
 
@@ -290,7 +295,7 @@ public static class SubsonicAccounts
 {
     /// <summary>The accounts as sent to a browser: without the password or key, with whether one is kept.</summary>
     public static IEnumerable<object> Public(IEnumerable<SubsonicAccount> accounts) =>
-        accounts.Select(a => new { a.Id, a.Name, a.Url, a.User, a.Auth, HasSecret = !string.IsNullOrEmpty(a.Secret) });
+        accounts.Select(a => new { a.Id, a.Name, a.Url, a.User, a.Auth, a.WriteFolder, HasSecret = !string.IsNullOrEmpty(a.Secret) });
 
     /// <summary>
     /// The list a browser saved, with the kept passwords: an empty one keeps the stored password of the same account
@@ -302,7 +307,7 @@ public static class SubsonicAccounts
             var old = stored.FirstOrDefault(o => o.Id == a.Id);
             var same = old is not null && old.Url == a.Url && old.User == a.User && old.Auth == a.Auth;
             var secret = a.Secret switch { null or "" => same ? old!.Secret : null, "-" => null, var s => s };
-            return a with { Name = a.Name.Trim(), Url = a.Url.Trim(), User = a.User.Trim(), Secret = secret };
+            return a with { Name = a.Name.Trim(), Url = a.Url.Trim(), User = a.User.Trim(), Secret = secret, WriteFolder = string.IsNullOrWhiteSpace(a.WriteFolder) ? null : a.WriteFolder.Trim() };
         }).GroupBy(a => a.Id).Select(g => g.First()).ToList();
 
     /// <summary>

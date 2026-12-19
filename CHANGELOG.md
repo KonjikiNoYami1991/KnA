@@ -25,6 +25,13 @@
   uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
   uploaded album once it is home.
 
+**Subsonic libraries, third part: results written back** (desktop and web)
+- A library can have its **music folder as KnA sees it** (a mounted share, a Docker volume, a local folder): KnA tests
+  that it can write there, and then results can go **into the output folder, next to the originals in the library, or
+  both**. The Subsonic API has no upload, so this is the only way.
+- KnA finds each original from the API's path (checked by size), writes under a temporary name and renames, never
+  replaces an original, waits while the server is scanning, then asks it to rescan.
+
 **Subsonic libraries, second part: browse and convert** (desktop and web)
 - Music → **From a Subsonic library…**: artists → albums → songs, **playlists**, **starred** items and **search**; tick
   albums, playlists or single songs and they are converted with the Music window's settings (format, destination,
@@ -556,6 +563,13 @@
 - **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
   altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
   server cancella l'album caricato quando è tornato a casa.
+
+**Librerie Subsonic, terza parte: risultati riscritti nella libreria** (desktop e web)
+- Una libreria può avere la sua **cartella della musica come la vede KnA** (una condivisione montata, un volume Docker,
+  una cartella locale): KnA prova che può scriverci, e poi i risultati possono andare **nella cartella di uscita,
+  accanto agli originali nella libreria, o in entrambe**. L'API Subsonic non ha l'upload, quindi è l'unico modo.
+- KnA trova ogni originale dal percorso dell'API (controllato dalla dimensione), scrive con un nome temporaneo e
+  rinomina, non sostituisce mai un originale, aspetta se il server sta scansionando, poi gli chiede di riscansionare.
 
 **Librerie Subsonic, seconda parte: sfoglia e converti** (desktop e web)
 - Musica → **Da una libreria Subsonic…**: artisti → album → brani, **playlist**, **preferiti** e **ricerca**; spunta

@@ -1,3 +1,4 @@
+using Avalonia.Platform.Storage;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using KnA.Core.Localization;
@@ -21,7 +22,7 @@ public sealed class SubsonicPage : StackPanel
     private readonly StackPanel _list = new() { Spacing = 8 };
     private readonly StackPanel _form = new() { Spacing = 10, IsVisible = false };
     private SubsonicAccount _editing = new();
-    private readonly TextBox _name, _url, _user, _secret;
+    private readonly TextBox _name, _url, _user, _secret, _folder;
     private readonly ComboBox _auth;
     private SubsonicAuth _authValue;
     private readonly Control _userField;
@@ -40,6 +41,23 @@ public sealed class SubsonicPage : StackPanel
             SubsonicAuth.Password, a => { _authValue = a; ShowAuth(); });
         _userField = Ui.Field("User name", _user);
         var secretField = new StackPanel { Spacing = 4, Children = { _secretLabel, _secret, _secretNote } };
+        _folder = Ui.Text("", _ => { }, L.T("Optional: the library's folder as KnA sees it (share, volume…)"), mono: true);
+        var pick = Ui.Button(L.T("Change…"), async () =>
+        {
+            var r = await _owner.StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = L.T("Music folder, to write results back") });
+            if (r.FirstOrDefault()?.TryGetLocalPath() is { } p) _folder.Text = p;
+        });
+        var writeTest = Ui.Button(L.T("Test writing"), () =>
+        {
+            var why = SubsonicWriteBack.Test((_folder.Text ?? "").Trim());
+            _result.Text = why is null ? "✓ " + L.T("KnA can write into this folder.") : "✕ " + why;
+        });
+        var folderRow = new DockPanel();
+        var folderButtons = Ui.Row(6, pick, writeTest);
+        folderButtons.Margin = new Avalonia.Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(folderButtons, Dock.Right);
+        folderRow.Children.Add(folderButtons);
+        folderRow.Children.Add(_folder);
 
         Children.Add(Ui.Muted(L.T("Music libraries of a Subsonic / OpenSubsonic server (Navidrome, gonic, Airsonic-Advanced, Ampache, LMS…): KnA reads them through the server's API.")
             + " " + (_secrets.Unavailable is { } why ? "⚠ " + why : L.T("The password is kept by {0}, never in a file of KnA.", _secrets.Name))));
@@ -49,6 +67,8 @@ public sealed class SubsonicPage : StackPanel
         _form.Children.Add(Ui.Columns(Ui.Field("Name", _name), Ui.Field("Address", _url)));
         _form.Children.Add(Ui.Field("Sign in with", _auth));
         _form.Children.Add(Ui.Columns(_userField, secretField));
+        _form.Children.Add(Ui.Field("Music folder, to write results back", folderRow,
+            L.T("The Subsonic API cannot upload files: to put results next to the originals KnA needs the library's folder (a mounted share, a Docker volume…). Empty = results are only downloaded.")));
         _form.Children.Add(buttons);
         _form.Children.Add(_result);
         Children.Add(Ui.Card(_form));
@@ -107,6 +127,7 @@ public sealed class SubsonicPage : StackPanel
         _name.Text = _editing.Name;
         _url.Text = _editing.Url;
         _user.Text = _editing.User;
+        _folder.Text = _editing.WriteFolder ?? "";
         _secret.Text = "";
         _authValue = _editing.Auth;
         _auth.SelectedIndex = _authValue == SubsonicAuth.ApiKey ? 1 : 0;
@@ -119,6 +140,7 @@ public sealed class SubsonicPage : StackPanel
     {
         Name = (_name.Text ?? "").Trim(), Url = (_url.Text ?? "").Trim(), Auth = _authValue,
         User = _authValue == SubsonicAuth.ApiKey ? "" : (_user.Text ?? "").Trim(), Secret = null,
+        WriteFolder = string.IsNullOrWhiteSpace(_folder.Text) ? null : _folder.Text.Trim(),
     };
 
     /// <summary>The typed password, else the saved one while address, user and kind of sign-in are the same.</summary>

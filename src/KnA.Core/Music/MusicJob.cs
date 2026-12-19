@@ -46,13 +46,30 @@ public sealed class MusicTrack
 public sealed record MusicSacdTrack(SacdArea Area, int Number, string? Problem = null);
 
 /// <summary>Song <paramref name="SongId"/> of the job's Subsonic library; <paramref name="Size"/>: of the original file (0 = unknown).</summary>
-public sealed record MusicRemoteTrack(string SongId, long Size);
+public sealed record MusicRemoteTrack(string SongId, long Size, string? Path = null);
+
+/// <summary>Where the results of a Subsonic job go.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SubsonicDelivery>))]
+public enum SubsonicDelivery
+{
+    /// <summary>Into the output folder (on the web: downloaded from the queue).</summary>
+    Download,
+    /// <summary>Into the library's folder, next to each original (the server then rescans).</summary>
+    WriteBack,
+    /// <summary>Both.</summary>
+    Both,
+}
 
 /// <summary>
 /// Where a music job's songs come from: a Subsonic library (<paramref name="AccountId"/>, shown as <paramref name="Library"/>).
 /// <paramref name="Playlist"/>: the playlist converted (its order kept, an .m3u8 written with the result).
 /// </summary>
-public sealed record MusicSubsonicSource(string AccountId, string Library, string? Playlist = null, string? CoverArt = null);
+public sealed record MusicSubsonicSource(string AccountId, string Library, string? Playlist = null, string? CoverArt = null)
+{
+    public SubsonicDelivery Delivery { get; init; } = SubsonicDelivery.Download;
+    /// <summary>The library's music folder as KnA sees it (from the account when the job was made), for writing back.</summary>
+    public string? WriteFolder { get; init; }
+}
 
 /// <summary>A music job: an album (or the files dropped together from one folder) converted track by track.</summary>
 public sealed class MusicJob
@@ -64,7 +81,7 @@ public sealed class MusicJob
     /// <summary>The folder the album was written to (set when the job runs).</summary>
     public string? OutputRoot { get; set; }
     /// <summary>Songs of a Subsonic library (downloaded into <see cref="Root"/>, a folder of KnA's own, when the job runs).</summary>
-    public MusicSubsonicSource? Subsonic { get; init; }
+    public MusicSubsonicSource? Subsonic { get; set; }
 
     [JsonIgnore] public int Finished => Tracks.Count(t => t.IsFinished);
     [JsonIgnore] public int Failed => Tracks.Count(t => t.Status == MusicTrackStatus.Error);

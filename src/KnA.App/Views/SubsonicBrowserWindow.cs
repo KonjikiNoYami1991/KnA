@@ -41,6 +41,8 @@ public sealed class SubsonicBrowserWindow : Window
     private readonly StackPanel _list = new() { Spacing = 2 };
     private readonly TextBlock _title = Ui.H2(""), _picked = Ui.Muted("");
     private readonly Button _back, _convert;
+    private readonly ComboBox _delivery;
+    private SubsonicDelivery _deliveryValue = SubsonicDelivery.Download;
     private readonly TextBox _query;
     private readonly List<(string View, string? Id, string Title)> _stack = [];
     private readonly Dictionary<string, (string Kind, string Id)> _chosen = [];
@@ -58,7 +60,16 @@ public sealed class SubsonicBrowserWindow : Window
         Width = 760; Height = 640; MinWidth = 520; MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
-        var library = Ui.Combo(_accounts.Select(a => (a, a.Display)), _account, a => { _account = a; _chosen.Clear(); Count(); _ = Tab(_stack.FirstOrDefault().View ?? "artists"); });
+        _delivery = Ui.Combo(new[]
+        {
+            (SubsonicDelivery.Download, L.T("Results: into the output folder")), (SubsonicDelivery.WriteBack, L.T("Results: next to the originals in the library")),
+            (SubsonicDelivery.Both, L.T("Results: both")),
+        }, SubsonicDelivery.Download, d => _deliveryValue = d);
+        var library = Ui.Combo(_accounts.Select(a => (a, a.Display)), _account, a =>
+        {
+            _account = a; _chosen.Clear(); Count(); ShowDelivery();
+            _ = Tab(_stack.FirstOrDefault().View ?? "artists");
+        });
         _query = Ui.Text("", _ => { }, L.T("Artist, album or song"));
         _query.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) _ = Search(); };
         _back = Ui.Button(L.T("Back"), async () =>
@@ -75,7 +86,8 @@ public sealed class SubsonicBrowserWindow : Window
 
         var top = new StackPanel { Spacing = 10, Children = { Ui.Field("Library", library), tabs, Ui.Row(8, _back, _title) } };
         var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-        var right = Ui.Row(8, Ui.Muted(L.T("Converted as set in the music panel.")), _convert);
+        var right = Ui.Row(8, _delivery, Ui.Muted(L.T("Converted as set in the music panel.")), _convert);
+        ShowDelivery();
         DockPanel.SetDock(right, Dock.Right);
         footer.Children.Add(right);
         footer.Children.Add(_picked);
@@ -88,6 +100,13 @@ public sealed class SubsonicBrowserWindow : Window
         Content = root;
         Count();
         Opened += async (_, _) => await Tab("artists");
+    }
+
+    /// <summary>Written back only for a library whose folder is set.</summary>
+    private void ShowDelivery()
+    {
+        _delivery.IsVisible = !string.IsNullOrWhiteSpace(_account.WriteFolder);
+        if (!_delivery.IsVisible) { _deliveryValue = SubsonicDelivery.Download; _delivery.SelectedIndex = 0; }
     }
 
     private Task Tab(string view)
@@ -204,10 +223,11 @@ public sealed class SubsonicBrowserWindow : Window
         _convert.IsEnabled = false;
         try
         {
+            if (SubsonicImport.DeliveryProblem(_account, _deliveryValue) is { } why) { _picked.Text = "✕ " + why; return; }
             var staging = SubsonicImport.StagingRoot(_vm.Queue.Store.DataDirectory);
             var jobs = new List<MusicJob>();
             foreach (var g in _chosen.Values.GroupBy(x => x.Kind))
-                jobs.AddRange(await SubsonicImport.JobsAsync(c, staging, _account, g.Key, g.Select(x => x.Id).ToList(), _settings));
+                jobs.AddRange(await SubsonicImport.JobsAsync(c, staging, _account, g.Key, g.Select(x => x.Id).ToList(), _settings, default, _deliveryValue));
             var added = _vm.Queue.AddSubsonic(jobs);
             Queued = added.Count > 0;
             if (Queued) { Close(); return; }

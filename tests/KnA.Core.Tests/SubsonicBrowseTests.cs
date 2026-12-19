@@ -40,6 +40,8 @@ public class SubsonicBrowseTests
                 "getAlbum" => Ok($$""" "album":{"id":"al-1","name":"Kind of Blue","artist":"Miles Davis","year":1959,"songCount":2,"coverArt":"al-1","song":[{{Song("s-2", 2)}},{{Song("s-1", 1)}}]} """),
                 "search3" => Ok($$""" "searchResult3":{"album":[{"id":"al-1","name":"Kind of Blue","songCount":2}],"song":[{{Song("s-1", 1)}}]} """),
                 "getSong" => Ok($$""" "song":{{Song(q["id"]!, q["id"] == "s-1" ? 1 : 2)}} """),
+                "getScanStatus" => Ok(""" "scanStatus":{"scanning":false,"count":0} """),
+                "startScan" => Ok(""" "scanStatus":{"scanning":true,"count":0} """),
                 "getStarred2" => Ok($$""" "starred2":{"song":[{{Song("s-2", 2)}}]} """),
                 "getPlaylists" => Ok(""" "playlists":{"playlist":[{"id":"pl-1","name":"Car / night","owner":"anna","songCount":2,"duration":1090}]} """),
                 "getPlaylist" => Ok($$""" "playlist":{"id":"pl-1","name":"Car / night","songCount":2,"entry":[{{Song("s-2", 2)}},{{Song("s-1", 1)}}]} """),
@@ -238,4 +240,73 @@ public class SubsonicBrowseTests
     [InlineData("localhost:8585", "https://localhost:8585/", true)]
     public void Users_reach_only_the_servers_an_administrator_allowed(string url, string rule, bool allowed) =>
         Assert.Equal(allowed, SubsonicAccess.Allowed(url, [rule]));
+
+    [Fact]
+    public async Task Writing_back_maps_the_api_path_and_never_replaces_the_original()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-wb-").FullName;
+        try
+        {
+            var lib = Path.Combine(dir, "music");
+            var album = Directory.CreateDirectory(Path.Combine(lib, "Miles Davis", "Kind of Blue")).FullName;
+            await File.WriteAllBytesAsync(Path.Combine(album, "01 So What.flac"), new byte[10]);
+            await File.WriteAllBytesAsync(Path.Combine(album, "02 Blue.flac"), new byte[12]);
+            Assert.Null(SubsonicWriteBack.Test(lib));
+            Assert.Contains("not reachable", SubsonicWriteBack.Test(Path.Combine(dir, "nope")));
+            Assert.DoesNotContain(Directory.GetFiles(lib, "*", SearchOption.AllDirectories), f => Path.GetFileName(f).StartsWith(MusicRunner.TempPrefix));
+
+            int? skip = null;   // the server's library root is one folder higher than the mounted one
+            var first = SubsonicWriteBack.Locate(lib, "/srv/music/Miles Davis/Kind of Blue/01 So What.flac", 10, ref skip);
+            Assert.Equal(Path.Combine(album, "01 So What.flac"), first);
+            Assert.Equal(2, skip);
+            Assert.Equal(Path.Combine(album, "02 Blue.flac"), SubsonicWriteBack.Locate(lib, "/srv/music/Miles Davis/Kind of Blue/02 Blue.flac", 12, ref skip));
+            Assert.Null(SubsonicWriteBack.Locate(lib, "Miles Davis/Kind of Blue/02 Blue.flac", 99, ref skip));   // another size: not that file
+
+            var output = Path.Combine(dir, "01 So What.opus");
+            await File.WriteAllTextAsync(output, "opus");
+            var dest = await SubsonicWriteBack.WriteAsync(output, first!, overwrite: false, CancellationToken.None);
+            Assert.Equal(Path.Combine(album, "01 So What.opus"), dest);
+            await Assert.ThrowsAsync<IOException>(() => SubsonicWriteBack.WriteAsync(output, first!, overwrite: false, CancellationToken.None));
+            var same = Path.Combine(dir, "01 So What.flac");
+            await File.WriteAllTextAsync(same, "x");
+            await Assert.ThrowsAsync<IOException>(() => SubsonicWriteBack.WriteAsync(same, first!, overwrite: true, CancellationToken.None));
+            Assert.Equal(10, new FileInfo(first!).Length);   // the original untouched
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task An_album_written_back_lands_next_to_its_originals_and_the_server_rescans()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-wb-run-").FullName;
+        try
+        {
+            if (FfmpegLocator.Locate(null, dir) is not { } tools) return;
+            var flac = Path.Combine(dir, "src.flac");
+            var r = await ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=1:sample_rate=48000",
+                "-c:a", "flac", "-metadata", "title=So What", flac]);
+            Assert.Equal(0, r.ExitCode);
+            var bytes = await File.ReadAllBytesAsync(flac);
+            var lib = new Library { Bytes = bytes };
+            var mounted = Path.Combine(dir, "music");
+            var albumDir = Directory.CreateDirectory(Path.Combine(mounted, "Miles Davis", "Kind of Blue (1959)")).FullName;
+            foreach (var n in new[] { "01 Song s-1.flac", "02 Song s-2.flac" }) await File.WriteAllBytesAsync(Path.Combine(albumDir, n), new byte[19]);   // the API's size
+            var account = Account with { WriteFolder = mounted };
+            var store = new SettingsStore(Path.Combine(dir, "data"));
+            var jobs = await SubsonicImport.JobsAsync(Client(lib), SubsonicImport.StagingRoot(store.DataDirectory), account, "album", ["al-1"],
+                new MusicSettings { Format = MusicFormat.Opus }, default, SubsonicDelivery.WriteBack);
+            var music = Assert.Single(jobs);
+            Assert.Equal(mounted, music.Subsonic!.WriteFolder);
+            var job = new QueueJob { SourcePath = music.Root, Music = music };
+            var ctx = new RunnerContext(tools, new AppSettings(), store, new ProcessGroup(), _ => { }, (_, _) => Client(lib));
+            await JobRunner.RunAsync(job, ctx, CancellationToken.None);
+            Assert.True(job.Status == JobStatus.Done, job.Log);
+            Assert.True(File.Exists(Path.Combine(albumDir, "01 Song s-1.opus")), job.Log);
+            Assert.True(File.Exists(Path.Combine(albumDir, "02 Song s-2.opus")));
+            Assert.Equal(albumDir, job.OutputPath);
+            Assert.Contains("startScan", lib.Calls);
+            Assert.False(Directory.Exists(Path.GetDirectoryName(music.Root)));   // downloads and converted copies gone
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }
