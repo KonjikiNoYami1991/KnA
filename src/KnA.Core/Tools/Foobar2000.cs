@@ -182,9 +182,10 @@ public static class Foobar2000
     /// <summary>
     /// Installs foo_kna into the profile's user-components folder for this build (what foobar2000 itself does with a
     /// .fb2k-component: one folder per component). foobar2000 must be closed, or the DLL in use could not be replaced
-    /// and the new one would load only at the next start. Returns the DLL written; throws with the reason.
+    /// and the new one would load only at the next start. <paramref name="knaProgram"/> (KnA's desktop program) is
+    /// written next to it for the "Send to KnA" menu. Returns the DLL written; throws with the reason.
     /// </summary>
-    public static string InstallCompanion(Foobar2000Install fb, string package, Func<bool>? running = null)
+    public static string InstallCompanion(Foobar2000Install fb, string package, Func<bool>? running = null, string? knaProgram = null)
     {
         if (fb.Architecture == "macos") throw new InvalidOperationException(Localization.L.T("foo_kna is not built for foobar2000 for Mac yet."));
         if (fb.Profile is null) throw new InvalidOperationException(Localization.L.T("foobar2000's profile folder is not known on this system."));
@@ -200,6 +201,9 @@ public static class Foobar2000
         var tmp = dll + ".new";
         System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, tmp, overwrite: true);
         File.Move(tmp, dll, overwrite: true);
+        // "Send to KnA" (foobar2000's context menu) starts this program with the selected files
+        var txt = Path.Combine(folder, "kna.txt");
+        if (knaProgram is { Length: > 0 }) File.WriteAllText(txt, knaProgram, new System.Text.UTF8Encoding(false));
         return dll;
     }
 

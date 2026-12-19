@@ -36,6 +36,7 @@ function show(s) {
     `<tr><th>${esc(k)}</th><td class="mono">${esc(v)}</td></tr>`).join("")}</table>`
     + (s.companionInstalled ? "" : s.companionPackage
       ? `<div class="row"><button class="btn sm" type="button" id="fb-install">${esc(t("Install foo_kna"))}</button><small class="muted">${esc(t("foobar2000 must be closed."))}</small></div>`
+        + `<p class="muted small">${esc(t("\u201cSend to KnA\u201d in foobar2000's menu opens KnA's desktop app: to have it, install foo_kna from the desktop app instead."))}</p>`
       : `<p class="muted small">${esc(t("foo_kna comes with KnA's Windows packages; this copy of KnA does not have it."))}</p>`);
   const b = $("#fb-install");
   if (b) b.onclick = guard(async () => { show(await post("api/foobar2000/install")); toast(t("foo_kna installed: it starts with foobar2000."), "ok"); });

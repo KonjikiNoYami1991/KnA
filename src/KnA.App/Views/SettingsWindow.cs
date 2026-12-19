@@ -291,7 +291,7 @@ public sealed class SettingsWindow : Window
             }
             result.Children.Add(Ui.Row(8, Ui.Button(L.T("Install foo_kna"), () =>
             {
-                try { Foobar2000.InstallCompanion(f, package); Show(); }
+                try { Foobar2000.InstallCompanion(f, package, knaProgram: Environment.ProcessPath); Show(); }
                 catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
                 {
                     result.Children.Add(Ui.Note(ex.Message, error: true));

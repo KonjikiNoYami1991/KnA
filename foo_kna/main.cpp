@@ -310,4 +310,91 @@ public:
 
 FB2K_SERVICE_FACTORY(kna_initquit);
 
+// ------------------------------------------------------------------ "Send to KnA" (context menu)
+
+std::wstring Wide(const char* utf8) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, nullptr, 0);
+    std::wstring w(n > 0 ? n - 1 : 0, L'\0');
+    if (n > 1) MultiByteToWideChar(CP_UTF8, 0, utf8, -1, w.data(), n);
+    return w;
+}
+
+// KnA's desktop program, written by KnA next to this DLL ("kna.txt", UTF-8) when it installs the component.
+std::wstring KnaProgram() {
+    HMODULE self = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(&KnaProgram), &self)) return {};
+    wchar_t dll[MAX_PATH * 4];
+    DWORD n = GetModuleFileNameW(self, dll, static_cast<DWORD>(std::size(dll)));
+    if (n == 0 || n >= std::size(dll)) return {};
+    std::wstring txt(dll, n);
+    txt = txt.substr(0, txt.find_last_of(L"\\/") + 1) + L"kna.txt";
+    HANDLE f = CreateFileW(txt.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return {};
+    char buf[4096];
+    DWORD got = 0;
+    BOOL ok = ReadFile(f, buf, sizeof buf - 1, &got, nullptr);
+    CloseHandle(f);
+    if (!ok) return {};
+    buf[got] = 0;
+    std::string path(buf);
+    if (path.size() >= 3 && static_cast<unsigned char>(path[0]) == 0xEF) path = path.substr(3);   // BOM
+    while (!path.empty() && (path.back() == '\n' || path.back() == '\r' || path.back() == ' ')) path.pop_back();
+    std::wstring exe = Wide(path.c_str());
+    return GetFileAttributesW(exe.c_str()) != INVALID_FILE_ATTRIBUTES ? exe : std::wstring();
+}
+
+bool Launch(const std::wstring& exe, const std::wstring& args) {
+    std::wstring cmd = L"\"" + exe + L"\"" + args;
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
+// {3C9E1F52-8B47-4D6A-9E21-5A7F0C4B8D13}
+constexpr GUID kSendGuid = { 0x3c9e1f52, 0x8b47, 0x4d6a, { 0x9e, 0x21, 0x5a, 0x7f, 0x0c, 0x4b, 0x8d, 0x13 } };
+
+class kna_send : public contextmenu_item_simple {
+public:
+    GUID get_parent() override { return contextmenu_groups::root; }
+    unsigned get_num_items() override { return 1; }
+    void get_item_name(unsigned, pfc::string_base& out) override { out = "Send to KnA"; }
+    GUID get_item_guid(unsigned) override { return kSendGuid; }
+    bool get_item_description(unsigned, pfc::string_base& out) override {
+        out = "Converts the selected files with KnA (its music settings).";
+        return true;
+    }
+
+    void context_command(unsigned, metadb_handle_list_cref data, const GUID&) override {
+        const std::wstring exe = KnaProgram();
+        if (exe.empty()) {
+            popup_message::g_show("KnA's desktop program was not found. Install foo_kna again from KnA (Settings -> foobar2000) "
+                "on this computer, so the component knows where KnA is.", "KnA");
+            return;
+        }
+        std::set<std::string> seen;
+        std::wstring args;
+        size_t skipped = 0;
+        for (t_size i = 0; i < data.get_count(); ++i) {
+            std::string path = data[i]->get_path();
+            if (path.rfind("file://", 0) != 0) { ++skipped; continue; }   // archives, streams: KnA cannot read them
+            path = path.substr(7);
+            if (!seen.insert(path).second) continue;
+            std::wstring quoted = L" \"" + Wide(path.c_str()) + L"\"";
+            if (args.size() + quoted.size() > 30000) { Launch(exe, args); args.clear(); }   // the command line's limit
+            args += quoted;
+        }
+        if (!args.empty() && !Launch(exe, args))
+            popup_message::g_show("KnA could not be started.", "KnA");
+        if (skipped > 0)
+            popup_message::g_show((std::to_string(skipped) + " item(s) are not plain files (archives, streams…) and were not sent to KnA.").c_str(), "KnA");
+    }
+};
+
+FB2K_SERVICE_FACTORY(kna_send);
+
 }  // namespace
