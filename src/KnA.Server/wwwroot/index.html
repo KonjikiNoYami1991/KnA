@@ -286,6 +286,7 @@
         <div class="row"><input id="mu-out" class="mono" data-i18n-ph="Next to the album, as “Album [FLAC]”"><button class="btn sm" type="button" id="mu-out-pick" data-i18n>Change…</button></div></label>
       <label class="toggle"><input type="checkbox" id="mu-verify"><span class="switch"></span><span data-i18n>Check lossless outputs sample by sample</span></label>
       <label class="toggle"><input type="checkbox" id="mu-overwrite"><span class="switch"></span><span data-i18n>Replace files that are already there</span></label>
+      <label class="toggle"><input type="checkbox" id="mu-autotag"><span class="switch"></span><span data-i18n>Fix the tags from MusicBrainz when the match is sure</span></label>
     </div>
     <footer class="dialog-foot">
       <span class="muted small" id="mu-target"></span>
@@ -572,6 +573,7 @@
             <label class="field"><span data-i18n>Results</span><select id="sr-delivery"></select></label>
             <label class="field"><span data-i18n>Look every (minutes)</span><input id="sr-interval" type="number" min="15" max="10080" step="15"></label>
           </div>
+          <label class="toggle"><input type="checkbox" id="sr-autotag"><span class="switch"></span><span data-i18n>Fix the tags from MusicBrainz when the match is sure</span></label>
           <label class="toggle"><input type="checkbox" id="sr-existing"><span class="switch"></span><span data-i18n>Also the albums already in the library</span></label>
           <label class="toggle"><input type="checkbox" id="sr-enabled"><span class="switch"></span><span data-i18n>Turned on</span></label>
           <div class="row">

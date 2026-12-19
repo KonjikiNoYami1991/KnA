@@ -38,6 +38,8 @@
   (Chromaprint's `fpcalc` is in every package). AcoustID needs an application key and, from 2027, each person links
   their own free account once from the same window.
 - **Undo**: what the files had before is kept, and any write can be put back from the list below.
+- **By itself**: "Fix the tags from MusicBrainz when the match is sure" in the music settings (and in a Subsonic rule)
+  tags every converted album with no question when the match is sure; otherwise nothing is written and the job says so.
 - MusicBrainz's rules are followed by themselves: one request a second, a User-Agent that says who KnA is. No account
   or key needed.
 
@@ -609,6 +611,9 @@
   (`fpcalc` di Chromaprint è in ogni pacchetto). AcoustID richiede una chiave applicazione e, dal 2027, ogni persona
   collega una volta il proprio account gratuito dalla stessa finestra.
 - **Annulla**: ciò che i file avevano prima viene conservato, e ogni scrittura si può ripristinare dalla lista sotto.
+- **Da solo**: "Sistema i tag da MusicBrainz quando la corrispondenza è sicura" nelle impostazioni musica (e in una
+  regola Subsonic) tagga ogni album convertito senza domande quando la corrispondenza è sicura; altrimenti non scrive
+  nulla e il job lo dice.
 - Le regole di MusicBrainz vengono rispettate da sole: una richiesta al secondo, uno User-Agent che dice chi è KnA.
   Nessun account né chiave.
 

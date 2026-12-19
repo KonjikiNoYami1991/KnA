@@ -108,6 +108,9 @@ public sealed record MusicSettings
     /// <summary>An existing output is replaced (otherwise the track is skipped and said).</summary>
     public bool Overwrite { get; init; }
 
+    /// <summary>The converted album's tags fixed from MusicBrainz when the match is sure (otherwise said, nothing written).</summary>
+    public bool AutoTag { get; init; }
+
     /// <summary>A short description for the queue, e.g. "FLAC 8", "Opus 160k", "MP3 V0".</summary>
     [JsonIgnore]
     public string Label => Format switch

@@ -920,6 +920,8 @@ KnA.Core.Music.FingerprintSource? FingerprintsFor(AppUser u) =>
     KnA.Core.Music.AcoustIdClient.ClientKey(queue.Settings.AcoustIdClientKey) is { } client && (Fpcalc() is not null || queue.Tools is not null)
         ? new(new KnA.Core.Music.AcoustIdClient(acoustIdHttp, client, AcoustIdUserKeyOf(u), acoustIdUrl), Fpcalc(), queue.Tools?.Ffmpeg) : null;
 var acoustIdLinks = new System.Collections.Concurrent.ConcurrentDictionary<Guid, string>();   // pending user keys, per account
+// a job's automatic tags use its owner's AcoustID link
+queue.Fingerprints = job => (job.Owner is { } o ? accounts.Find(o) is { } acc ? AppUser.From(acc) : null : AppUser.Everybody) is { } owner ? FingerprintsFor(owner) : null;
 app.MapGet("/api/tagger/acoustid", (HttpContext ctx) =>
 {
     var u = ctx.CurrentUser();

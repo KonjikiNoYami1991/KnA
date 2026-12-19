@@ -166,6 +166,13 @@ public static class MusicRunner
                 Update();
             });
 
+            // ------------------------------------------------------------ tags from MusicBrainz (when sure)
+            if (s.AutoTag && await AutoTagAsync(job, music, ctx, ct) is { } tagNote)
+            {
+                warnings.Add(tagNote);
+                job.Issues = [.. job.Issues ?? [], new ValidationIssue(false, tagNote)];
+            }
+
             // ------------------------------------------------------------ written back into a Subsonic library
             if (writeBack is not null) await WriteBackAsync(job, music, writeBack, s.Overwrite, ctx, ct);
             if (writeBackProblem is not null) warnings.Add(writeBackProblem);
@@ -261,6 +268,50 @@ public static class MusicRunner
     /// Each converted track copied next to its original in the library's folder (the API's path mapped to it), then the
     /// server asked to rescan. A track that cannot be written back keeps its result and says why.
     /// </summary>
+    /// <summary>Where automatic tags are looked up (tests point it elsewhere).</summary>
+    public static MusicBrainzClient Mb { get; set; } = new(new HttpClient { Timeout = TimeSpan.FromSeconds(20) },
+        Environment.GetEnvironmentVariable("KNA_MUSICBRAINZ_URL") is { Length: > 0 } u ? u : null);
+    public static CoverArtClient CoverArchive { get; set; } = new(new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+        Environment.GetEnvironmentVariable("KNA_COVERART_URL") is { Length: > 0 } c ? c : null);
+
+    /// <summary>
+    /// The converted album looked up on MusicBrainz (and AcoustID when set up); written only when the match is sure,
+    /// with the cover where there is none and undo kept (the owner's list). Never fails the job: what stopped it is said.
+    /// </summary>
+    private static async Task<string?> AutoTagAsync(QueueJob job, MusicJob music, RunnerContext ctx, CancellationToken ct)
+    {
+        var outputs = music.Tracks.Where(t => t.Status is MusicTrackStatus.Done or MusicTrackStatus.Warning && t.Output is { } o && File.Exists(o) && AutoTagger.IsTaggable(o))
+            .Select(t => t.Output!).ToList();
+        if (outputs.Count == 0) return null;
+        try
+        {
+            var problems = new List<string>();
+            var tracks = AutoTagger.Read(outputs, problems);
+            var candidates = await AutoTagger.LookupAsync(Mb, tracks, ct: ct, fingerprints: ctx.Fingerprints?.Invoke(job), problems: problems);
+            if (candidates.FirstOrDefault() is not { Certain: true } best)
+            {
+                var top = candidates.FirstOrDefault();
+                job.AppendLog("Tags: no sure match on MusicBrainz" + (top is null ? "" : $" (best: {top.Release.Artist} - {top.Release.Title}, {top.Score:0.00}: {string.Join("; ", top.Notes)})"));
+                return L.T("Tags not changed: no sure match on MusicBrainz (use Fix the tags to choose)");
+            }
+            var plan = AutoTagger.Plan(best);
+            byte[]? cover = null;
+            if (best.Release.HasFront)
+                try { cover = await CoverArchive.FrontAsync(best.Release.Id, ct); }
+                catch (MusicBrainzException ex) { problems.Add(ex.Message); }
+            var undoDir = job.Owner is { } owner ? Path.Combine(ctx.Store.DataDirectory, "users", owner.ToString("N")) : ctx.Store.DataDirectory;
+            problems.AddRange(await AutoTagger.WriteAsync(plan, new TagUndoStore(undoDir), $"{best.Release.Artist} - {best.Release.Title}", ct, cover));
+            job.AppendLog($"Tags: {best.Release.Artist} - {best.Release.Title} (musicbrainz.org/release/{best.Release.Id}, score {best.Score:0.00})"
+                + (problems.Count > 0 ? " · " + string.Join("; ", problems) : ""));
+            return problems.Count > 0 ? L.T("Tags written with problems: {0}", string.Join("; ", problems)) : null;
+        }
+        catch (Exception ex) when (ex is MusicBrainzException or AcoustIdException)
+        {
+            job.AppendLog("Tags: " + ex.Message);
+            return L.T("Tags not changed: {0}", ex.Message);
+        }
+    }
+
     private static async Task WriteBackAsync(QueueJob job, MusicJob music, ISubsonicFolder folder, bool overwrite, RunnerContext ctx, CancellationToken ct)
     {
         var sub = music.Subsonic!;

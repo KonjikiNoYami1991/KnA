@@ -23,7 +23,7 @@ public sealed class SubsonicRulesPanel : StackPanel
     private readonly TextBox _name, _formats, _genre, _artist;
     private readonly ContentControl _accountBox = new(), _playlistBox = new(), _destinationBox = new(), _deliveryBox = new();
     private readonly NumericUpDown _interval;
-    private readonly CheckBox _existing, _enabled;
+    private readonly CheckBox _existing, _enabled, _autoTag;
     private int _bits, _rate;
     private readonly ComboBox _bitsCombo, _rateCombo;
     private string _accountId = "";
@@ -48,6 +48,7 @@ public sealed class SubsonicRulesPanel : StackPanel
         _interval = Ui.Number(60, 15, 10080, 15, _ => { }, "0");
         _existing = new CheckBox { Content = L.T("Also the albums already in the library") };
         _enabled = new CheckBox { Content = L.T("Turned on") };
+        _autoTag = new CheckBox { Content = L.T("Fix the tags from MusicBrainz when the match is sure") };
 
         Children.Add(Ui.H2(L.T("Automatic rules")));
         Children.Add(Ui.Muted(L.T("New albums of a library that match a rule are converted by themselves (KnA looks at the library now and then: the Subsonic API cannot tell it). A rule stays off until you turn it on; “Try it” shows what it would convert, without converting anything.")));
@@ -58,7 +59,7 @@ public sealed class SubsonicRulesPanel : StackPanel
         _form.Children.Add(Ui.Columns(Ui.Field("Genre contains", _genre), Ui.Field("Artist contains", _artist)));
         _form.Children.Add(Ui.Field("Only albums of the playlist", _playlistBox));
         _form.Children.Add(Ui.Columns(Ui.Field("Convert for", _destinationBox), Ui.Field("Results", _deliveryBox)));
-        _form.Children.Add(Ui.Columns(Ui.Field("Look every (minutes)", _interval), new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Bottom, Children = { _existing, _enabled } }));
+        _form.Children.Add(Ui.Columns(Ui.Field("Look every (minutes)", _interval), new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Bottom, Children = { _autoTag, _existing, _enabled } }));
         _form.Children.Add(Ui.Row(8, Ui.Button(L.T("Try it"), TryAsync), Ui.Button(L.T("Cancel"), () => { _form.IsVisible = false; }), Ui.Button(L.T("Save"), Save, primary: true)));
         _form.Children.Add(_result);
         Children.Add(_form);
@@ -118,6 +119,7 @@ public sealed class SubsonicRulesPanel : StackPanel
         _interval.Value = Math.Max(15, _editing.IntervalMinutes);
         _existing.IsChecked = _editing.IncludeExisting;
         _enabled.IsChecked = _editing.Enabled;
+        _autoTag.IsChecked = _editing.AutoTag;
         _accountId = _editing.AccountId;
         _accountBox.Content = Ui.Combo(Accounts.Select(a => (a.Id, a.Display)), _accountId, id => { _accountId = id; FillDelivery(); _ = FillPlaylistsAsync(); });
         _destinationId = _editing.DestinationId;
@@ -174,6 +176,7 @@ public sealed class SubsonicRulesPanel : StackPanel
         IntervalMinutes = (int)(_interval.Value ?? 60),
         IncludeExisting = _existing.IsChecked == true,
         Enabled = _enabled.IsChecked == true,
+        AutoTag = _autoTag.IsChecked == true,
     };
 
     private async Task TryAsync()

@@ -57,6 +57,8 @@ public sealed class QueueService : IDisposable, IQueueEngine
 
     /// <summary>A library's music folder for writing back (mounted, or over SFTP / SMB with its password); null: the job's own.</summary>
     public Func<QueueJob, string, Music.ISubsonicFolder?>? SubsonicFolders { get; set; }
+    /// <summary>AcoustID for a job's automatic tags (the job owner's user key), null when not set up.</summary>
+    public Func<QueueJob, Music.FingerprintSource?>? Fingerprints { get; set; }
     public PresetStore Presets { get; }
     public PreviewService Preview { get; }
     public ComponentManager Components { get; }
@@ -774,7 +776,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                 if (next is null) { completed = true; break; }
                 CurrentJob = next;
                 QueueChanged?.Invoke();
-                var ctx = new RunnerContext(Tools!, Settings, Store, _processes!, j => JobChanged?.Invoke(j), SubsonicClients, SubsonicFolders);
+                var ctx = new RunnerContext(Tools!, Settings, Store, _processes!, j => JobChanged?.Invoke(j), SubsonicClients, SubsonicFolders, Fingerprints);
                 using var jobCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 _jobCts = jobCts;
                 try { await JobRunner.RunAsync(next, ctx, jobCts.Token); }

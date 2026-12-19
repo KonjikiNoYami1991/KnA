@@ -130,6 +130,10 @@ public sealed partial class MainViewModel : ObservableObject
         queue.SubsonicClients ??= (_, id) => queue.Settings.Subsonic.FirstOrDefault(a => a.Id == id) is { } a
             ? KnA.App.Views.SubsonicKeychain.Client(a, download: true) : null;
         queue.SubsonicFolders ??= (_, id) => queue.Settings.Subsonic.FirstOrDefault(a => a.Id == id) is { } a ? KnA.App.Views.SubsonicKeychain.Folder(a) : null;
+        // AcoustID for the automatic tags of music jobs: the key of the settings / the release, the person's link from the keychain
+        queue.Fingerprints ??= _ => KnA.Core.Music.AcoustIdClient.ClientKey(queue.Settings.AcoustIdClientKey) is { } aid
+            ? new KnA.Core.Music.FingerprintSource(new KnA.Core.Music.AcoustIdClient(new HttpClient { Timeout = TimeSpan.FromSeconds(20) }, aid, KnA.App.Views.SubsonicKeychain.Read("acoustid-user")),
+                KnA.Core.Tools.FfmpegLocator.LocateFpcalc(queue.Store.DataDirectory), queue.Tools?.Ffmpeg) : null;
         // automatic rules on the libraries: they queue here (not in client mode, where this queue does not encode)
         SubsonicRules = new KnA.Core.Music.SubsonicRuleService(queue, new KnA.Core.Music.SubsonicRuleStore(queue.Store.DataDirectory),
             () => IsRemote ? [] : queue.Settings.SubsonicRules.Select(r => new KnA.Core.Music.SubsonicRuleService.Entry(null, r,

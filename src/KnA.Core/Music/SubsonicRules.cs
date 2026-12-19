@@ -36,12 +36,15 @@ public sealed record SubsonicRule
     /// <summary>A quick destination of the music converter (phone, car…); empty = the music settings of the moment.</summary>
     public string? DestinationId { get; init; }
     public SubsonicDelivery Delivery { get; init; } = SubsonicDelivery.Download;
+    /// <summary>The converted albums' tags fixed from MusicBrainz when the match is sure.</summary>
+    public bool AutoTag { get; init; }
     /// <summary>How often the library is looked at, in minutes (15 at least).</summary>
     public int IntervalMinutes { get; init; } = 60;
 
     /// <summary>The settings the jobs get: the destination applied to the music settings, or those as they are.</summary>
     public MusicSettings SettingsFrom(MusicSettings music) =>
-        DestinationId is { Length: > 0 } d && Settings.QuickMode.MusicDestinations.FirstOrDefault(m => m.Id == d) is { } dest ? dest.Apply(music) : music;
+        (DestinationId is { Length: > 0 } d && Settings.QuickMode.MusicDestinations.FirstOrDefault(m => m.Id == d) is { } dest ? dest.Apply(music) : music)
+        with { AutoTag = music.AutoTag || AutoTag };
 
     /// <summary>The conditions as text: when they change, the albums skipped before are checked again.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
