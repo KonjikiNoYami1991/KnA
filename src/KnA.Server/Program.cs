@@ -906,6 +906,64 @@ object CandidateView(KnA.Core.Music.TagCandidate c) => new
         title = p.Track?.Title, artist = p.Track?.Artist, disc = p.Track?.Disc, number = p.Track?.Number, difference = p.LengthDifference,
     }),
 };
+// AcoustID (slice 7.A2b): the application key (admins / $ACOUSTID_CLIENT_KEY / the release's), each account's user key
+var acoustIdHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+var acoustIdUrl = Environment.GetEnvironmentVariable("KNA_ACOUSTID_URL") is { Length: > 0 } aidUrl ? aidUrl : null;
+string? AcoustIdUserKeyOf(AppUser u) => u.HasOwnData ? userData.SettingsOf(u.Id).AcoustIdUserKey : queue.Settings.AcoustIdUserKey;
+void SetAcoustIdUserKey(AppUser u, string? key)
+{
+    if (u.HasOwnData) userData.UpdateSettings(u.Id, s => s with { AcoustIdUserKey = key });
+    else lock (subsonicLock) { queue.Settings.AcoustIdUserKey = key; queue.SaveSettings(); }
+}
+string? Fpcalc() => KnA.Core.Tools.FfmpegLocator.LocateFpcalc(store.DataDirectory);
+KnA.Core.Music.FingerprintSource? FingerprintsFor(AppUser u) =>
+    KnA.Core.Music.AcoustIdClient.ClientKey(queue.Settings.AcoustIdClientKey) is { } client && (Fpcalc() is not null || queue.Tools is not null)
+        ? new(new KnA.Core.Music.AcoustIdClient(acoustIdHttp, client, AcoustIdUserKeyOf(u), acoustIdUrl), Fpcalc(), queue.Tools?.Ffmpeg) : null;
+var acoustIdLinks = new System.Collections.Concurrent.ConcurrentDictionary<Guid, string>();   // pending user keys, per account
+app.MapGet("/api/tagger/acoustid", (HttpContext ctx) =>
+{
+    var u = ctx.CurrentUser();
+    return Results.Ok(new
+    {
+        appKey = KnA.Core.Music.AcoustIdClient.ClientKey(queue.Settings.AcoustIdClientKey) is not null,
+        ownAppKey = queue.Settings.AcoustIdClientKey is { Length: > 0 },
+        linked = AcoustIdUserKeyOf(u) is { Length: > 0 },
+        fingerprinter = Fpcalc() is not null ? "fpcalc" : queue.Tools is not null ? "ffmpeg" : null,
+    });
+});
+app.MapPut("/api/tagger/acoustid", (AcoustIdKeyRequest req) =>
+{
+    queue.Settings.AcoustIdClientKey = req.ClientKey?.Trim() is { Length: > 0 } k ? k : null;
+    queue.SaveSettings();
+    return Results.Ok();
+}).AdminOnly();
+app.MapPost("/api/tagger/acoustid/link", async (HttpContext ctx, CancellationToken ct) =>
+{
+    if (KnA.Core.Music.AcoustIdClient.ClientKey(queue.Settings.AcoustIdClientKey) is not { } client)
+        return Results.Problem(L.T("No AcoustID application key: an administrator enters one first."), statusCode: 409);
+    try
+    {
+        var link = await new KnA.Core.Music.AcoustIdClient(acoustIdHttp, client, null, acoustIdUrl).RequestLinkAsync("KnA " + Environment.MachineName, ct);
+        acoustIdLinks[ctx.CurrentUser().Id] = link.UserKey;
+        return Results.Ok(new { link.Code, link.Url, link.Expires });
+    }
+    catch (KnA.Core.Music.AcoustIdException ex) { return Results.Problem(ex.Message, statusCode: 502); }
+});
+app.MapGet("/api/tagger/acoustid/link", async (HttpContext ctx, CancellationToken ct) =>
+{
+    var u = ctx.CurrentUser();
+    if (!acoustIdLinks.TryGetValue(u.Id, out var key) || KnA.Core.Music.AcoustIdClient.ClientKey(queue.Settings.AcoustIdClientKey) is not { } client)
+        return Results.Ok(new { state = AcoustIdUserKeyOf(u) is { Length: > 0 } ? "approved" : "unknown" });
+    try
+    {
+        var state = await new KnA.Core.Music.AcoustIdClient(acoustIdHttp, client, null, acoustIdUrl).LinkStatusAsync(key, ct);
+        if (state == "approved") SetAcoustIdUserKey(u, key);
+        if (state != "pending") acoustIdLinks.TryRemove(u.Id, out _);
+        return Results.Ok(new { state });
+    }
+    catch (KnA.Core.Music.AcoustIdException ex) { return Results.Problem(ex.Message, statusCode: 502); }
+});
+app.MapDelete("/api/tagger/acoustid/link", (HttpContext ctx) => { SetAcoustIdUserKey(ctx.CurrentUser(), null); return Results.Ok(); });
 app.MapPost("/api/tagger/lookup", async (TaggerLookupRequest req, HttpContext ctx, CancellationToken ct) =>
 {
     if (!B(ctx).IsAllowed(req.Folder) || !Directory.Exists(req.Folder)) return Results.Problem(L.T("Folder not found or not allowed."), statusCode: 403);
@@ -915,7 +973,7 @@ app.MapPost("/api/tagger/lookup", async (TaggerLookupRequest req, HttpContext ct
     var (album, artist) = KnA.Core.Music.AutoTagger.Query(tracks);
     try
     {
-        var candidates = await KnA.Core.Music.AutoTagger.LookupAsync(musicBrainz, tracks, ct: ct);
+        var candidates = await KnA.Core.Music.AutoTagger.LookupAsync(musicBrainz, tracks, ct: ct, fingerprints: FingerprintsFor(ctx.CurrentUser()), problems: problems);
         return Results.Ok(new
         {
             album, artist, problems, writable = B(ctx).IsWritable(req.Folder),

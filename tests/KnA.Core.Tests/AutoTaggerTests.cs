@@ -29,6 +29,10 @@ public class AutoTaggerTests
             if (Busy-- > 0) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
             var path = request.RequestUri.AbsolutePath;
             var credit = """[{"name":"Miles Davis","joinphrase":"","artist":{"id":"561d854a-6a28-4aa7-8c99-323e6ce46c2a","name":"Miles Davis"}}]""";
+            var query = HttpUtility.UrlDecode(request.RequestUri.Query);
+            if (path.EndsWith("/release") && query.Contains("xyz")) return Json("""{"releases":[]}""");
+            if (path.EndsWith("/release") && query.Contains("recording=rec-1"))
+                return Json($$$"""{"releases":[{"id":"{{{ReleaseId}}}","title":"Kind of Blue","artist-credit":{{{credit}}},"media":[{"format":"CD","track-count":3}]}]}""");
             string body = path.EndsWith("/release") ? $$$"""
                 {"created":"2026-12-19T00:00:00.000Z","count":2,"offset":0,"releases":[
                   {"id":"other","score":100,"title":"Kind of Blue (Legacy Edition)","artist-credit":{{{credit}}},"track-count":7,"media":[{"format":"CD","track-count":7}]},
@@ -43,8 +47,90 @@ public class AutoTaggerTests
                  "label-info":[{"catalog-number":"CL 1355","label":{"name":"Columbia"}}],
                  "media":[{"position":1,"format":"12\" Vinyl","tracks":[{{{Track(1, "So What", 2000)}}},{{{Track(2, "Freddie Freeloader", 2000)}}},{{{Track(3, "Blue in Green", 2000)}}}]}]}
                 """;
+            return Json(body);
+        }
+
+        private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+    }
+
+    /// <summary>AcoustID as acoustid.org/webservice documents its answers.</summary>
+    private sealed class AcoustIdService : HttpMessageHandler
+    {
+        public List<string> Forms { get; } = [];
+        public bool NeedUserKey;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var form = await request.Content!.ReadAsStringAsync(ct);
+            Forms.Add(request.RequestUri!.AbsolutePath + "?" + form);
+            var q = HttpUtility.ParseQueryString(form);
+            string body = request.RequestUri.AbsolutePath switch
+            {
+                "/v2/lookup" when NeedUserKey && q["user"] is null => """{"status":"error","error":{"code":21,"message":"user key required"}}""",
+                "/v2/lookup" => """{"status":"ok","results":[{"id":"9ff43b6a","score":0.97,"recordings":[{"id":"rec-1","title":"So What","duration":2}]},{"id":"x","score":0.4,"recordings":[{"id":"rec-9"}]}]}""",
+                "/v2/user/request_link" => """{"status":"ok","user":{"apikey":"UzBdV3X80J","link":{"code":"WT14-9E3S","url":"https://acoustid.org/link?code=WT14-9E3S","expires":"2026-12-01T12:15:00+00:00"}}}""",
+                "/v2/user/link_status" => """{"status":"ok","key":{"state":"approved","expires":"2026-12-01T12:15:00+00:00"}}""",
+                _ => """{"status":"error","error":{"code":1,"message":"unknown"}}""",
+            };
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
         }
+    }
+
+    [Fact]
+    public async Task An_album_without_useful_tags_is_found_by_its_sound()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-fp-").FullName;
+        var spacing = (MusicBrainzClient.Spacing, AcoustIdClient.Spacing);
+        try
+        {
+            MusicBrainzClient.Spacing = AcoustIdClient.Spacing = TimeSpan.Zero;
+            if (FfmpegLocator.Locate(null, dir) is not { } tools) return;
+            var album = Directory.CreateDirectory(Path.Combine(dir, "xyz")).FullName;
+            var files = new List<string>();
+            for (int i = 1; i <= 3; i++)
+            {
+                var f = Path.Combine(album, $"track{i}.flac");
+                Assert.Equal(0, (await ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", $"sine=f={300 + i * 100}:d=2", "-c:a", "flac", f])).ExitCode);
+                files.Add(f);
+            }
+            var fp = await Fingerprint.ComputeAsync(files[0], null, tools.Ffmpeg, 2, default);
+            if (fp is null) return;   // an FFmpeg built without Chromaprint (the packages carry fpcalc)
+            Assert.Equal(2, fp.Value.Duration);
+
+            var aid = new AcoustIdService { NeedUserKey = true };
+            var noUser = new AcoustIdClient(new HttpClient(aid), "app-key");
+            var ex = await Assert.ThrowsAsync<AcoustIdException>(() => noUser.LookupAsync(fp.Value.Fingerprint, 2));
+            Assert.Equal(21, ex.Code);
+
+            // linking the person's account: a code to approve, then the key works
+            var link = await noUser.RequestLinkAsync("my-pc");
+            Assert.Equal("UzBdV3X80J", link.UserKey);
+            Assert.Equal("approved", await noUser.LinkStatusAsync(link.UserKey));
+
+            var source = new FingerprintSource(new AcoustIdClient(new HttpClient(aid), "app-key", link.UserKey), null, tools.Ffmpeg);
+            var mb = new MusicBrainzClient(new HttpClient(new MusicBrainz()));
+            var candidates = await AutoTagger.LookupAsync(mb, AutoTagger.Read(files), ct: default, fingerprints: source);
+            Assert.Equal(ReleaseId, candidates[0].Release.Id);
+            Assert.Contains(candidates[0].Notes, n => n.Contains("sound"));
+            Assert.Contains(aid.Forms, f => f.StartsWith("/v2/lookup?") && f.Contains("client=app-key") && f.Contains("user=UzBdV3X80J") && f.Contains("fingerprint="));
+        }
+        finally
+        {
+            (MusicBrainzClient.Spacing, AcoustIdClient.Spacing) = spacing;
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void The_acoustid_application_key_comes_from_the_settings_or_the_environment()
+    {
+        Assert.Equal("mine", AcoustIdClient.ClientKey(" mine "));
+        var old = Environment.GetEnvironmentVariable("ACOUSTID_CLIENT_KEY");
+        try
+        {
+            Environment.SetEnvironmentVariable("ACOUSTID_CLIENT_KEY", "from-env");
+            Assert.Equal("from-env", AcoustIdClient.ClientKey(null));
+        }
+        finally { Environment.SetEnvironmentVariable("ACOUSTID_CLIENT_KEY", old); }
     }
 
     [Fact]

@@ -102,6 +102,14 @@ public static class FfmpegLocator
         return File.Exists(bundled) ? bundled : LocateTool(["sacd_extract"], dataDirectory, ManagedDir(dataDirectory, "sacd_extract"));
     }
 
+    /// <summary>fpcalc (Chromaprint's fingerprinter): $KNA_FPCALC, "tools/fpcalc" next to the app (release bundles), PATH.</summary>
+    public static string? LocateFpcalc(string dataDirectory)
+    {
+        if (Settings.AppEnv.Get("FPCALC") is { } env && File.Exists(env)) return env;
+        var bundled = Path.Combine(AppContext.BaseDirectory, "tools", "fpcalc", ExeName("fpcalc"));
+        return File.Exists(bundled) ? bundled : LocateTool(["fpcalc"], dataDirectory, ManagedDir(dataDirectory, "fpcalc"));
+    }
+
     /// <summary>fdkaac: $KNA_FDKAAC, component folder, "tools" next to the app (release bundles), next to FFmpeg, PATH.</summary>
     public static string? LocateFdkaac(string dataDirectory, string? ffmpegDir = null)
     {

@@ -96,6 +96,11 @@ public sealed class AppSettings
     /// <summary>Automatic rules on the Subsonic libraries (the desktop's, or the administrators' shared ones).</summary>
     public List<KnA.Core.Music.SubsonicRule> SubsonicRules { get; set; } = [];
 
+    /// <summary>The AcoustID application key, when not the one the release was built with ($ACOUSTID_CLIENT_KEY otherwise).</summary>
+    public string? AcoustIdClientKey { get; set; }
+    /// <summary>On a KnA server: the administrators' AcoustID user key (never sent to the browser).</summary>
+    public string? AcoustIdUserKey { get; set; }
+
     /// <summary>Quick mode's last choice (destination, limit, maximum size).</summary>
     public QuickChoice Quick { get; set; } = new();
     public List<string> FolderExtensions { get; set; } = [.. MediaExtensions.Video];

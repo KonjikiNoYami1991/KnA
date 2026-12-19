@@ -20,9 +20,11 @@ public sealed record UserSettings
     public List<KnA.Core.Music.SubsonicAccount>? Subsonic { get; init; }
     /// <summary>The account's automatic rules on its own libraries.</summary>
     public List<KnA.Core.Music.SubsonicRule>? SubsonicRules { get; init; }
+    /// <summary>The account's AcoustID user key (linked by the person; never sent to the browser).</summary>
+    public string? AcoustIdUserKey { get; init; }
 
     /// <summary>The settings as an administrator's browser sees them: the Subsonic passwords and keys stay on the server.</summary>
-    public UserSettings WithoutSecrets() => this with { Subsonic = Subsonic?.Select(a => a.WithoutSecrets()).ToList() };
+    public UserSettings WithoutSecrets() => this with { Subsonic = Subsonic?.Select(a => a.WithoutSecrets()).ToList(), AcoustIdUserKey = null };
 }
 
 /// <summary>
@@ -108,7 +110,7 @@ public sealed class UserDataStore(string dataDirectory, PresetStore shared)
     /// Back to the shared settings: the account's own values go, its Subsonic libraries (with their passwords) and
     /// their rules stay, since they are not settings with a shared counterpart.
     /// </summary>
-    public void ResetSettings(Guid id) => UpdateSettings(id, s => new UserSettings { Subsonic = s.Subsonic, SubsonicRules = s.SubsonicRules });
+    public void ResetSettings(Guid id) => UpdateSettings(id, s => new UserSettings { Subsonic = s.Subsonic, SubsonicRules = s.SubsonicRules, AcoustIdUserKey = s.AcoustIdUserKey });
 
     /// <summary>
     /// Reads, changes and saves the account's settings as one step, so two saves at the same time (the theme from one

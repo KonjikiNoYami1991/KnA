@@ -277,6 +277,7 @@ public sealed record SubsonicAllowedRequest(List<string> Hosts);
 public sealed record SubsonicRulesRequest(List<KnA.Core.Music.SubsonicRule> Rules);
 /// <summary>An album folder to look up on MusicBrainz, and the release chosen for it (with the user's changes).</summary>
 public sealed record TaggerLookupRequest(string Folder);
+public sealed record AcoustIdKeyRequest(string? ClientKey);
 public sealed record TaggerWriteRequest(string Folder, string ReleaseId, KnA.Core.Music.TagEdits? Edits = null);
 /// <summary>Albums, playlists or songs of a Subsonic library to convert (<see cref="Kind"/>: album, playlist or song).</summary>
 public sealed record SubsonicConvertRequest(string Kind, List<string> Ids, KnA.Core.Music.MusicSettings? Settings = null,
@@ -329,7 +330,7 @@ public static class Mapping
             ai["hasApiKey"] = s.Ai.HasApiKey;
         }
         // Subsonic libraries carry their passwords: they go through /api/subsonic, without them.
-        if (node is System.Text.Json.Nodes.JsonObject root) { root.Remove("subsonic"); root.Remove("subsonicRules"); }
+        if (node is System.Text.Json.Nodes.JsonObject root) { root.Remove("subsonic"); root.Remove("subsonicRules"); root.Remove("acoustIdUserKey"); root.Remove("acoustIdClientKey"); }
         return node;
     }
 }
