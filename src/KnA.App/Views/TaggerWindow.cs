@@ -38,6 +38,7 @@ public sealed class TaggerWindow : Window
     private readonly TextBlock _aidStatus = Ui.Muted(""), _aidCode = Ui.Muted("");
     private readonly TextBox _aidKey = Ui.Text("", _ => { }, L.T("AcoustID application key (optional)"), mono: true);
     private Button? _link, _unlink;
+    private TextBlock? _aidHint;
 
     public TaggerWindow(QueueService queue, string? folder = null)
     {
@@ -62,6 +63,7 @@ public sealed class TaggerWindow : Window
         _review.Children.Add(_cover);
         _review.Children.Add(_rows);
         _undoBox = new Expander { Header = L.T("Undo a previous write"), Content = _undoList, HorizontalAlignment = HorizontalAlignment.Stretch };
+        _aidHint = Ui.Muted(L.T("Free application key: register KnA at acoustid.org/new-application (any name and version) and paste the key here. It stays on this machine."));
         _link = Ui.Button(L.T("Link my AcoustID account"), LinkAsync);
         _unlink = Ui.Button(L.T("Unlink"), () => { SetUserKey(null); ShowAcoustId(); });
         var aid = new Expander
@@ -73,7 +75,7 @@ public sealed class TaggerWindow : Window
                 Children =
                 {
                     Ui.Muted(L.T("When the tags say nothing useful, KnA can recognise the music by its sound with AcoustID (free for non-commercial use). From 2027 AcoustID asks each person to link their own free account once.")),
-                    _aidStatus,
+                    _aidStatus, _aidHint,
                     Ui.Row(8, _aidKey, Ui.Button(L.T("Save"), () =>
                     {
                         _queue.Settings.AcoustIdClientKey = string.IsNullOrWhiteSpace(_aidKey.Text) ? null : _aidKey.Text.Trim();
@@ -188,6 +190,7 @@ public sealed class TaggerWindow : Window
             app ? L.T("Application key: set") : L.T("Application key: missing"),
             linked ? L.T("Your account: linked") : L.T("Your account: not linked"),
             Fpcalc() is not null ? "fpcalc ✓" : _queue.Tools is not null ? L.T("Fingerprints with FFmpeg (when it has Chromaprint)") : L.T("No fingerprinter found"));
+        if (_aidHint is not null) _aidHint.IsVisible = !app;
         if (_link is not null) _link.IsVisible = app && !linked;
         if (_unlink is not null) _unlink.IsVisible = linked;
     }

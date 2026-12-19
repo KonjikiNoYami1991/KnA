@@ -115,6 +115,10 @@ async function loadAcoustId() {
   try { a = await api("GET", "api/tagger/acoustid"); } catch { return; }
   const admin = !state.user || state.user.isAdmin;
   $("#tg-aid-key-row").hidden = !admin;
+  $("#tg-aid-key-hint").hidden = a.appKey;
+  $("#tg-aid-key-hint").textContent = admin
+    ? t("Free application key: register KnA at acoustid.org/new-application (any name and version) and paste the key here. It stays on this machine.")
+    : t("Fingerprints need an AcoustID application key: ask an administrator to add it.");
   $("#tg-aid-status").textContent = [
     a.appKey ? t("Application key: set") : t("Application key: missing"),
     a.linked ? t("Your account: linked") : t("Your account: not linked"),
