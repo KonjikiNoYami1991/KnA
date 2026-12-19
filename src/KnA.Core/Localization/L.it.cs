@@ -2914,6 +2914,7 @@ public static partial class L
         ["foo_kna is not built for foobar2000 for Mac yet."] = "foo_kna non è ancora compilato per foobar2000 per Mac.",
         ["foobar2000 must be closed."] = "foobar2000 deve essere chiuso.",
         ["foobar2000's profile folder is not known on this system."] = "La cartella del profilo di foobar2000 non è nota su questo sistema.",
+        ["“Send to KnA” in foobar2000's menu opens KnA's desktop app: to have it, install foo_kna from the desktop app instead."] = "“Invia a KnA” nel menu di foobar2000 apre l'app desktop di KnA: per averlo, installa foo_kna dall'app desktop.",
         ["hex-encoded password"] = "password codificata in esadecimale",
         ["no password saved"] = "nessuna password salvata",
         ["token + salt (the password is never sent)"] = "token + salt (la password non viene mai inviata)",

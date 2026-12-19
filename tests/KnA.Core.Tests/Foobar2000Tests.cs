@@ -136,7 +136,8 @@ public class Foobar2000Tests
             var ex = Assert.Throws<InvalidOperationException>(() => Foobar2000.InstallCompanion(fb, package, () => true));
             Assert.Contains("Close foobar2000", ex.Message);
 
-            var dll = Foobar2000.InstallCompanion(fb, package, () => false);
+            var dll = Foobar2000.InstallCompanion(fb, package, () => false, @"C:\KnA\KnA.exe");
+            Assert.Equal(@"C:\KnA\KnA.exe", File.ReadAllText(Path.Combine(Path.GetDirectoryName(dll)!, "kna.txt")));
             Assert.Equal(Path.Combine(dir, "profile", "user-components-x64", "foo_kna", "foo_kna.dll"), dll);
             Assert.Equal("x64", File.ReadAllText(dll));
             Assert.Contains("foo_kna", Foobar2000.Inspect(dir, "settings")!.UserComponents);
