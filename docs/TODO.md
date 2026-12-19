@@ -21,7 +21,7 @@ Point 7 — audio converter (details in point 7 below):
   result downloaded; playlist folder with `.m3u8`.
 - [x] **7.S3 Subsonic: write back (mounted folder)** — path mapping from the API's `path`, write test, atomic write,
   rescan (`startScan` / `getScanStatus`); "downloaded / written back / both" per job.
-- [ ] **7.S4 Subsonic: SFTP / SMB client** — check licence and platforms of the libraries (SSH.NET, SMBLibrary…) before
+- [x] **7.S4 Subsonic: SFTP / SMB client** — check licence and platforms of the libraries (SSH.NET, SMBLibrary…) before
   choosing; host key pinned; same write test and atomic write; bundled in every package.
 - [ ] **7.S5 Subsonic: automatic rules** — polling for new albums, conditions and actions, dry run, log, idempotent,
   offline / revoked password said.
@@ -393,6 +393,20 @@ should then know the new file.
   short (jobs cancelled "not acquired by Runner"): re-run the failed jobs.
 
 ## Done (details in CHANGELOG)
+
+- Subsonic, slice 7.S4 (point 7): libraries checked first (nuget.org, 2026-12-19): **SSH.NET 2026.0.1** (MIT, net8.0+,
+  pure .NET) for SFTP and **SMBLibrary 1.5.8.1** (LGPL-3.0-or-later, netstandard2.0, pure .NET; SMB 1/2/2.1/3.0; KnA is
+  GPL-3.0 and links it as its own DLL) for SMB: both are NuGet assemblies, so every package carries them, nothing to
+  install. `SubsonicAccount.Remote` (`SubsonicRemote`: kind, host, port — SFTP only, SMBLibrary's client always uses
+  445 —, user, SMB share, folder, pinned SFTP host key; the password in the keychain `subsonic-sftp|smb:<host>:<port>|<user>`
+  or the server's settings, stripped like the other secrets, kept on save while host/port/user/kind are the same).
+  `ISubsonicFolder` (local, `SftpSubsonicFolder`, `SmbSubsonicFolder`): write test, size lookup for the path mapping,
+  upload under a temporary name then rename (SFTP's rename never replaces; SMB `FileRenameInformation` with
+  ReplaceIfExists only when "Replace"; a failed SMB upload is deleted on close). SFTP host key: trust on first use at
+  the "Test writing" button, a changed key refuses the connection ("Forget the key" to re-pin). On a KnA server the
+  SFTP / SMB host of a user's library must be in the administrators' allowlist too. Tested against a real OpenSSH
+  (internal-sftp) and Samba 4 in the container (`KNA_TEST_SFTP` / `KNA_TEST_SMB`, skipped elsewhere). **Not done**:
+  reading the originals over SFTP / SMB instead of the API (the TODO's "when faster"), SSH keys instead of a password.
 
 - Subsonic, slice 7.S3 (point 7): `SubsonicAccount.WriteFolder` (the library's folder as KnA sees it; on the server
   inside the account's writable roots), `SubsonicWriteBack` (write test with a temporary file; `Locate` maps the API's

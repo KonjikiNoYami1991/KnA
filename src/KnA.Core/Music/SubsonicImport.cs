@@ -30,7 +30,10 @@ public static class SubsonicImport
 
     /// <summary>Why results cannot go where asked (written back needs the library's folder, writable), or null.</summary>
     public static string? DeliveryProblem(SubsonicAccount account, SubsonicDelivery delivery) =>
-        delivery == SubsonicDelivery.Download ? null : SubsonicWriteBack.Test(account.WriteFolder);
+        delivery == SubsonicDelivery.Download ? null
+        : !account.CanWriteBack ? L.T("No music folder is set for this library.")
+        : account.Remote is { Host.Length: > 0 } ? null   // tested when the job connects
+        : SubsonicWriteBack.Test(account.WriteFolder);
 
     /// <summary>
     /// The jobs of what was picked: albums (<paramref name="kind"/> "album"), playlists ("playlist") or songs ("song",

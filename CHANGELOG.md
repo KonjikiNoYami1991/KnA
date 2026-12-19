@@ -25,6 +25,11 @@
   uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
   uploaded album once it is home.
 
+**Subsonic libraries: results written back over SFTP or SMB** (desktop and web)
+- A library's folder that KnA cannot mount can be reached by KnA's own **SFTP** or **SMB (Windows / Samba share)**
+  client: host, user, password (in the keychain / the server's settings), share and folder; "Test writing" checks it.
+  Nothing to install. The SFTP server's host key is pinned at the first test, and a changed key is refused.
+
 **Subsonic libraries, third part: results written back** (desktop and web)
 - A library can have its **music folder as KnA sees it** (a mounted share, a Docker volume, a local folder): KnA tests
   that it can write there, and then results can go **into the output folder, next to the originals in the library, or
@@ -563,6 +568,12 @@
 - **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
   altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
   server cancella l'album caricato quando è tornato a casa.
+
+**Librerie Subsonic: risultati riscritti via SFTP o SMB** (desktop e web)
+- La cartella di una libreria che KnA non può montare si raggiunge col client **SFTP** o **SMB (condivisione Windows /
+  Samba)** di KnA: host, utente, password (nel portachiavi / nelle impostazioni del server), condivisione e cartella;
+  "Prova la scrittura" la verifica. Niente da installare. La chiave dell'host SFTP viene fissata alla prima prova, e
+  una chiave cambiata viene rifiutata.
 
 **Librerie Subsonic, terza parte: risultati riscritti nella libreria** (desktop e web)
 - Una libreria può avere la sua **cartella della musica come la vede KnA** (una condivisione montata, un volume Docker,

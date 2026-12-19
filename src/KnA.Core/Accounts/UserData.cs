@@ -20,7 +20,7 @@ public sealed record UserSettings
     public List<KnA.Core.Music.SubsonicAccount>? Subsonic { get; init; }
 
     /// <summary>The settings as an administrator's browser sees them: the Subsonic passwords and keys stay on the server.</summary>
-    public UserSettings WithoutSecrets() => this with { Subsonic = Subsonic?.Select(a => a with { Secret = null }).ToList() };
+    public UserSettings WithoutSecrets() => this with { Subsonic = Subsonic?.Select(a => a.WithoutSecrets()).ToList() };
 }
 
 /// <summary>

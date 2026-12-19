@@ -33,55 +33,38 @@ public static class SubsonicWriteBack
     }
 
     /// <summary>
-    /// The original of <paramref name="apiPath"/> in <paramref name="folder"/>: the API's path, or its end (servers give
-    /// it relative to a library root that may sit deeper or higher than the mounted folder), with the same size.
-    /// <paramref name="skip"/> keeps the number of leading folders dropped by the first match, for the next songs.
+    /// The original of <paramref name="apiPath"/> in the folder: the API's path, or its end (servers give it relative to
+    /// a library root that may sit deeper or higher than the folder KnA sees), with the same size. Returns its path
+    /// parts below the folder. <paramref name="skip"/> keeps the number of leading folders dropped by the first match.
     /// </summary>
-    public static string? Locate(string folder, string? apiPath, long size, ref int? skip)
+    public static async Task<(IReadOnlyList<string>? Parts, int? Skip)> LocateAsync(ISubsonicFolder folder, string? apiPath, long size, int? skip, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(apiPath)) return null;
+        if (string.IsNullOrWhiteSpace(apiPath)) return (null, skip);
         var parts = apiPath.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0) return null;
+        if (parts.Length == 0) return (null, skip);
         IEnumerable<int> tries = skip is { } k && k < parts.Length ? [k, .. Enumerable.Range(0, parts.Length).Where(i => i != k)] : Enumerable.Range(0, parts.Length);
         foreach (var i in tries)
         {
-            var candidate = Path.Combine([folder, .. parts[i..]]);
-            try
-            {
-                if (File.Exists(candidate) && (size <= 0 || new FileInfo(candidate).Length == size)) { skip = i; return candidate; }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            var candidate = parts[i..];
+            if (await folder.SizeAsync(candidate, ct) is { } found && (size <= 0 || found == size)) return (candidate, i);
         }
-        return null;
+        return (null, skip);
     }
 
     /// <summary>
-    /// Copies <paramref name="output"/> next to <paramref name="original"/> (same file name as the output) under a
-    /// temporary name, then renames it. Never replaces the original; an existing file only with <paramref name="overwrite"/>.
-    /// Returns where it went, or throws <see cref="IOException"/> saying why not.
+    /// Writes <paramref name="output"/> next to the original (<paramref name="original"/>: its parts below the folder),
+    /// with the output's file name, through a temporary name. Never over the original; an existing file only with
+    /// <paramref name="overwrite"/>. One writer per file. Returns the parts written, or throws <see cref="IOException"/>.
     /// </summary>
-    public static async Task<string> WriteAsync(string output, string original, bool overwrite, CancellationToken ct)
+    public static async Task<IReadOnlyList<string>> WriteAsync(ISubsonicFolder folder, string output, IReadOnlyList<string> original, bool overwrite, CancellationToken ct)
     {
-        var dir = Path.GetDirectoryName(original)!;
-        var dest = Path.Combine(dir, Path.GetFileName(output));
-        if (string.Equals(Path.GetFullPath(dest), Path.GetFullPath(original), StringComparison.OrdinalIgnoreCase))
+        string[] dest = [.. original.Take(original.Count - 1), Path.GetFileName(output)];
+        if (string.Equals(dest[^1], original[^1], StringComparison.OrdinalIgnoreCase))
             throw new IOException(L.T("Not written back: it would replace the original (choose another format or name)."));
-        var gate = Locks.GetOrAdd(dest, _ => new SemaphoreSlim(1, 1));
+        var gate = Locks.GetOrAdd(folder.Display + "|" + string.Join('/', dest), _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
-        var temp = Path.Combine(dir, MusicRunner.TempPrefix + Guid.NewGuid().ToString("N")[..12] + Path.GetExtension(dest));
-        try
-        {
-            if (File.Exists(dest) && !overwrite) throw new IOException(L.T("Not written back: {0} is already there.", Path.GetFileName(dest)));
-            await using (var from = File.OpenRead(output))
-            await using (var to = File.Create(temp))
-                await from.CopyToAsync(to, ct);
-            File.Move(temp, dest, overwrite);
-            return dest;
-        }
-        finally
-        {
-            try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            gate.Release();
-        }
+        try { await folder.WriteAsync(output, dest, overwrite, ct); }
+        finally { gate.Release(); }
+        return dest;
     }
 }
