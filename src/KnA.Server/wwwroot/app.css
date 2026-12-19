@@ -655,3 +655,9 @@ body.quick .pro-only, body.quick .job [data-a="edit"], body.quick .job [data-a="
 #dlg-subsonic .dialog-head select { flex: 0 1 280px; }
 .sb-list a { color: var(--text); text-decoration: none; font-weight: 600; }
 .sb-list a:hover { text-decoration: underline; }
+
+/* Autotagger review: file, tags now, tags after */
+.tg-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tg-table th, .tg-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.tg-table td input { width: 100%; }
+.tg-table .far { color: var(--err); }

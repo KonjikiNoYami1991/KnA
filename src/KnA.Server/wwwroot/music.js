@@ -2,6 +2,7 @@
 import { $, esc, state, t, api, post, toast, guard, fmtTime, fillSelect } from "./core.js";
 import { openExplorer } from "./explorer.js";
 import { openSubsonicBrowser, subsonicAccounts } from "./subsonic-browse.js";
+import { openTagger } from "./tagger.js";
 
 const LOSSY = ["Opus", "Aac", "Mp3", "Vorbis"];
 const TEMPLATES = [
@@ -167,6 +168,7 @@ $("#mu-add").onclick = guard(async () => {
   if (r.added) $("#dlg-music").close();
 });
 
+$("#mu-tagger").onclick = guard(() => openTagger());
 $("#mu-subsonic").onclick = guard(async () => {
   const s = read();
   await openSubsonicBrowser(s, () => $("#dlg-music").close());
