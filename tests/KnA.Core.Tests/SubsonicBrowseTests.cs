@@ -255,22 +255,22 @@ public class SubsonicBrowseTests
             Assert.Contains("not reachable", SubsonicWriteBack.Test(Path.Combine(dir, "nope")));
             Assert.DoesNotContain(Directory.GetFiles(lib, "*", SearchOption.AllDirectories), f => Path.GetFileName(f).StartsWith(MusicRunner.TempPrefix));
 
-            int? skip = null;   // the server's library root is one folder higher than the mounted one
-            var first = SubsonicWriteBack.Locate(lib, "/srv/music/Miles Davis/Kind of Blue/01 So What.flac", 10, ref skip);
-            Assert.Equal(Path.Combine(album, "01 So What.flac"), first);
-            Assert.Equal(2, skip);
-            Assert.Equal(Path.Combine(album, "02 Blue.flac"), SubsonicWriteBack.Locate(lib, "/srv/music/Miles Davis/Kind of Blue/02 Blue.flac", 12, ref skip));
-            Assert.Null(SubsonicWriteBack.Locate(lib, "Miles Davis/Kind of Blue/02 Blue.flac", 99, ref skip));   // another size: not that file
+            var folder = new LocalSubsonicFolder(lib);
+            var (first, skip) = await SubsonicWriteBack.LocateAsync(folder, "/srv/music/Miles Davis/Kind of Blue/01 So What.flac", 10, null, CancellationToken.None);
+            Assert.Equal(["Miles Davis", "Kind of Blue", "01 So What.flac"], first);
+            Assert.Equal(2, skip);   // the server's library root is one folder higher than the mounted one
+            Assert.Equal("02 Blue.flac", (await SubsonicWriteBack.LocateAsync(folder, "/srv/music/Miles Davis/Kind of Blue/02 Blue.flac", 12, skip, CancellationToken.None)).Parts![^1]);
+            Assert.Null((await SubsonicWriteBack.LocateAsync(folder, "Miles Davis/Kind of Blue/02 Blue.flac", 99, skip, CancellationToken.None)).Parts);   // another size
 
             var output = Path.Combine(dir, "01 So What.opus");
             await File.WriteAllTextAsync(output, "opus");
-            var dest = await SubsonicWriteBack.WriteAsync(output, first!, overwrite: false, CancellationToken.None);
-            Assert.Equal(Path.Combine(album, "01 So What.opus"), dest);
-            await Assert.ThrowsAsync<IOException>(() => SubsonicWriteBack.WriteAsync(output, first!, overwrite: false, CancellationToken.None));
+            var dest = await SubsonicWriteBack.WriteAsync(folder, output, first!, overwrite: false, CancellationToken.None);
+            Assert.Equal(Path.Combine(album, "01 So What.opus"), folder.PathOf(dest));
+            await Assert.ThrowsAsync<IOException>(() => SubsonicWriteBack.WriteAsync(folder, output, first!, overwrite: false, CancellationToken.None));
             var same = Path.Combine(dir, "01 So What.flac");
             await File.WriteAllTextAsync(same, "x");
-            await Assert.ThrowsAsync<IOException>(() => SubsonicWriteBack.WriteAsync(same, first!, overwrite: true, CancellationToken.None));
-            Assert.Equal(10, new FileInfo(first!).Length);   // the original untouched
+            await Assert.ThrowsAsync<IOException>(() => SubsonicWriteBack.WriteAsync(folder, same, first!, overwrite: true, CancellationToken.None));
+            Assert.Equal(10, new FileInfo(Path.Combine(album, "01 So What.flac")).Length);   // the original untouched
         }
         finally { Directory.Delete(dir, true); }
     }

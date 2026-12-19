@@ -22,7 +22,13 @@ public sealed class SubsonicPage : StackPanel
     private readonly StackPanel _list = new() { Spacing = 8 };
     private readonly StackPanel _form = new() { Spacing = 10, IsVisible = false };
     private SubsonicAccount _editing = new();
-    private readonly TextBox _name, _url, _user, _secret, _folder;
+    private readonly TextBox _name, _url, _user, _secret, _folder, _rHost, _rPort, _rUser, _rSecret, _rShare, _rFolder;
+    private readonly ComboBox _rKind;
+    private SubsonicRemoteKind? _rKindValue;
+    private string? _hostKey;
+    private readonly Control _folderField, _remoteFields, _shareField, _portField;
+    private readonly TextBlock _hostKeyNote = Ui.Muted("");
+    private Button? _forgetKey;
     private readonly ComboBox _auth;
     private SubsonicAuth _authValue;
     private readonly Control _userField;
@@ -47,13 +53,31 @@ public sealed class SubsonicPage : StackPanel
             var r = await _owner.StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = L.T("Music folder, to write results back") });
             if (r.FirstOrDefault()?.TryGetLocalPath() is { } p) _folder.Text = p;
         });
-        var writeTest = Ui.Button(L.T("Test writing"), () =>
+        var writeTest = Ui.Button(L.T("Test writing"), WriteTestAsync);
+        _rHost = Ui.Text("", _ => { }, "nas.local");
+        _rPort = Ui.Text("", _ => { }, L.T("Default"));
+        _rUser = Ui.Text("", _ => { });
+        _rSecret = new TextBox { PasswordChar = '•' };
+        _rShare = Ui.Text("", _ => { }, "music");
+        _rFolder = Ui.Text("", _ => { }, "/srv/music", mono: true);
+        _shareField = Ui.Field("Share", _rShare);
+        _portField = Ui.Field("Port", _rPort);
+        _rKind = Ui.Combo(new (SubsonicRemoteKind?, string)[]
         {
-            var why = SubsonicWriteBack.Test((_folder.Text ?? "").Trim());
-            _result.Text = why is null ? "✓ " + L.T("KnA can write into this folder.") : "✕ " + why;
-        });
+            (null, L.T("A folder of this computer (or none)")), (SubsonicRemoteKind.Sftp, "SFTP"), (SubsonicRemoteKind.Smb, "SMB (Windows / Samba share)"),
+        }, null, k => { _rKindValue = k; ShowRemote(); });
+        _remoteFields = new StackPanel
+        {
+            Spacing = 10, IsVisible = false,
+            Children =
+            {
+                Ui.Columns(Ui.Field("Host", _rHost), _portField), Ui.Columns(Ui.Field("User name", _rUser), Ui.Field("Password", _rSecret)),
+                Ui.Columns(_shareField, Ui.Field("Folder of the library", _rFolder)),
+                Ui.Row(8, _hostKeyNote, _forgetKey = Ui.Button(L.T("Forget the key"), () => { _hostKey = null; ShowRemote(); })),
+            },
+        };
         var folderRow = new DockPanel();
-        var folderButtons = Ui.Row(6, pick, writeTest);
+        var folderButtons = Ui.Row(6, pick);
         folderButtons.Margin = new Avalonia.Thickness(8, 0, 0, 0);
         DockPanel.SetDock(folderButtons, Dock.Right);
         folderRow.Children.Add(folderButtons);
@@ -67,8 +91,12 @@ public sealed class SubsonicPage : StackPanel
         _form.Children.Add(Ui.Columns(Ui.Field("Name", _name), Ui.Field("Address", _url)));
         _form.Children.Add(Ui.Field("Sign in with", _auth));
         _form.Children.Add(Ui.Columns(_userField, secretField));
-        _form.Children.Add(Ui.Field("Music folder, to write results back", folderRow,
+        _form.Children.Add(Ui.Field("Write results back through", _rKind,
             L.T("The Subsonic API cannot upload files: to put results next to the originals KnA needs the library's folder (a mounted share, a Docker volume…). Empty = results are only downloaded.")));
+        _folderField = folderRow;
+        _form.Children.Add(folderRow);
+        _form.Children.Add(_remoteFields);
+        _form.Children.Add(Ui.Row(8, writeTest));
         _form.Children.Add(buttons);
         _form.Children.Add(_result);
         Children.Add(Ui.Card(_form));
@@ -128,6 +156,13 @@ public sealed class SubsonicPage : StackPanel
         _url.Text = _editing.Url;
         _user.Text = _editing.User;
         _folder.Text = _editing.WriteFolder ?? "";
+        var r = _editing.Remote;
+        _rKindValue = r?.Kind;
+        _rKind.SelectedIndex = r is null ? 0 : r.Kind == SubsonicRemoteKind.Sftp ? 1 : 2;
+        _rHost.Text = r?.Host ?? ""; _rPort.Text = r is { Port: > 0 } ? r.Port.ToString() : ""; _rUser.Text = r?.User ?? "";
+        _rSecret.Text = ""; _rShare.Text = r?.Share ?? ""; _rFolder.Text = r?.Folder ?? "";
+        _hostKey = r?.HostKey;
+        ShowRemote();
         _secret.Text = "";
         _authValue = _editing.Auth;
         _auth.SelectedIndex = _authValue == SubsonicAuth.ApiKey ? 1 : 0;
@@ -140,8 +175,43 @@ public sealed class SubsonicPage : StackPanel
     {
         Name = (_name.Text ?? "").Trim(), Url = (_url.Text ?? "").Trim(), Auth = _authValue,
         User = _authValue == SubsonicAuth.ApiKey ? "" : (_user.Text ?? "").Trim(), Secret = null,
-        WriteFolder = string.IsNullOrWhiteSpace(_folder.Text) ? null : _folder.Text.Trim(),
+        WriteFolder = _rKindValue is not null || string.IsNullOrWhiteSpace(_folder.Text) ? null : _folder.Text.Trim(),
+        Remote = _rKindValue is { } k ? new SubsonicRemote
+        {
+            Kind = k, Host = (_rHost.Text ?? "").Trim(), Port = int.TryParse(_rPort.Text, out var port) ? port : 0, User = (_rUser.Text ?? "").Trim(),
+            Share = k == SubsonicRemoteKind.Smb ? (_rShare.Text ?? "").Trim() : null, Folder = (_rFolder.Text ?? "").Trim(),
+            HostKey = k == SubsonicRemoteKind.Sftp ? _hostKey : null,
+        } : null,
     };
+
+    private void ShowRemote()
+    {
+        _folderField.IsVisible = _rKindValue is null;
+        _remoteFields.IsVisible = _rKindValue is not null;
+        _shareField.IsVisible = _rKindValue == SubsonicRemoteKind.Smb;
+        _portField.IsVisible = _rKindValue != SubsonicRemoteKind.Smb;   // SMB is reached on port 445
+        if (_forgetKey is not null) _forgetKey.IsVisible = _rKindValue == SubsonicRemoteKind.Sftp && _hostKey is not null;
+        _hostKeyNote.Text = _rKindValue == SubsonicRemoteKind.Sftp
+            ? _hostKey is { } key ? L.T("Host key pinned: {0}", key) : L.T("The host key is pinned at the first test.") : "";
+    }
+
+    /// <summary>The SFTP / SMB password typed, else the keychain's one of the same folder.</summary>
+    private string? RemoteSecretOf(SubsonicAccount a) =>
+        !string.IsNullOrEmpty(_rSecret.Text) ? _rSecret.Text
+        : a.Remote is { } r && _editing.Remote is { } old && old.KeychainKey == r.KeychainKey ? SubsonicKeychain.Read(r.KeychainKey) : null;
+
+    private async Task WriteTestAsync()
+    {
+        var a = FromForm();
+        _result.Text = L.T("Connecting…");
+        if (a.Remote is { } r && RemoteSecretOf(a) is not { Length: > 0 }) { _result.Text = "✕ " + L.T("Enter the password of the SFTP / SMB account."); return; }
+        await using var folder = SubsonicFolders.Of(a.WriteFolder, a.Remote, RemoteSecretOf(a));
+        if (folder is null) { _result.Text = "✕ " + L.T("No music folder is set for this library."); return; }
+        var why = await folder.TestAsync(CancellationToken.None);
+        if (why is null && folder is SftpSubsonicFolder sftp && _hostKey is null) _hostKey = sftp.SeenHostKey;   // trust on first use
+        ShowRemote();
+        _result.Text = why is null ? "✓ " + L.T("KnA can write into this folder.") : "✕ " + why;
+    }
 
     /// <summary>The typed password, else the saved one while address, user and kind of sign-in are the same.</summary>
     private string? SecretOf(SubsonicAccount a) => !string.IsNullOrEmpty(_secret.Text) ? _secret.Text : Same(_editing) ? Saved(_editing) : null;
@@ -165,6 +235,7 @@ public sealed class SubsonicPage : StackPanel
             {
                 if (Accounts.FirstOrDefault(x => x.Id == a.Id) is { } old && old.KeychainKey != a.KeychainKey) Forget(old);
                 if (!string.IsNullOrEmpty(secret)) _secrets.Write(a.KeychainKey, secret);
+                if (a.Remote is { } r && !string.IsNullOrEmpty(_rSecret.Text)) _secrets.Write(r.KeychainKey, _rSecret.Text);
             }
             catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException or RemoteException) { warning = ex.Message; }
         }

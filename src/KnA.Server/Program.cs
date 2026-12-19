@@ -721,14 +721,33 @@ queue.SubsonicClients = (job, id) =>
     if (list.FirstOrDefault(a => a.Id == id) is { } account && SubsonicRefusal(owner.IsAdmin, account.Url) is { } why) throw new InvalidOperationException(why);
     return SubsonicClientOf(list, id, subsonicDownloads);
 };
-// Can KnA write into this folder (a library's music folder, for writing results back)? A temporary file, made and removed.
-app.MapPost("/api/subsonic/writetest", (SubsonicFolderRequest req, HttpContext ctx) =>
+// Can KnA write into a library's music folder (a folder of the server, or one over SFTP / SMB)? A temporary file, made
+// and removed. For SFTP the host key seen is returned, to be pinned when the library is saved.
+app.MapPost("/api/subsonic/writetest", async (KnA.Core.Music.SubsonicAccount account, HttpContext ctx, CancellationToken ct) =>
 {
-    if (req.Folder is not { Length: > 0 } f || !B(ctx).IsWritable(f.Trim()))
-        return Results.Ok(new { ok = false, message = L.T("Outside the folders KnA may write.") });
-    var why = KnA.Core.Music.SubsonicWriteBack.Test(f.Trim());
-    return Results.Ok(new { ok = why is null, message = why ?? L.T("KnA can write into this folder.") });
+    var user = ctx.CurrentUser();
+    if (account.Remote is { Host.Length: > 0 } remote)
+    {
+        if (SubsonicRefusal(user.IsAdmin, remote.Host + ":" + remote.EffectivePort) is { } refused) return Results.Ok(new { ok = false, message = refused });
+        var secret = KnA.Core.Music.SubsonicAccounts.RemoteSecretFor(SubsonicOf(user), account);
+        if (string.IsNullOrEmpty(secret)) return Results.Ok(new { ok = false, message = L.T("Enter the password of the SFTP / SMB account.") });
+        await using var folder = KnA.Core.Music.SubsonicFolders.Of(null, remote, secret)!;
+        var why = await folder.TestAsync(ct);
+        return Results.Ok(new { ok = why is null, message = why ?? L.T("KnA can write into this folder."), hostKey = (folder as KnA.Core.Music.SftpSubsonicFolder)?.SeenHostKey });
+    }
+    if (account.WriteFolder is not { Length: > 0 } f || !B(ctx).IsWritable(f.Trim()))
+        return Results.Ok(new { ok = false, message = L.T("Outside the folders KnA may write."), hostKey = (string?)null });
+    var local = KnA.Core.Music.SubsonicWriteBack.Test(f.Trim());
+    return Results.Ok(new { ok = local is null, message = local ?? L.T("KnA can write into this folder."), hostKey = (string?)null });
 });
+// a job writes back with its owner's library folder: over SFTP / SMB only to servers that owner may reach
+queue.SubsonicFolders = (job, id) =>
+{
+    var owner = job.Owner is { } o ? accounts.Find(o) is { } acc ? AppUser.From(acc) : null : AppUser.Everybody;
+    if (owner is null || SubsonicOf(owner).FirstOrDefault(a => a.Id == id) is not { } account) return null;
+    if (account.Remote is { Host.Length: > 0 } r && SubsonicRefusal(owner.IsAdmin, r.Host + ":" + r.EffectivePort) is { } why) throw new InvalidOperationException(why);
+    return KnA.Core.Music.SubsonicFolders.Of(account.WriteFolder, account.Remote, account.Remote?.Secret);
+};
 app.MapGet("/api/subsonic/{account}/browse", async (string account, string view, string? id, string? q, HttpContext ctx, CancellationToken ct) =>
 {
     var list = SubsonicOf(ctx.CurrentUser());
@@ -765,8 +784,10 @@ app.MapPost("/api/subsonic/{account}/convert", async (string account, SubsonicCo
         return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
     if (req.Delivery != KnA.Core.Music.SubsonicDelivery.Download)
     {
-        if (acc.WriteFolder is not { Length: > 0 } wf || !B(ctx).IsWritable(wf))
+        if (!acc.CanWriteBack || acc.Remote is null && !B(ctx).IsWritable(acc.WriteFolder!))
             return Results.Problem(L.T("Set the library's music folder (as KnA sees it) to write results back."), statusCode: 400);
+        if (acc.Remote is { Host.Length: > 0 } r && SubsonicRefusal(user.IsAdmin, r.Host + ":" + r.EffectivePort) is { } refused)
+            return Results.Problem(refused, statusCode: 403);
         if (KnA.Core.Music.SubsonicImport.DeliveryProblem(acc, req.Delivery) is { } why) return Results.Problem(why, statusCode: 409);
     }
     var staging = KnA.Core.Music.SubsonicImport.StagingRoot(store.DataDirectory);

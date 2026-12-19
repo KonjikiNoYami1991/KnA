@@ -32,6 +32,7 @@ public static class MusicRunner
         ctx.Changed(job);
         var s = music.Settings;
         string? writeBackProblem = null;
+        ISubsonicFolder? writeBack = null;
         try
         {
             job.AppendLog($"KnA {AppInfo.Version} · {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
@@ -43,17 +44,20 @@ public static class MusicRunner
 
             // ------------------------------------------------------------ download (songs of a Subsonic library)
             var notFetched = music.Subsonic is { } sub ? await FetchAsync(job, music, sub, ctx, ct) : [];
-            // written back: the library's folder must be writable (tested now, as before each job)
-            string? writeBack = null;
+            // written back: the library's folder (mounted, or over SFTP / SMB) must be writable, tested now as before each job
             if (music.Subsonic is { Delivery: not SubsonicDelivery.Download } wb)
             {
-                if (SubsonicWriteBack.Test(wb.WriteFolder) is { } why)
+                writeBack = ctx.SubsonicFolder?.Invoke(job, wb.AccountId) ?? (wb.WriteFolder is { Length: > 0 } local ? new LocalSubsonicFolder(local) : null);
+                var why = writeBack is null ? L.T("No music folder is set for this library.") : await writeBack.TestAsync(ct);
+                if (why is not null)
                 {
                     if (wb.Delivery == SubsonicDelivery.WriteBack) throw new InvalidOperationException(L.T("Cannot write back into the library: {0}", why));
                     job.AppendLog("Warning: not written back, downloaded only: " + why);
                     writeBackProblem = L.T("Not written back into the library, downloaded only: {0}", why);
+                    if (writeBack is not null) await writeBack.DisposeAsync();
+                    writeBack = null;
                 }
-                else writeBack = wb.WriteFolder;
+                else job.AppendLog("Written back into: " + writeBack!.Display);
             }
 
             // ------------------------------------------------------------ analyse
@@ -198,6 +202,7 @@ public static class MusicRunner
         }
         finally
         {
+            if (writeBack is not null) await writeBack.DisposeAsync();
             try { if (Directory.Exists(workDir)) Directory.Delete(workDir, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             JobRunner.WriteLogFile(job, ctx.Store);
         }
@@ -256,7 +261,7 @@ public static class MusicRunner
     /// Each converted track copied next to its original in the library's folder (the API's path mapped to it), then the
     /// server asked to rescan. A track that cannot be written back keeps its result and says why.
     /// </summary>
-    private static async Task WriteBackAsync(QueueJob job, MusicJob music, string folder, bool overwrite, RunnerContext ctx, CancellationToken ct)
+    private static async Task WriteBackAsync(QueueJob job, MusicJob music, ISubsonicFolder folder, bool overwrite, RunnerContext ctx, CancellationToken ct)
     {
         var sub = music.Subsonic!;
         var done = music.Tracks.Where(t => t.Status is MusicTrackStatus.Done or MusicTrackStatus.Warning && t.Output is { } o && File.Exists(o) && t.Remote is not null).ToList();
@@ -280,14 +285,19 @@ public static class MusicRunner
         int n = 0;
         foreach (var t in done)
         {
-            var original = SubsonicWriteBack.Locate(folder, t.Remote!.Path, t.Remote.Size, ref skip);
             try
             {
-                if (original is null) throw new IOException(L.T("Not written back: the original is not in {0} (the API says {1}).", folder, t.Remote.Path ?? "?"));
-                var dest = await SubsonicWriteBack.WriteAsync(t.Output!, original, overwrite, ct);
+                (var original, skip) = await SubsonicWriteBack.LocateAsync(folder, t.Remote!.Path, t.Remote.Size, skip, ct);
+                if (original is null) throw new IOException(L.T("Not written back: the original is not in {0} (the API says {1}).", folder.Display, t.Remote.Path ?? "?"));
+                var parts = await SubsonicWriteBack.WriteAsync(folder, t.Output!, original, overwrite, ct);
+                var dest = folder.PathOf(parts);
                 written.Add(dest);
                 job.AppendLog($"{t.Relative}: written back to {dest}");
-                if (sub.Delivery == SubsonicDelivery.WriteBack) t.Output = dest;
+                if (sub.Delivery == SubsonicDelivery.WriteBack)
+                {
+                    try { File.Delete(t.Output!); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                    t.Output = dest;
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -298,7 +308,8 @@ public static class MusicRunner
             job.StagePercent = ++n * 100.0 / done.Count;
             ctx.Changed(job);
         }
-        if (sub.Delivery == SubsonicDelivery.WriteBack && CommonFolder(written) is { } common) job.OutputPath = common;
+        if (sub.Delivery == SubsonicDelivery.WriteBack && written.Count > 0)
+            job.OutputPath = folder is LocalSubsonicFolder ? CommonFolder(written) ?? job.OutputPath : folder.Display;
         if (written.Count == 0 || client is null) return;
         try
         {

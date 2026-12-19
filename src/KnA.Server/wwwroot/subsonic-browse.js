@@ -84,7 +84,7 @@ $("#sb-tabs").onclick = guard(async e => { const v = e.target.closest("[data-vie
 function fillDelivery() {
   const a = accounts.find(x => x.id === acc());
   const items = [{ value: "Download", label: t("Results: into the output folder") }];
-  if (a?.writeFolder) items.push({ value: "WriteBack", label: t("Results: next to the originals in the library") }, { value: "Both", label: t("Results: both") });
+  if (a?.writeFolder || a?.remote?.host) items.push({ value: "WriteBack", label: t("Results: next to the originals in the library") }, { value: "Both", label: t("Results: both") });
   fillSelect($("#sb-delivery"), items, "Download");
   $("#sb-delivery").hidden = items.length === 1;
 }

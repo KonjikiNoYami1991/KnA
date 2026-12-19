@@ -7,6 +7,28 @@ let accounts = [];
 // The test makes the server contact the address: administrators only.
 const canTest = () => !state.user || state.user.isAdmin;
 let editing = null; // the account being edited (a new one has no hasSecret)
+let hostKey = null;  // SFTP: the server's host key, pinned when the library is saved
+
+/** The SFTP / SMB folder typed (null: a folder of this server). */
+function remoteFromForm() {
+  const kind = $("#sub-wb-kind").value;
+  if (!kind) return null;
+  return { kind, host: $("#sub-r-host").value.trim(), port: +$("#sub-r-port").value || 0, user: $("#sub-r-user").value.trim(),
+    secret: $("#sub-r-secret").value, share: kind === "Smb" ? $("#sub-r-share").value.trim() : null, folder: $("#sub-r-folder").value.trim(),
+    hostKey: kind === "Sftp" ? hostKey : null };
+}
+
+function showRemote() {
+  const kind = $("#sub-wb-kind").value;
+  $("#sub-folder-row").hidden = !!kind;
+  $("#sub-remote").hidden = !kind;
+  $("#sub-r-share-field").hidden = kind !== "Smb";
+  $("#sub-r-port-field").hidden = kind === "Smb";   // SMB is reached on port 445
+  $("#sub-r-folder").placeholder = kind === "Smb" ? "Music/Library" : "/srv/music";
+  $("#sub-r-secret-note").textContent = editing?.hasRemoteSecret ? t("Saved on the server: leave empty to keep it.") : "";
+  $("#sub-r-forget").hidden = !(kind === "Sftp" && hostKey);
+  $("#sub-r-hostkey").textContent = kind === "Sftp" && hostKey ? t("Host key pinned: {0}", hostKey) : kind === "Sftp" ? t("The host key is pinned at the first test.") : "";
+}
 
 function renderList() {
   $("#sub-list").innerHTML = accounts.map(a => `
@@ -37,6 +59,12 @@ function edit(a) {
   editing = a ?? { id: newId(), name: "", url: "", user: "", auth: "Password", writeFolder: null };
   $("#sub-name").value = editing.name;
   $("#sub-folder").value = editing.writeFolder ?? "";
+  const r = editing.remote;
+  fillSelect($("#sub-wb-kind"), [{ value: "", label: t("A folder of this server (or none)") }, { value: "Sftp", label: "SFTP" }, { value: "Smb", label: "SMB (Windows / Samba share)" }], r?.kind ?? "");
+  $("#sub-r-host").value = r?.host ?? ""; $("#sub-r-port").value = r?.port || ""; $("#sub-r-user").value = r?.user ?? "";
+  $("#sub-r-secret").value = ""; $("#sub-r-share").value = r?.share ?? ""; $("#sub-r-folder").value = r?.folder ?? "";
+  hostKey = r?.hostKey ?? null;
+  showRemote();
   $("#sub-url").value = editing.url;
   $("#sub-user").value = editing.user;
   $("#sub-secret").value = "";
@@ -52,7 +80,7 @@ function fromForm() {
   const auth = $("#sub-auth").value;
   return { id: editing.id, name: $("#sub-name").value.trim(), url: $("#sub-url").value.trim(),
     user: auth === "ApiKey" ? "" : $("#sub-user").value.trim(), auth, secret: $("#sub-secret").value,
-    writeFolder: $("#sub-folder").value.trim() || null };
+    writeFolder: $("#sub-wb-kind").value ? null : $("#sub-folder").value.trim() || null, remote: remoteFromForm() };
 }
 
 /** The test result said plainly: what the server is, how KnA signed in, what it supports. */
@@ -123,7 +151,12 @@ $("#sub-folder-pick").onclick = guard(async () => {
   const picked = await openExplorer({ mode: "pick", pick: "folder", title: t("Music folder, to write results back"), label: t("Choose this folder"), needWritable: true });
   if (picked?.[0]) $("#sub-folder").value = picked[0];
 });
+$("#sub-wb-kind").onchange = showRemote;
+$("#sub-r-forget").onclick = () => { hostKey = null; showRemote(); };
 $("#sub-folder-test").onclick = guard(async () => {
-  const r = await post("api/subsonic/writetest", { folder: $("#sub-folder").value.trim() });
+  $("#sub-result").textContent = t("Connecting…");
+  const r = await post("api/subsonic/writetest", fromForm());
+  if (r.ok && r.hostKey && !hostKey) hostKey = r.hostKey;   // trust on first use; saved with the library
+  showRemote();
   $("#sub-result").textContent = (r.ok ? "✓ " : "✕ ") + r.message;
 });

@@ -22,6 +22,18 @@ public static class SubsonicKeychain
         catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException or RemoteException) { return null; }
     }
 
+    /// <summary>A password of the keychain (null when none is saved or there is no keychain).</summary>
+    public static string? Read(string key)
+    {
+        if (Secrets.Unavailable is not null) return null;
+        try { return Secrets.Read(key); }
+        catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException or RemoteException) { return null; }
+    }
+
+    /// <summary>The library's music folder for writing back: over SFTP / SMB with the keychain's password, or the local one.</summary>
+    public static ISubsonicFolder? Folder(SubsonicAccount a) =>
+        SubsonicFolders.Of(a.WriteFolder, a.Remote, a.Remote is { } r ? Read(r.KeychainKey) : null);
+
     /// <summary>A client of the library; <paramref name="download"/>: for long downloads (no timeout).</summary>
     public static SubsonicClient? Client(SubsonicAccount a, bool download = false) =>
         Secret(a) is { Length: > 0 } s ? new SubsonicClient(download ? Downloads : Browse, a.Url, a.Auth, a.User, s) : null;
@@ -105,7 +117,7 @@ public sealed class SubsonicBrowserWindow : Window
     /// <summary>Written back only for a library whose folder is set.</summary>
     private void ShowDelivery()
     {
-        _delivery.IsVisible = !string.IsNullOrWhiteSpace(_account.WriteFolder);
+        _delivery.IsVisible = _account.CanWriteBack;
         if (!_delivery.IsVisible) { _deliveryValue = SubsonicDelivery.Download; _delivery.SelectedIndex = 0; }
     }
 

@@ -54,6 +54,9 @@ public sealed class QueueService : IDisposable, IQueueEngine
     /// password is gone): given by the app (keychain) or the server (each account's own libraries).
     /// </summary>
     public Func<QueueJob, string, Music.SubsonicClient?>? SubsonicClients { get; set; }
+
+    /// <summary>A library's music folder for writing back (mounted, or over SFTP / SMB with its password); null: the job's own.</summary>
+    public Func<QueueJob, string, Music.ISubsonicFolder?>? SubsonicFolders { get; set; }
     public PresetStore Presets { get; }
     public PreviewService Preview { get; }
     public ComponentManager Components { get; }
@@ -771,7 +774,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                 if (next is null) { completed = true; break; }
                 CurrentJob = next;
                 QueueChanged?.Invoke();
-                var ctx = new RunnerContext(Tools!, Settings, Store, _processes!, j => JobChanged?.Invoke(j), SubsonicClients);
+                var ctx = new RunnerContext(Tools!, Settings, Store, _processes!, j => JobChanged?.Invoke(j), SubsonicClients, SubsonicFolders);
                 using var jobCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 _jobCts = jobCts;
                 try { await JobRunner.RunAsync(next, ctx, jobCts.Token); }
