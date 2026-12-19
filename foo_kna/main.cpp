@@ -165,7 +165,8 @@ std::wstring PipeName() {
     return name;
 }
 
-abort_callback_impl g_abort;
+// created in on_init: its constructor asks foobar2000 for a service, which does not exist while the DLL loads
+abort_callback_impl* g_abort = nullptr;
 std::atomic<bool> g_quit{ false };
 std::atomic<int> g_active{ 0 };
 std::mutex g_lock;
@@ -181,13 +182,13 @@ void Decode(HANDLE pipe, const std::string& request) {
     bool streaming = false;
     try {
         input_decoder::ptr dec;
-        input_entry::g_open_for_decoding(dec, nullptr, path.c_str(), g_abort);
+        input_entry::g_open_for_decoding(dec, nullptr, path.c_str(), *g_abort);
         file_info_impl info;
-        dec->get_info(static_cast<t_uint32>(subsong), info, g_abort);
-        dec->initialize(static_cast<t_uint32>(subsong), input_flag_simpledecode, g_abort);
+        dec->get_info(static_cast<t_uint32>(subsong), info, *g_abort);
+        dec->initialize(static_cast<t_uint32>(subsong), input_flag_simpledecode, *g_abort);
 
         audio_chunk_impl chunk;
-        bool have = dec->run(chunk, g_abort);
+        bool have = dec->run(chunk, *g_abort);
         unsigned rate = have ? chunk.get_sample_rate() : static_cast<unsigned>(info.info_get_int("samplerate"));
         unsigned channels = have ? chunk.get_channels() : static_cast<unsigned>(info.info_get_int("channels"));
         unsigned mask = have ? chunk.get_channel_config() : audio_chunk::g_guess_channel_config(channels);
@@ -232,7 +233,7 @@ void Decode(HANDLE pipe, const std::string& request) {
                 WriteAll(pipe, &bytes, 4);
                 WriteAll(pipe, block.data(), static_cast<size_t>(bytes));
             }
-            have = dec->run(chunk, g_abort);
+            have = dec->run(chunk, *g_abort);
         }
         int32_t end = 0;
         WriteAll(pipe, &end, 4);
@@ -287,11 +288,14 @@ void Listen() {
 
 class kna_initquit : public initquit {
 public:
-    void on_init() override { g_listener = std::thread(Listen); }
+    void on_init() override {
+        g_abort = new abort_callback_impl();   // kept until the process ends: decode threads may still hold it
+        g_listener = std::thread(Listen);
+    }
 
     void on_quit() override {
         g_quit = true;
-        g_abort.abort();
+        if (g_abort) g_abort->abort();
         // wake the listener blocked in ConnectNamedPipe
         HANDLE wake = CreateFileW(PipeName().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
         if (wake != INVALID_HANDLE_VALUE) CloseHandle(wake);
