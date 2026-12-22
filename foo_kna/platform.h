@@ -85,8 +85,8 @@ inline std::wstring Wide(const char* utf8) {
     return w;
 }
 
-// The text of "kna.txt" next to this component, written by KnA when it installs it.
-inline std::string KnaTxt() {
+// The text of "kna<suffix>" next to this component (".txt", "-menu.txt"), written by KnA.
+inline std::string SideFile(const char* suffix) {
     static const int here = 0;
     HMODULE self = nullptr;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -95,14 +95,15 @@ inline std::string KnaTxt() {
     DWORD n = GetModuleFileNameW(self, dll, static_cast<DWORD>(std::size(dll)));
     if (n == 0 || n >= std::size(dll)) return {};
     std::wstring txt(dll, n);
-    txt = txt.substr(0, txt.find_last_of(L"\\/") + 1) + L"kna.txt";
+    txt = txt.substr(0, txt.find_last_of(L"\\/") + 1) + L"kna" + Wide(suffix);
     HANDLE f = CreateFileW(txt.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return {};
+    std::string text;
     char buf[4096];
     DWORD got = 0;
-    BOOL ok = ReadFile(f, buf, sizeof buf, &got, nullptr);
+    while (text.size() < (1u << 18) && ReadFile(f, buf, sizeof buf, &got, nullptr) && got > 0) text.append(buf, got);
     CloseHandle(f);
-    return ok ? std::string(buf, got) : std::string();
+    return text;
 }
 
 inline bool Exists(const std::string& path) { return GetFileAttributesW(Wide(path.c_str()).c_str()) != INVALID_FILE_ATTRIBUTES; }
@@ -210,21 +211,23 @@ inline void StopListening() {
     unlink(SocketPath().c_str());
 }
 
-// "foo_kna.txt" in the folder that holds foo_kna.component (inside the bundle it would break its signature).
-inline std::string KnaTxt() {
+// "foo_kna<suffix>" in the folder that holds foo_kna.component (inside the bundle it would break its signature).
+inline std::string SideFile(const char* suffix) {
     static const int here = 0;
     Dl_info info{};
     if (!dladdr(&here, &info) || !info.dli_fname) return {};
     std::string path = info.dli_fname;   // …/foo_kna.component/Contents/MacOS/foo_kna
     const size_t bundle = path.rfind("/foo_kna.component/");
     if (bundle == std::string::npos) return {};
-    path = path.substr(0, bundle) + "/foo_kna.txt";
+    path = path.substr(0, bundle) + "/foo_kna" + suffix;
     FILE* f = fopen(path.c_str(), "rb");
     if (!f) return {};
+    std::string text;
     char buf[4096];
-    const size_t got = fread(buf, 1, sizeof buf, f);
+    size_t got;
+    while (text.size() < (1u << 18) && (got = fread(buf, 1, sizeof buf, f)) > 0) text.append(buf, got);
     fclose(f);
-    return std::string(buf, got);
+    return text;
 }
 
 inline bool Exists(const std::string& path) { return access(path.c_str(), F_OK) == 0; }

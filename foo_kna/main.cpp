@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstring>
 #include <future>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -19,7 +20,7 @@
 #include <thread>
 #include <vector>
 
-#define KNA_COMPONENT_VERSION "1.2.0"
+#define KNA_COMPONENT_VERSION "1.3.0"
 
 DECLARE_COMPONENT_VERSION("KnA companion", KNA_COMPONENT_VERSION,
     "Lets KnA (https://github.com/KonjikiNoYami1991/KnA) decode files and write tags through foobar2000's own input components.\n"
@@ -452,16 +453,100 @@ FB2K_SERVICE_FACTORY(kna_initquit);
 
 // ------------------------------------------------------------------ "Send to KnA" (context menu)
 
+// A text file KnA wrote next to the component, without a BOM.
+std::string SideText(const char* suffix) {
+    std::string text = platform::SideFile(suffix);
+    if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF) text = text.substr(3);
+    return text;
+}
+
 // KnA's desktop program, or "" when it is not known (or gone).
 std::string KnaProgram() {
-    std::string path = platform::KnaTxt();
-    if (path.size() >= 3 && static_cast<unsigned char>(path[0]) == 0xEF) path = path.substr(3);   // BOM
+    std::string path = SideText(".txt");
     while (!path.empty() && (path.back() == '\n' || path.back() == '\r' || path.back() == ' ')) path.pop_back();
     return !path.empty() && platform::Exists(path) ? path : std::string();
 }
 
+struct Destination { std::string id, name; };
+
+// KnA's music destinations ("id<TAB>name" lines), read once: the menu's items stay the same while foobar2000 runs.
+const std::vector<Destination>& Destinations() {
+    static const std::vector<Destination> all = [] {
+        std::vector<Destination> out;
+        const std::string text = SideText("-menu.txt");
+        for (size_t at = 0; at < text.size();) {
+            size_t end = text.find('\n', at);
+            if (end == std::string::npos) end = text.size();
+            std::string line = text.substr(at, end - at);
+            at = end + 1;
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            const size_t tab = line.find('\t');
+            if (tab != std::string::npos && tab > 0 && tab + 1 < line.size()) out.push_back({ line.substr(0, tab), line.substr(tab + 1) });
+        }
+        return out;
+    }();
+    return all;
+}
+
+// The same id gives the same GUID at every start: keyboard shortcuts and toolbar buttons keep working (FNV-1a, twice).
+GUID GuidOf(const std::string& id) {
+    uint64_t h[2] = { 0xcbf29ce484222325ull, 0x9e3779b97f4a7c15ull };
+    for (auto& x : h)
+        for (unsigned char c : "kna-destination:" + id) { x ^= c; x *= 0x100000001b3ull; }
+    GUID g{};
+    static_assert(sizeof g == sizeof h, "a GUID is 16 bytes");
+    memcpy(&g, h, sizeof g);
+    return g;
+}
+
+// Starts KnA with the files. "--music=<destination>" first ("" = KnA's own music settings); after a file played as
+// several tracks (a CUE sheet, an image with one inside), "--tracks=1,3": those that were selected.
+void SendToKna(const std::string& destination, metadb_handle_list_cref data) {
+    const std::string exe = KnaProgram();
+    if (exe.empty()) {
+        popup_message::g_show("KnA's desktop program was not found. Install foo_kna again from KnA (Settings -> foobar2000) "
+            "on this computer, so the component knows where KnA is.", "KnA");
+        return;
+    }
+    std::vector<std::string> order;
+    std::map<std::string, std::set<t_uint32>> files;
+    size_t skipped = 0;
+    for (t_size i = 0; i < data.get_count(); ++i) {
+        std::string path = data[i]->get_path();
+        if (path.rfind("file://", 0) != 0) { ++skipped; continue; }   // archives, streams: KnA cannot read them
+        path = path.substr(7);
+        if (files.find(path) == files.end()) order.push_back(path);
+        files[path].insert(data[i]->get_subsong_index());
+    }
+    const std::string first = "--music=" + destination;
+    std::vector<std::string> args{ first };
+    size_t length = first.size() + 3;
+    bool started = true;
+    for (auto& path : order) {
+        std::string tracks;
+        const auto& picked = files[path];
+        if (picked.size() > 1 || *picked.begin() != 0)
+            for (t_uint32 n : picked) tracks += (tracks.empty() ? "--tracks=" : ",") + std::to_string(n);
+        const size_t size = path.size() + 3 + (tracks.empty() ? 0 : tracks.size() + 3);
+        if (length + size > platform::kMaxArguments && args.size() > 1) {
+            started = platform::Launch(exe, args) && started;
+            args = { first };
+            length = first.size() + 3;
+        }
+        args.push_back(path);
+        if (!tracks.empty()) args.push_back(tracks);
+        length += size;
+    }
+    if (args.size() > 1) started = platform::Launch(exe, args) && started;
+    if (!started) popup_message::g_show("KnA could not be started.", "KnA");
+    if (skipped > 0)
+        popup_message::g_show((std::to_string(skipped) + " item(s) are not plain files (archives, streams…) and were not sent to KnA.").c_str(), "KnA");
+}
+
 // {3C9E1F52-8B47-4D6A-9E21-5A7F0C4B8D13}
 constexpr GUID kSendGuid = { 0x3c9e1f52, 0x8b47, 0x4d6a, { 0x9e, 0x21, 0x5a, 0x7f, 0x0c, 0x4b, 0x8d, 0x13 } };
+// {A1D4C7E0-52B3-4F68-8C19-3E7B60D92F45}
+constexpr GUID kSendForGroup = { 0xa1d4c7e0, 0x52b3, 0x4f68, { 0x8c, 0x19, 0x3e, 0x7b, 0x60, 0xd9, 0x2f, 0x45 } };
 
 class kna_send : public contextmenu_item_simple {
 public:
@@ -470,37 +555,28 @@ public:
     void get_item_name(unsigned, pfc::string_base& out) override { out = "Send to KnA"; }
     GUID get_item_guid(unsigned) override { return kSendGuid; }
     bool get_item_description(unsigned, pfc::string_base& out) override {
-        out = "Converts the selected files with KnA (its music settings).";
+        out = "Converts the selected tracks with KnA (its music settings).";
         return true;
     }
-
-    void context_command(unsigned, metadb_handle_list_cref data, const GUID&) override {
-        const std::string exe = KnaProgram();
-        if (exe.empty()) {
-            popup_message::g_show("KnA's desktop program was not found. Install foo_kna again from KnA (Settings -> foobar2000) "
-                "on this computer, so the component knows where KnA is.", "KnA");
-            return;
-        }
-        std::set<std::string> seen;
-        std::vector<std::string> args;
-        size_t length = 0;
-        size_t skipped = 0;
-        for (t_size i = 0; i < data.get_count(); ++i) {
-            std::string path = data[i]->get_path();
-            if (path.rfind("file://", 0) != 0) { ++skipped; continue; }   // archives, streams: KnA cannot read them
-            path = path.substr(7);
-            if (!seen.insert(path).second) continue;
-            if (length + path.size() + 3 > platform::kMaxArguments) { platform::Launch(exe, args); args.clear(); length = 0; }
-            args.push_back(path);
-            length += path.size() + 3;
-        }
-        if (!args.empty() && !platform::Launch(exe, args))
-            popup_message::g_show("KnA could not be started.", "KnA");
-        if (skipped > 0)
-            popup_message::g_show((std::to_string(skipped) + " item(s) are not plain files (archives, streams…) and were not sent to KnA.").c_str(), "KnA");
-    }
+    void context_command(unsigned, metadb_handle_list_cref data, const GUID&) override { SendToKna("", data); }
 };
 
+// "Send to KnA for" > phone, car stereo, archive...: KnA's quick destinations.
+class kna_send_for : public contextmenu_item_simple {
+public:
+    GUID get_parent() override { return kSendForGroup; }
+    unsigned get_num_items() override { return static_cast<unsigned>(Destinations().size()); }
+    void get_item_name(unsigned i, pfc::string_base& out) override { out = Destinations()[i].name.c_str(); }
+    GUID get_item_guid(unsigned i) override { return GuidOf(Destinations()[i].id); }
+    bool get_item_description(unsigned i, pfc::string_base& out) override {
+        out = ("Converts the selected tracks with KnA for: " + Destinations()[i].name).c_str();
+        return true;
+    }
+    void context_command(unsigned i, metadb_handle_list_cref data, const GUID&) override { SendToKna(Destinations()[i].id, data); }
+};
+
+contextmenu_group_popup_factory g_send_for_group(kSendForGroup, contextmenu_groups::root, "Send to KnA for");
 FB2K_SERVICE_FACTORY(kna_send);
+FB2K_SERVICE_FACTORY(kna_send_for);
 
 }  // namespace

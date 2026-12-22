@@ -210,14 +210,28 @@ jobs:
           # the component starts the program named in kna.txt with the files: notepad stands in for KnA here
           $kna = "$env:APPDATA\foobar2000-v2\user-components-x64\foo_kna\kna.txt"
           [IO.File]::WriteAllText($kna, "C:\Windows\System32\notepad.exe")
-          & "$env:FB2K\foobar2000.exe" "/context_command:Send to KnA" "$env:RUNNER_TEMP\sine.wav"
-          for ($i = 0; $i -lt 20; $i++) {
-            $p = Get-CimInstance Win32_Process -Filter "Name = 'notepad.exe'" | Where-Object { $_.CommandLine -like "*sine.wav*" }
-            if ($p) { Write-Host "Started: $($p.CommandLine)"; exit 0 }
-            Start-Sleep -Seconds 1
+          # the menu is read once per start: foobar2000 starts again with two destinations
+          [IO.File]::WriteAllText("$env:APPDATA\foobar2000-v2\user-components-x64\foo_kna\kna-menu.txt", "phone`tPhone`ncar`tCar stereo (USB)`n")
+          & "$env:FB2K\foobar2000.exe" /exit
+          for ($i = 0; $i -lt 20 -and (Get-Process foobar2000 -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
+          Start-Process "$env:FB2K\foobar2000.exe" -ArgumentList "/hide"
+          Start-Sleep -Seconds 10
+          function Wait-Sent($like) {
+            for ($i = 0; $i -lt 20; $i++) {
+              $p = Get-CimInstance Win32_Process -Filter "Name = 'notepad.exe'" | Where-Object { $_.CommandLine -like $like }
+              if ($p) { Write-Host "Started: $($p.CommandLine)"; return }
+              Start-Sleep -Seconds 1
+            }
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -like "*notepad*" -or $_.Name -like "foobar*" } | Format-Table Name, CommandLine | Out-String | Write-Host
+            throw "Send to KnA did not start the program as $like"
           }
-          Get-CimInstance Win32_Process | Where-Object { $_.Name -like "*notepad*" -or $_.Name -like "foobar*" } | Format-Table Name, CommandLine
-          throw 'Send to KnA did not start the program'
+          & "$env:FB2K\foobar2000.exe" "/context_command:Send to KnA" "$env:RUNNER_TEMP\sine.wav"
+          Wait-Sent '*"--music=" "*sine.wav"*'
+          # a destination of the submenu, on an album cut by a CUE sheet: its track numbers are the sheet's
+          $cue = "$env:RUNNER_TEMP\album.cue"
+          [IO.File]::WriteAllText($cue, "TITLE `"Album`"`r`nFILE `"sine.wav`" WAVE`r`n  TRACK 01 AUDIO`r`n    TITLE `"One`"`r`n    INDEX 01 00:00:00`r`n  TRACK 02 AUDIO`r`n    TITLE `"Two`"`r`n    INDEX 01 00:00:25`r`n  TRACK 03 AUDIO`r`n    TITLE `"Three`"`r`n    INDEX 01 00:00:50`r`n")
+          & "$env:FB2K\foobar2000.exe" "/context_command:Send to KnA for/Car stereo (USB)" $cue
+          Wait-Sent '*"--music=car" "*album.cue" "--tracks=1,2,3"*'
 
   # foobar2000 for Mac: one universal bundle, built on Apple Silicon and loaded there and on an Intel Mac.
   build-mac:
