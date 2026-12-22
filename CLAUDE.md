@@ -8,7 +8,7 @@ for programs. Every package of `.github/workflows/release.yml` must already cont
 - FFmpeg + FFprobe, fdkaac, sacd_extract (SACD ISO reader), Tesseract + the Italian and English OCR models, the archive engine (portable Python +
   py7zr), dovi_tool / hdr10plus_tool, the GPU encoders where the platform has them, shaders and upscale models,
   VapourSynth with the filter catalogue's plugins (component "vapoursynth": portable Python + wheels, every package);
-- macOS: the tools live inside `KnA.app` (Homebrew builds made relocatable with dylibbundler);
+- macOS: the tools live inside `KnA.app` (our own static FFmpeg and Tesseract, mkvmerge from MKVToolNix's Mac package; nothing from Homebrew);
 - Linux: self-built static programs (fdkaac, Tesseract) so no system package is needed;
 - Windows on Arm: native where possible, x64 builds (emulated) otherwise.
 - Windows and macOS: `tools/foo_kna/foo_kna.fb2k-component` (KnA's companion for the user's own foobar2000, built by
