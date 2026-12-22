@@ -56,8 +56,15 @@ Point 7 — audio converter (details in point 7 below):
   read through documented APIs is not known. Then: an optional "dsp" field in the decode request, the music panel
   choosing it, the log saying which chain ran.
 - [x] **7.F4a foo_kna: tags** — read / write through foobar2000's tag engine (optional).
-- [ ] **7.F4b foo_kna: macOS** — the macOS build (Xcode SDK), checked in CI against a real foobar2000 for Mac; detection
+- [x] **7.F4b foo_kna: macOS** — the macOS build (SDK sources), checked in CI against a real foobar2000 for Mac; detection
   of its components (`~/Library/foobar2000-v2/user-components`), install from Settings, in the macOS packages.
+
+Asked for in point 7 but never cut into slices until now (2026-12-22; the user says which come next):
+- [ ] **7.F5 foobar2000's converter presets** — imported as KnA presets (format, encoder command line, DSP chain, naming
+  pattern). Study first: where foobar2000 v2 keeps them and whether a documented API reads them.
+- [ ] **7.F6 "Send to KnA" with a destination** — a preset or quick destination chosen in foobar2000's menu; album + CUE.
+- [ ] **7.S6 Subsonic from the desktop in client mode** — browse, convert and rules through the server (today it says
+  to use the server's web page).
 
 Point 8 — *arr integration: its open questions go to the user first; then it is split here the same way.
 
@@ -447,6 +454,14 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- foobar2000, slice 7.F4b (point 7): foo_kna for foobar2000 for Mac (`foo_kna/platform.h`: the system's part;
+  `foo_kna/build-mac.sh`: a universal `foo_kna.component`, compiled from the files the SDK's Xcode projects list, ad-hoc
+  signed). KnA finds its components in `~/Library/foobar2000-v2/user-components`, installs / updates the bundle there
+  (the package has it under `mac/`), starts foobar2000 in the background with `open -g -j`; the macOS packages carry it.
+  **Checked in CI against the real foobar2000 2.26.4 for Mac on Apple Silicon and Intel** (`foo_kna/smoke_mac.py`):
+  loaded, 44100 frames identical, playback chain, tags. **Not tried**: "Send to KnA" from its menu, installing by
+  dragging the `.fb2k-component` into foobar2000 (KnA installs it itself; the package's layout for that is assumed),
+  KnA.app itself starting foobar2000, a DSP preset with content.
 - foobar2000, slice 7.F4a (point 7): foo_kna 1.2: `tags` / `settags` through `input_info_writer`; `FoobarTags` in "Fix
   the tags" (window, web, jobs): TAK / TTA / OptimFROG always, every format with `AppSettings.Foobar2000Tags`
   (Settings → foobar2000, desktop and web); on a copy, read back, undo through foobar2000 as well; without foobar2000
