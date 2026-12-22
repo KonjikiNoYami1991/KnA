@@ -64,7 +64,10 @@ case "$TARGET" in
     cp b/sacd_extract.exe "$OUT/$EXE"
     $T-strip "$OUT/$EXE" || true ;;
   osx)
-    # one build per architecture joined with lipo (the fork's CMakeLists forces macOS 10.13 as the minimum)
+    # one build per architecture joined with lipo (the fork's CMakeLists forces macOS 10.13 as the minimum). It adds
+    # -msse2 by the machine it is built on: by the target instead, so an Intel Mac can build the arm64 half too
+    sed -i.bak 's/CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "arm\*"/CMAKE_OSX_ARCHITECTURES MATCHES "arm"/' sacd/tools/sacd_extract/CMakeLists.txt
+    grep -q 'CMAKE_OSX_ARCHITECTURES MATCHES' sacd/tools/sacd_extract/CMakeLists.txt
     for a in arm64 x86_64; do
       cmake -S sacd/tools/sacd_extract -B "b-$a" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=$a \
         -DCMAKE_C_FLAGS="-I$(xcrun --show-sdk-path)/usr/include/libxml2" >/dev/null
