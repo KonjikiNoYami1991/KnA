@@ -234,9 +234,10 @@ jobs:
           & "$env:FB2K\foobar2000.exe" "/context_command:Car stereo (USB)" $cue
           Wait-Sent '*"--music=car" "*album.cue" "--tracks=1,2,3"*'
 
-  # foobar2000 for Mac: one universal bundle, built on Apple Silicon and loaded there and on an Intel Mac.
+  # foobar2000 for Mac: one universal bundle, built on an Intel Mac (GitHub's Apple Silicon ones are often short)
+  # and loaded there and on an Apple Silicon one.
   build-mac:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
