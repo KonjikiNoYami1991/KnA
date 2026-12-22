@@ -58,11 +58,12 @@ jobs:
   publish:
     needs: test
     strategy:
-      fail-fast: false   # a Mac runner that never comes does not stop the other systems
+      fail-fast: false
       matrix:
         include:
           - { os: windows-latest, rid: win-x64 }
-          - { os: macos-15, rid: osx-arm64 }   # macos-latest was often never assigned a machine
+          # both Mac packages on an Intel Mac: GitHub's Apple Silicon ones are often never assigned (start-mac-arm64 below)
+          - { os: macos-15-intel, rid: osx-arm64 }
           - { os: macos-15-intel, rid: osx-x64 }
           - { os: ubuntu-24.04, rid: linux-x64 }
     runs-on: ${{ matrix.os }}
@@ -73,11 +74,12 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet publish src/KnA.App -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/desktop
       - run: dotnet publish src/KnA.Server -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/server
-      - name: Right architecture, and the server starts (macOS)
+      - name: Right architecture, and the server starts (macOS; arm64 starts in the next job)
         if: runner.os == 'macOS'
         run: |
           want=${{ matrix.rid == 'osx-x64' && 'x86_64' || 'arm64' }}
           for f in out/desktop/KnA out/server/kna-server; do echo "$f: $(lipo -archs "$f")"; [ "$(lipo -archs "$f")" = "$want" ]; done
+          if [ "$want" = arm64 ]; then exit 0; fi
           KNA_DATA_DIR="$RUNNER_TEMP/kna" KNA_URLS=http://127.0.0.1:8599 out/server/kna-server > server.log 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8599/api/auth/status 2>/dev/null && exit 0; sleep 1; done
           cat server.log; exit 1
@@ -85,3 +87,21 @@ jobs:
         with:
           name: kna-${{ matrix.rid }}
           path: out/
+
+  # The Apple Silicon package on an Apple Silicon Mac, when GitHub has one: its absence does not fail the build.
+  start-mac-arm64:
+    needs: publish
+    runs-on: macos-15
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: kna-osx-arm64
+          path: out
+      - name: The server starts
+        run: |
+          chmod +x out/server/kna-server
+          KNA_DATA_DIR="$RUNNER_TEMP/kna" KNA_URLS=http://127.0.0.1:8599 out/server/kna-server > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8599/api/auth/status 2>/dev/null && exit 0; sleep 1; done
+          cat server.log; exit 1
