@@ -166,6 +166,30 @@ internal static class Ui
         return result;
     }
 
+    /// <summary>One line of text asked over <paramref name="owner"/> (null: cancelled).</summary>
+    public static async Task<string?> PromptAsync(Window owner, string title, string label, string value)
+    {
+        string? result = null;
+        var box = new TextBox { Text = value, Watermark = label, MinWidth = 340 };
+        var ok = new Button { Content = L.T("Save"), Classes = { "primary" }, MinWidth = 80, IsDefault = true };
+        var cancel = new Button { Content = L.T("Cancel"), MinWidth = 80, IsCancel = true };
+        var win = new Window
+        {
+            Title = title, SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, Icon = owner.Icon,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(20), Spacing = 14,
+                Children = { Field(label, box), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, ok } } },
+            },
+        };
+        ok.Click += (_, _) => { result = box.Text; win.Close(); };
+        cancel.Click += (_, _) => win.Close();
+        box.AttachedToVisualTree += (_, _) => box.Focus();
+        await win.ShowDialog(owner);
+        return result?.Trim();
+    }
+
     public static string Stamp(double seconds)
     {
         var t = TimeSpan.FromSeconds(Math.Max(0, seconds));

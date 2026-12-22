@@ -28,14 +28,14 @@ public sealed class MusicDestinationUnitTests
     public void A_destination_keeps_the_output_folder_and_is_recognised_until_a_field_changes()
     {
         var mine = new MusicSettings { Format = MusicFormat.Wav, OutputFolder = "/music/out", Overwrite = true };
-        Assert.Null(QuickMode.MusicMatch(mine));
+        Assert.Null(MusicPresets.Match(QuickMode.MusicDestinations, mine));
         var phone = QuickMode.MusicDestinations.Single(m => m.Id == "phone");
         var s = phone.Apply(mine);
         Assert.Equal(MusicFormat.Aac, s.Format);
         Assert.Equal("/music/out", s.OutputFolder);
         Assert.True(s.Overwrite);
-        Assert.Equal("phone", QuickMode.MusicMatch(s)?.Id);
-        Assert.Null(QuickMode.MusicMatch(s with { Kbps = 192 }));
+        Assert.Equal("phone", MusicPresets.Match(QuickMode.MusicDestinations, s)?.Id);
+        Assert.Null(MusicPresets.Match(QuickMode.MusicDestinations, s with { Kbps = 192 }));
     }
 
     [Fact]

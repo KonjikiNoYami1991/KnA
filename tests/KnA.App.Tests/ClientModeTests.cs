@@ -143,7 +143,10 @@ public class ClientModeTests
 
         // the rules the server runs: tried, saved there, shown in the settings
         var rules = new ServerSubsonicRules(vm.Remote.Client);
+        // the rules run on the server: its music presets are the ones they can name
+        var gym = await vm.Remote.Client.SendJsonAsync<KnA.Core.Music.MusicPreset>(HttpMethod.Post, "api/music/presets", new { name = "Gym", settings = new { format = "Opus" } }, CancellationToken.None);
         await rules.RefreshAsync();
+        Assert.Equal("Gym", rules.Destinations.Single(d => d.Id == gym.Id).DisplayName);
         var before = rules.Rules;
         var rule = new KnA.Core.Music.SubsonicRule { Name = "From the desktop", AccountId = library.Id, IncludeExisting = true };
         Assert.Null(rules.Problem(rule));

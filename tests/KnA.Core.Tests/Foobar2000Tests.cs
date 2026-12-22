@@ -177,9 +177,12 @@ public class Foobar2000Tests
             var lines = File.ReadAllLines(menu).Select(l => l.Split('\t')).ToList();
             Assert.Equal(KnA.Core.Settings.QuickMode.MusicDestinations.Select(d => d.Id), lines.Select(l => l[0]));
             Assert.All(lines, l => Assert.True(l.Length == 2 && l[1].Length > 0 && !l[1].Contains('/')));
-            Assert.False(Foobar2000.UpdateMenu(fb));   // nothing changed
+            Assert.False(Foobar2000.UpdateMenu(fb, []));   // nothing changed
+            var gym = KnA.Core.Music.MusicPresets.Save([], "Gym / car", new()).List;   // a saved preset is listed too
+            Assert.True(Foobar2000.UpdateMenu(fb, gym));
+            Assert.Equal($"{gym[0].Id}\tGym, car", File.ReadAllLines(menu)[^1]);
             File.WriteAllText(menu, "old");
-            Assert.True(Foobar2000.UpdateMenu(fb));
+            Assert.True(Foobar2000.UpdateMenu(fb, []));
             Assert.Equal(Path.Combine(dir, "profile", "user-components-x64", "foo_kna", "foo_kna.dll"), dll);
             Assert.Equal("x64", File.ReadAllText(dll));
             Assert.False(Foobar2000.CompanionOutdated(fb, package));

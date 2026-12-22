@@ -137,7 +137,7 @@ public sealed partial class MainViewModel : ObservableObject
         // automatic rules on the libraries: they queue here (not in client mode, where this queue does not encode)
         SubsonicRules = new KnA.Core.Music.SubsonicRuleService(queue, new KnA.Core.Music.SubsonicRuleStore(queue.Store.DataDirectory),
             () => IsRemote ? [] : queue.Settings.SubsonicRules.Select(r => new KnA.Core.Music.SubsonicRuleService.Entry(null, r,
-                queue.Settings.Subsonic.FirstOrDefault(a => a.Id == r.AccountId), queue.Settings.Music)).ToList(),
+                queue.Settings.Subsonic.FirstOrDefault(a => a.Id == r.AccountId), queue.Settings.Music, MusicDestinations)).ToList(),
             (_, a) => KnA.App.Views.SubsonicKeychain.Client(a));
         queue.QueueCompleted += action => Dispatcher.UIThread.Post(() =>
             PowerActions.Run(action, () => Dialogs?.CloseApp()));
@@ -188,6 +188,28 @@ public sealed partial class MainViewModel : ObservableObject
         ApplyPreset(p);
     }
 
+    /// <summary>Where music can go: KnA's destinations, then the music presets saved on this computer.</summary>
+    public IReadOnlyList<MusicDestination> MusicDestinations => KnA.Core.Music.MusicPresets.Destinations(Queue.Settings.MusicPresets);
+
+    /// <summary>Saves the audio converter's settings as a preset (one with that name is updated).</summary>
+    public KnA.Core.Music.MusicPreset SaveMusicPreset(string name, KnA.Core.Music.MusicSettings settings)
+    {
+        var (list, saved) = KnA.Core.Music.MusicPresets.Save(Queue.Settings.MusicPresets, name, settings);
+        SetMusicPresets(list);
+        return saved;
+    }
+
+    public void DeleteMusicPreset(string id) => SetMusicPresets(Queue.Settings.MusicPresets.Where(p => p.Id != id).ToList());
+
+    private void SetMusicPresets(List<KnA.Core.Music.MusicPreset> list)
+    {
+        Queue.Settings.MusicPresets = list;
+        Queue.SaveSettings();
+        // foobar2000's "Send to KnA for" menu lists them too (from its next start)
+        var configured = Queue.Settings.Foobar2000Path;
+        _ = Task.Run(() => { if (KnA.Core.Tools.Foobar2000.Find(configured) is { } fb) KnA.Core.Tools.Foobar2000.UpdateMenu(fb, list); });
+    }
+
     public JobSettings CurrentSettings() => FormSettings;
 
     [RelayCommand]
@@ -231,7 +253,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (music.Count > 0)
         {
             var settings = Queue.Settings.Music;
-            if (KnA.Core.Settings.QuickMode.MusicDestinations.FirstOrDefault(d => d.Id == a.Music) is { } destination) settings = destination.Apply(settings);
+            if (MusicDestinations.FirstOrDefault(d => d.Id == a.Music) is { } destination) settings = destination.Apply(settings);
             else if (a.Music is { Length: > 0 }) said.Add(L.T("KnA no longer has the destination asked for ({0}): your music settings are used. Restart foobar2000 to refresh its menu.", a.Music));
             if (AddMusic(music, settings, a.Picked) == 0) said.Add(L.T("These tracks are already waiting in the queue with the same settings."));
         }
@@ -695,7 +717,7 @@ public sealed partial class MainViewModel : ObservableObject
         _ = Task.Run(async () =>
         {
             if (s.CheckUpdatesOnStart) await KnA.Core.Settings.QuickMode.RefreshAsync(Queue.Store.DataDirectory);
-            if (KnA.Core.Tools.Foobar2000.Find(s.Foobar2000Path) is { } fb) KnA.Core.Tools.Foobar2000.UpdateMenu(fb);
+            if (KnA.Core.Tools.Foobar2000.Find(s.Foobar2000Path) is { } fb) KnA.Core.Tools.Foobar2000.UpdateMenu(fb, s.MusicPresets);
         });
         if (!s.CheckUpdatesOnStart || s.LastUpdateCheck is { } last && DateTimeOffset.Now - last < TimeSpan.FromHours(20)) return;
         try

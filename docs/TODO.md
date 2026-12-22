@@ -66,8 +66,9 @@ Asked for in point 7 but never cut into slices until now (2026-12-22; the user s
   blobs in `config.sqlite`). Readable: `fileNamePattern` (title formatting), `outputFolder` (`{ask}`), `ifExists`,
   `transferTags`, `transferPictures`, `transferReplayGain`, `decodePostProcess`, `keepPartial`, `showOutput`; the format is
   `encodingID=<GUID>`, its quality `encodingParams=<base64>`: a binary block of that encoder (its GUID, then its values),
-  not documented. No SDK API reads the presets. So bitrate / quality need each encoder's block worked out one by one. KnA has
-  no music presets of the user's own yet: they would come first. Waiting for the user's choice.
+  not documented. No SDK API reads the presets. So bitrate / quality need each encoder's block worked out one by one. KnA's own
+  music presets, needed first, are done (7.M1). Next, if the user wants it: which encoders' blocks to work out.
+- [x] **7.M1 Music presets of the user's own** — saved from the Music window, listed with the destinations everywhere.
 - [x] **7.F6 "Send to KnA" with a destination** — a preset or quick destination chosen in foobar2000's menu; album + CUE.
 - [x] **7.S6 Subsonic from the desktop in client mode** — browse, convert and rules through the server.
 
@@ -459,6 +460,12 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Music presets, slice 7.M1 (point 7): `MusicPreset` / `MusicPresets` in Core (id kept when saved again under its name),
+  shown as `MusicDestination`s with `Own` (they also set the automatic tags and foobar2000's DSP; output folder, overwrite
+  and parallel tracks stay). Desktop: `AppSettings.MusicPresets`; server: `UserSettings.MusicPresets` per user, the
+  administrators' shared, `/api/music/presets` (GET, POST, DELETE) and `/api/quick`. A preset an automatic rule uses is
+  not deleted; a rule whose destination is gone fails and says so. In client mode the app's own presets go with the jobs, the
+  rules list the server's. Checked in a real browser with an administrator and a user.
 - foobar2000, slice 7.F6 (point 7): foo_kna 1.3's submenu "Send to KnA for" (`contextmenu_group_popup_factory`, items from
   `kna-menu.txt`, written by `Foobar2000.UpdateMenu` at install and at KnA's start; read when foobar2000 starts) and
   `--music=<destination>` / `--tracks=1,3` (docs/foo_kna-protocol.md) → `LaunchArgs`, `MainViewModel.AddLaunchedAsync`,

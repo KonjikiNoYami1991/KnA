@@ -165,12 +165,13 @@ public partial class MainWindow : Window, IDialogService
         panel.Children.Add(source);
         // Music dropped in quick mode: where it is going too (phone, car stereo…), or the user's own music settings.
         var music = vm.Queue.Settings.Music;
-        var musicHelp = Ui.Muted(QuickMode.MusicMatch(music)?.DisplayDescription ?? L.T("The settings of the Music window."));
+        var destinations = vm.MusicDestinations;
+        var musicHelp = Ui.Muted(KnA.Core.Music.MusicPresets.Match(destinations, music)?.DisplayDescription ?? L.T("The settings of the Music window."));
         var musicCombo = Ui.Combo(new List<(string, string)> { ("", L.T("My own settings")) }
-                .Concat(QuickMode.MusicDestinations.Select(m => (m.Id, m.DisplayName))),
-            QuickMode.MusicMatch(music)?.Id ?? "", id =>
+                .Concat(destinations.Select(m => (m.Id, m.DisplayName))),
+            KnA.Core.Music.MusicPresets.Match(destinations, music)?.Id ?? "", id =>
             {
-                if (QuickMode.MusicDestinations.FirstOrDefault(m => m.Id == id) is not { } m) return;
+                if (destinations.FirstOrDefault(m => m.Id == id) is not { } m) return;
                 vm.Queue.Settings.Music = m.Apply(vm.Queue.Settings.Music);
                 vm.Queue.SaveSettings();
                 musicHelp.Text = m.DisplayDescription;
@@ -260,28 +261,7 @@ public partial class MainWindow : Window, IDialogService
         Content = new PathIcon { Data = this.FindResource(key) as Geometry, Width = 16, Height = 16 },
     };
 
-    private async Task<string?> PromptAsync(string title, string label, string value)
-    {
-        string? result = null;
-        var box = new TextBox { Text = value, Watermark = label, MinWidth = 340 };
-        var ok = new Button { Content = L.T("Save"), Classes = { "primary" }, MinWidth = 80, IsDefault = true };
-        var cancel = new Button { Content = L.T("Cancel"), MinWidth = 80, IsCancel = true };
-        var win = new Window
-        {
-            Title = title, SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, Icon = Icon,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
-            {
-                Margin = new Thickness(20), Spacing = 14,
-                Children = { Ui.Field(label, box), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, ok } } },
-            },
-        };
-        ok.Click += (_, _) => { result = box.Text; win.Close(); };
-        cancel.Click += (_, _) => win.Close();
-        box.AttachedToVisualTree += (_, _) => box.Focus();
-        await win.ShowDialog(this);
-        return result?.Trim();
-    }
+    private Task<string?> PromptAsync(string title, string label, string value) => Ui.PromptAsync(this, title, label, value);
 
     private async Task PasteAsync()
     {

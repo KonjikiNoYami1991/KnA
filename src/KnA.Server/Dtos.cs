@@ -242,7 +242,7 @@ public sealed record SettingsUpdate(
 /// <summary>Quick mode's destinations as the web UI shows them (names and texts translated).</summary>
 public static class QuickDto
 {
-    public static object Catalog(KnA.Core.Settings.QuickCatalog c) => new
+    public static object Catalog(KnA.Core.Settings.QuickCatalog c, IReadOnlyList<KnA.Core.Settings.MusicDestination> music) => new
     {
         c.Updated,
         groups = c.Groups().Select(g => new { id = g.Id, name = g.Name, destinations = g.Destinations.Select(d => d.Id) }),
@@ -251,15 +251,16 @@ public static class QuickDto
             d.Id, name = d.DisplayName, description = d.DisplayDescription,
             limits = d.Limits.Select(l => new { l.Id, name = KnA.Core.Localization.L.T(l.Name), label = KnA.Core.Settings.QuickMode.LimitLabel(l), l.Mb, l.Seconds, source = KnA.Core.Settings.QuickMode.LimitSource(l), url = l.Source }),
         }),
-        // The audio converter's destinations (phone, car stereo…): the settings each one uses.
-        music = KnA.Core.Settings.QuickMode.MusicDestinations.Select(m => new
+        // The audio converter's destinations (phone, car stereo…), then the account's saved presets and the shared ones.
+        music = music.Select(m => new
         {
-            m.Id, name = m.DisplayName, description = m.DisplayDescription, m.Settings, url = m.Source, m.Checked,
+            m.Id, name = m.DisplayName, description = m.DisplayDescription, m.Settings, m.Own, m.Shared, title = m.Own ? m.Name : null, url = m.Source, m.Checked,
             note = m.Note is null ? null : KnA.Core.Localization.L.T(m.Note),
         }),
     };
 }
 
+public sealed record MusicPresetRequest(string? Name, KnA.Core.Music.MusicSettings Settings);
 public sealed record PathsRequest(List<string> Paths);
 public sealed record RenameRequest(string Path, string Name);
 public sealed record TransferRequest(List<string> Paths, string Destination, bool Move);
@@ -332,7 +333,7 @@ public static class Mapping
             ai["hasApiKey"] = s.Ai.HasApiKey;
         }
         // Subsonic libraries carry their passwords: they go through /api/subsonic, without them.
-        if (node is System.Text.Json.Nodes.JsonObject root) { root.Remove("subsonic"); root.Remove("subsonicRules"); root.Remove("acoustIdUserKey"); root.Remove("acoustIdClientKey"); }
+        if (node is System.Text.Json.Nodes.JsonObject root) { root.Remove("subsonic"); root.Remove("subsonicRules"); root.Remove("musicPresets"); root.Remove("acoustIdUserKey"); root.Remove("acoustIdClientKey"); }
         return node;
     }
 }

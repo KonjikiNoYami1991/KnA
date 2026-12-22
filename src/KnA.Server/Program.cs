@@ -68,12 +68,17 @@ var hub = app.Services.GetRequiredService<EventHub>();
 var userData = new UserDataStore(store.DataDirectory, queue.Presets);
 // Guards the shared Subsonic list (administrators' saves, a promoted user's libraries joining it).
 var subsonicLock = new object();
+var musicPresetLock = new object();
 JobDto.OwnerNames = id => accounts.Find(id)?.Name;
 IReadOnlyList<Preset> PresetsFor(AppUser u) => userData.Visible(u.Id, u.HasOwnData);
 Preset? PresetOf(AppUser u, string name) => userData.Get(u.Id, u.HasOwnData, name);
 PresetStore PresetStoreOf(AppUser u) => u.HasOwnData ? userData.PresetsOf(u.Id) : queue.Presets;
 JobSettings DefaultsFor(AppUser u) => u.HasOwnData && userData.SettingsOf(u.Id).Defaults is { } d ? d : queue.Settings.Defaults;
 KnA.Core.Music.MusicSettings MusicFor(AppUser u) => u.HasOwnData && userData.SettingsOf(u.Id).Music is { } m ? m : queue.Settings.Music;
+// The audio converter's saved presets: a user's own, then the ones the administrators share.
+List<KnA.Core.Music.MusicPreset> MusicPresetsOf(AppUser u) => u.HasOwnData ? userData.SettingsOf(u.Id).MusicPresets ?? [] : queue.Settings.MusicPresets;
+IReadOnlyList<MusicDestination> MusicDestinationsOf(AppUser u) =>
+    KnA.Core.Music.MusicPresets.Destinations(MusicPresetsOf(u), u.HasOwnData ? queue.Settings.MusicPresets : null);
 void PresetsChanged() => hub.BroadcastEach("presets", PresetsFor);
 // The server's settings as an account sees them: a user's own quick-form defaults and theme in place of the shared ones.
 System.Text.Json.Nodes.JsonNode? SettingsFor(AppUser u)
@@ -206,7 +211,17 @@ app.MapAuth(accounts, throttle, userBrowsers.For, id =>
 {
     // A user who becomes an administrator sees the shared libraries: their own ones join that list instead of
     // vanishing from view. An administrator who becomes a user starts with their own (empty) list; the shared ones stay.
-    if (after != AccountRole.Admin || userData.TakeSubsonic(id) is not { Count: > 0 } own) return;
+    if (after != AccountRole.Admin) return;
+    if (userData.TakeMusicPresets(id) is { Count: > 0 } music)
+    {
+        lock (musicPresetLock)
+        {
+            queue.Settings.MusicPresets = KnA.Core.Music.MusicPresets.Adopt(queue.Settings.MusicPresets, music);
+            queue.SaveSettings();
+        }
+        PresetsChanged();
+    }
+    if (userData.TakeSubsonic(id) is not { Count: > 0 } own) return;
     var ownRules = userData.TakeSubsonicRules(id);
     lock (subsonicLock)
     {
@@ -255,7 +270,7 @@ app.MapGet("/api/engine", () =>
 // ---------------------------------------------------------------- quick mode
 // The destinations (WhatsApp, Discord…) with their limits, and what KnA would do for a choice: the settings of the
 // encode on this server's hardware and a sentence saying so.
-app.MapGet("/api/quick", () => Results.Ok(QuickDto.Catalog(QuickMode.Catalog)));
+app.MapGet("/api/quick", (HttpContext ctx) => Results.Ok(QuickDto.Catalog(QuickMode.Catalog, MusicDestinationsOf(ctx.CurrentUser()))));
 app.MapPost("/api/quick/plan", (QuickChoice choice, HttpContext ctx) =>
 {
     var plan = QuickMode.Build(choice, queue.Settings.Capabilities, DefaultsFor(ctx.CurrentUser()));
@@ -816,14 +831,14 @@ List<KnA.Core.Music.SubsonicRule> RulesOf(AppUser u) => u.HasOwnData ? userData.
 var subsonicRules = new KnA.Core.Music.SubsonicRuleService(queue, new KnA.Core.Music.SubsonicRuleStore(store.DataDirectory), () =>
 {
     var shared = queue.Settings.Subsonic;
-    var entries = queue.Settings.SubsonicRules.Select(r => new KnA.Core.Music.SubsonicRuleService.Entry(null, r, shared.FirstOrDefault(a => a.Id == r.AccountId), queue.Settings.Music)).ToList();
+    var entries = queue.Settings.SubsonicRules.Select(r => new KnA.Core.Music.SubsonicRuleService.Entry(null, r, shared.FirstOrDefault(a => a.Id == r.AccountId), queue.Settings.Music, KnA.Core.Music.MusicPresets.Destinations(queue.Settings.MusicPresets))).ToList();
     foreach (var v in accounts.All.Where(v => !v.IsAdmin && !v.Disabled))
     {
         if (accounts.Find(v.Id) is not { } acc) continue;
         var user = AppUser.From(acc);
         var mine = userData.SettingsOf(v.Id);
         foreach (var r in mine.SubsonicRules ?? [])
-            entries.Add(new(v.Id, r, (mine.Subsonic ?? []).FirstOrDefault(a => a.Id == r.AccountId), MusicFor(user)));
+            entries.Add(new(v.Id, r, (mine.Subsonic ?? []).FirstOrDefault(a => a.Id == r.AccountId), MusicFor(user), MusicDestinationsOf(user)));
     }
     return entries;
 }, (owner, account) =>
@@ -834,7 +849,7 @@ var subsonicRules = new KnA.Core.Music.SubsonicRuleService(queue, new KnA.Core.M
 });
 app.Lifetime.ApplicationStopping.Register(subsonicRules.Dispose);
 KnA.Core.Music.SubsonicRuleService.Entry EntryOf(AppUser u, KnA.Core.Music.SubsonicRule r) =>
-    new(u.OwnerId is { } o && u.HasOwnData ? o : null, r, SubsonicOf(u).FirstOrDefault(a => a.Id == r.AccountId), MusicFor(u));
+    new(u.OwnerId is { } o && u.HasOwnData ? o : null, r, SubsonicOf(u).FirstOrDefault(a => a.Id == r.AccountId), MusicFor(u), MusicDestinationsOf(u));
 object RulesView(AppUser u)
 {
     var rules = RulesOf(u);
@@ -850,7 +865,7 @@ string? RuleProblem(HttpContext ctx, KnA.Core.Music.SubsonicRule r)
 {
     var user = ctx.CurrentUser();
     var list = SubsonicOf(user);
-    if (KnA.Core.Music.SubsonicRules.Problem(r, list) is { } why) return why;
+    if (KnA.Core.Music.SubsonicRules.Problem(r, list, MusicDestinationsOf(user)) is { } why) return why;
     var acc = list.First(a => a.Id == r.AccountId);
     if (SubsonicRefusal(user.IsAdmin, acc.Url) is { } refused) return refused;
     if (r.Delivery != KnA.Core.Music.SubsonicDelivery.Download)
@@ -1428,6 +1443,43 @@ app.MapDelete("/api/presets/{name}", (string name, HttpContext ctx) =>
     var ok = PresetStoreOf(user).Delete(name);
     PresetsChanged();
     return ok ? Results.Ok() : Results.NotFound();
+});
+// The audio converter's presets, by the same rule: each user's own, the administrators' shared with every account.
+app.MapGet("/api/music/presets", (HttpContext ctx) =>
+{
+    var user = ctx.CurrentUser();
+    var own = MusicPresetsOf(user).Select(p => new KnA.Core.Remote.RemoteMusicPreset(p, false));
+    return user.HasOwnData ? own.Concat(queue.Settings.MusicPresets.Select(p => new KnA.Core.Remote.RemoteMusicPreset(p, true))) : own;
+});
+app.MapPost("/api/music/presets", (MusicPresetRequest req, HttpContext ctx) =>
+{
+    var user = ctx.CurrentUser();
+    KnA.Core.Music.MusicPreset? saved = null;
+    try
+    {
+        if (user.HasOwnData)
+            userData.UpdateSettings(user.Id, s => { (var list, saved) = KnA.Core.Music.MusicPresets.Save(s.MusicPresets ?? [], req.Name, req.Settings); return s with { MusicPresets = list }; });
+        else lock (musicPresetLock)
+        {
+            (queue.Settings.MusicPresets, saved) = KnA.Core.Music.MusicPresets.Save(queue.Settings.MusicPresets, req.Name, req.Settings);
+            queue.SaveSettings();
+        }
+    }
+    catch (ArgumentException ex) { return Results.Problem(ex.Message, statusCode: 400); }
+    PresetsChanged();
+    return Results.Ok(saved);
+});
+app.MapDelete("/api/music/presets/{id}", (string id, HttpContext ctx) =>
+{
+    var user = ctx.CurrentUser();
+    if (MusicPresetsOf(user).All(p => p.Id != id))
+        return queue.Settings.MusicPresets.FirstOrDefault(p => p.Id == id) is { } shared
+            ? Results.Problem(L.T("\"{0}\" is a shared preset: only an administrator can delete it.", shared.Name), statusCode: 403) : Results.NotFound();
+    if (KnA.Core.Music.MusicPresets.InUse(id, RulesOf(user)) is { } why) return Results.Problem(why, statusCode: 409);
+    if (user.HasOwnData) userData.UpdateSettings(user.Id, s => s with { MusicPresets = (s.MusicPresets ?? []).Where(p => p.Id != id).ToList() });
+    else lock (musicPresetLock) { queue.Settings.MusicPresets = queue.Settings.MusicPresets.Where(p => p.Id != id).ToList(); queue.SaveSettings(); }
+    PresetsChanged();
+    return Results.Ok();
 });
 // Administrators: an account's own presets, queue and settings.
 app.MapGet("/api/accounts/{id:guid}/data", (Guid id) => Results.Ok(new

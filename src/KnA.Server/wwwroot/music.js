@@ -19,22 +19,27 @@ export const musicDefaults = () => ({ format: "Flac", flacLevel: 8, kbps: 0, mp3
   dsdRate: 88200, sacdArea: "Stereo", channels: 0, cover: "Auto", coverMaxSize: 0, replayGain: "Keep", normalize: "Off", targetLufs: -18, nameTemplate: null, outputFolder: null, verify: true, parallel: 0, overwrite: false, ...(state.settings?.music ?? {}) });
 
 // ---------------------------------------------------------------- destinations (phone, car stereo, archive, streaming)
-let catalog = null;
-/** The audio converter's destinations, from quick mode's catalogue (names translated by the server). */
-export async function musicDestinations() {
-  catalog ??= await api("GET", "api/quick");
-  return catalog.music ?? [];
-}
-const KEEP = ["outputFolder", "overwrite", "parallel", "autoTag", "foobar2000Dsp"];
+/** The audio converter's destinations (names translated by the server), then the account's saved presets and the shared ones. */
+export const musicDestinations = async () => (await api("GET", "api/quick")).music ?? [];
+const KEEP = ["outputFolder", "overwrite", "parallel"], KEEP_BUILT_IN = [...KEEP, "autoTag", "foobar2000Dsp"];
+const keeps = d => d.own ? KEEP : KEEP_BUILT_IN;
 /** A destination's settings, keeping where the files go and how (as MusicDestination.Apply). */
-export const applyDestination = (d, s) => ({ ...d.settings, outputFolder: s.outputFolder ?? null, overwrite: !!s.overwrite, parallel: s.parallel ?? 0, autoTag: !!s.autoTag, foobar2000Dsp: s.foobar2000Dsp ?? null });
-/** The destination the settings are exactly, or null. */
-export const matchDestination = (dests, s) =>
-  dests.find(d => Object.keys(d.settings).every(k => KEEP.includes(k) || (d.settings[k] ?? null) === (s[k] ?? null))) ?? null;
+export const applyDestination = (d, s) => ({ ...d.settings, outputFolder: s.outputFolder ?? null, overwrite: !!s.overwrite, parallel: s.parallel ?? 0,
+  ...(d.own ? {} : { autoTag: !!s.autoTag, foobar2000Dsp: s.foobar2000Dsp ?? null }) });
+/** The destination or preset the settings are exactly, or null (a saved preset first, as MusicPresets.Match). */
+export const matchDestination = (dests, s) => {
+  const same = d => Object.keys(d.settings).every(k => keeps(d).includes(k) || (d.settings[k] ?? null) === (s[k] ?? null));
+  return dests.find(d => d.own && same(d)) ?? dests.find(same) ?? null;
+};
 
 let dests = [];
+/** The saved preset last chosen: its name is proposed when saving, also after a field changed. */
+let preset = null;
 function fillDestination(s) {
   const m = matchDestination(dests, s);
+  if (m) preset = m.own ? m : null;
+  $("#mu-preset-save").textContent = t("Save as preset") + "…";
+  $("#mu-preset-delete").hidden = !preset || preset.shared;
   fillSelect($("#mu-dest"), [{ value: "", label: t("My own settings (below)") }, ...dests.map(d => ({ value: d.id, label: d.name }))], m?.id ?? "");
   $("#mu-dest-help").textContent = m?.description ?? "";
 }
@@ -123,6 +128,7 @@ function read() {
 /** Opens the music panel: the settings of the selected music jobs, or those of new ones. */
 export async function openMusic(ids = null) {
   try { dests = await musicDestinations(); } catch { dests = []; }
+  preset = null;
   const sel = ids ? ids.map(id => state.jobs.get(id)).filter(j => j?.music) : selectedMusic();
   targets = sel.map(j => j.id);
   fill(sel[0]?.music.settings ?? musicDefaults());
@@ -140,6 +146,23 @@ $("#mu-dest").onchange = () => {
   if (d) fill(applyDestination(d, read()));
   else $("#mu-dest-help").textContent = "";
 };
+$("#mu-preset-save").onclick = guard(async () => {
+  const name = prompt(t("Preset name"), preset?.title ?? "")?.trim();
+  if (!name) return;
+  const settings = read();
+  const p = await post("api/music/presets", { name, settings });
+  dests = await musicDestinations();
+  preset = dests.find(d => d.id === p.id) ?? null;
+  fillDestination(settings);
+  toast(t("Preset \"{0}\" saved", p.name), "ok");
+});
+$("#mu-preset-delete").onclick = guard(async () => {
+  if (!preset || !confirm(t("Delete the preset \"{0}\"?", preset.title))) return;
+  await api("DELETE", "api/music/presets/" + encodeURIComponent(preset.id));
+  preset = null;
+  dests = await musicDestinations();
+  fillDestination(read());
+});
 // Any change of a field: the destination shown is the one the settings still are (or "my own settings").
 $("#dlg-music").addEventListener("change", e => { if (e.target.id !== "mu-dest" && e.target.id !== "mu-template-pick") fillDestination(read()); });
 $("#mu-template").addEventListener("input", () => fillDestination(read()));

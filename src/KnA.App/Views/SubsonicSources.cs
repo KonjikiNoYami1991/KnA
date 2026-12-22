@@ -2,6 +2,7 @@ using KnA.Core.Localization;
 using KnA.Core.Music;
 using KnA.Core.Queue;
 using KnA.Core.Remote;
+using KnA.Core.Settings;
 
 namespace KnA.App.Views;
 
@@ -81,6 +82,8 @@ public interface ISubsonicRuleHost
     bool OnServer { get; }
     IReadOnlyList<SubsonicAccount> Accounts { get; }
     IReadOnlyList<SubsonicRule> Rules { get; }
+    /// <summary>What a rule may convert for: KnA's destinations and the music presets where the rules run.</summary>
+    IReadOnlyList<MusicDestination> Destinations { get; }
     SubsonicRuleStatus? StateOf(string id);
     /// <summary>Reads libraries, rules and what they did last.</summary>
     Task RefreshAsync();
@@ -100,8 +103,9 @@ public sealed class LocalSubsonicRules(QueueService queue, SubsonicRuleService? 
     public bool OnServer => false;
     public IReadOnlyList<SubsonicAccount> Accounts => queue.Settings.Subsonic;
     public IReadOnlyList<SubsonicRule> Rules => queue.Settings.SubsonicRules;
+    public IReadOnlyList<MusicDestination> Destinations => MusicPresets.Destinations(queue.Settings.MusicPresets);
     public Task RefreshAsync() => Task.CompletedTask;
-    public string? Problem(SubsonicRule rule) => SubsonicRules.Problem(rule, Accounts);
+    public string? Problem(SubsonicRule rule) => SubsonicRules.Problem(rule, Accounts, Destinations);
 
     public SubsonicRuleStatus? StateOf(string id) =>
         _service.Store.Peek(id) is { } st ? new(st.LastRun, st.LastMessage, st.LastFailed, st.Log) : null;
@@ -113,7 +117,7 @@ public sealed class LocalSubsonicRules(QueueService queue, SubsonicRuleService? 
         return Task.CompletedTask;
     }
 
-    private SubsonicRuleService.Entry EntryOf(SubsonicRule r) => new(null, r, Accounts.FirstOrDefault(a => a.Id == r.AccountId), queue.Settings.Music);
+    private SubsonicRuleService.Entry EntryOf(SubsonicRule r) => new(null, r, Accounts.FirstOrDefault(a => a.Id == r.AccountId), queue.Settings.Music, Destinations);
 
     public Task RunAsync(SubsonicRule rule) => _service.RunAsync(EntryOf(rule), dryRun: false, CancellationToken.None);
 
@@ -134,14 +138,16 @@ public sealed class ServerSubsonicRules(KnaClient client) : ISubsonicRuleHost
     public bool OnServer => true;
     public IReadOnlyList<SubsonicAccount> Accounts { get; private set; } = [];
     public IReadOnlyList<SubsonicRule> Rules => _view.Rules;
+    public IReadOnlyList<MusicDestination> Destinations { get; private set; } = MusicPresets.Destinations([]);
     public SubsonicRuleStatus? StateOf(string id) => _view.States.GetValueOrDefault(id);
     // the server checks the rest: its folders are not this computer's
-    public string? Problem(SubsonicRule rule) => SubsonicRules.Problem(rule with { Delivery = SubsonicDelivery.Download }, Accounts);
+    public string? Problem(SubsonicRule rule) => SubsonicRules.Problem(rule with { Delivery = SubsonicDelivery.Download }, Accounts, Destinations);
 
     public async Task RefreshAsync()
     {
         Accounts = await client.SubsonicAsync();
         _view = await client.SubsonicRulesAsync();
+        Destinations = [.. MusicPresets.Destinations([]), .. (await client.MusicPresetsAsync()).Select(p => p.Preset.ToDestination(p.Shared))];
     }
 
     public async Task SaveAsync(IReadOnlyList<SubsonicRule> rules) => _view = await client.SaveSubsonicRulesAsync(rules);

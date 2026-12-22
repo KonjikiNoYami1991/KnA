@@ -74,11 +74,11 @@ public class SubsonicRulesTests
     [Fact]
     public void A_rule_is_checked_before_it_is_saved_and_follows_its_library_to_the_shared_list()
     {
-        Assert.NotNull(SubsonicRules.Problem(new SubsonicRule { AccountId = "nope" }, [Account]));
-        Assert.NotNull(SubsonicRules.Problem(new SubsonicRule { AccountId = "acc", IntervalMinutes = 5 }, [Account]));
-        Assert.NotNull(SubsonicRules.Problem(new SubsonicRule { AccountId = "acc", DestinationId = "nope" }, [Account]));
-        Assert.NotNull(SubsonicRules.Problem(new SubsonicRule { AccountId = "acc", Delivery = SubsonicDelivery.WriteBack }, [Account]));   // no music folder
-        Assert.Null(SubsonicRules.Problem(new SubsonicRule { AccountId = "acc" }, [Account]));
+        Assert.NotNull(SubsonicRules.Problem(new SubsonicRule { AccountId = "nope" }, [Account], KnA.Core.Settings.QuickMode.MusicDestinations));
+        Assert.NotNull(SubsonicRules.Problem(new SubsonicRule { AccountId = "acc", IntervalMinutes = 5 }, [Account], KnA.Core.Settings.QuickMode.MusicDestinations));
+        Assert.NotNull(SubsonicRules.Problem(new SubsonicRule { AccountId = "acc", DestinationId = "nope" }, [Account], KnA.Core.Settings.QuickMode.MusicDestinations));
+        Assert.NotNull(SubsonicRules.Problem(new SubsonicRule { AccountId = "acc", Delivery = SubsonicDelivery.WriteBack }, [Account], KnA.Core.Settings.QuickMode.MusicDestinations));   // no music folder
+        Assert.Null(SubsonicRules.Problem(new SubsonicRule { AccountId = "acc" }, [Account], KnA.Core.Settings.QuickMode.MusicDestinations));
 
         var shared = Account with { Id = "shared" };
         var mine = Account with { Id = "mine" };
@@ -101,7 +101,7 @@ public class SubsonicRulesTests
             var store = new SubsonicRuleStore(queue.Store.DataDirectory);
             using var service = new SubsonicRuleService(queue, store, () => [], (_, _) => new SubsonicClient(new HttpClient(lib), Account.Url, Account.Auth, Account.User, "sesame"), start: false);
             var rule = new SubsonicRule { Id = "r", AccountId = "acc", Enabled = true, Formats = ["flac"] };
-            var entry = new SubsonicRuleService.Entry(null, rule, Account, new MusicSettings { Format = MusicFormat.Opus });
+            var entry = new SubsonicRuleService.Entry(null, rule, Account, new MusicSettings { Format = MusicFormat.Opus }, KnA.Core.Settings.QuickMode.MusicDestinations);
 
             // a dry run before the first run: the albums there are left alone, nothing is saved
             var dry = await service.RunAsync(entry, dryRun: true, CancellationToken.None);
@@ -152,14 +152,14 @@ public class SubsonicRulesTests
             var store = new SubsonicRuleStore(queue.Store.DataDirectory);
             using var service = new SubsonicRuleService(queue, store, () => [], (_, a) => a.Secret is null ? null : new SubsonicClient(new HttpClient(lib), a.Url, a.Auth, a.User, a.Secret), start: false);
             var rule = new SubsonicRule { Id = "r", AccountId = "acc", IncludeExisting = true, PlaylistId = "pl-1" };
-            var run = await service.RunAsync(new(null, rule, Account, new MusicSettings()), dryRun: false, CancellationToken.None);
+            var run = await service.RunAsync(new(null, rule, Account, new MusicSettings(), KnA.Core.Settings.QuickMode.MusicDestinations), dryRun: false, CancellationToken.None);
             Assert.Equal("al-3", Assert.Single(run.Matches).Album.Id);   // only the album with a song in the playlist
 
-            var failed = await service.RunAsync(new(null, rule with { Id = "r2" }, Account with { Secret = null }, new MusicSettings()), dryRun: false, CancellationToken.None);
+            var failed = await service.RunAsync(new(null, rule with { Id = "r2" }, Account with { Secret = null }, new MusicSettings(), KnA.Core.Settings.QuickMode.MusicDestinations), dryRun: false, CancellationToken.None);
             Assert.Empty(failed.Matches);
             Assert.True(store.Peek("r2")!.LastFailed);
             Assert.StartsWith("✕", store.Peek("r2")!.Log[0][17..]);
-            var gone = await service.RunAsync(new(null, rule with { Id = "r3" }, null, new MusicSettings()), dryRun: false, CancellationToken.None);
+            var gone = await service.RunAsync(new(null, rule with { Id = "r3" }, null, new MusicSettings(), KnA.Core.Settings.QuickMode.MusicDestinations), dryRun: false, CancellationToken.None);
             Assert.Contains("no longer", gone.Message);
         }
         finally { Directory.Delete(dir, true); }

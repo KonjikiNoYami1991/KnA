@@ -74,7 +74,7 @@ component answers `unknown request`.
 The component starts the program named in `kna.txt` (macOS: `foo_kna.txt` beside the bundle) with:
 `--music=<destination>` (empty = KnA's own music settings), then each file; a file played as several tracks (a CUE
 sheet, an image with one inside) is followed by `--tracks=1,3`, the selected ones. Since 1.3 the submenu "Send to KnA
-for" lists the destinations of `kna-menu.txt` (macOS: `foo_kna-menu.txt`): one `id<TAB>name` line each, UTF-8, written
+for" lists the destinations and saved music presets of `kna-menu.txt` (macOS: `foo_kna-menu.txt`): one `id<TAB>name` line each, UTF-8, written
 by KnA when it installs the component and at its start, read by the component when foobar2000 starts.
 
 ## KnA's side

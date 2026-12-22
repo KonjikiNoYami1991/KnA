@@ -142,7 +142,7 @@ public sealed class SubsonicRulesPanel : StackPanel
         _accountBox.Content = Ui.Combo(Accounts.Select(a => (a.Id, a.Display)), _accountId, id => { _accountId = id; FillDelivery(); _ = FillPlaylistsAsync(); });
         _destinationId = _editing.DestinationId;
         _destinationBox.Content = Ui.Combo(new (string?, string)[] { (null, L.T("The music settings of the moment")) }
-            .Concat(KnA.Core.Settings.QuickMode.MusicDestinations.Select(d => ((string?)d.Id, d.DisplayName))), _destinationId, d => _destinationId = d);
+            .Concat(_host.Destinations.Select(d => ((string?)d.Id, d.DisplayName))), _destinationId, d => _destinationId = d);
         _delivery = _editing.Delivery;
         FillDelivery();
         _playlistId = _editing.PlaylistId;
