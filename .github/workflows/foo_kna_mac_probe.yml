@@ -1,0 +1,42 @@
+# Temporary (slice 7.F4b): what the SDK's Xcode side and foobar2000 for Mac look like. Removed when foo_kna.yml builds it.
+name: foo_kna mac probe
+on:
+  push:
+    branches: [master]
+    paths: [".github/workflows/foo_kna_mac_probe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          set -x
+          curl -fsSL https://www.foobar2000.org/SDK -o sdk.html
+          url=$(grep -oE 'href="[^"]*SDK[^"]*\.7z"' sdk.html | head -1 | sed 's/href="//;s/"$//'); echo "$url"
+          curl -fsSL "https://www.foobar2000.org${url}" -o sdk.7z
+          mkdir sdk && (cd sdk && 7zz x ../sdk.7z -y >/dev/null || 7z x ../sdk.7z -y > /dev/null)
+          find sdk -maxdepth 4 \( -name "*.xcodeproj" -o -name "*.xcworkspace" -o -iname "*mac*" -o -iname "*readme*" \)
+          ls sdk sdk/foobar2000 sdk/foobar2000/shared sdk/foobar2000/foo_sample
+          grep -E "PRODUCT_NAME|WRAPPER_EXT|MACH_O|OTHER_LDFLAGS|DEPLOYMENT|ARCHS|CLANG_CXX_LANG|HEADER_SEARCH|INFOPLIST|BUNDLE_ID|GCC_PREFIX|\.framework|\.a " sdk/foobar2000/foo_sample/*.xcodeproj/project.pbxproj | sort | uniq -c
+          find sdk -name "Info.plist" -path "*foo_sample*" -exec cat {} +
+      - run: |
+          set -x
+          curl -fsSL https://www.foobar2000.org/mac -o mac.html
+          grep -oE 'href="[^"]*"' mac.html | grep -iE "mac|dmg|zip|getfile|download" | sort -u
+          p=$(grep -oE 'href="[^"]*(foobar2000[^"]*mac|foobar2000_mac|\.dmg)[^"]*"' mac.html | head -1 | sed 's/href="//;s/"$//'); echo "$p"
+          curl -fsSL "https://www.foobar2000.org${p}" -o fb.bin; file fb.bin
+          if file fb.bin | grep -qi html; then
+            q=$(grep -oE 'href="[^"]*\.(dmg|zip)"' fb.bin | head -1 | sed 's/href="//;s/"$//'); echo "$q"
+            case "$q" in http*) ;; *) q="https://www.foobar2000.org$q";; esac
+            curl -fsSL "$q" -o fb.bin; file fb.bin
+          fi
+          hdiutil attach fb.bin -mountpoint /tmp/fbm -nobrowse || (mkdir -p /tmp/fbm && unzip -q fb.bin -d /tmp/fbm)
+          ls /tmp/fbm; cp -R /tmp/fbm/*.app /Applications/
+          A=/Applications/foobar2000.app
+          cat "$A/Contents/Info.plist"; find "$A" -maxdepth 4 | head -60; lipo -info "$A/Contents/MacOS/foobar2000"
+          codesign -d --entitlements - "$A" || true; codesign -dv "$A" || true
+          open "$A"; sleep 15; pgrep -fl foobar2000 || true; find ~/Library -maxdepth 4 -iname "*foobar2000*" 2>/dev/null; find ~/Library/foobar2000-v2 -maxdepth 2 2>/dev/null
+          echo "$TMPDIR"; ps eww -p $(pgrep -x foobar2000) | tr ' ' '\n' | grep TMPDIR || true
+          screencapture -x s.png && ls -l s.png || true
