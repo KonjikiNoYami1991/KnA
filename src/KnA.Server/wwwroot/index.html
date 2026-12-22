@@ -526,6 +526,8 @@
         <p class="muted small" data-i18n>KnA can use your own foobar2000 for the formats only its components read (TAK, OptimFROG, game and tracker music…). KnA never ships foobar2000: it finds the one on this machine, installed or portable. Leave the folder empty to look in the usual places.</p>
         <label class="field"><span data-i18n>foobar2000 folder (installed or portable)</span>
           <div class="row"><input id="fb-path" class="mono grow" data-i18n-ph="Auto-detect"><button class="btn sm" type="button" id="fb-check" data-i18n>Save and check</button></div></label>
+        <label class="check"><input type="checkbox" id="fb-tags"><span data-i18n>Write tags through foobar2000 (“Fix the tags”)</span></label>
+        <p class="muted small" data-i18n>Off: KnA writes them itself, named as MusicBrainz Picard does. On: foobar2000's own tag engine and field names. TAK, TTA and OptimFROG always go through foobar2000, the only one that reads them.</p>
         <div id="fb-result" class="small"></div>
       </section>
       <section data-pane="subsonic" hidden>

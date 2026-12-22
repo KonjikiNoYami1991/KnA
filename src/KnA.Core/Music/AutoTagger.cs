@@ -41,7 +41,7 @@ public static class AutoTagger
 
     // ------------------------------------------------------------------ reading the album
 
-    public static readonly string[] Extensions = [".flac", ".mp3", ".m4a", ".mp4", ".aac", ".alac", ".ogg", ".oga", ".opus", ".wv", ".ape", ".wav", ".aif", ".aiff", ".dsf", ".mpc", ".wma"];
+    public static readonly string[] Extensions = [".flac", ".mp3", ".m4a", ".mp4", ".aac", ".alac", ".ogg", ".oga", ".opus", ".wv", ".ape", ".wav", ".aif", ".aiff", ".dsf", ".mpc", ".wma", .. FoobarTags.Only];
 
     public static bool IsTaggable(string path) => Extensions.Contains(System.IO.Path.GetExtension(path).ToLowerInvariant());
 
@@ -51,24 +51,32 @@ public static class AutoTagger
             .Where(f => IsTaggable(f) && !Path.GetFileName(f).StartsWith(MusicRunner.TempPrefix, StringComparison.Ordinal)).Take(max).ToList();
 
     /// <summary>The album's files with their tags, in disc / track order (or the files' order when the numbers do not say).</summary>
-    public static IReadOnlyList<LocalTrack> Read(IEnumerable<string> files, List<string>? problems = null)
+    public static async Task<IReadOnlyList<LocalTrack>> ReadAsync(IEnumerable<string> files, List<string>? problems = null, FoobarTags? foobar = null, CancellationToken ct = default)
     {
         var tracks = new List<LocalTrack>();
         foreach (var f in files.Where(IsTaggable))
         {
+            ct.ThrowIfCancellationRequested();
             try
             {
-                using var file = TagLib.File.Create(f);
-                var t = file.Tag;
-                tracks.Add(new LocalTrack(f, Clean(t.Title), Clean(t.JoinedPerformers), Clean(t.Album), Clean(t.JoinedAlbumArtists),
-                    (int)t.Track, (int)t.Disc, file.Properties?.Duration.TotalSeconds ?? 0));
+                // reading needs foobar2000 only where TagLibSharp has no reader
+                if (FoobarTags.IsOnly(f) && foobar is not null && await foobar.ForAsync(f, ct) is { } c) tracks.Add(await FoobarTags.ReadAsync(c, f, ct));
+                else tracks.Add(await Task.Run(() => ReadOne(f), ct));
             }
-            catch (Exception ex) when (ex is TagLib.UnsupportedFormatException or TagLib.CorruptFileException or IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (FoobarTags.IsFileProblem(ex))
             {
                 problems?.Add(L.T("{0}: {1}", System.IO.Path.GetFileName(f), ex.Message));
             }
         }
         return Order(tracks);
+    }
+
+    private static LocalTrack ReadOne(string path)
+    {
+        using var file = TagLib.File.Create(path);
+        var t = file.Tag;
+        return new LocalTrack(path, Clean(t.Title), Clean(t.JoinedPerformers), Clean(t.Album), Clean(t.JoinedAlbumArtists),
+            (int)t.Track, (int)t.Disc, file.Properties?.Duration.TotalSeconds ?? 0);
     }
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
@@ -302,10 +310,11 @@ public static class AutoTagger
 
     /// <summary>
     /// Writes the plan, keeping what each file had in <paramref name="undo"/> (null: nothing kept). Each file is tagged on
-    /// a copy next to it, read back, then swapped in: a crash never leaves half a file. Returns the problems (per file).
+    /// a copy next to it, read back, then swapped in: a crash never leaves half a file. <paramref name="foobar"/>: files
+    /// whose tags go through the user's foobar2000. Returns the problems (per file).
     /// </summary>
     public static async Task<List<string>> WriteAsync(IReadOnlyList<(string Path, Dictionary<string, string[]> Tags)> plan, TagUndoStore? undo, string label,
-        CancellationToken ct = default, byte[]? cover = null)
+        CancellationToken ct = default, byte[]? cover = null, FoobarTags? foobar = null)
     {
         var problems = new List<string>();
         var before = new List<TagUndoFile>();
@@ -334,10 +343,11 @@ public static class AutoTagger
             ct.ThrowIfCancellationRequested();
             try
             {
-                var old = await Task.Run(() => TagFields.Apply(path, tags), ct);
-                before.Add(new TagUndoFile(path, old));
+                if (foobar is not null && await foobar.ForAsync(path, ct) is { } c)
+                    before.Add(new TagUndoFile(path, await FoobarTags.ApplyAsync(c, path, tags, ct)) { Foobar2000 = true });
+                else before.Add(new TagUndoFile(path, await Task.Run(() => TagFields.Apply(path, tags), ct)));
             }
-            catch (Exception ex) when (ex is TagLib.UnsupportedFormatException or TagLib.CorruptFileException or IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (FoobarTags.IsFileProblem(ex))
             {
                 problems.Add(L.T("{0}: {1}", System.IO.Path.GetFileName(path), ex.Message));
             }
@@ -366,7 +376,11 @@ public static class AutoTagger
 }
 
 /// <summary>A file's tags before KnA wrote it (null value: the tag was not there).</summary>
-public sealed record TagUndoFile(string Path, Dictionary<string, string[]?> Before);
+public sealed record TagUndoFile(string Path, Dictionary<string, string[]?> Before)
+{
+    /// <summary>Written through foobar2000: undone there too (it stores some fields under other names).</summary>
+    public bool Foobar2000 { get; init; }
+}
 
 /// <summary>A write that can be undone.</summary>
 public sealed record TagUndoEntry(string Id, DateTimeOffset When, string Label, IReadOnlyList<TagUndoFile> Files)
@@ -414,7 +428,7 @@ public sealed class TagUndoStore(string dataDirectory)
     }
 
     /// <summary>Puts the tags back as they were; the entry goes when every file was restored. Returns the problems.</summary>
-    public List<string> Undo(string id)
+    public async Task<List<string>> UndoAsync(string id, FoobarTags? foobar = null, CancellationToken ct = default)
     {
         var problems = new List<string>();
         TagUndoEntry? e;
@@ -422,8 +436,12 @@ public sealed class TagUndoStore(string dataDirectory)
         if (e is null) { problems.Add(L.T("Nothing to undo.")); return problems; }
         foreach (var f in e.Files)
         {
-            try { TagFields.Apply(f.Path, f.Before); }
-            catch (Exception ex) when (ex is TagLib.UnsupportedFormatException or TagLib.CorruptFileException or IOException or UnauthorizedAccessException)
+            try
+            {
+                if (f.Foobar2000) await FoobarTags.ApplyAsync(await (foobar ?? new FoobarTags(null, false)).RequiredAsync(ct), f.Path, f.Before, ct);
+                else await Task.Run(() => TagFields.Apply(f.Path, f.Before), ct);
+            }
+            catch (Exception ex) when (FoobarTags.IsFileProblem(ex))
             {
                 problems.Add(L.T("{0}: {1}", System.IO.Path.GetFileName(f.Path), ex.Message));
             }

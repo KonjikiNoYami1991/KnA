@@ -53,6 +53,9 @@
   component, with its tags, bit for bit; KnA starts foobar2000 hidden when needed. foo_kna comes with the Windows
   packages (32-bit, 64-bit and ARM64EC builds of foobar2000 v2): Settings → foobar2000 → "Install foo_kna".
 - **Send to KnA**: in foobar2000, right-click files or a playlist selection → "Send to KnA" opens KnA with them.
+- **Tags of TAK, TTA and OptimFROG files**: "Fix the tags" reads, writes and undoes them through your foobar2000. A
+  switch in Settings → foobar2000 has it write the tags of every format, with foobar2000's own field names.
+- An older foo_kna is updated by itself when KnA starts foobar2000, or with "Update foo_kna".
 - **foobar2000's DSP on the way**: the music panel can run foobar2000's playback chain or one of your DSP presets
   (resamplers, dither…) on every track.
 
@@ -641,6 +644,9 @@
   compagno di KnA, con i suoi tag, bit per bit; KnA avvia foobar2000 nascosto quando serve. foo_kna è incluso nei
   pacchetti Windows (build 32 bit, 64 bit e ARM64EC di foobar2000 v2): Impostazioni → foobar2000 → "Installa foo_kna".
 - **Invia a KnA**: in foobar2000, clic destro su file o su una selezione di playlist → "Send to KnA" li apre in KnA.
+- **Tag dei file TAK, TTA e OptimFROG**: "Sistema i tag" li legge, li scrive e li annulla tramite il tuo foobar2000. Un
+  interruttore in Impostazioni → foobar2000 gli fa scrivere i tag di tutti i formati, con i nomi dei campi di foobar2000.
+- Un foo_kna più vecchio si aggiorna da solo quando KnA avvia foobar2000, oppure con "Aggiorna foo_kna".
 - **DSP di foobar2000 durante la conversione**: il pannello musica può applicare a ogni traccia la catena di
   riproduzione di foobar2000 o uno dei tuoi preset DSP (resampler, dither…).
 

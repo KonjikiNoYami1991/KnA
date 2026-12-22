@@ -348,7 +348,8 @@ public static class MusicRunner
         try
         {
             var problems = new List<string>();
-            var tracks = AutoTagger.Read(outputs, problems);
+            var foobar = new FoobarTags(ctx.Settings.Foobar2000Path, ctx.Settings.Foobar2000Tags);
+            var tracks = await AutoTagger.ReadAsync(outputs, problems, foobar, ct);
             var candidates = await AutoTagger.LookupAsync(Mb, tracks, ct: ct, fingerprints: ctx.Fingerprints?.Invoke(job), problems: problems);
             if (candidates.FirstOrDefault() is not { Certain: true } best)
             {
@@ -362,7 +363,8 @@ public static class MusicRunner
                 try { cover = await CoverArchive.FrontAsync(best.Release.Id, ct); }
                 catch (MusicBrainzException ex) { problems.Add(ex.Message); }
             var undoDir = job.Owner is { } owner ? Path.Combine(ctx.Store.DataDirectory, "users", owner.ToString("N")) : ctx.Store.DataDirectory;
-            problems.AddRange(await AutoTagger.WriteAsync(plan, new TagUndoStore(undoDir), $"{best.Release.Artist} - {best.Release.Title}", ct, cover));
+            problems.AddRange(await AutoTagger.WriteAsync(plan, new TagUndoStore(undoDir), $"{best.Release.Artist} - {best.Release.Title}", ct, cover, foobar));
+            if (foobar.Note is { } note) problems.Add(note);
             job.AppendLog($"Tags: {best.Release.Artist} - {best.Release.Title} (musicbrainz.org/release/{best.Release.Id}, score {best.Score:0.00})"
                 + (problems.Count > 0 ? " · " + string.Join("; ", problems) : ""));
             return problems.Count > 0 ? L.T("Tags written with problems: {0}", string.Join("; ", problems)) : null;

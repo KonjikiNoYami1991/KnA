@@ -278,7 +278,7 @@ public sealed record SubsonicRulesRequest(List<KnA.Core.Music.SubsonicRule> Rule
 /// <summary>An album folder to look up on MusicBrainz, and the release chosen for it (with the user's changes).</summary>
 public sealed record TaggerLookupRequest(string Folder);
 public sealed record AcoustIdKeyRequest(string? ClientKey);
-public sealed record Foobar2000Request(string? Path);
+public sealed record Foobar2000Request(string? Path, bool? Tags = null);
 public sealed record TaggerWriteRequest(string Folder, string ReleaseId, KnA.Core.Music.TagEdits? Edits = null);
 /// <summary>Albums, playlists or songs of a Subsonic library to convert (<see cref="Kind"/>: album, playlist or song).</summary>
 public sealed record SubsonicConvertRequest(string Kind, List<string> Ids, KnA.Core.Music.MusicSettings? Settings = null,

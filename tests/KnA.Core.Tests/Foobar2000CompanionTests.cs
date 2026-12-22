@@ -18,6 +18,7 @@ public class Foobar2000CompanionTests
     {
         public string Pipe { get; } = "kna-test-" + Guid.NewGuid().ToString("N")[..8];
         public bool FailMidway { get; set; }
+        public bool OldComponent { get; set; }
         public List<string> Decoded { get; } = [];
         public List<string> Dsps { get; } = [];
         private readonly CancellationTokenSource _stop = new();
@@ -27,16 +28,35 @@ public class Foobar2000CompanionTests
 
         private async Task LoopAsync()
         {
+            NamedPipeServerStream Listen() => new(Pipe, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            var next = Listen();
             while (!_stop.IsCancellationRequested)
             {
-                await using var p = new NamedPipeServerStream(Pipe, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                await using var p = next;
                 try { await p.WaitForConnectionAsync(_stop.Token); } catch (OperationCanceledException) { return; }
+                // before this one closes: with no instance left the socket goes away on Unix, resetting whoever is connecting
+                next = Listen();
                 var line = new List<byte>();
                 var one = new byte[1];
                 while (await p.ReadAsync(one) == 1 && one[0] != '\n') line.Add(one[0]);
                 using var req = JsonDocument.Parse(System.Text.Encoding.UTF8.GetString([.. line]));
                 async Task Say(object o) => await p.WriteAsync(System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(o) + "\n"));
                 if (req.RootElement.GetProperty("op").GetString() == "hello") { await Say(new { ok = true, v = 1, component = "test", foobar2000 = "2.26", dspPresets = new[] { "Upsample" } }); continue; }
+                if (req.RootElement.GetProperty("op").GetString() is "tags" or "settags")
+                {
+                    // the fake format: the file is its tags, as JSON
+                    var file = req.RootElement.GetProperty("path").GetString()!;
+                    var tags = JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(file))!;
+                    if (OldComponent) { await Say(new { ok = false, error = "unknown request" }); continue; }
+                    if (req.RootElement.TryGetProperty("meta", out var set))
+                    {
+                        foreach (var m in set.EnumerateObject())
+                            if (m.Value.GetArrayLength() == 0) tags.Remove(m.Name); else tags[m.Name] = m.Value.Deserialize<string[]>()!;
+                        File.WriteAllText(file, JsonSerializer.Serialize(tags));
+                    }
+                    await Say(new { ok = true, length = 2.0, meta = tags });
+                    continue;
+                }
                 lock (Decoded) Decoded.Add(req.RootElement.GetProperty("path").GetString()!);
                 var dsp = req.RootElement.TryGetProperty("dsp", out var d) ? d.GetString() : null;
                 if (dsp is not null) lock (Dsps) Dsps.Add(dsp);
@@ -172,6 +192,65 @@ public class Foobar2000CompanionTests
             Assert.Equal(24, probe.Bits);
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task Tags_of_formats_only_foobar2000_reads_are_written_and_undone_through_foo_kna()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-fb2ktags-").FullName;
+        var old = MusicRunner.Foobar2000Link;
+        await using var fake = new FakeComponent();
+        try
+        {
+            MusicRunner.Foobar2000Link = (_, _) => Task.FromResult<(Foobar2000Companion?, string?)>((new Foobar2000Companion(fake.Pipe), null));
+            var tak = Path.Combine(dir, "01.tak");
+            var original = JsonSerializer.Serialize(new Dictionary<string, string[]> { ["TITLE"] = ["perché"], ["ALBUM ARTIST"] = ["X"], ["TRACKNUMBER"] = ["1/9"], ["COMMENT"] = ["mine"] });
+            File.WriteAllText(tak, original);
+            var foobar = new FoobarTags(null, always: false);
+            var read = Assert.Single(await AutoTagger.ReadAsync(AutoTagger.FilesOf(dir), null, foobar));
+            Assert.Equal(("perché", "X", 1, 2.0), (read.Title, read.AlbumArtist, read.Track, read.Seconds));
+
+            (string, Dictionary<string, string[]>)[] plan = [(tak, new() { ["TITLE"] = ["Così \"so\""], ["ALBUMARTIST"] = ["Y"], ["TRACKTOTAL"] = ["9"] })];
+            var undo = new TagUndoStore(Path.Combine(dir, "data"));
+            Assert.Empty(await AutoTagger.WriteAsync(plan, undo, "x", foobar: foobar));
+            var now = JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(tak))!;
+            Assert.Equal(["Così \"so\""], now["TITLE"]);
+            Assert.Equal(["Y"], now["ALBUM ARTIST"]);
+            Assert.Equal(["9"], now["TOTALTRACKS"]);
+            Assert.Equal(["mine"], now["COMMENT"]);   // what KnA does not touch stays
+
+            Assert.Empty(await undo.UndoAsync(Assert.Single(undo.List()).Id, foobar));
+            Assert.Equal(JsonSerializer.Deserialize<Dictionary<string, string[]>>(original)!.OrderBy(k => k.Key), JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(tak))!.OrderBy(k => k.Key));
+
+            fake.OldComponent = true;   // foo_kna 1.1: said, the file untouched
+            var before = File.ReadAllText(tak);
+            Assert.Contains("foo_kna", Assert.Single(await AutoTagger.WriteAsync(plan, undo, "x", foobar: foobar)));
+            Assert.Equal(before, File.ReadAllText(tak));
+            Assert.Single(Directory.GetFiles(dir));
+        }
+        finally { MusicRunner.Foobar2000Link = old; Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task Without_foobar2000_KnA_writes_the_tags_itself_and_says_it_except_where_it_cannot()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-fb2ktags-").FullName;
+        var old = MusicRunner.Foobar2000Link;
+        try
+        {
+            if (FfmpegLocator.Locate(null, dir) is not { } tools) return;
+            MusicRunner.Foobar2000Link = (_, _) => Task.FromResult<(Foobar2000Companion?, string?)>((null, "no foobar2000"));
+            string flac = Path.Combine(dir, "a.flac"), tak = Path.Combine(dir, "b.tak");
+            Assert.Equal(0, (await ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=1", "-c:a", "flac", flac])).ExitCode);
+            File.WriteAllText(tak, "{}");
+            var foobar = new FoobarTags(null, always: true);
+            var problems = await AutoTagger.WriteAsync([(flac, new() { ["TITLE"] = ["T"] }), (tak, new() { ["TITLE"] = ["T"] })], null, "x", foobar: foobar);
+            Assert.Contains("b.tak", Assert.Single(problems));
+            Assert.Contains("no foobar2000", problems[0]);
+            Assert.Contains("no foobar2000", foobar.Note);
+            Assert.Equal(["T"], TagFields.Read(flac, ["TITLE"])["TITLE"]);
+        }
+        finally { MusicRunner.Foobar2000Link = old; Directory.Delete(dir, true); }
     }
 
     [Fact]

@@ -895,6 +895,8 @@ var musicBrainz = new KnA.Core.Music.MusicBrainzClient(new HttpClient { Timeout 
 var coverArt = new KnA.Core.Music.CoverArtClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, Environment.GetEnvironmentVariable("KNA_COVERART_URL") is { Length: > 0 } caaUrl ? caaUrl : null);
 // each account undoes only its own writes (administrators: the shared list)
 KnA.Core.Music.TagUndoStore UndoOf(AppUser u) => new(u.HasOwnData ? userData.FolderOf(u.Id) : store.DataDirectory);
+// the formats only foobar2000 reads, or every one when an administrator asked for it (Settings → foobar2000)
+KnA.Core.Music.FoobarTags FoobarTagsNow() => new(queue.Settings.Foobar2000Path, queue.Settings.Foobar2000Tags);
 object CandidateView(KnA.Core.Music.TagCandidate c) => new
 {
     c.Release.Id, c.Release.Title, c.Release.Artist, c.Release.Date, c.Release.Country, c.Release.Status, c.Release.Label,
@@ -947,8 +949,10 @@ async Task<object> Foobar2000State()
     return new
     {
         path = queue.Settings.Foobar2000Path,
+        tags = queue.Settings.Foobar2000Tags,
         companion = hello?.Component,
         companionInstalled = fb?.UserComponents.Contains("foo_kna", StringComparer.OrdinalIgnoreCase) == true,
+        companionOutdated = fb is not null && KnA.Core.Tools.Foobar2000.BundledCompanion() is { } bundled && KnA.Core.Tools.Foobar2000.CompanionOutdated(fb, bundled),
         companionPackage = KnA.Core.Tools.Foobar2000.BundledCompanion() is not null,
         found = fb is null ? null : new
         {
@@ -974,6 +978,7 @@ app.MapPost("/api/foobar2000/install", async () =>
 app.MapPut("/api/foobar2000", async (Foobar2000Request req) =>
 {
     queue.Settings.Foobar2000Path = req.Path?.Trim() is { Length: > 0 } p ? p : null;
+    if (req.Tags is { } tags) queue.Settings.Foobar2000Tags = tags;
     queue.SaveSettings();
     return Results.Ok(await Foobar2000State());
 }).AdminOnly();
@@ -1008,8 +1013,8 @@ app.MapPost("/api/tagger/lookup", async (TaggerLookupRequest req, HttpContext ct
 {
     if (!B(ctx).IsAllowed(req.Folder) || !Directory.Exists(req.Folder)) return Results.Problem(L.T("Folder not found or not allowed."), statusCode: 403);
     var problems = new List<string>();
-    var tracks = KnA.Core.Music.AutoTagger.Read(KnA.Core.Music.AutoTagger.FilesOf(req.Folder), problems);
-    if (tracks.Count == 0) return Results.Problem(L.T("No music files found"), statusCode: 404);
+    var tracks = await KnA.Core.Music.AutoTagger.ReadAsync(KnA.Core.Music.AutoTagger.FilesOf(req.Folder), problems, FoobarTagsNow(), ct);
+    if (tracks.Count == 0) return Results.Problem(L.T("No music files found") + (problems.Count > 0 ? " · " + string.Join("; ", problems) : ""), statusCode: 404);
     var (album, artist) = KnA.Core.Music.AutoTagger.Query(tracks);
     try
     {
@@ -1027,7 +1032,8 @@ app.MapPost("/api/tagger/write", async (TaggerWriteRequest req, HttpContext ctx,
 {
     var user = ctx.CurrentUser();
     if (!B(ctx).IsWritable(req.Folder) || !Directory.Exists(req.Folder)) return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
-    var tracks = KnA.Core.Music.AutoTagger.Read(KnA.Core.Music.AutoTagger.FilesOf(req.Folder));
+    var foobar = FoobarTagsNow();
+    var tracks = await KnA.Core.Music.AutoTagger.ReadAsync(KnA.Core.Music.AutoTagger.FilesOf(req.Folder), null, foobar, ct);
     try
     {
         var candidate = KnA.Core.Music.AutoTagger.Score(tracks, await musicBrainz.ReleaseAsync(req.ReleaseId, ct));
@@ -1040,21 +1046,22 @@ app.MapPost("/api/tagger/write", async (TaggerWriteRequest req, HttpContext ctx,
         if ((req.Edits?.Cover ?? true) && candidate.Release.HasFront)
             try { cover = await coverArt.FrontAsync(candidate.Release.Id, ct); }
             catch (KnA.Core.Music.MusicBrainzException ex) { notes.Add(ex.Message); }
-        var problems = await KnA.Core.Music.AutoTagger.WriteAsync(plan, UndoOf(user), label, CancellationToken.None, cover);
+        var problems = await KnA.Core.Music.AutoTagger.WriteAsync(plan, UndoOf(user), label, CancellationToken.None, cover, foobar);
         var written = plan.Count - problems.Count;
         problems.AddRange(notes);
+        if (foobar.Note is { } note) problems.Add(note);
         return Results.Ok(new { written, problems });
     }
     catch (KnA.Core.Music.MusicBrainzException ex) { return Results.Problem(ex.Message, statusCode: 502); }
 });
 app.MapGet("/api/tagger/undo", (HttpContext ctx) => Results.Ok(UndoOf(ctx.CurrentUser()).List().Select(e => new { e.Id, e.When, e.Label, files = e.Files.Count })));
-app.MapPost("/api/tagger/undo/{id}", (string id, HttpContext ctx) =>
+app.MapPost("/api/tagger/undo/{id}", async (string id, HttpContext ctx) =>
 {
     var undo = UndoOf(ctx.CurrentUser());
     // the files must still be where this account may write
     if (undo.List().FirstOrDefault(e => e.Id == id) is { } e && e.Files.Any(f => !B(ctx).IsWritable(f.Path)))
         return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
-    var problems = undo.Undo(id);
+    var problems = await undo.UndoAsync(id, FoobarTagsNow());
     return Results.Ok(new { problems, list = undo.List().Select(x => new { x.Id, x.When, x.Label, files = x.Files.Count }) });
 });
 app.MapPost("/api/jobs/remove", (IdsRequest req, HttpContext ctx) => { queue.Remove(OwnIds(ctx, req.Ids)); return Results.Ok(); });

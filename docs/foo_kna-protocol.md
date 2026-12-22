@@ -54,7 +54,25 @@ DSP preset with that name (unknown name = an error); the chain runs through `dsp
 The format may not change within one decode (foobar2000 can change it between chunks): the component then ends
 with `{"ok":false,"error":"format changed"}` (a later version may resample instead).
 
+### tags / settags (since 1.2)
+
+```json
+{"op":"tags","v":1,"path":"D:\\Music\\a.tak","subsong":0}
+{"op":"settags","v":1,"path":"D:\\Music\\a.tak","subsong":0,"meta":{"TITLE":["…"],"ARTIST":["A","B"],"COMMENT":[]}}
+```
+
+`settags` changes only the fields named in `meta` (an empty list removes one) through foobar2000's tag engine
+(`input_info_writer`: `get_info`, `set_info`, `commit`). `meta` must be the last member: the component looks its other
+members up by the first match. Both answer what the file has now, read again from it:
+`{"ok":true,"length":215.4,"meta":{"title":["…"]}}` (names in any case), or `{"ok":false,"error":"…"}`. An older
+component answers `unknown request`.
+
 ## KnA's side
+
+- Tags (`FoobarTags`): TAK, TTA and OptimFROG always go through foobar2000 (TagLibSharp has no reader for them), every
+  format when "Write tags through foobar2000" is on. KnA has foobar2000 write a copy next to the file, checks length
+  and title, then swaps it in; undo goes through foobar2000 too. foobar2000's names: `ALBUM ARTIST`, `TOTALTRACKS`,
+  `TOTALDISCS`, `MEDIA TYPE`; the MusicBrainz ones as in Vorbis comments.
 
 - Files FFmpeg cannot read are decoded into a WAV in the job's work folder: integer PCM at the source's own depth
   when it has 16 or 24 bits (foobar2000's float samples hold those exactly), float32 otherwise; RF64 past 4 GB.

@@ -140,6 +140,9 @@ public class Foobar2000Tests
             Assert.Equal(@"C:\KnA\KnA.exe", File.ReadAllText(Path.Combine(Path.GetDirectoryName(dll)!, "kna.txt")));
             Assert.Equal(Path.Combine(dir, "profile", "user-components-x64", "foo_kna", "foo_kna.dll"), dll);
             Assert.Equal("x64", File.ReadAllText(dll));
+            Assert.False(Foobar2000.CompanionOutdated(fb, package));
+            File.WriteAllText(dll, "old");
+            Assert.True(Foobar2000.CompanionOutdated(fb, package));
             Assert.Contains("foo_kna", Foobar2000.Inspect(dir, "settings")!.UserComponents);
         }
         finally { Directory.Delete(dir, true); }

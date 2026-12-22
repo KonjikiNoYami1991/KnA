@@ -190,14 +190,12 @@ public static class Foobar2000
         if (fb.Architecture == "macos") throw new InvalidOperationException(Localization.L.T("foo_kna is not built for foobar2000 for Mac yet."));
         if (fb.Profile is null) throw new InvalidOperationException(Localization.L.T("foobar2000's profile folder is not known on this system."));
         if ((running ?? IsRunning)()) throw new InvalidOperationException(Localization.L.T("Close foobar2000 first: its components can be changed only while it is closed."));
-        // the package's layout: the 32-bit DLL at the root, "x64/" and "ARM64EC/" for the others
-        var entryName = fb.Architecture switch { "x86" => "foo_kna.dll", "x64" => "x64/foo_kna.dll", _ => "ARM64EC/foo_kna.dll" };
         using var zip = System.IO.Compression.ZipFile.OpenRead(package);
-        var entry = zip.Entries.FirstOrDefault(e => e.FullName.Replace('\\', '/').Equals(entryName, StringComparison.OrdinalIgnoreCase))
+        var entry = CompanionEntry(zip, fb)
                     ?? throw new InvalidOperationException(Localization.L.T("This foo_kna package has no {0} build.", fb.Architecture));
-        var folder = Path.Combine(fb.Profile, fb.Architecture == "x86" ? "user-components" : "user-components-" + fb.Architecture, "foo_kna");
+        var dll = CompanionDll(fb.Profile, fb);
+        var folder = Path.GetDirectoryName(dll)!;
         Directory.CreateDirectory(folder);
-        var dll = Path.Combine(folder, "foo_kna.dll");
         var tmp = dll + ".new";
         System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, tmp, overwrite: true);
         File.Move(tmp, dll, overwrite: true);
@@ -205,6 +203,31 @@ public static class Foobar2000
         var txt = Path.Combine(folder, "kna.txt");
         if (knaProgram is { Length: > 0 }) File.WriteAllText(txt, knaProgram, new System.Text.UTF8Encoding(false));
         return dll;
+    }
+
+    /// <summary>The package's layout: the 32-bit DLL at the root, "x64/" and "ARM64EC/" for the others.</summary>
+    private static System.IO.Compression.ZipArchiveEntry? CompanionEntry(System.IO.Compression.ZipArchive zip, Foobar2000Install fb)
+    {
+        var name = fb.Architecture switch { "x86" => "foo_kna.dll", "x64" => "x64/foo_kna.dll", _ => "ARM64EC/foo_kna.dll" };
+        return zip.Entries.FirstOrDefault(e => e.FullName.Replace('\\', '/').Equals(name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string CompanionDll(string profile, Foobar2000Install fb) =>
+        Path.Combine(profile, fb.Architecture == "x86" ? "user-components" : "user-components-" + fb.Architecture, "foo_kna", "foo_kna.dll");
+
+    /// <summary>foo_kna is installed, but it is not the one of this KnA's package (compared by content).</summary>
+    public static bool CompanionOutdated(Foobar2000Install fb, string package)
+    {
+        try
+        {
+            if (fb.Profile is null || CompanionDll(fb.Profile, fb) is var dll && !File.Exists(dll)) return false;
+            using var zip = System.IO.Compression.ZipFile.OpenRead(package);
+            if (CompanionEntry(zip, fb) is not { } entry) return false;
+            using var ours = entry.Open();
+            using var theirs = File.OpenRead(dll);
+            return entry.Length != theirs.Length || !System.Security.Cryptography.SHA256.HashData(ours).AsSpan().SequenceEqual(System.Security.Cryptography.SHA256.HashData(theirs));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return false; }
     }
 
     private static bool IsRunning()

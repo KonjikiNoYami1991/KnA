@@ -14,6 +14,7 @@ const sourceName = s => ({
 
 function show(s) {
   $("#fb-path").value = s.path ?? "";
+  $("#fb-tags").checked = !!s.tags;
   const f = s.found;
   if (!f) {
     $("#fb-result").innerHTML = `<p class="warn">${esc(s.path
@@ -34,12 +35,13 @@ function show(s) {
   ];
   $("#fb-result").innerHTML = `<p class="ok">✓ ${esc(t("foobar2000 found"))}</p><table class="kv">${rows.map(([k, v]) =>
     `<tr><th>${esc(k)}</th><td class="mono">${esc(v)}</td></tr>`).join("")}</table>`
-    + (s.companionInstalled ? "" : s.companionPackage
-      ? `<div class="row"><button class="btn sm" type="button" id="fb-install">${esc(t("Install foo_kna"))}</button><small class="muted">${esc(t("foobar2000 must be closed."))}</small></div>`
+    + (s.companionInstalled && !s.companionOutdated ? "" : s.companionPackage
+      ? `<div class="row"><button class="btn sm" type="button" id="fb-install">${esc(s.companionOutdated ? t("Update foo_kna") : t("Install foo_kna"))}</button><small class="muted">${esc(t("foobar2000 must be closed."))}</small></div>`
         + `<p class="muted small">${esc(t("\u201cSend to KnA\u201d in foobar2000's menu opens KnA's desktop app: to have it, install foo_kna from the desktop app instead."))}</p>`
       : `<p class="muted small">${esc(t("foo_kna comes with KnA's Windows packages; this copy of KnA does not have it."))}</p>`);
   const b = $("#fb-install");
   if (b) b.onclick = guard(async () => { show(await post("api/foobar2000/install")); toast(t("foo_kna installed: it starts with foobar2000."), "ok"); });
 }
 
-$("#fb-check").onclick = guard(async () => show(await api("PUT", "api/foobar2000", { path: $("#fb-path").value })));
+$("#fb-check").onclick = guard(async () => show(await api("PUT", "api/foobar2000", { path: $("#fb-path").value, tags: $("#fb-tags").checked })));
+$("#fb-tags").onchange = guard(async () => { await api("PUT", "api/foobar2000", { path: $("#fb-path").value, tags: $("#fb-tags").checked }); });

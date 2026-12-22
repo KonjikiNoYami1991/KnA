@@ -55,8 +55,9 @@ Point 7 — audio converter (details in point 7 below):
   (`dsp_config_manager`) and `dsp_manager` to run one; whether named DSP presets (Preferences → DSP Manager) can be
   read through documented APIs is not known. Then: an optional "dsp" field in the decode request, the music panel
   choosing it, the log saying which chain ran.
-- [ ] **7.F4 foo_kna: tags and macOS** — read / write through foobar2000's tag engine (optional), the macOS build
-  (Xcode SDK) if foobar2000 for Mac loads it.
+- [x] **7.F4a foo_kna: tags** — read / write through foobar2000's tag engine (optional).
+- [ ] **7.F4b foo_kna: macOS** — the macOS build (Xcode SDK), checked in CI against a real foobar2000 for Mac; detection
+  of its components (`~/Library/foobar2000-v2/user-components`), install from Settings, in the macOS packages.
 
 Point 8 — *arr integration: its open questions go to the user first; then it is split here the same way.
 
@@ -446,6 +447,13 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- foobar2000, slice 7.F4a (point 7): foo_kna 1.2: `tags` / `settags` through `input_info_writer`; `FoobarTags` in "Fix
+  the tags" (window, web, jobs): TAK / TTA / OptimFROG always, every format with `AppSettings.Foobar2000Tags`
+  (Settings → foobar2000, desktop and web); on a copy, read back, undo through foobar2000 as well; without foobar2000
+  KnA writes what it can and says so. An older installed foo_kna is updated when KnA starts foobar2000, or with
+  "Update foo_kna". CI with the real foobar2000 2.26.4: fields set, read back (accents, quotes, two artists), removed,
+  the others untouched. **Not tried**: real TAK / TTA / OptimFROG files (their components are not in CI); covers are
+  not embedded in those formats (`cover.jpg` is still added).
 - foobar2000, slice 7.F3b (point 7): foo_kna 1.1: hello lists the user's DSP presets (`dsp_config_manager_v2`,
   read on the main thread via `fb2k::inMainThread`, 10 s at most); decode takes `"dsp"` ("playback" = the core
   chain, else a preset name; unknown = error) and runs it through `dsp_manager`, flushed at the end; the header
