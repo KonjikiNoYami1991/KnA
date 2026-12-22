@@ -191,20 +191,27 @@ public sealed class MusicWindow : Window
             });
             await AddAsync(r.Select(f => f.TryGetLocalPath()).OfType<string>().ToList());
         });
-        // the Subsonic libraries of Settings: albums and playlists converted with these settings (on this computer:
-        // a desktop app connected to a KnA server would need the library on the server)
+        // the Subsonic libraries of Settings, or those of the account on the KnA server (client mode): albums and
+        // playlists converted with these settings
         var subsonic = Ui.Button(L.T("From a Subsonic library…"), async () =>
         {
-            if (_vm.Remote is not null)
+            ISubsonicSource source;
+            if (_vm.Remote is { } remote)
             {
-                await TextWindow.ShowAsync(this, L.T("Subsonic library"), L.T("Connected to a KnA server: open the server's web page and convert from your Subsonic libraries there (My Subsonic libraries in your account)."));
-                return;
+                try { source = await ServerSubsonicSource.OpenAsync(remote, _vm.Queue.Settings.OutputDirectory); }
+                catch (Exception ex) when (ISubsonicSource.Explain(ex) is { } why) { await TextWindow.ShowAsync(this, L.T("Subsonic library"), why); return; }
+                if (source.Accounts.Count == 0)
+                {
+                    await TextWindow.ShowAsync(this, L.T("Subsonic library"), L.T("Your account on the KnA server has no Subsonic library yet: add it on the server's web page (it keeps the password), then convert from it here."));
+                    return;
+                }
             }
-            var browser = new SubsonicBrowserWindow(_vm, _s) { Icon = Icon };
+            else source = new LocalSubsonicSource(_vm.Queue);
+            var browser = new SubsonicBrowserWindow(source, _s) { Icon = Icon };
             await browser.ShowDialog(this);
             if (browser.Queued) Close();
         });
-        subsonic.IsVisible = vm.Queue.Settings.Subsonic.Count > 0;
+        subsonic.IsVisible = vm.Remote is not null || vm.Queue.Settings.Subsonic.Count > 0;
         // the Autotagger: an album's tags looked up on MusicBrainz and fixed (files of this computer)
         var tagger = Ui.Button(L.T("Fix the tags…"), async () =>
         {

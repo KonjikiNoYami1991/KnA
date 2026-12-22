@@ -677,7 +677,8 @@ app.MapPost("/api/music/settings", (UpdateMusicRequest req, HttpContext ctx) =>
 // Each account with its own data keeps its own; administrators (and a server without accounts) the shared list.
 List<KnA.Core.Music.SubsonicAccount> SubsonicOf(AppUser u) => u.HasOwnData ? userData.SettingsOf(u.Id).Subsonic ?? [] : queue.Settings.Subsonic;
 var subsonicHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-app.MapGet("/api/subsonic", (HttpContext ctx) => Results.Ok(new { accounts = KnA.Core.Music.SubsonicAccounts.Public(SubsonicOf(ctx.CurrentUser())) }));
+app.MapGet("/api/subsonic", (HttpContext ctx) => Results.Ok(new { accounts = KnA.Core.Music.SubsonicAccounts.Public(SubsonicOf(ctx.CurrentUser())),
+    clientMode = true }));   // converts for the desktop apps too (ForClient below): an app asks before it relies on it
 app.MapPut("/api/subsonic", (SubsonicSaveRequest req, HttpContext ctx) =>
 {
     var user = ctx.CurrentUser();
@@ -801,8 +802,10 @@ app.MapPost("/api/subsonic/{account}/convert", async (string account, SubsonicCo
     try
     {
         var jobs = await KnA.Core.Music.SubsonicImport.JobsAsync(c, staging, acc, req.Kind, req.Ids, settings, ct, req.Delivery);
+        if (req.ForClient) KnA.Core.Music.SubsonicImport.ForClient(jobs, uploads.DefaultFolder);
         var added = queue.AddSubsonic(jobs, user.OwnerId);
-        return Results.Ok(new { added = added.Count, tracks = added.Sum(j => j.Music!.Tracks.Count), jobs = added.Select(j => j.Id) });
+        return Results.Ok(new { added = added.Count, tracks = added.Sum(j => j.Music!.Tracks.Count), jobs = added.Select(j => j.Id),
+            home = added.Where(j => j.ForClient).Select(j => new { j.Id, name = j.FileName }) });
     }
     catch (KnA.Core.Music.SubsonicException ex) { return Results.Problem(ex.Message, statusCode: 502); }
     catch (ArgumentException ex) { return Results.Problem(ex.Message, statusCode: 400); }

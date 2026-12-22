@@ -365,10 +365,14 @@ public sealed class QueueService : IDisposable, IQueueEngine
         return added;
     }
 
-    /// <summary>Music jobs of a Subsonic library (see <see cref="Music.SubsonicImport"/>), queued as they are.</summary>
+    /// <summary>
+    /// Music jobs of a Subsonic library (see <see cref="Music.SubsonicImport"/>), queued as they are. Those with a
+    /// <see cref="Music.MusicSubsonicSource.ClientFolder"/> wait for their desktop app when they are done.
+    /// </summary>
     public IReadOnlyList<QueueJob> AddSubsonic(IEnumerable<Music.MusicJob> jobs, Guid? owner = null)
     {
-        var added = jobs.Where(m => m.Tracks.Count > 0).Select(m => new QueueJob { SourcePath = m.Root, Music = m, Owner = owner }).ToList();
+        var added = jobs.Where(m => m.Tracks.Count > 0)
+            .Select(m => new QueueJob { SourcePath = m.Root, Music = m, Owner = owner, ForClient = m.Subsonic?.ClientFolder is not null }).ToList();
         lock (_lock) _jobs.AddRange(added);
         foreach (var j in added) JobChanged?.Invoke(j);
         if (added.Count > 0) QueueChanged?.Invoke();

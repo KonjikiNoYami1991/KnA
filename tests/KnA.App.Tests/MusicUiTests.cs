@@ -137,7 +137,7 @@ public class MusicUiTests
         Assert.Equal(2, job.Tracks.Count);
 
         // no password in the keychain for this made-up user: said plainly instead of a list
-        var browser = new SubsonicBrowserWindow(vm, new MusicSettings());
+        var browser = new SubsonicBrowserWindow(new LocalSubsonicSource(queue), new MusicSettings());
         browser.Show();
         await Pump(600);
         var texts = browser.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();

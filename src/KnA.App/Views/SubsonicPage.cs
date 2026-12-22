@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Platform.Storage;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -34,7 +35,7 @@ public sealed class SubsonicPage : StackPanel
     private readonly Control _userField;
     private readonly TextBlock _secretLabel = Ui.Label("Password"), _secretNote = Ui.Muted(""), _result = Ui.Muted("", 13);
 
-    public SubsonicPage(QueueService queue, Window owner, SubsonicRuleService? rules = null)
+    public SubsonicPage(QueueService queue, Window owner, SubsonicRuleService? rules = null, RemoteQueue? remote = null)
     {
         _queue = queue;
         _owner = owner;
@@ -85,6 +86,8 @@ public sealed class SubsonicPage : StackPanel
 
         Children.Add(Ui.Muted(L.T("Music libraries of a Subsonic / OpenSubsonic server (Navidrome, gonic, Airsonic-Advanced, Ampache, LMS…): KnA reads them through the server's API.")
             + " " + (_secrets.Unavailable is { } why ? "⚠ " + why : L.T("The password is kept by {0}, never in a file of KnA.", _secrets.Name))));
+        if (remote is not null)
+            Children.Add(Ui.Muted("🌐 " + L.T("Connected to a KnA server: conversions and automatic rules use the libraries of your account there (added on the server's web page). The libraries below are this computer's, used when the app is not connected.")));
         Children.Add(Ui.Card(new StackPanel { Spacing = 10, Children = { Ui.H2(L.T("Subsonic libraries")), _list, Ui.Row(8, Ui.Button(L.T("Add a library"), () => Edit(null))) } }));
         var cancel = Ui.Button(L.T("Cancel"), () => { _form.IsVisible = false; });
         var buttons = Ui.Row(8, Ui.Button(L.T("Test the connection"), TestFormAsync), cancel, Ui.Button(L.T("Save"), Save, primary: true));
@@ -99,8 +102,11 @@ public sealed class SubsonicPage : StackPanel
         _form.Children.Add(Ui.Row(8, writeTest));
         _form.Children.Add(buttons);
         _form.Children.Add(_result);
-        Children.Add(Ui.Card(_form));
-        Children.Add(Ui.Card(new SubsonicRulesPanel(queue, owner, rules)));
+        var formCard = Ui.Card(_form);
+        formCard.Bind(IsVisibleProperty, _form.GetObservable(IsVisibleProperty));   // no empty card while nothing is edited
+        Children.Add(formCard);
+        // client mode: the libraries above rest with this computer's queue, the rules are those the server runs
+        Children.Add(Ui.Card(new SubsonicRulesPanel(owner, remote is not null ? new ServerSubsonicRules(remote.Client) : new LocalSubsonicRules(queue, rules))));
         RenderList();
     }
 

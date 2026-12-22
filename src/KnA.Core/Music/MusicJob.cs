@@ -69,6 +69,11 @@ public sealed record MusicSubsonicSource(string AccountId, string Library, strin
     public SubsonicDelivery Delivery { get; init; } = SubsonicDelivery.Download;
     /// <summary>The library's music folder as KnA sees it (from the account when the job was made), for writing back.</summary>
     public string? WriteFolder { get; init; }
+    /// <summary>
+    /// Asked by a desktop app in client mode: the folder of the server's uploads its result waits in until that app
+    /// takes it home (whatever the output folder of the settings, which may change while the job waits).
+    /// </summary>
+    public string? ClientFolder { get; init; }
 }
 
 /// <summary>A music job: an album (or the files dropped together from one folder) converted track by track.</summary>

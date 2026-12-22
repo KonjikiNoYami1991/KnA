@@ -38,6 +38,10 @@ public sealed record SubsonicPlaylist(string Id, string Name, string? Owner, int
 /// <summary>What <c>search3</c> or <c>getStarred2</c> found.</summary>
 public sealed record SubsonicFound(IReadOnlyList<SubsonicArtist> Artists, IReadOnlyList<SubsonicAlbum> Albums, IReadOnlyList<SubsonicSong> Songs);
 
+/// <summary>One page of a library, as the browser shows it (and as KnA's server answers <c>browse</c>): what it has of each kind.</summary>
+public sealed record SubsonicListing(IReadOnlyList<SubsonicArtist>? Artists = null, IReadOnlyList<SubsonicAlbum>? Albums = null,
+    IReadOnlyList<SubsonicSong>? Songs = null, IReadOnlyList<SubsonicPlaylist>? Playlists = null);
+
 /// <summary>
 /// Browsing and downloading. Names and answers checked against the OpenSubsonic docs (opensubsonic.github.io,
 /// 2026-12-19): getArtists → artists.index[].artist[]; getArtist → artist.album[]; getAlbum → album.song[];

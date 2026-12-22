@@ -282,7 +282,7 @@ public sealed record Foobar2000Request(string? Path, bool? Tags = null);
 public sealed record TaggerWriteRequest(string Folder, string ReleaseId, KnA.Core.Music.TagEdits? Edits = null);
 /// <summary>Albums, playlists or songs of a Subsonic library to convert (<see cref="Kind"/>: album, playlist or song).</summary>
 public sealed record SubsonicConvertRequest(string Kind, List<string> Ids, KnA.Core.Music.MusicSettings? Settings = null,
-    KnA.Core.Music.SubsonicDelivery Delivery = KnA.Core.Music.SubsonicDelivery.Download);
+    KnA.Core.Music.SubsonicDelivery Delivery = KnA.Core.Music.SubsonicDelivery.Download, bool ForClient = false);
 
 /// <summary>A music job as the queue shows it: its settings and each track's progress.</summary>
 public sealed record MusicDto(KnA.Core.Music.MusicSettings Settings, string Label, string Root, string? OutputRoot, IReadOnlyList<MusicTrackDto> Tracks, int Finished, int Failed,

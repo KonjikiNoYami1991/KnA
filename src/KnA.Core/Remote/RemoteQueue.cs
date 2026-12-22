@@ -444,6 +444,24 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         return added.Count;
     }
 
+    /// <summary>
+    /// Items of a Subsonic library of the server's account, converted by the server (it reads the library itself, with
+    /// the password it keeps); the results come back into <paramref name="outputFolder"/> of this computer, except those
+    /// only written back into the library. Returns how many albums were queued.
+    /// </summary>
+    public async Task<int> ConvertSubsonicAsync(string account, string kind, IReadOnlyList<string> ids, Music.MusicSettings settings,
+        Music.SubsonicDelivery delivery, string outputFolder, CancellationToken ct = default)
+    {
+        var r = await _client.ConvertSubsonicAsync(account, kind, ids, settings with { OutputFolder = null }, delivery, ct);
+        lock (_lock) foreach (var j in r.Home ?? []) _tracked[j.Id] = new Tracked(_server, j.Name, outputFolder, InPlace: false);
+        Save();
+        // queued already: a server lost right now tells the rest when it is back
+        try { await SyncAsync(_life.Token); }
+        catch (Exception ex) when (ex is RemoteException or OperationCanceledException) { return r.Added; }
+        _ = Task.Run(CollectFinishedAsync);   // one that was done before it was known here
+        return r.Added;
+    }
+
     private async Task AlbumLoopAsync()
     {
         if (!await _albumGate.WaitAsync(0)) return;

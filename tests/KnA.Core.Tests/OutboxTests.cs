@@ -61,6 +61,36 @@ public sealed class OutboxTests : IDisposable
     }
 
     [Fact]
+    public void A_subsonic_album_converted_for_a_desktop_app_is_deleted_once_home()
+    {
+        using var q = NewQueue();
+        var batch = Path.Combine(Uploads, "kna-music-abc");
+        KnA.Core.Music.MusicJob Music(string? client) => new()
+        {
+            Root = Path.Combine(Data, "subsonic", Guid.NewGuid().ToString("N"), "Album"),
+            Subsonic = new KnA.Core.Music.MusicSubsonicSource("acc", "Home") { ClientFolder = client },
+            Tracks = [new() { Source = "x.flac", Relative = "x.flac" }],
+        };
+        var added = q.AddSubsonic([Music(batch), Music(null)], Alice);
+        Assert.Equal([true, false], added.Select(j => j.ForClient));   // the web page's own stays out of the outbox
+        var output = Path.Combine(batch, "Album");
+        Write(Path.Combine(output, "01.flac"), 500);
+        added[0].OutputPath = output;
+        added[0].Status = JobStatus.Done;
+        added[0].FinishedAt = DateTimeOffset.Now;
+        using var box = NewOutbox(q);
+        var item = Assert.Single(box.View(_ => true, _ => null).Items);
+        Assert.True(item.Uploaded);
+        Assert.Equal(500, item.Bytes);
+
+        box.Forget(added[0]);
+
+        Assert.False(Directory.Exists(batch));
+        Assert.True(Directory.Exists(Uploads));
+        Assert.Equal([added[1].Id], q.Jobs.Select(j => j.Id));
+    }
+
+    [Fact]
     public void Ids_finish_times_and_the_client_flag_survive_a_restart_of_the_server()
     {
         Guid id;

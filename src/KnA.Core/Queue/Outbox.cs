@@ -73,8 +73,9 @@ public sealed class Outbox : IDisposable
 
     private AppSettings Settings => _queue.Settings;
 
+    /// <summary>What the server holds only for its client: an uploaded source, or a Subsonic album converted for it.</summary>
     public bool IsUploaded(QueueJob j) =>
-        Path.GetFullPath(j.SourcePath).StartsWith(_uploadsRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        Path.GetFullPath(j.Music?.Subsonic?.ClientFolder ?? j.SourcePath).StartsWith(_uploadsRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>Finished and waiting for its desktop app.</summary>
     public static bool Waiting(QueueJob j) => j.ForClient && j.Status is JobStatus.Done or JobStatus.Warning && j.OutputPath is not null;

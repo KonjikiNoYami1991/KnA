@@ -77,7 +77,7 @@ public sealed class SettingsWindow : Window
         Add("ai", "AI", AiPage());
         Add("advanced", "Advanced", Advanced());
         Add("updates", "Updates & components", Updates());
-        Add("subsonic", "Subsonic libraries", new SubsonicPage(queue, this, vm?.SubsonicRules));
+        Add("subsonic", "Subsonic libraries", new SubsonicPage(queue, this, vm?.SubsonicRules, vm?.Remote));
         Add("foobar2000", "foobar2000", Foobar2000Page());
         if (vm is not null) Add("server", "KnA server", new ServerPage(vm, this));
         tabs.SelectedItem = tabs.Items.OfType<TabItem>().FirstOrDefault(t => (string?)t.Tag == tab) ?? tabs.Items[0];

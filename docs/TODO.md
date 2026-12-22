@@ -63,8 +63,7 @@ Asked for in point 7 but never cut into slices until now (2026-12-22; the user s
 - [ ] **7.F5 foobar2000's converter presets** — imported as KnA presets (format, encoder command line, DSP chain, naming
   pattern). Study first: where foobar2000 v2 keeps them and whether a documented API reads them.
 - [ ] **7.F6 "Send to KnA" with a destination** — a preset or quick destination chosen in foobar2000's menu; album + CUE.
-- [ ] **7.S6 Subsonic from the desktop in client mode** — browse, convert and rules through the server (today it says
-  to use the server's web page).
+- [x] **7.S6 Subsonic from the desktop in client mode** — browse, convert and rules through the server.
 
 Point 8 — *arr integration: its open questions go to the user first; then it is split here the same way.
 
@@ -454,6 +453,13 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- Subsonic, slice 7.S6 (point 7): the desktop app in client mode uses the libraries of the server's account.
+  `SubsonicConvertRequest.ForClient` → `MusicSubsonicSource.ClientFolder` (a `kna-music-…` folder of the uploads, whatever
+  the job's settings), so the outbox keeps, expires and deletes the result like an uploaded album's; the answer's `home`
+  lists the jobs the app brings back (written back only: none). `GET /api/subsonic` says `clientMode` (an older server is
+  refused before converting). App: `SubsonicSources.cs` (this computer's or the server's libraries and rules behind the
+  same windows). Checked end to end against a real KnA server with a made-up Subsonic library (`ClientModeTests`,
+  `KNA_TEST_SERVER`). Follow-up: adding a library to the server's account is still done on its web page.
 - foobar2000, slice 7.F4b (point 7): foo_kna for foobar2000 for Mac (`foo_kna/platform.h`: the system's part;
   `foo_kna/build-mac.sh`: a universal `foo_kna.component`, compiled from the files the SDK's Xcode projects list, ad-hoc
   signed). KnA finds its components in `~/Library/foobar2000-v2/user-components`, installs / updates the bundle there
@@ -583,7 +589,7 @@ should then know the new file.
   the conditions change; not kept for playlist rules), last run / message / failure, a log of 200 lines.
   `SubsonicRuleService` (loop every minute) runs on the server (shared rules in `AppSettings.SubsonicRules`, each user's
   own in `UserSettings.SubsonicRules`, queued as that user, users' libraries only from allowed servers) and in the
-  desktop app (keychain; not in client mode). Endpoints `GET/PUT /api/subsonic/rules`, `POST …/rules/dryrun`,
+  desktop app (keychain; in client mode the server's own, 7.S6). Endpoints `GET/PUT /api/subsonic/rules`, `POST …/rules/dryrun`,
   `POST …/rules/{id}/run`. A user promoted to administrator brings their rules along with their libraries. UI on web
   (Settings → Subsonic libraries / the account dialog) and desktop (`SubsonicRulesPanel`): list with state and log,
   "Run now", form with "Try it". **Not done**: rules in desktop client mode (the server's own rules work), a condition
@@ -628,8 +634,6 @@ should then know the new file.
   against opensubsonic.github.io (download, search3, getStarred2, getPlaylist, getArtists, getArtist, getAlbum, Child;
   2026-12-19). Tested with a fake server (unit, a real FFmpeg run of a playlist) and in Chromium against a fake
   Subsonic (browse, tick a playlist, convert to Opus, .m3u8). **Not yet against a real Navidrome / gonic.**
-  Follow-up: the desktop app **in client mode** does not convert from Subsonic (it says to use the server's web page,
-  where the libraries must be added); sending the job to the server with the desktop's keychain password is to design.
 
 - Subsonic, slice 7.S1 (point 7): `SubsonicClient` (`f=json`, `v=1.16.1`, `c=KnA`; token + salt, falling back by itself
   to `p=enc:<hex>` on errors 41 / 42 and to the server's own `v` on error 30, hex below 1.13.0; `apiKey` alone, no

@@ -455,6 +455,12 @@ public static class MusicPlanner
         // written back only: converted in KnA's own folder of the job, then moved next to the originals
         if (job.Subsonic is { Delivery: SubsonicDelivery.WriteBack })
             return Path.Combine(Path.GetDirectoryName(job.Root) ?? job.Root, "out", Path.GetFileName(job.Root.TrimEnd(Path.DirectorySeparatorChar, '/')));
+        // for a desktop app in client mode: with a name template too, one folder of its own is what goes home
+        if (job.Subsonic is { ClientFolder: { Length: > 0 } client })
+        {
+            var album = Path.GetFileName(job.Root.TrimEnd(Path.DirectorySeparatorChar, '/'));
+            return Path.Combine(client, string.IsNullOrWhiteSpace(s.NameTemplate) ? album : $"{album} [{MusicFormats.Name(s.Format)}]");
+        }
         var baseDir = !string.IsNullOrWhiteSpace(s.OutputFolder) ? s.OutputFolder!
             : !string.IsNullOrWhiteSpace(outputDirectory) ? outputDirectory!
             : job.Subsonic is not null ? SubsonicImport.DefaultOutput   // next to the source would be KnA's own download folder
