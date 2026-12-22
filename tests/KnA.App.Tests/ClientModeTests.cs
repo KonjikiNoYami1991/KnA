@@ -161,6 +161,36 @@ public class ClientModeTests
         await vm.DisconnectAsync();
     }
 
+    /// <summary>Against a real server (KNA_TEST_SERVER): two tracks of a CUE album sent from foobar2000, their image uploaded with the sheet.</summary>
+    [AvaloniaFact]
+    public async Task Picked_tracks_of_a_cue_album_are_converted_on_the_server()
+    {
+        if (Environment.GetEnvironmentVariable("KNA_TEST_SERVER")?.Split('|') is not [var url, var user, var password]) return;
+        var data = Directory.CreateTempSubdirectory("kna-client-").FullName;
+        var album = Directory.CreateDirectory(Path.Combine(data, "Album")).FullName;
+        const int seconds = 9, rate = 8000;
+        using (var w = new BinaryWriter(File.Create(Path.Combine(album, "image.wav"))))
+        {
+            w.Write("RIFF"u8); w.Write(36 + seconds * rate * 2); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1);
+            w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16); w.Write("data"u8); w.Write(seconds * rate * 2);
+            for (int i = 0; i < seconds * rate; i++) w.Write((short)(Math.Sin(i * 0.3) * 8000));
+        }
+        var cue = Path.Combine(album, "image.cue");
+        File.WriteAllText(cue, "FILE \"image.wav\" WAVE\n" + string.Concat(Enumerable.Range(0, 3).Select(n => $"  TRACK {n + 1:00} AUDIO\n    TITLE \"T{n + 1}\"\n    INDEX 01 00:0{n * 3}:00\n")));
+        var output = Path.Combine(data, "home");
+        var queue = new QueueService(new SettingsStore(data), restoreQueue: false);
+        queue.Settings.OutputDirectory = output;
+        var vm = new MainViewModel(queue);
+        await vm.ConnectAsync(new RemoteServerSettings { Url = url, User = user, Enabled = true }, password);
+        await vm.AddLaunchedAsync(KnA.App.Platform.LaunchArgs.Parse(["--music=car", cue, "--tracks=1,3"]));
+        await Pump(() => vm.Remote!.Jobs.Any(vm.Remote.OnServer));
+        await vm.Remote!.Client.StartAsync();
+        await Pump(() => Directory.Exists(output) && !vm.Remote.Jobs.Any(vm.Remote.OnServer), 60000);
+        Assert.Equal(["T1", "T3"], Directory.EnumerateFiles(output, "*.mp3", SearchOption.AllDirectories).Order()
+            .Select(f => Path.GetFileNameWithoutExtension(f)[^2..]));
+        await vm.DisconnectAsync();
+    }
+
     [Fact]
     public void Notification_texts_cannot_break_out_of_their_quotes()
     {

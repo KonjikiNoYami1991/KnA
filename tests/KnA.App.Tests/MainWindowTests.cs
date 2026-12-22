@@ -219,6 +219,51 @@ public class MainWindowTests
         Assert.True(a.Start);
         Assert.Equal([Path.GetFullPath("a.mkv"), Path.GetFullPath("b dir")], a.Paths);
         Assert.Null(LaunchArgs.Parse(["--preset="]).Preset);
+        Assert.Null(a.Music);
+
+        // from foobar2000's "Send to KnA"
+        var f = LaunchArgs.Parse(["--music=car", "a.flac", "b.cue", "--tracks=1,3"]);
+        Assert.Equal("car", f.Music);
+        Assert.Equal([Path.GetFullPath("a.flac"), Path.GetFullPath("b.cue")], f.Paths);
+        Assert.Equal([1, 3], Assert.Single(f.Picked).Value);
+        Assert.Equal(Path.GetFullPath("b.cue"), f.Picked.Single().Key);
+        Assert.Equal("", LaunchArgs.Parse(["--music=", "a.flac"]).Music);
+    }
+
+    [AvaloniaFact]
+    public async Task Music_sent_to_KnA_becomes_a_music_job_for_the_destination_asked()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-sent-").FullName;
+        var album = Directory.CreateDirectory(Path.Combine(dir, "Album")).FullName;
+        var flac = Path.Combine(album, "image.flac");
+        File.WriteAllBytes(flac, [1]);
+        var cue = Path.Combine(album, "image.cue");
+        File.WriteAllText(cue, "FILE \"image.flac\" WAVE\n" + string.Concat(Enumerable.Range(1, 3).Select(n => $"  TRACK {n:00} AUDIO\n    TITLE \"T{n}\"\n    INDEX 01 0{n}:00:00\n")));
+        var tune = Path.Combine(dir, "game.vgm");
+        File.WriteAllBytes(tune, [1]);
+        var queue = new QueueService(new SettingsStore(Path.Combine(dir, "data")), restoreQueue: false);
+        var vm = new MainViewModel(queue);
+        var car = QuickMode.MusicDestinations.First(d => d.Id == "car");
+
+        await vm.AddLaunchedAsync(LaunchArgs.Parse(["--music=car", cue, "--tracks=1,3", tune]));
+        var job = Assert.Single(queue.Jobs);
+        Assert.Equal(car.Apply(queue.Settings.Music), job.Music!.Settings);
+        Assert.Equal([1, 3], job.Music.Tracks.Select(t => t.Cue!.Number));
+
+        // the same again: not twice; other tracks of it, or another destination: a job of their own
+        await vm.AddLaunchedAsync(LaunchArgs.Parse(["--music=car", cue, "--tracks=1"]));
+        Assert.Single(queue.Jobs);
+        await vm.AddLaunchedAsync(LaunchArgs.Parse(["--music=car", cue, "--tracks=2"]));
+        await vm.AddLaunchedAsync(LaunchArgs.Parse(["--music=phone", cue, "--tracks=1,2,3"]));
+        Assert.Equal([2, 1, 3], queue.Jobs.Select(j => j.Music!.Tracks.Count));
+
+        // the system's "Send to" (no --music): an audio file is music too, with the music settings
+        var song = Path.Combine(dir, "song.flac");
+        File.WriteAllBytes(song, [1]);
+        await vm.AddLaunchedAsync(LaunchArgs.Parse([song]));
+        Assert.Equal(queue.Settings.Music, queue.Jobs[^1].Music!.Settings);
+        queue.Dispose();
+        try { Directory.Delete(dir, true); } catch (IOException) { }
     }
 
     [Fact]

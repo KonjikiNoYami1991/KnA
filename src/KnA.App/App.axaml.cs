@@ -53,7 +53,7 @@ public partial class App : Application
     private static void Handle(MainViewModel vm, IReadOnlyList<string> raw)
     {
         var a = LaunchArgs.Parse(raw);
-        if (a.Paths.Count > 0) vm.AddPaths(a.Paths, a.Preset);
+        if (a.Paths.Count > 0) _ = vm.AddLaunchedAsync(a);
         if (a.Start && vm.Remote is { } remote) { if (!remote.IsRunning) remote.Start(); }
         else if (a.Start && vm.Queue.Tools is not null && !vm.Queue.IsRunning) vm.Queue.Start();
     }

@@ -200,6 +200,19 @@ public static partial class MusicLibrary
         }
     }
 
+    /// <summary>
+    /// Only the tracks picked of the files a CUE sheet cuts (<paramref name="picked"/>: the .cue file, or the image
+    /// with the sheet inside → the sheet's track numbers). Numbers the sheet does not have leave its album whole.
+    /// </summary>
+    public static void KeepPicked(MusicJob job, IReadOnlyDictionary<string, List<int>>? picked)
+    {
+        foreach (var (path, numbers) in picked ?? new Dictionary<string, List<int>>())
+        {
+            var cut = job.Tracks.Where(t => t.Cue is not null && (t.Cue.Sheet == path || t.Source == path)).ToList();
+            if (numbers.Count > 0 && numbers.All(n => cut.Any(t => t.Cue!.Number == n))) job.Tracks.RemoveAll(t => cut.Contains(t) && !numbers.Contains(t.Cue!.Number));
+        }
+    }
+
     /// <summary>How many tracks the album gives (an image with a CUE sheet counts its tracks).</summary>
     public static int TrackCount(string root, IReadOnlyList<string> files) => Create(root, files, new MusicSettings()).Tracks.Count;
 

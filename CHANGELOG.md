@@ -52,7 +52,11 @@
 - A file FFmpeg cannot read (OptimFROG…) is decoded by your foobar2000 through **foo_kna**, KnA's companion
   component, with its tags, bit for bit; KnA starts foobar2000 hidden when needed. foo_kna comes with the Windows
   packages (32-bit, 64-bit and ARM64EC builds of foobar2000 v2): Settings → foobar2000 → "Install foo_kna".
-- **Send to KnA**: in foobar2000, right-click files or a playlist selection → "Send to KnA" opens KnA with them.
+- **Send to KnA**: in foobar2000, right-click files or a playlist selection → "Send to KnA" opens KnA with them;
+  **"Send to KnA for"** converts them for a destination of KnA (phone, car stereo, archive, music server). Of an album cut
+  by a CUE sheet only the selected tracks are converted. Also with the app connected to a KnA server.
+- **Fixed**: audio files given to KnA by "Send to KnA", the system's "Send to" or the command line are queued as music (they
+  were ignored); a CUE sheet sent to a KnA server takes its audio image with it.
 - **Tags of TAK, TTA and OptimFROG files**: "Fix the tags" reads, writes and undoes them through your foobar2000. A
   switch in Settings → foobar2000 has it write the tags of every format, with foobar2000's own field names.
 - **foobar2000 for Mac** too: foo_kna is in the macOS packages (Apple Silicon and Intel), installed the same way.
@@ -651,7 +655,11 @@
 - Un file che FFmpeg non legge (OptimFROG…) viene decodificato dal tuo foobar2000 tramite **foo_kna**, il componente
   compagno di KnA, con i suoi tag, bit per bit; KnA avvia foobar2000 nascosto quando serve. foo_kna è incluso nei
   pacchetti Windows (build 32 bit, 64 bit e ARM64EC di foobar2000 v2): Impostazioni → foobar2000 → "Installa foo_kna".
-- **Invia a KnA**: in foobar2000, clic destro su file o su una selezione di playlist → "Send to KnA" li apre in KnA.
+- **Invia a KnA**: in foobar2000, clic destro su file o su una selezione di playlist → "Send to KnA" li apre in KnA;
+  **"Send to KnA for"** li converte per una destinazione di KnA (telefono, autoradio, archivio, server musicale). Di un
+  album tagliato da un foglio CUE si convertono solo i brani selezionati. Anche con l'app collegata a un server KnA.
+- **Risolto**: i file audio passati a KnA da "Send to KnA", da "Invia a" del sistema o dalla riga di comando ora finiscono in
+  coda come musica (prima venivano ignorati); un foglio CUE inviato a un server KnA porta con sé la sua immagine audio.
 - **Tag dei file TAK, TTA e OptimFROG**: "Sistema i tag" li legge, li scrive e li annulla tramite il tuo foobar2000. Un
   interruttore in Impostazioni → foobar2000 gli fa scrivere i tag di tutti i formati, con i nomi dei campi di foobar2000.
 - **Anche foobar2000 per Mac**: foo_kna è nei pacchetti macOS (Apple Silicon e Intel) e si installa allo stesso modo.
