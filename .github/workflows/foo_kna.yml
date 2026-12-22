@@ -230,14 +230,8 @@ jobs:
           # a destination of the submenu, on an album cut by a CUE sheet: its track numbers are the sheet's
           $cue = "$env:RUNNER_TEMP\album.cue"
           [IO.File]::WriteAllText($cue, "TITLE `"Album`"`r`nFILE `"sine.wav`" WAVE`r`n  TRACK 01 AUDIO`r`n    TITLE `"One`"`r`n    INDEX 01 00:00:00`r`n  TRACK 02 AUDIO`r`n    TITLE `"Two`"`r`n    INDEX 01 00:00:25`r`n  TRACK 03 AUDIO`r`n    TITLE `"Three`"`r`n    INDEX 01 00:00:50`r`n")
-          # PROBE
-          foreach ($c in @(@("Send to KnA", $cue), @("Car stereo (USB)", "$env:RUNNER_TEMP\sine.wav"), @("Phone", $cue), @("Send to KnA for/Phone", "$env:RUNNER_TEMP\sine.wav"), @("Send to KnA for\Car stereo (USB)", "$env:RUNNER_TEMP\sine.wav"))) {
-            Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
-            & "$env:FB2K\foobar2000.exe" "/context_command:$($c[0])" $c[1]
-            Start-Sleep -Seconds 5
-            Write-Host "PROBE $($c -join ' | ') => $((Get-CimInstance Win32_Process -Filter "Name = 'notepad.exe'").CommandLine)"
-          }
-          & "$env:FB2K\foobar2000.exe" "/context_command:Send to KnA for/Car stereo (USB)" $cue
+          # (the command line knows an item by its own name, without the submenu)
+          & "$env:FB2K\foobar2000.exe" "/context_command:Car stereo (USB)" $cue
           Wait-Sent '*"--music=car" "*album.cue" "--tracks=1,2,3"*'
 
   # foobar2000 for Mac: one universal bundle, built on Apple Silicon and loaded there and on an Intel Mac.

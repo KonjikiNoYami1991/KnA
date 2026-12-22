@@ -62,7 +62,7 @@ Point 7 — audio converter (details in point 7 below):
 Asked for in point 7 but never cut into slices until now (2026-12-22; the user says which come next):
 - [ ] **7.F5 foobar2000's converter presets** — imported as KnA presets (format, encoder command line, DSP chain, naming
   pattern). Study first: where foobar2000 v2 keeps them and whether a documented API reads them.
-- [ ] **7.F6 "Send to KnA" with a destination** — a preset or quick destination chosen in foobar2000's menu; album + CUE.
+- [x] **7.F6 "Send to KnA" with a destination** — a preset or quick destination chosen in foobar2000's menu; album + CUE.
 - [x] **7.S6 Subsonic from the desktop in client mode** — browse, convert and rules through the server.
 
 Point 8 — *arr integration: its open questions go to the user first; then it is split here the same way.
@@ -453,6 +453,14 @@ should then know the new file.
 
 ## Done (details in CHANGELOG)
 
+- foobar2000, slice 7.F6 (point 7): foo_kna 1.3's submenu "Send to KnA for" (`contextmenu_group_popup_factory`, items from
+  `kna-menu.txt`, written by `Foobar2000.UpdateMenu` at install and at KnA's start; read when foobar2000 starts) and
+  `--music=<destination>` / `--tracks=1,3` (docs/foo_kna-protocol.md) → `LaunchArgs`, `MainViewModel.AddLaunchedAsync`,
+  `MusicLibrary.KeepPicked` (also through `/api/music`, `picked`). An album waiting with other settings is a new job. Fixed
+  on the way: audio files of the command line were ignored (only videos were queued), a CUE sheet alone reached a server
+  without its image. Checked with foobar2000 2.26.4 in CI (a destination of the submenu on a CUE album: `--music=car …
+  --tracks=1,2,3`) and end to end against a real KnA server. KnA has no music presets of the user's own, so the menu
+  lists the destinations only. SACD images are converted whole whatever was selected. Not tried by hand on a Mac's menu.
 - Subsonic, slice 7.S6 (point 7): the desktop app in client mode uses the libraries of the server's account.
   `SubsonicConvertRequest.ForClient` → `MusicSubsonicSource.ClientFolder` (a `kna-music-…` folder of the uploads, whatever
   the job's settings), so the outbox keeps, expires and deletes the result like an uploaded album's; the answer's `home`
