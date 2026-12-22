@@ -280,7 +280,7 @@ profile is only imported: its choices become visible values in the fields, which
 - *Settings → Updates & components* checks the **GitHub releases of this repository** for a new KnA version
   (the desktop app downloads and installs it; the server shows how to update the container or the service).
 - **FFmpeg, ffprobe, dovi_tool and hdr10plus_tool** are installed or updated from their official release pages
-  (BtbN FFmpeg builds on Windows/Linux, Homebrew on macOS).
+  (BtbN FFmpeg builds on Windows/Linux, KnA's own static build on macOS).
 - **AI runtime**: portable Python when needed, PyTorch (CUDA matched to the driver / ROCm / MPS / CPU), spandrel; update check against PyPI.
 
 ### Desktop integration

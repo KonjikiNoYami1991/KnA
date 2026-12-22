@@ -93,8 +93,8 @@ jobs:
           path: out/
 
   # ---------------------------------------------------------------- Tesseract (subtitle OCR), static, Linux
-  # Windows uses the Tesseract 5.5.0 package Subtitle Edit ships (component "tesseract"); macOS the Homebrew build,
-  # made relocatable inside KnA.app (see the macOS step).
+  # Windows uses the Tesseract 5.5.0 package Subtitle Edit ships (component "tesseract"); macOS builds it with the same script,
+  # in the package's own job (see the macOS step).
   tesseract:
     strategy:
       fail-fast: false
@@ -158,8 +158,8 @@ jobs:
   # ---------------------------------------------------------------- which packages
   # name = package suffix; server = also the server edition (Windows on Arm and Macs: desktop only, a Mac or Arm PC
   # used as a server runs the Docker image or the Linux package in a VM). fdk: fdkaac build (Windows on Arm: x64,
-  # emulated). macos-15 (macos-14 was retired by GitHub): FFmpeg is built for macOS 14+ (MACOSX_DEPLOYMENT_TARGET), the
-  # Homebrew bottles of Tesseract / mkvmerge need macOS 15; macos-15-intel: x86_64 builds.
+  # emulated). macos-15 (macos-14 was retired by GitHub): FFmpeg and Tesseract are built for
+  # macOS 14+ (MACOSX_DEPLOYMENT_TARGET); macos-15-intel: x86_64 builds.
   # A test run (input test_package) builds that one package only and leaves it as a workflow artifact.
   plan:
     runs-on: ubuntu-24.04
@@ -287,7 +287,7 @@ jobs:
             elif [ -z "${{ inputs.test_package }}" ]; then echo "::error::foo_kna missing: a Windows or macOS package must contain it."; exit 1
             else echo "::warning::foo_kna not available: foobar2000 cannot be used"; fi
           fi
-          # FFmpeg: newest release-branch GPL build from BtbN for this platform (macOS: Homebrew, next step)
+          # FFmpeg: newest release-branch GPL build from BtbN for this platform (macOS: our own, next step)
           if [ "$RUNNER_OS" != macOS ]; then
           case "${{ matrix.rid }}" in
             win-x64) t=win64 ;; win-arm64) t=winarm64 ;; linux-x64) t=linux64 ;; linux-arm64) t=linuxarm64 ;;
@@ -375,26 +375,16 @@ jobs:
           printf '%s\n' "mkvmerge $(dpkg-query -W -f='${Version}' mkvtoolnix) from Ubuntu (https://mkvtoolnix.download), GPLv2, with its libraries." \
             "KnA runs it as a separate program to write the Dolby Vision configuration record." > "$d/SOURCE.txt"
           env -i "$d/mkvmerge" --version
-      # macOS: FFmpeg built statically above (ffmpeg-macos job); Tesseract and mkvmerge from Homebrew, made relocatable
-      # (every library they load copied next to them and their load paths rewritten), so KnA.app works without Homebrew.
-      - name: FFmpeg, Tesseract and mkvmerge (macOS, relocatable)
+      # macOS: FFmpeg built statically above (ffmpeg-macos job), Tesseract the same way here, mkvmerge from MKVToolNix's own
+      # Mac package with the libraries it loads: nothing from Homebrew, which gave up Intel Macs (docs.brew.sh/Support-Tiers).
+      - name: FFmpeg, Tesseract and mkvmerge (macOS)
         if: runner.os == 'macOS'
         run: |
           mkdir -p bundle/tools/ffmpeg && cp ffmac/* bundle/tools/ffmpeg/ && chmod 755 bundle/tools/ffmpeg/ffmpeg bundle/tools/ffmpeg/ffprobe
-          brew install tesseract mkvtoolnix dylibbundler
-          for tool in tesseract mkvtoolnix; do
-            d=bundle/tools/$tool
-            mkdir -p "$d/libs"
-            case $tool in mkvtoolnix) exes="mkvmerge" ;; *) exes="tesseract" ;; esac
-            args=()
-            for e in $exes; do cp "$(brew --prefix)/bin/$e" "$d/$e"; chmod 755 "$d/$e"; args+=(-x "$d/$e"); done
-            dylibbundler -od -b "${args[@]}" -d "$d/libs" -p @executable_path/libs/
-          done
-          printf '%s\n' "Tesseract $(brew list --versions tesseract | cut -d' ' -f2) from Homebrew, Apache-2.0 (https://github.com/tesseract-ocr/tesseract)." > bundle/tools/tesseract/SOURCE.txt
-          printf '%s\n' "mkvmerge $(brew list --versions mkvtoolnix | cut -d' ' -f2) from Homebrew (https://mkvtoolnix.download), GPLv2, libraries bundled with dylibbundler." > bundle/tools/mkvtoolnix/SOURCE.txt
-          bundle/tools/mkvtoolnix/mkvmerge --version | head -1
           bundle/tools/ffmpeg/ffmpeg -hide_banner -version | head -1
-          bundle/tools/tesseract/tesseract --version | head -1
+          command -v cmake >/dev/null || pip3 install --break-system-packages cmake || pip3 install cmake
+          bash build/build-tesseract.sh bundle/tools/tesseract
+          bash build/fetch-mkvmerge-macos.sh bundle/tools/mkvtoolnix
       - name: Portable layout
         if: runner.os != 'macOS'
         shell: bash
@@ -475,7 +465,7 @@ jobs:
             case " $archs " in *" $want "*) ;; *) echo "::error::${f#"$app"/} is $archs, not $want"; bad=1 ;; esac
           done < <(find "$app/Contents/MacOS" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0)
           [ "$bad" = 0 ]
-          # ad-hoc signature for every program and library (dylibbundler rewrote them; Apple Silicon refuses unsigned code)
+          # ad-hoc signature for every program and library (some load paths were rewritten; Apple Silicon refuses unsigned code)
           find "$app/Contents/MacOS" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0 \
             | xargs -0 -n 50 codesign --force --sign - 2>/dev/null || true
           codesign --force --deep --sign - "$app" || true
