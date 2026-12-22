@@ -96,6 +96,34 @@ public sealed class Foobar2000Companion(string? pipe = null)
         return info;
     }
 
+    /// <summary>A file's length and tags as foobar2000 reads them: every field with all its values, foobar2000's own names.</summary>
+    public Task<(double Seconds, Dictionary<string, string[]> Tags)> ReadTagsAsync(string path, CancellationToken ct) =>
+        TagsAsync(new() { ["op"] = "tags", ["v"] = ProtocolVersion, ["path"] = path, ["subsong"] = 0 }, ct);
+
+    /// <summary>
+    /// Sets the named fields (no values: removed) through foobar2000's tag engine, the others left alone; returns what
+    /// the file has afterwards.
+    /// </summary>
+    public Task<(double Seconds, Dictionary<string, string[]> Tags)> WriteTagsAsync(string path, IReadOnlyDictionary<string, string[]> fields, CancellationToken ct) =>
+        TagsAsync(new() { ["op"] = "settags", ["v"] = ProtocolVersion, ["path"] = path, ["subsong"] = 0, ["meta"] = fields }, ct);   // "meta" last: see the protocol
+
+    private async Task<(double, Dictionary<string, string[]>)> TagsAsync(Dictionary<string, object> request, CancellationToken ct)
+    {
+        await using var p = await ConnectAsync(TimeSpan.FromSeconds(5), ct);
+        await SendAsync(p, request, ct);
+        using var doc = JsonDocument.Parse(await ReadLineAsync(p, ct) ?? throw new IOException(L.T("foobar2000 closed the connection without an answer.")));
+        var r = doc.RootElement;
+        if (!r.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
+            throw new InvalidOperationException(Str(r, "error") is "unknown request"
+                ? L.T("The foo_kna in foobar2000 is an older one: update it in Settings → foobar2000.")
+                : L.T("foobar2000 could not handle its tags: {0}", Str(r, "error") ?? "?"));
+        var tags = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        if (r.TryGetProperty("meta", out var meta) && meta.ValueKind == JsonValueKind.Object)
+            foreach (var m in meta.EnumerateObject())
+                tags[m.Name] = [.. m.Value.EnumerateArray().Select(v => v.GetString() ?? "")];
+        return (r.TryGetProperty("length", out var len) && len.ValueKind == JsonValueKind.Number ? len.GetDouble() : 0, tags);
+    }
+
     internal static FoobarDecodeInfo ParseHeader(string line)
     {
         using var doc = JsonDocument.Parse(line);
@@ -171,6 +199,10 @@ public sealed class Foobar2000Companion(string? pipe = null)
         if (fb is null) return (null, L.T("foobar2000 was not found (Settings → foobar2000)."));
         if (!fb.UserComponents.Contains("foo_kna", StringComparer.OrdinalIgnoreCase))
             return (null, L.T("foobar2000 {0} is there, but without KnA's foo_kna component.", fb.Version ?? ""));
+        // it is closed now: the moment to bring an older foo_kna up to this KnA's (a failure leaves the old one working)
+        if (Foobar2000.BundledCompanion() is { } package && Foobar2000.CompanionOutdated(fb, package))
+            try { Foobar2000.InstallCompanion(fb, package); }
+            catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException) { }
         if (!OperatingSystem.IsWindows()) return (null, L.T("foobar2000 is started by KnA only on Windows: start it yourself."));
         try { Process.Start(new ProcessStartInfo(fb.Executable, "/hide") { UseShellExecute = false, WorkingDirectory = fb.Folder })?.Dispose(); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return (null, L.T("foobar2000 could not be started: {0}", e.Message)); }

@@ -129,8 +129,8 @@ public sealed class TaggerWindow : Window
         _write.IsEnabled = false;
         _status.Text = L.T("Looking up on MusicBrainz (one request a second)…");
         var problems = new List<string>();
-        var tracks = await Task.Run(() => AutoTagger.Read(AutoTagger.FilesOf(folder), problems));
-        if (tracks.Count == 0) { _status.Text = "✕ " + L.T("No music files found"); return; }
+        var tracks = await AutoTagger.ReadAsync(await Task.Run(() => AutoTagger.FilesOf(folder)), problems, Foobar());
+        if (tracks.Count == 0) { _status.Text = "✕ " + L.T("No music files found") + (problems.Count > 0 ? " · " + string.Join("; ", problems) : ""); return; }
         try { _found = await AutoTagger.LookupAsync(Mb, tracks, fingerprints: Fingerprints(), problems: problems); }
         catch (MusicBrainzException ex) { _status.Text = "✕ " + ex.Message; return; }
         var (album, artist) = AutoTagger.Query(tracks);
@@ -248,6 +248,9 @@ public sealed class TaggerWindow : Window
         _note.Text = c.Certain ? L.T("A sure match.") : L.T("Not sure: check the tracks before writing.");
     }
 
+    /// <summary>The user's foobar2000 for the formats only it reads, or for all when asked in Settings → foobar2000.</summary>
+    private FoobarTags Foobar() => new(_queue.Settings.Foobar2000Path, _queue.Settings.Foobar2000Tags);
+
     private async Task WriteAsync()
     {
         if (_chosen is not { } c) return;
@@ -261,9 +264,12 @@ public sealed class TaggerWindow : Window
             if (_cover.IsChecked == true && c.Release.HasFront)
                 try { cover = await Covers.FrontAsync(c.Release.Id); }
                 catch (MusicBrainzException ex) { coverProblem = ex.Message; }
-            var problems = await AutoTagger.WriteAsync(plan, _undo, $"{c.Release.Artist} - {_album.Text}", default, cover);
+            var foobar = Foobar();
+            var problems = await AutoTagger.WriteAsync(plan, _undo, $"{c.Release.Artist} - {_album.Text}", default, cover, foobar);
+            var written = plan.Count - problems.Count;
             if (coverProblem is not null) problems.Add(coverProblem);
-            _note.Text = L.T("Tags written to {0} files", plan.Count - problems.Count + (coverProblem is null ? 0 : 1)) + (problems.Count > 0 ? " · ⚠ " + string.Join("; ", problems) : "");
+            if (foobar.Note is { } note) problems.Add(note);
+            _note.Text = L.T("Tags written to {0} files", written) + (problems.Count > 0 ? " · ⚠ " + string.Join("; ", problems) : "");
             RenderUndo();
         }
         finally { _write.IsEnabled = true; }
@@ -278,9 +284,9 @@ public sealed class TaggerWindow : Window
             _undoList.Children.Add(Ui.Row(8,
                 new TextBlock { Text = e.Label, FontWeight = Avalonia.Media.FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
                 Ui.Muted(L.T("{0} files", e.Files.Count) + " · " + e.When.LocalDateTime.ToString("g")),
-                Ui.Button(L.T("Undo"), () =>
+                Ui.Button(L.T("Undo"), async () =>
                 {
-                    var problems = _undo.Undo(e.Id);
+                    var problems = await _undo.UndoAsync(e.Id, Foobar());
                     _note.Text = problems.Count > 0 ? "⚠ " + string.Join("; ", problems) : L.T("Tags put back");
                     RenderUndo();
                 })));

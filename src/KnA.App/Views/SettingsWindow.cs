@@ -283,13 +283,14 @@ public sealed class SettingsWindow : Window
                 var value = new TextBlock { Text = v, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap };
                 result.Children.Add(Ui.Field(k, value));
             }
-            if (f.UserComponents.Contains("foo_kna", StringComparer.OrdinalIgnoreCase)) return;
+            var installed = f.UserComponents.Contains("foo_kna", StringComparer.OrdinalIgnoreCase);
+            if (installed && (Foobar2000.BundledCompanion() is not { } own || !Foobar2000.CompanionOutdated(f, own))) return;
             if (Foobar2000.BundledCompanion() is not { } package)
             {
                 result.Children.Add(Ui.Muted(L.T("foo_kna comes with KnA's Windows packages; this copy of KnA does not have it.")));
                 return;
             }
-            result.Children.Add(Ui.Row(8, Ui.Button(L.T("Install foo_kna"), () =>
+            result.Children.Add(Ui.Row(8, Ui.Button(installed ? L.T("Update foo_kna") : L.T("Install foo_kna"), () =>
             {
                 try { Foobar2000.InstallCompanion(f, package, knaProgram: Environment.ProcessPath); Show(); }
                 catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
@@ -308,6 +309,8 @@ public sealed class SettingsWindow : Window
         return Page(
             Ui.Muted(L.T("KnA can use your own foobar2000 for the formats only its components read (TAK, OptimFROG, game and tracker music…). KnA never ships foobar2000: it finds the one on this machine, installed or portable. Leave the folder empty to look in the usual places.")),
             Ui.Field(L.T("foobar2000 folder (installed or portable)"), Ui.Row(8, WithBrowse(path, true), check)),
+            Ui.Check(L.T("Write tags through foobar2000 (“Fix the tags”)"), _queue.Settings.Foobar2000Tags, v => { _queue.Settings.Foobar2000Tags = v; _queue.SaveSettings(); }),
+            Ui.Muted(L.T("Off: KnA writes them itself, named as MusicBrainz Picard does. On: foobar2000's own tag engine and field names. TAK, TTA and OptimFROG always go through foobar2000, the only one that reads them.")),
             result);
     }
 

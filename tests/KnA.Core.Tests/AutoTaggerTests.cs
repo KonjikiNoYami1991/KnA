@@ -110,7 +110,7 @@ public class AutoTaggerTests
 
             var source = new FingerprintSource(new AcoustIdClient(new HttpClient(aid), "app-key", link.UserKey), null, tools.Ffmpeg);
             var mb = new MusicBrainzClient(new HttpClient(new MusicBrainz()));
-            var candidates = await AutoTagger.LookupAsync(mb, AutoTagger.Read(files), ct: default, fingerprints: source);
+            var candidates = await AutoTagger.LookupAsync(mb, await AutoTagger.ReadAsync(files), ct: default, fingerprints: source);
             Assert.Equal(ReleaseId, candidates[0].Release.Id);
             Assert.Contains(candidates[0].Notes, n => n.Contains("sound"));
             Assert.Contains(aid.Forms, f => f.StartsWith("/v2/lookup?") && f.Contains("client=app-key") && f.Contains("user=UzBdV3X80J") && f.Contains("fingerprint="));
@@ -187,12 +187,12 @@ public class AutoTaggerTests
             var mb = new MusicBrainzClient(new HttpClient(lib));
             foreach (var f in made)
             {
-                var local = AutoTagger.Read([f]);
+                var local = await AutoTagger.ReadAsync([f]);
                 // each file alone is a "single": search, read the releases, score
                 Assert.Single(local);
             }
             // the album as three tracks (the first three files: the numbers come from the order)
-            var three = AutoTagger.Read(made.Take(3));
+            var three = await AutoTagger.ReadAsync(made.Take(3));
             Assert.Equal(3, three.Count);
             var candidates = await AutoTagger.LookupAsync(mb, three);
             var best = candidates[0];
@@ -209,7 +209,7 @@ public class AutoTaggerTests
             var undo = new TagUndoStore(Path.Combine(dir, "data"));
             foreach (var f in made)
             {
-                var c = AutoTagger.Score(AutoTagger.Read([f]), best.Release);
+                var c = AutoTagger.Score(await AutoTagger.ReadAsync([f]), best.Release);
                 var plan = AutoTagger.Plan(c with { Pairs = [c.Pairs[0] with { Track = best.Release.Tracks.First() }] });
                 Assert.Empty(await AutoTagger.WriteAsync(plan, undo, "Kind of Blue"));
                 var now = TagFields.Read(f, TagFields.Keys);
@@ -230,7 +230,7 @@ public class AutoTaggerTests
 
             // undo: every write put back, the MusicBrainz ids gone, the old title back
             Assert.Equal(made.Count, undo.List().Count);
-            foreach (var e in undo.List()) Assert.Empty(undo.Undo(e.Id));
+            foreach (var e in undo.List()) Assert.Empty(await undo.UndoAsync(e.Id));
             Assert.Empty(undo.List());
             foreach (var f in made)
             {
@@ -298,7 +298,7 @@ public class AutoTaggerTests
             Assert.Empty(await AutoTagger.WriteAsync(plan, undo, "Album again", default, [1, 2, 3]));
             Assert.Equal(image!.Length, new FileInfo(Path.Combine(album, "cover.jpg")).Length);
 
-            foreach (var e in undo.List()) Assert.Empty(undo.Undo(e.Id));
+            foreach (var e in undo.List()) Assert.Empty(await undo.UndoAsync(e.Id));
             Assert.False(File.Exists(Path.Combine(album, "cover.jpg")));
             foreach (var f in files) Assert.Null(TagFields.Read(f, [TagFields.Picture])[TagFields.Picture]);
         }

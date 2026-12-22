@@ -43,6 +43,8 @@ public sealed class AppSettings
     public string? FfmpegPath { get; set; }
     /// <summary>The user's foobar2000 (install or portable folder); empty = look in the usual places (Tools.Foobar2000).</summary>
     public string? Foobar2000Path { get; set; }
+    /// <summary>"Fix the tags" writes through the user's foobar2000 (its field names); off = KnA itself, as MusicBrainz Picard.</summary>
+    public bool Foobar2000Tags { get; set; }
     /// <summary>
     /// Extra FFmpeg builds (e.g. one compiled with libfdk_aac, or a newer one with Vulkan encoders). They are
     /// tested at detection time and each job uses the build that has its encoders (custom builds first).
