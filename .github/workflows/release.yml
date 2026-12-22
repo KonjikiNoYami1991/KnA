@@ -180,7 +180,7 @@ jobs:
           [ "$m" != "[]" ] || { echo "::error::Unknown package $TEST"; exit 1; }
           echo "matrix=$m" >> "$GITHUB_OUTPUT"
 
-  # foo_kna, KnA's companion component for the user's own foobar2000 (Windows packages; foobar2000 itself never ships)
+  # foo_kna, KnA's companion component for the user's own foobar2000 (Windows and macOS packages; foobar2000 itself never ships)
   foo-kna:
     uses: ./.github/workflows/foo_kna.yml
 
@@ -262,11 +262,11 @@ jobs:
           name: tesseract-${{ matrix.rid }}
           path: tess
       - name: foo_kna (foobar2000 companion)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' || runner.os == 'macOS'
         uses: actions/download-artifact@v8
         continue-on-error: true
         with:
-          name: foo_kna
+          name: ${{ runner.os == 'macOS' && 'foo_kna-mac' || 'foo_kna' }}
           path: fookna
       - name: Tools bundle
         shell: bash
@@ -281,9 +281,9 @@ jobs:
           elif [ -z "${{ inputs.test_package }}" ]; then echo "::error::sacd_extract (${{ matrix.fdk }}) missing: a release package must contain it."; exit 1
           else echo "::warning::sacd_extract not available for ${{ matrix.rid }}: SACD ISO images cannot be read"; fi
           if [ -d tess ]; then mkdir -p "$b/tools/tesseract" && cp tess/* "$b/tools/tesseract/" && chmod 755 "$b/tools/tesseract/tesseract"; fi
-          if [ "$RUNNER_OS" = Windows ]; then
+          if [ "$RUNNER_OS" != Linux ]; then
             if [ -f fookna/foo_kna.fb2k-component ]; then mkdir -p "$b/tools/foo_kna" && cp fookna/foo_kna.fb2k-component "$b/tools/foo_kna/"
-            elif [ -z "${{ inputs.test_package }}" ]; then echo "::error::foo_kna missing: a Windows package must contain it."; exit 1
+            elif [ -z "${{ inputs.test_package }}" ]; then echo "::error::foo_kna missing: a Windows or macOS package must contain it."; exit 1
             else echo "::warning::foo_kna not available: foobar2000 cannot be used"; fi
           fi
           # FFmpeg: newest release-branch GPL build from BtbN for this platform (macOS: Homebrew, next step)
