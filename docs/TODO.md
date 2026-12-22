@@ -451,7 +451,8 @@ should then know the new file.
   (or say plainly in the app that the filter is not available on Mac).
 - **Both Mac packages, Intel and Apple Silicon** (2026-12-22): the release workflow makes `KnA-macOS-Intel.zip` and
   `KnA-macOS-AppleSilicon.zip`, and stops when a tool is missing or built for the other processor. CI builds both on
-  `macos-15-intel` (GitHub's Apple Silicon runners were not assigned for hours) and starts each on its own kind of Mac.
+  `macos-15-intel` (GitHub's Apple Silicon runners were not assigned for hours) and starts the Intel one;
+  started by hand (Actions → CI → Run workflow) it starts the Apple Silicon one too (done in run 51067393894).
   Complete packages, without Homebrew: test runs 51093739766 (Intel) and 51093778327 (Apple Silicon).
   GitHub retires the macOS 15 runners on 2027-11-29 (deprecated from 2027-08-02, actions/runner-images#15456): move to
   `macos-26` / `macos-26-intel` before.

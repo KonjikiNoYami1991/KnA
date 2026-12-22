@@ -75,7 +75,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet publish src/KnA.App -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/desktop
       - run: dotnet publish src/KnA.Server -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/server
-      - name: Right architecture, and the server starts (macOS; arm64: start-mac-arm64)
+      - name: Right architecture, and the server starts (macOS; arm64 in start-mac-arm64)
         if: runner.os == 'macOS'
         run: |
           want=${{ matrix.rid == 'osx-x64' && 'x86_64' || 'arm64' }}
