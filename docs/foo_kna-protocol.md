@@ -9,6 +9,8 @@ foobar2000 itself; the component is KnA's code and may be shipped by KnA. KnA's 
 
 - A local named pipe, `\\.\pipe\kna-foobar2000-<user name>` (letters and digits kept, anything else `_`): pipes are
   machine-wide on Windows, so each user has their own. `KNA_FOOBAR2000_PIPE` overrides the name on KnA's side.
+- On macOS (since 1.2) the same name is the Unix socket .NET opens for it: `$TMPDIR/CoreFxPipe_kna-foobar2000-<user name>`,
+  readable by its user only.
 - One request per connection. The component accepts several connections at once (one decode each).
 - Every JSON message is one UTF-8 line ending with `\n`.
 
