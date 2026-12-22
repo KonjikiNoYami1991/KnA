@@ -51,7 +51,7 @@
   foobar2000 itself (its licence allows only unmodified installers); it says plainly when there is none.
 - A file FFmpeg cannot read (OptimFROG…) is decoded by your foobar2000 through **foo_kna**, KnA's companion
   component, with its tags, bit for bit; KnA starts foobar2000 hidden when needed. foo_kna comes with the Windows
-  and macOS packages (32-bit, 64-bit and ARM64EC builds of foobar2000 v2): Settings → foobar2000 → "Install foo_kna".
+  packages (32-bit, 64-bit and ARM64EC builds of foobar2000 v2): Settings → foobar2000 → "Install foo_kna".
 - **Send to KnA**: in foobar2000, right-click files or a playlist selection → "Send to KnA" opens KnA with them.
 - **Tags of TAK, TTA and OptimFROG files**: "Fix the tags" reads, writes and undoes them through your foobar2000. A
   switch in Settings → foobar2000 has it write the tags of every format, with foobar2000's own field names.
