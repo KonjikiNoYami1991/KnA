@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds foo_kna.component (arm64 + x86_64) for foobar2000 for Mac and packs it as foo_kna.fb2k-component.
 # usage: build-mac.sh <the foobar2000 SDK's root (the folder with "foobar2000" and "pfc")> <output folder>
-# The SDK's own sources are compiled here directly instead of through its Xcode projects: only the core parts foo_kna
-# uses (no UI helpers), so one command with fixed flags is all there is.
+# The SDK's own sources are compiled here directly, the files its Xcode projects list: only the core parts foo_kna uses
+# (no UI helpers), with one set of flags.
 set -euo pipefail
 sdk=$(cd "$1" && pwd)
 mkdir -p "$2"; out=$(cd "$2" && pwd)
@@ -13,10 +13,18 @@ flags=(-std=c++20 -O2 -DNDEBUG -fvisibility=hidden -fvisibility-inlines-hidden -
 obj=$(mktemp -d)
 sources=("$here/main.cpp" "$sdk"/foobar2000/foobar2000_component_client/*.cpp)
 for d in "$sdk/pfc" "$sdk/foobar2000/SDK" "$sdk/foobar2000/shared"; do
-  for f in "$d"/*.cpp "$d"/*.mm; do [ -f "$f" ] && sources+=("$f"); done
+  # the files its Xcode project builds: the folders also hold Windows-only ones
+  project=$(find "$d" -maxdepth 2 -name project.pbxproj | head -1)
+  [ -n "$project" ] || { echo "no Xcode project in $d"; exit 1; }
+  while read -r name; do
+    f=$(find "$d" -name "$name" | head -1)
+    [ -n "$f" ] || { echo "$name of $project not found"; exit 1; }
+    sources+=("$f")
+  done < <(sed -nE 's|.*/\* (.*\.(cpp|mm|m)) in Sources \*/ = .*|\1|p' "$project" | sort -u)
 done
+echo "${#sources[@]} files to compile"
 compile() {
-  extra=(); case "$1" in *.mm) extra=(-fobjc-arc) ;; esac
+  extra=(); case "$1" in *.mm|*.m) extra=(-fobjc-arc) ;; esac
   clang++ "${flags[@]}" ${extra[@]+"${extra[@]}"} -c "$1" -o "$obj/$(basename "$(dirname "$1")")-$(basename "$1").o"
 }
 fail=0; n=0
