@@ -104,6 +104,39 @@ public class Foobar2000Tests
     }
 
     [Fact]
+    public void On_a_mac_the_whole_bundle_is_installed_and_replaced()
+    {
+        var dir = Temp();
+        try
+        {
+            var app = Path.Combine(dir, "foobar2000.app");
+            Directory.CreateDirectory(Path.Combine(app, "Contents", "MacOS"));
+            File.WriteAllText(Path.Combine(app, "Contents", "MacOS", "foobar2000"), "");
+            var profile = Path.Combine(dir, "foobar2000-v2");
+            var bundle = Path.Combine(profile, "user-components", "foo_kna.component");
+            Directory.CreateDirectory(Path.Combine(bundle, "Contents"));
+            File.WriteAllText(Path.Combine(bundle, "Contents", "old"), "");
+            var package = Path.Combine(dir, "foo_kna.fb2k-component");
+            using (var zip = System.IO.Compression.ZipFile.Open(package, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var w = new StreamWriter(zip.CreateEntry("mac/foo_kna.component/Contents/Info.plist").Open())) w.Write("plist");
+                using (var w = new StreamWriter(zip.CreateEntry("mac/foo_kna.component/Contents/MacOS/foo_kna").Open())) w.Write("macho");
+            }
+            var fb = Foobar2000.Inspect(app, "applications")! with { Profile = profile };
+
+            var installed = Foobar2000.InstallCompanion(fb, package, () => false, "/Applications/KnA.app/Contents/MacOS/KnA");
+
+            Assert.Equal(Path.Combine(bundle, "Contents", "MacOS", "foo_kna"), installed);
+            Assert.Equal("macho", File.ReadAllText(installed));
+            Assert.False(File.Exists(Path.Combine(bundle, "Contents", "old")));
+            Assert.Equal("/Applications/KnA.app/Contents/MacOS/KnA", File.ReadAllText(Path.Combine(profile, "user-components", "foo_kna.txt")));
+            Assert.False(Foobar2000.CompanionOutdated(fb, package));
+            Assert.Equal(2, Directory.GetFileSystemEntries(Path.Combine(profile, "user-components")).Length);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Not_an_executable_gives_no_architecture_or_version()
     {
         var dir = Temp();

@@ -287,7 +287,7 @@ public sealed class SettingsWindow : Window
             if (installed && (Foobar2000.BundledCompanion() is not { } own || !Foobar2000.CompanionOutdated(f, own))) return;
             if (Foobar2000.BundledCompanion() is not { } package)
             {
-                result.Children.Add(Ui.Muted(L.T("foo_kna comes with KnA's Windows packages; this copy of KnA does not have it.")));
+                result.Children.Add(Ui.Muted(L.T("foo_kna comes with KnA's Windows and macOS packages; this copy of KnA does not have it.")));
                 return;
             }
             result.Children.Add(Ui.Row(8, Ui.Button(installed ? L.T("Update foo_kna") : L.T("Install foo_kna"), () =>

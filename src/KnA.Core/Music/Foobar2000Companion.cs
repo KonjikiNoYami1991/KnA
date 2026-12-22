@@ -189,7 +189,7 @@ public sealed class Foobar2000Companion(string? pipe = null)
 
     /// <summary>
     /// The companion ready to use, or why not. When foobar2000 has foo_kna but is not running, it is started hidden
-    /// (<c>/hide</c>, hydrogenaudio "foobar2000: Commandline Guide") and waited for.
+    /// (<c>/hide</c>, hydrogenaudio "foobar2000: Commandline Guide"; on macOS with <c>open</c>) and waited for.
     /// </summary>
     public static async Task<(Foobar2000Companion? Companion, string? Why)> ConnectAsync(string? foobar2000Path, CancellationToken ct)
     {
@@ -203,8 +203,12 @@ public sealed class Foobar2000Companion(string? pipe = null)
         if (Foobar2000.BundledCompanion() is { } package && Foobar2000.CompanionOutdated(fb, package))
             try { Foobar2000.InstallCompanion(fb, package); }
             catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException) { }
-        if (!OperatingSystem.IsWindows()) return (null, L.T("foobar2000 is started by KnA only on Windows: start it yourself."));
-        try { Process.Start(new ProcessStartInfo(fb.Executable, "/hide") { UseShellExecute = false, WorkingDirectory = fb.Folder })?.Dispose(); }
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS()) return (null, L.T("foobar2000 is started by KnA only on Windows and macOS: start it yourself."));
+        // macOS: open(1)'s -g (stays behind) and -j (launched hidden)
+        var start = OperatingSystem.IsMacOS()
+            ? new ProcessStartInfo("/usr/bin/open", ["-g", "-j", "-a", fb.Folder]) { UseShellExecute = false }
+            : new ProcessStartInfo(fb.Executable, "/hide") { UseShellExecute = false, WorkingDirectory = fb.Folder };
+        try { Process.Start(start)?.Dispose(); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return (null, L.T("foobar2000 could not be started: {0}", e.Message)); }
         for (int i = 0; i < 40; i++)
         {

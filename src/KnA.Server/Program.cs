@@ -970,7 +970,7 @@ app.MapGet("/api/foobar2000/dsp", async () =>
 app.MapPost("/api/foobar2000/install", async () =>
 {
     if (KnA.Core.Tools.Foobar2000.Find(queue.Settings.Foobar2000Path) is not { } fb) return Results.Problem(L.T("foobar2000 was not found (Settings → foobar2000)."), statusCode: 409);
-    if (KnA.Core.Tools.Foobar2000.BundledCompanion() is not { } package) return Results.Problem(L.T("foo_kna comes with KnA's Windows packages; this copy of KnA does not have it."), statusCode: 409);
+    if (KnA.Core.Tools.Foobar2000.BundledCompanion() is not { } package) return Results.Problem(L.T("foo_kna comes with KnA's Windows and macOS packages; this copy of KnA does not have it."), statusCode: 409);
     try { KnA.Core.Tools.Foobar2000.InstallCompanion(fb, package); }
     catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException) { return Results.Problem(ex.Message, statusCode: 409); }
     return Results.Ok(await Foobar2000State());
