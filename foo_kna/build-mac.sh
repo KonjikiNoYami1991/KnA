@@ -20,7 +20,7 @@ for d in "$sdk/pfc" "$sdk/foobar2000/SDK" "$sdk/foobar2000/shared"; do
     f=$(find "$d" -name "$name" | head -1)
     [ -n "$f" ] || { echo "$name of $project not found"; exit 1; }
     sources+=("$f")
-  done < <(sed -nE 's|.*/\* (.*\.(cpp|mm|m)) in Sources \*/ = .*|\1|p' "$project" | sort -u)
+  done < <(sed -nE 's@.*/\* (.*\.(cpp|mm|m)) in Sources \*/ = .*@\1@p' "$project" | sort -u)
 done
 echo "${#sources[@]} files to compile"
 compile() {
