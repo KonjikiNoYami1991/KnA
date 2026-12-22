@@ -43,7 +43,7 @@ jobs:
           - { os: ubuntu-24.04, target: linux-x64 }
           - { os: ubuntu-24.04, target: win-x64 }
           - { os: ubuntu-24.04-arm, target: linux-arm64 }
-          - { os: macos-latest, target: osx }
+          - { os: macos-15-intel, target: osx }   # universal (arm64 + x86_64); arm64 runners are often short
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -78,7 +78,7 @@ jobs:
           - { os: ubuntu-24.04, target: linux-x64 }
           - { os: ubuntu-24.04, target: win-x64 }
           - { os: ubuntu-24.04-arm, target: linux-arm64 }
-          - { os: macos-latest, target: osx }
+          - { os: macos-15-intel, target: osx }   # universal (arm64 + x86_64); arm64 runners are often short
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -464,6 +464,16 @@ jobs:
           </dict></plist>
           EOF
           sed -i '' 's/^          //' "$app/Contents/Info.plist"
+          # complete, and every program and library runs on this Mac's processor
+          want=${{ matrix.rid == 'osx-x64' && 'x86_64' || 'arm64' }}; bad=0
+          for t in ffmpeg ffprobe fdkaac sacd_extract tesseract mkvmerge fpcalc dovi_tool hdr10plus_tool vspipe foo_kna.fb2k-component; do
+            [ -n "$(find "$app/Contents/MacOS/tools" -name "$t" \( -type f -o -type l \) | head -1)" ] || { echo "::error::$t missing from KnA-${{ matrix.name }}"; bad=1; }
+          done
+          while IFS= read -r -d '' f; do
+            archs=$(lipo -archs "$f" 2>/dev/null) || continue   # not a program: a script, a data file
+            case " $archs " in *" $want "*) ;; *) echo "::error::${f#"$app"/} is $archs, not $want"; bad=1 ;; esac
+          done < <(find "$app/Contents/MacOS" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0)
+          [ "$bad" = 0 ]
           # ad-hoc signature for every program and library (dylibbundler rewrote them; Apple Silicon refuses unsigned code)
           find "$app/Contents/MacOS" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0 \
             | xargs -0 -n 50 codesign --force --sign - 2>/dev/null || true
