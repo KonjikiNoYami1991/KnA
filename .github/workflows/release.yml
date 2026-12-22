@@ -125,7 +125,8 @@ jobs:
         include:
           - { os: macos-15, rid: osx-arm64, pkg: macOS-AppleSilicon }
           - { os: macos-15-intel, rid: osx-x64, pkg: macOS-Intel }
-    runs-on: ${{ matrix.os }}
+    # (a test run does not wait for the Mac of the package it does not build)
+    runs-on: ${{ (github.event_name != 'workflow_dispatch' || inputs.test_package == '' || inputs.test_package == matrix.pkg) && matrix.os || 'ubuntu-24.04' }}
     timeout-minutes: 240
     env:
       # a test run of one package builds only its own FFmpeg
