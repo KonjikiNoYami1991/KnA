@@ -62,13 +62,21 @@ public sealed record MusicDestination
     public string? Source { get; init; }
     public string? Checked { get; init; }
     public string? Note { get; init; }
+    /// <summary>A preset saved by a person (<see cref="KnA.Core.Music.MusicPreset"/>), shown under the name they gave it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Own { get; init; }
+    /// <summary>An administrator's preset, as a user of the server sees it: they can use it, not change it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Shared { get; init; }
 
-    public string DisplayName => L.T(Name);
+    public string DisplayName => Shared ? L.T("{0} (shared)", Name) : Own ? Name : L.T(Name);
     public string DisplayDescription => L.T(Description);
 
-    /// <summary>The destination's settings, keeping where the files go and how (output folder, overwrite, parallel tracks).</summary>
-    public KnA.Core.Music.MusicSettings Apply(KnA.Core.Music.MusicSettings current) =>
-        Settings with { OutputFolder = current.OutputFolder, Overwrite = current.Overwrite, Parallel = current.Parallel, AutoTag = current.AutoTag, Foobar2000Dsp = current.Foobar2000Dsp };
+    /// <summary>
+    /// The destination's settings, keeping where the files go and how (output folder, overwrite, parallel tracks). KnA's
+    /// own destinations leave the automatic tags and foobar2000's DSP alone too; a saved preset has its own.
+    /// </summary>
+    public KnA.Core.Music.MusicSettings Apply(KnA.Core.Music.MusicSettings current) => Own
+        ? Settings with { OutputFolder = current.OutputFolder, Overwrite = current.Overwrite, Parallel = current.Parallel }
+        : Settings with { OutputFolder = current.OutputFolder, Overwrite = current.Overwrite, Parallel = current.Parallel, AutoTag = current.AutoTag, Foobar2000Dsp = current.Foobar2000Dsp };
 }
 
 /// <summary>A group of destinations in the pickers (Messages, Social networks…).</summary>
@@ -213,9 +221,6 @@ public static class QuickMode
 
     /// <summary>The audio converter's destinations: the catalogue's, or the shipped ones when its copy has none.</summary>
     public static IReadOnlyList<MusicDestination> MusicDestinations => Catalog.Music.Count > 0 ? Catalog.Music : BuiltIn.Music;
-
-    /// <summary>The destination the settings are exactly (null: settings of the user's own).</summary>
-    public static MusicDestination? MusicMatch(KnA.Core.Music.MusicSettings s) => MusicDestinations.FirstOrDefault(d => d.Apply(s) == s);
 
     public static QuickDestination Find(string? id) =>
         Catalog.Destinations.FirstOrDefault(d => d.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? Catalog.Destinations[0];

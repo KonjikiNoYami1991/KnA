@@ -124,6 +124,11 @@
   folder levels with FAT32-safe names), **Archive** (FLAC 8, verified, ReplayGain computed), **Streaming / music
   server** (Opus 128 kbps, R128 gains computed). A destination fills in every setting (output folder and "replace"
   kept); changing a field afterwards makes them your own settings again.
+- **Your own music presets**: "Save as preset…" in the Music window keeps every setting (format, quality, names, tags,
+  foobar2000's DSP…) under a name of yours; the output folder stays the one of the moment. Presets are chosen where
+  destinations are: the Music window, quick mode, Subsonic rules and foobar2000's "Send to KnA for" menu (from its next
+  start). On a server each user has their own, and the administrators' are shared with everyone.
+- A Subsonic rule whose destination or preset is gone stops and says so, instead of converting with other settings.
 - The destinations live in `quick-destinations.json` with the page each choice comes from, refreshed from the
   repository like the video ones.
 - **Largest cover size** (new setting): bigger covers become baseline JPEGs of that size, never enlarged — also inside
@@ -734,6 +739,11 @@
   baseline, due livelli di cartelle con nomi sicuri per FAT32), **Archivio** (FLAC 8, verificato, ReplayGain
   calcolato), **Streaming / server musicale** (Opus 128 kbps, guadagni R128 calcolati). Una destinazione compila tutte
   le impostazioni (cartella di uscita e "sostituisci" restano); cambiando poi un campo tornano a essere le tue.
+- **I tuoi preset musica**: "Salva come preset…" nella finestra Musica conserva tutte le impostazioni (formato, qualità,
+  nomi, tag, DSP di foobar2000…) con un nome tuo; la cartella di destinazione resta quella del momento. I preset si
+  scelgono dove si scelgono le destinazioni: finestra Musica, modalità rapida, regole Subsonic e menu "Send to KnA for" di
+  foobar2000 (dal suo prossimo avvio). Su un server ogni utente ha i suoi, e quelli degli amministratori sono condivisi.
+- Una regola Subsonic la cui destinazione o preset non c'è più si ferma e lo dice, invece di convertire con altro.
 - Le destinazioni stanno in `quick-destinations.json` con la pagina da cui viene ogni scelta, aggiornate dal
   repository come quelle video.
 - **Dimensione massima della copertina** (nuova impostazione): le copertine più grandi diventano JPEG baseline di quella

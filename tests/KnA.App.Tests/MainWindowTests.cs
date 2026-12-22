@@ -257,6 +257,18 @@ public class MainWindowTests
         await vm.AddLaunchedAsync(LaunchArgs.Parse(["--music=phone", cue, "--tracks=1,2,3"]));
         Assert.Equal([2, 1, 3], queue.Jobs.Select(j => j.Music!.Tracks.Count));
 
+        // a preset saved in the Music window is a destination like the others
+        var gym = vm.SaveMusicPreset("Gym", queue.Settings.Music with { Format = KnA.Core.Music.MusicFormat.Opus, Kbps = 96 });
+        await vm.AddLaunchedAsync(LaunchArgs.Parse(["--music=" + gym.Id, cue]));
+        Assert.Equal(96, queue.Jobs[^1].Music!.Settings.Kbps);
+        var window = new KnA.App.Views.MusicWindow(vm, [queue.Jobs[^1]]);
+        window.Show();
+        var combo = window.GetVisualDescendants().OfType<Avalonia.Controls.ComboBox>().First();
+        Assert.Contains("Gym", ((ComboBoxItem)combo.SelectedItem!).Content!.ToString());
+        window.Close();
+        vm.DeleteMusicPreset(gym.Id);
+        Assert.Equal(QuickMode.MusicDestinations.Count, vm.MusicDestinations.Count);
+
         // the system's "Send to" (no --music): an audio file is music too, with the music settings
         var song = Path.Combine(dir, "song.flac");
         File.WriteAllBytes(song, [1]);

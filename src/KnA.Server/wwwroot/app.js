@@ -702,6 +702,9 @@ function connect() {
       document.dispatchEvent(new CustomEvent("kna:fileop", { detail: payload }));
     } else if (type === "presets") {
       state.presets = payload; renderPresets();
+      // the music presets are among quick mode's destinations
+      quickCatalog = null;
+      if (state.settings?.pro === false) renderQuick().catch(() => {});
     } else if (type === "component") {
       const b = $(`[data-install="${CSS.escape(payload.id)}"]`);
       if (b && payload.percent != null) b.textContent = `${t("Downloading…")} ${payload.percent}%`;

@@ -33,7 +33,7 @@ public sealed record SubsonicRule
     public string? PlaylistId { get; init; }
 
     // ------------------------------------------------------------ action
-    /// <summary>A quick destination of the music converter (phone, car…); empty = the music settings of the moment.</summary>
+    /// <summary>A destination of the music converter (phone, car…) or a saved preset; empty = the music settings of the moment.</summary>
     public string? DestinationId { get; init; }
     public SubsonicDelivery Delivery { get; init; } = SubsonicDelivery.Download;
     /// <summary>The converted albums' tags fixed from MusicBrainz when the match is sure.</summary>
@@ -42,8 +42,8 @@ public sealed record SubsonicRule
     public int IntervalMinutes { get; init; } = 60;
 
     /// <summary>The settings the jobs get: the destination applied to the music settings, or those as they are.</summary>
-    public MusicSettings SettingsFrom(MusicSettings music) =>
-        (DestinationId is { Length: > 0 } d && Settings.QuickMode.MusicDestinations.FirstOrDefault(m => m.Id == d) is { } dest ? dest.Apply(music) : music)
+    public MusicSettings SettingsFrom(MusicSettings music, IReadOnlyList<Settings.MusicDestination> destinations) =>
+        (DestinationId is { Length: > 0 } d && destinations.FirstOrDefault(m => m.Id == d) is { } dest ? dest.Apply(music) : music)
         with { AutoTag = music.AutoTag || AutoTag };
 
     /// <summary>The conditions as text: when they change, the albums skipped before are checked again.</summary>
@@ -137,11 +137,11 @@ public static class SubsonicRules
     public const int Window = 300, PerRun = 25;
 
     /// <summary>What is wrong with a rule before it is saved (null: nothing).</summary>
-    public static string? Problem(SubsonicRule rule, IReadOnlyList<SubsonicAccount> accounts)
+    public static string? Problem(SubsonicRule rule, IReadOnlyList<SubsonicAccount> accounts, IReadOnlyList<Settings.MusicDestination> destinations)
     {
         if (accounts.FirstOrDefault(a => a.Id == rule.AccountId) is not { } account) return L.T("Choose the library of the rule.");
         if (rule.IntervalMinutes is < 15 or > 10080) return L.T("Look at the library every 15 minutes to 7 days.");
-        if (rule.DestinationId is { Length: > 0 } d && Settings.QuickMode.MusicDestinations.All(m => m.Id != d)) return L.T("Unknown destination.");
+        if (rule.DestinationId is { Length: > 0 } d && destinations.All(m => m.Id != d)) return L.T("Unknown destination.");
         return rule.Delivery == SubsonicDelivery.Download ? null : SubsonicImport.DeliveryProblem(account, rule.Delivery);
     }
 
@@ -264,8 +264,8 @@ public static class SubsonicRules
 /// </summary>
 public sealed class SubsonicRuleService : IDisposable
 {
-    /// <summary>One rule to run: its owner (null = the shared / desktop rules), the rule, its library, the music settings.</summary>
-    public sealed record Entry(Guid? Owner, SubsonicRule Rule, SubsonicAccount? Account, MusicSettings Music);
+    /// <summary>One rule to run: its owner (null = the shared / desktop rules), the rule, its library, the music settings, the destinations and presets it may name.</summary>
+    public sealed record Entry(Guid? Owner, SubsonicRule Rule, SubsonicAccount? Account, MusicSettings Music, IReadOnlyList<Settings.MusicDestination> Destinations);
 
     private readonly Queue.QueueService _queue;
     private readonly SubsonicRuleStore _store;
@@ -317,6 +317,9 @@ public sealed class SubsonicRuleService : IDisposable
         try
         {
             string? problem = e.Account is null ? L.T("The library of this rule is no longer in KnA.") : null;
+            // never converted with other settings than the ones asked for
+            if (rule.DestinationId is { Length: > 0 } wanted && e.Destinations.All(d => d.Id != wanted))
+                problem ??= L.T("The destination or preset of this rule is no longer in KnA: choose another one.");
             SubsonicClient? client = null;
             if (problem is null)
             {
@@ -332,7 +335,7 @@ public sealed class SubsonicRuleService : IDisposable
                 return Fail(ex.Code is 40 or 41 or 44 ? L.T("The library refused the password: {0}", ex.Message) : ex.Code == -1 ? L.T("The library cannot be reached: {0}", ex.Message) : ex.Message);
             }
             if (dryRun) return found;
-            var settings = rule.SettingsFrom(e.Music);
+            var settings = rule.SettingsFrom(e.Music, e.Destinations);
             var staging = SubsonicImport.StagingRoot(_queue.Store.DataDirectory);
             var jobs = found.Matches.Select(m =>
             {

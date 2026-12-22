@@ -256,6 +256,13 @@ public sealed class KnaClient : IDisposable
         Music.SubsonicDelivery delivery, CancellationToken ct = default) =>
         SendJsonAsync<SubsonicQueued>(HttpMethod.Post, $"api/subsonic/{Uri.EscapeDataString(account)}/convert", new { kind, ids, settings, delivery, forClient = true }, ct);
 
+    /// <summary>The music presets of the account on the server, the administrators' shared ones after them (an older server has none).</summary>
+    public async Task<IReadOnlyList<RemoteMusicPreset>> MusicPresetsAsync(CancellationToken ct = default)
+    {
+        try { return await GetAsync<List<RemoteMusicPreset>>("api/music/presets", ct); }
+        catch (RemoteException ex) when (ex.Status is HttpStatusCode.NotFound) { return []; }
+    }
+
     /// <summary>The account's automatic rules, which the server runs.</summary>
     public Task<SubsonicRulesView> SubsonicRulesAsync(CancellationToken ct = default) => GetAsync<SubsonicRulesView>("api/subsonic/rules", ct);
 

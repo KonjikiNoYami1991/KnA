@@ -195,14 +195,14 @@ public static class Foobar2000
     /// and the new one would load only at the next start. <paramref name="knaProgram"/> (KnA's desktop program) is
     /// written next to it for the "Send to KnA" menu. Returns the DLL written; throws with the reason.
     /// </summary>
-    public static string InstallCompanion(Foobar2000Install fb, string package, Func<bool>? running = null, string? knaProgram = null)
+    public static string InstallCompanion(Foobar2000Install fb, string package, Func<bool>? running = null, string? knaProgram = null, IReadOnlyList<Music.MusicPreset>? presets = null)
     {
         if (fb.Profile is null) throw new InvalidOperationException(fb.Architecture == "macos"
             ? Localization.L.T("Start foobar2000 once, then close it: its profile folder does not exist yet.")
             : Localization.L.T("foobar2000's profile folder is not known on this system."));
         if ((running ?? IsRunning)()) throw new InvalidOperationException(Localization.L.T("Close foobar2000 first: its components can be changed only while it is closed."));
         using var zip = System.IO.Compression.ZipFile.OpenRead(package);
-        if (fb.Architecture == "macos") return InstallMacBundle(fb, zip, knaProgram);
+        if (fb.Architecture == "macos") return InstallMacBundle(fb, zip, knaProgram, presets);
         var entry = CompanionEntry(zip, fb)
                     ?? throw new InvalidOperationException(Localization.L.T("This foo_kna package has no {0} build.", fb.Architecture));
         var dll = CompanionDll(fb.Profile, fb);
@@ -213,12 +213,12 @@ public static class Foobar2000
         File.Move(tmp, dll, overwrite: true);
         // "Send to KnA" (foobar2000's context menu) starts this program with the selected files
         var txt = Path.Combine(folder, "kna.txt");
-        if (knaProgram is { Length: > 0 }) { File.WriteAllText(txt, knaProgram, new System.Text.UTF8Encoding(false)); UpdateMenu(fb); }
+        if (knaProgram is { Length: > 0 }) { File.WriteAllText(txt, knaProgram, new System.Text.UTF8Encoding(false)); UpdateMenu(fb, presets ?? []); }
         return dll;
     }
 
     /// <summary>The whole foo_kna.component bundle, unpacked beside the old one and swapped in.</summary>
-    private static string InstallMacBundle(Foobar2000Install fb, System.IO.Compression.ZipArchive zip, string? knaProgram)
+    private static string InstallMacBundle(Foobar2000Install fb, System.IO.Compression.ZipArchive zip, string? knaProgram, IReadOnlyList<Music.MusicPreset>? presets)
     {
         const string prefix = "mac/foo_kna.component/";
         var dll = CompanionDll(fb.Profile!, fb);
@@ -242,15 +242,15 @@ public static class Foobar2000
         }
         finally { if (Directory.Exists(fresh)) Directory.Delete(fresh, true); }
         // beside the bundle, not inside it: a file more would break its signature
-        if (knaProgram is { Length: > 0 }) { File.WriteAllText(Path.Combine(folder, "foo_kna.txt"), knaProgram, new System.Text.UTF8Encoding(false)); UpdateMenu(fb); }
+        if (knaProgram is { Length: > 0 }) { File.WriteAllText(Path.Combine(folder, "foo_kna.txt"), knaProgram, new System.Text.UTF8Encoding(false)); UpdateMenu(fb, presets ?? []); }
         return dll;
     }
 
     /// <summary>
-    /// KnA's music destinations for foo_kna's "Send to KnA for" menu ("id, tab, name" lines), written next to it when
+    /// KnA's music destinations and the saved music presets for foo_kna's "Send to KnA for" menu ("id, tab, name" lines), written next to it when
     /// "Send to KnA" is set up there and they changed (foobar2000 shows them from its next start). True when written.
     /// </summary>
-    public static bool UpdateMenu(Foobar2000Install fb)
+    public static bool UpdateMenu(Foobar2000Install fb, IReadOnlyList<Music.MusicPreset> presets)
     {
         if (fb.Profile is null) return false;
         var folder = fb.Architecture == "macos" ? Path.Combine(fb.Profile, "user-components") : Path.GetDirectoryName(CompanionDll(fb.Profile, fb))!;
@@ -261,7 +261,7 @@ public static class Foobar2000
             var file = Path.Combine(folder, name + "-menu.txt");
             // one line each; "/" separates submenus in foobar2000's command names
             static string Plain(string s) => string.Join(' ', s.Split(['\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Replace(" / ", ", ").Replace('/', '-');
-            var text = string.Concat(Settings.QuickMode.MusicDestinations.Select(d => d.Id + "\t" + Plain(d.DisplayName) + "\n"));
+            var text = string.Concat(Music.MusicPresets.Destinations(presets).Select(d => d.Id + "\t" + Plain(d.DisplayName) + "\n"));
             if (File.Exists(file) && File.ReadAllText(file) == text) return false;
             File.WriteAllText(file, text, new System.Text.UTF8Encoding(false));
             return true;

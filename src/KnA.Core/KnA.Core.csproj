@@ -17,6 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="KnA.Core.Tests" />
+    <InternalsVisibleTo Include="KnA.App.Tests" />
   </ItemGroup>
   <!-- The AcoustID application key of a release (secret ACOUSTID_CLIENT_KEY of the release workflow), read by AcoustIdClient.ClientKey. -->
   <ItemGroup Condition="'$(AcoustIdClientKey)' != ''">

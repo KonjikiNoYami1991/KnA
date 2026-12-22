@@ -34,6 +34,9 @@ public sealed class MusicWindow : Window
     private TextBlock _formatHelp = Ui.Muted("");
     private ComboBox _rate = null!, _bits = null!, _channels = null!, _target = null!, _coverSize = null!, _dsd = null!;
     private Control? _targetField;
+    /// <summary>The saved preset last chosen: its name is proposed when saving, also after a field changed.</summary>
+    private MusicDestination? _preset;
+    private Button _deletePreset = null!;
     private CheckBox _verify = null!;
     private TextBox _template = null!, _out = null!;
 
@@ -45,6 +48,24 @@ public sealed class MusicWindow : Window
         Title = L.T("Music");
         Width = 720; Height = 700; MinWidth = 560; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Build();
+    }
+
+    private async Task SavePresetAsync()
+    {
+        if (await Ui.PromptAsync(this, L.T("Save as preset"), L.T("Preset name"), _preset?.Name ?? "") is not { Length: > 0 } name) return;
+        try { _vm.SaveMusicPreset(name, _s); }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { await TextWindow.ShowAsync(this, L.T("Error"), ex.Message); return; }
+        Build();
+    }
+
+    private async Task DeletePresetAsync()
+    {
+        if (_preset is not { } p) return;
+        if (MusicPresets.InUse(p.Id, _vm.Queue.Settings.SubsonicRules) is { } why) { await TextWindow.ShowAsync(this, L.T("Delete preset"), why); return; }
+        if (!await Ui.ConfirmAsync(this, L.T("Delete preset"), L.T("Delete the preset \"{0}\"?", p.Name))) return;
+        _vm.DeleteMusicPreset(p.Id);
+        _preset = null;
         Build();
     }
 
@@ -109,17 +130,27 @@ public sealed class MusicWindow : Window
         if (vm.Remote is not null)
             body.Children.Add(Ui.Note(L.T("Albums of this computer are uploaded to the server (or converted where they are, in a folder the server shares) and come back into the output folder.")));
         // A destination fills in every setting below (the output folder and "replace" stay); "my own settings" keeps them.
-        var destHelp = Ui.Muted(QuickMode.MusicMatch(_s)?.DisplayDescription ?? "");
+        var destinations = vm.MusicDestinations;
+        var match = MusicPresets.Match(destinations, _s);
+        var destHelp = Ui.Muted(match?.DisplayDescription ?? "");
+        _preset = destinations.FirstOrDefault(d => d.Own && d.Id == (match ?? _preset)?.Id);
+        _deletePreset = Ui.Button(L.T("Delete preset"), DeletePresetAsync);
+        _deletePreset.IsVisible = _preset is not null;
         var dest = Ui.Combo(new List<(string, string)> { ("", L.T("My own settings (below)")) }
-                .Concat(QuickMode.MusicDestinations.Select(m => (m.Id, m.DisplayName))),
-            QuickMode.MusicMatch(_s)?.Id ?? "", id =>
+                .Concat(destinations.Select(m => (m.Id, m.DisplayName))),
+            match?.Id ?? "", id =>
             {
-                if (QuickMode.MusicDestinations.FirstOrDefault(m => m.Id == id) is not { } m) { destHelp.Text = ""; return; }
+                if (destinations.FirstOrDefault(m => m.Id == id) is not { } m) { destHelp.Text = ""; return; }
                 _s = m.Apply(_s);
+                _preset = m.Own ? m : null;
                 destHelp.Text = m.DisplayDescription;
                 Dispatcher.UIThread.Post(Build);
             });
-        body.Children.Add(Ui.Field("Where is it going?", new StackPanel { Spacing = 4, Children = { dest, destHelp } }));
+        body.Children.Add(Ui.Field("Where is it going?", new StackPanel
+        {
+            Spacing = 4,
+            Children = { dest, destHelp, Ui.Row(8, Ui.Button(L.T("Save as preset") + "…", SavePresetAsync), _deletePreset) },
+        }));
         var formatField = new StackPanel { Spacing = 4, Children = { Ui.Label("Format"), format, _formatHelp } };
         body.Children.Add(Ui.Columns(formatField, _quality));
         body.Children.Add(Ui.Columns(Ui.Field("Highest sample rate", _rate), Ui.Field("Highest bit depth", _bits)));

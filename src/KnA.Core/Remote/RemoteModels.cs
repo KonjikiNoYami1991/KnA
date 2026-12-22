@@ -129,6 +129,9 @@ public sealed record SubsonicQueued(int Added, IReadOnlyList<SubsonicHomeJob>? H
 
 public sealed record SubsonicHomeJob(Guid Id, string Name);
 
+/// <summary>A music preset the account may use; <c>Shared</c>: an administrator's.</summary>
+public sealed record RemoteMusicPreset(Music.MusicPreset Preset, bool Shared);
+
 /// <summary>The account's automatic rules and what each did last (null: not run yet).</summary>
 public sealed record SubsonicRulesView(IReadOnlyList<Music.SubsonicRule> Rules, IReadOnlyDictionary<string, SubsonicRuleStatus?> States);
 
