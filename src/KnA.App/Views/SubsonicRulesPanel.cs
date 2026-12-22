@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using KnA.Core.Localization;
 using KnA.Core.Music;
-using KnA.Core.Queue;
 
 namespace KnA.App.Views;
 
@@ -13,9 +12,8 @@ namespace KnA.App.Views;
 /// </summary>
 public sealed class SubsonicRulesPanel : StackPanel
 {
-    private readonly QueueService _queue;
     private readonly Window _owner;
-    private readonly SubsonicRuleService _service;
+    private readonly ISubsonicRuleHost _host;
     private readonly StackPanel _list = new() { Spacing = 8 };
     private readonly StackPanel _form = new() { Spacing = 10, IsVisible = false };
     private readonly TextBlock _result = Ui.Muted("", 13);
@@ -25,6 +23,7 @@ public sealed class SubsonicRulesPanel : StackPanel
     private readonly NumericUpDown _interval;
     private readonly CheckBox _existing, _enabled, _autoTag;
     private int _bits, _rate;
+    private readonly Button _add;
     private readonly ComboBox _bitsCombo, _rateCombo;
     private string _accountId = "";
     private string? _playlistId, _destinationId;
@@ -33,11 +32,10 @@ public sealed class SubsonicRulesPanel : StackPanel
     private static readonly (int, string)[] Bits = [(0, L.T("Any")), (16, "16-bit"), (24, "24-bit")];
     private static readonly (int, string)[] Rates = [(0, L.T("Any")), (48000, "48 kHz"), (88200, "88.2 kHz"), (96000, "96 kHz"), (176400, "176.4 kHz"), (192000, "192 kHz")];
 
-    public SubsonicRulesPanel(QueueService queue, Window owner, SubsonicRuleService? service)
+    public SubsonicRulesPanel(Window owner, ISubsonicRuleHost host)
     {
-        _queue = queue;
         _owner = owner;
-        _service = service ?? new SubsonicRuleService(queue, new SubsonicRuleStore(queue.Store.DataDirectory), () => [], (_, a) => SubsonicKeychain.Client(a), start: false);
+        _host = host;
         Spacing = 10;
         _name = Ui.Text("", _ => { }, L.T("Optional"));
         _formats = Ui.Text("", _ => { }, "flac, wav, dsf");
@@ -52,24 +50,45 @@ public sealed class SubsonicRulesPanel : StackPanel
 
         Children.Add(Ui.H2(L.T("Automatic rules")));
         Children.Add(Ui.Muted(L.T("New albums of a library that match a rule are converted by themselves (KnA looks at the library now and then: the Subsonic API cannot tell it). A rule stays off until you turn it on; “Try it” shows what it would convert, without converting anything.")));
+        if (host.OnServer) Children.Add(Ui.Muted("🌐 " + L.T("These are the rules of your account on the KnA server: it runs them even when this computer is off, and what they convert stays on the server.")));
         Children.Add(_list);
-        Children.Add(Ui.Row(8, Ui.Button(L.T("Add a rule"), () => Edit(null))));
+        Children.Add(Ui.Row(8, _add = Ui.Button(L.T("Add a rule"), () => Edit(null))));
         _form.Children.Add(Ui.Columns(Ui.Field("Name", _name), Ui.Field("Library", _accountBox)));
         _form.Children.Add(Ui.Columns(Ui.Field("File types", _formats, L.T("Empty = any.")), Ui.Field("At least", Ui.Columns(_bitsCombo, _rateCombo))));
         _form.Children.Add(Ui.Columns(Ui.Field("Genre contains", _genre), Ui.Field("Artist contains", _artist)));
         _form.Children.Add(Ui.Field("Only albums of the playlist", _playlistBox));
         _form.Children.Add(Ui.Columns(Ui.Field("Convert for", _destinationBox), Ui.Field("Results", _deliveryBox)));
         _form.Children.Add(Ui.Columns(Ui.Field("Look every (minutes)", _interval), new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Bottom, Children = { _autoTag, _existing, _enabled } }));
-        _form.Children.Add(Ui.Row(8, Ui.Button(L.T("Try it"), TryAsync), Ui.Button(L.T("Cancel"), () => { _form.IsVisible = false; }), Ui.Button(L.T("Save"), Save, primary: true)));
+        _form.Children.Add(Ui.Row(8, Ui.Button(L.T("Try it"), TryAsync), Ui.Button(L.T("Cancel"), () => { _form.IsVisible = false; }), Ui.Button(L.T("Save"), SaveAsync, primary: true)));
         _form.Children.Add(_result);
         Children.Add(_form);
+        if (host.OnServer) _ = LoadAsync(); else Render();
+    }
+
+    private IReadOnlyList<SubsonicRule> Rules => _host.Rules;
+    private IReadOnlyList<SubsonicAccount> Accounts => _host.Accounts;
+
+    /// <summary>The server's rules: nothing can be changed before they are here.</summary>
+    private async Task LoadAsync()
+    {
+        _add.IsEnabled = false;
+        _list.Children.Add(Ui.Muted(L.T("Loading…")));
+        if (await Guard(_host.RefreshAsync) is { } why)
+        {
+            _list.Children.Clear();
+            _list.Children.Add(Ui.Muted("✕ " + why, 13));
+            return;
+        }
+        _add.IsEnabled = Accounts.Count > 0;
         Render();
     }
 
-    private List<SubsonicRule> Rules => _queue.Settings.SubsonicRules;
-    private List<SubsonicAccount> Accounts => _queue.Settings.Subsonic;
-
-    private SubsonicRuleService.Entry EntryOf(SubsonicRule r) => new(null, r, Accounts.FirstOrDefault(a => a.Id == r.AccountId), _queue.Settings.Music);
+    /// <summary>Runs <paramref name="work"/>; what the library or the server refused, or null when it went well.</summary>
+    private static async Task<string?> Guard(Func<Task> work)
+    {
+        try { await work(); return null; }
+        catch (Exception ex) when (ISubsonicSource.Explain(ex) is not null) { return ISubsonicSource.Explain(ex); }
+    }
 
     private void Render()
     {
@@ -77,7 +96,7 @@ public sealed class SubsonicRulesPanel : StackPanel
         if (Rules.Count == 0) _list.Children.Add(Ui.Muted(L.T("No rule yet.")));
         foreach (var r in Rules.ToList())
         {
-            var st = _service.Store.Peek(r.Id);
+            var st = _host.StateOf(r.Id);
             var library = Accounts.FirstOrDefault(a => a.Id == r.AccountId)?.Display ?? "?";
             var log = Ui.Muted(string.Join("\n", st?.Log.Take(20) ?? []));
             log.IsVisible = false;
@@ -89,17 +108,16 @@ public sealed class SubsonicRulesPanel : StackPanel
                 Ui.Button(L.T("Run now"), async () =>
                 {
                     outcome.Text = L.T("Connecting…");
-                    await _service.RunAsync(EntryOf(r), dryRun: false, CancellationToken.None);
-                    Render();
+                    if (await Guard(() => _host.RunAsync(r)) is { } why) outcome.Text = "✕ " + why;
+                    else Render();
                 }),
                 Ui.Button(L.T("Log"), () => log.IsVisible = !log.IsVisible),
                 Ui.Button(L.T("Edit"), () => Edit(r)),
                 Ui.Button(L.T("Remove"), async () =>
                 {
                     if (!await Ui.ConfirmAsync(_owner, L.T("Remove"), L.T("Remove the rule {0}? Files already converted stay.", r.Name.Length > 0 ? r.Name : library))) return;
-                    Rules.RemoveAll(x => x.Id == r.Id);
-                    _queue.SaveSettings();
-                    Render();
+                    if (await Guard(() => _host.SaveAsync(Rules.Where(x => x.Id != r.Id).ToList())) is { } why) outcome.Text = "✕ " + why;
+                    else Render();
                 }));
             _list.Children.Add(Ui.Card(new StackPanel { Spacing = 6, Children = { head, outcome, actions, log } }, 10));
         }
@@ -139,7 +157,7 @@ public sealed class SubsonicRulesPanel : StackPanel
         if (!canWrite) _delivery = SubsonicDelivery.Download;
         _deliveryBox.Content = Ui.Combo(new (SubsonicDelivery, string, bool)[]
         {
-            (SubsonicDelivery.Download, L.T("Keep them on this computer"), true),
+            (SubsonicDelivery.Download, _host.OnServer ? L.T("Keep them on the server") : L.T("Keep them on this computer"), true),
             (SubsonicDelivery.WriteBack, L.T("Write them next to the originals"), canWrite),
             (SubsonicDelivery.Both, L.T("Both"), canWrite),
         }, _delivery, d => _delivery = d);
@@ -150,15 +168,16 @@ public sealed class SubsonicRulesPanel : StackPanel
         var items = new List<(string?, string)> { (null, L.T("Any album")) };
         if (_playlistId is { Length: > 0 } keep) items.Add((keep, L.T("The playlist chosen before")));
         _playlistBox.Content = Ui.Combo(items, _playlistId, p => _playlistId = p);
-        if (Accounts.FirstOrDefault(a => a.Id == _accountId) is not { } account || SubsonicKeychain.Client(account) is not { } client) return;
+        if (Accounts.FirstOrDefault(a => a.Id == _accountId) is not { } account) return;
         try
         {
-            var lists = await client.PlaylistsAsync();
+            var lists = await _host.PlaylistsAsync(account);
+            if (_accountId != account.Id) return;   // another library was chosen meanwhile
             items = [(null, L.T("Any album")), .. lists.Select(p => ((string?)p.Id, $"{p.Name} ({p.SongCount})"))];
             if (_playlistId is { Length: > 0 } id && lists.All(p => p.Id != id)) _playlistId = null;
             _playlistBox.Content = Ui.Combo(items, _playlistId, p => _playlistId = p);
         }
-        catch (Exception ex) when (ex is SubsonicException or HttpRequestException or TaskCanceledException) { }
+        catch (Exception ex) when (ISubsonicSource.Explain(ex) is not null) { }
     }
 
     private SubsonicRule FromForm() => _editing with
@@ -182,19 +201,24 @@ public sealed class SubsonicRulesPanel : StackPanel
     private async Task TryAsync()
     {
         var r = FromForm();
-        if (SubsonicRules.Problem(r, Accounts) is { } why) { _result.Text = "✕ " + why; return; }
+        if (_host.Problem(r) is { } why) { _result.Text = "✕ " + why; return; }
         _result.Text = L.T("Connecting…");
-        var run = await _service.RunAsync(EntryOf(r), dryRun: true, CancellationToken.None);
-        _result.Text = string.Join("\n", run.Matches.Select(m => $"• {(m.Album.Artist is { Length: > 0 } a ? a + " - " : "")}{m.Album.Name} ({m.Why})").Prepend(run.Message));
+        try
+        {
+            var run = await _host.TryAsync(r);
+            _result.Text = string.Join("\n", run.Albums.Select(m => $"• {(m.Artist is { Length: > 0 } a ? a + " - " : "")}{m.Name} ({m.Why})").Prepend(run.Message));
+        }
+        catch (Exception ex) when (ISubsonicSource.Explain(ex) is not null) { _result.Text = "✕ " + ISubsonicSource.Explain(ex); }
     }
 
-    private void Save()
+    private async Task SaveAsync()
     {
         var r = FromForm();
-        if (SubsonicRules.Problem(r, Accounts) is { } why) { _result.Text = "✕ " + why; return; }
-        var i = Rules.FindIndex(x => x.Id == r.Id);
-        if (i < 0) Rules.Add(r); else Rules[i] = r;
-        _queue.SaveSettings();
+        if (_host.Problem(r) is { } why) { _result.Text = "✕ " + why; return; }
+        var rules = Rules.ToList();
+        var i = rules.FindIndex(x => x.Id == r.Id);
+        if (i < 0) rules.Add(r); else rules[i] = r;
+        if (await Guard(() => _host.SaveAsync(rules)) is { } refused) { _result.Text = "✕ " + refused; return; }
         _form.IsVisible = false;
         Render();
     }

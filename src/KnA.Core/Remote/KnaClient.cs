@@ -233,6 +233,40 @@ public sealed class KnaClient : IDisposable
         return Ids(r);
     }
 
+    // ------------------------------------------------------------------ Subsonic libraries of the account
+
+    /// <summary>The account's Subsonic libraries on the server (never their passwords).</summary>
+    public async Task<IReadOnlyList<Music.SubsonicAccount>> SubsonicAsync(CancellationToken ct = default)
+    {
+        SubsonicLibraries? r;
+        try { r = await GetAsync<SubsonicLibraries>("api/subsonic", ct); }
+        catch (RemoteException ex) when (ex.Status == HttpStatusCode.NotFound) { r = null; }
+        // an older server would keep the results for itself: said before anything is converted
+        return r is { ClientMode: true } ? r.Accounts : throw new RemoteException(L.T("This KnA server is too old to use its Subsonic libraries from here: update it."));
+    }
+
+    /// <summary>A page of a library: "artists", "artist", "album", "playlists", "playlist", "starred", "search" (<paramref name="id"/>: the words).</summary>
+    public Task<Music.SubsonicListing> BrowseSubsonicAsync(string account, string view, string? id, CancellationToken ct = default) =>
+        GetAsync<Music.SubsonicListing>($"api/subsonic/{Uri.EscapeDataString(account)}/browse?view={Uri.EscapeDataString(view)}"
+            + (id is null ? "" : (view == "search" ? "&q=" : "&id=") + Uri.EscapeDataString(id)), ct);
+
+    /// <summary>Converts items of a library on the server, for this computer.</summary>
+    public Task<SubsonicQueued> ConvertSubsonicAsync(string account, string kind, IReadOnlyList<string> ids, Music.MusicSettings settings,
+        Music.SubsonicDelivery delivery, CancellationToken ct = default) =>
+        SendJsonAsync<SubsonicQueued>(HttpMethod.Post, $"api/subsonic/{Uri.EscapeDataString(account)}/convert", new { kind, ids, settings, delivery, forClient = true }, ct);
+
+    /// <summary>The account's automatic rules, which the server runs.</summary>
+    public Task<SubsonicRulesView> SubsonicRulesAsync(CancellationToken ct = default) => GetAsync<SubsonicRulesView>("api/subsonic/rules", ct);
+
+    public Task<SubsonicRulesView> SaveSubsonicRulesAsync(IReadOnlyList<Music.SubsonicRule> rules, CancellationToken ct = default) =>
+        SendJsonAsync<SubsonicRulesView>(HttpMethod.Put, "api/subsonic/rules", new { rules }, ct);
+
+    /// <summary>What a rule would convert now (nothing is queued).</summary>
+    public Task<SubsonicRuleTry> TrySubsonicRuleAsync(Music.SubsonicRule rule, CancellationToken ct = default) =>
+        SendJsonAsync<SubsonicRuleTry>(HttpMethod.Post, "api/subsonic/rules/dryrun", rule, ct);
+
+    public Task RunSubsonicRuleAsync(string id, CancellationToken ct = default) => PostAsync($"api/subsonic/rules/{Uri.EscapeDataString(id)}/run", null, ct);
+
     /// <summary>New settings for the server's music jobs (they start again).</summary>
     public Task UpdateMusicAsync(IEnumerable<Guid> ids, Music.MusicSettings settings, CancellationToken ct = default) =>
         PostAsync("api/music/settings", new { ids = ids.ToList(), settings }, ct);

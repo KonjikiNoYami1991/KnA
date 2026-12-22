@@ -120,3 +120,22 @@ public sealed record RemoteSettingsPart
     public Tools.FfmpegCapabilities? Capabilities { get; init; }
 }
 
+
+/// <summary>The account's Subsonic libraries (<c>GET /api/subsonic</c>); <paramref name="ClientMode"/>: the server converts from them for a desktop app.</summary>
+public sealed record SubsonicLibraries(IReadOnlyList<Music.SubsonicAccount> Accounts, bool ClientMode = false);
+
+/// <summary>What a conversion from a Subsonic library queued; <paramref name="Home"/>: the jobs whose results come to this computer.</summary>
+public sealed record SubsonicQueued(int Added, IReadOnlyList<SubsonicHomeJob>? Home = null);
+
+public sealed record SubsonicHomeJob(Guid Id, string Name);
+
+/// <summary>The account's automatic rules and what each did last (null: not run yet).</summary>
+public sealed record SubsonicRulesView(IReadOnlyList<Music.SubsonicRule> Rules, IReadOnlyDictionary<string, SubsonicRuleStatus?> States);
+
+public sealed record SubsonicRuleStatus(DateTimeOffset? LastRun, string? LastMessage, bool LastFailed, IReadOnlyList<string> Log);
+
+/// <summary>What a rule would convert now.</summary>
+public sealed record SubsonicRuleTry(string Message, IReadOnlyList<SubsonicRuleTry.Item> Albums)
+{
+    public sealed record Item(string Name, string? Artist, string Why);
+}

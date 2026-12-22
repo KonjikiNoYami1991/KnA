@@ -71,6 +71,16 @@ public static class SubsonicImport
         return jobs;
     }
 
+    /// <summary>
+    /// The jobs of a desktop app in client mode: each result waits in a folder of its own below the server's
+    /// <paramref name="uploads"/>. Written back only, nothing goes home: those stay as they are.
+    /// </summary>
+    public static void ForClient(IEnumerable<MusicJob> jobs, string uploads)
+    {
+        foreach (var j in jobs.Where(j => j.Subsonic is { Delivery: not SubsonicDelivery.WriteBack }))
+            j.Subsonic = j.Subsonic! with { ClientFolder = Path.Combine(uploads, "kna-music-" + Guid.NewGuid().ToString("N")[..12]) };
+    }
+
     /// <summary>A whole album.</summary>
     public static MusicJob Album(string staging, SubsonicAccount account, SubsonicAlbum album, IReadOnlyList<SubsonicSong> songs, MusicSettings settings)
     {

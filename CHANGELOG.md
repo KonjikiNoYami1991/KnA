@@ -60,6 +60,13 @@
 - **foobar2000's DSP on the way**: the music panel can run foobar2000's playback chain or one of your DSP presets
   (resamplers, dither…) on every track.
 
+**Subsonic libraries from the desktop app connected to a KnA server** (client mode)
+- "From a Subsonic library…" browses the libraries of **your account on the server**; the server reads and converts them
+  (the library's password never leaves it) and the albums **come back into this computer's output folder**, also after the
+  computer was off, then are deleted from the server. Written back into the library only: nothing needs to come back.
+- Settings → Subsonic libraries shows, tries, runs and changes the **automatic rules of the server** while connected.
+- An older server, or an account without libraries, is said plainly.
+
 **Subsonic libraries: automatic rules** (desktop and web)
 - A rule converts **new albums of a library by itself** when they match its conditions: file types, at least a bit
   depth / sample rate, genre, artist, only albums of a playlist. It converts with a quick destination (phone, car…) or
@@ -651,6 +658,14 @@
 - Un foo_kna più vecchio si aggiorna da solo quando KnA avvia foobar2000, oppure con "Aggiorna foo_kna".
 - **DSP di foobar2000 durante la conversione**: il pannello musica può applicare a ogni traccia la catena di
   riproduzione di foobar2000 o uno dei tuoi preset DSP (resampler, dither…).
+
+**Librerie Subsonic dall'app desktop collegata a un server KnA** (client mode)
+- "Da una libreria Subsonic…" sfoglia le librerie del **tuo account sul server**; le legge e converte il server (la
+  password della libreria non esce mai da lì) e gli album **tornano nella cartella di output di questo computer**, anche
+  se nel frattempo era spento, poi vengono cancellati dal server. Se si riscrive solo nella libreria, non torna nulla.
+- Impostazioni → Librerie Subsonic mostra, prova, esegue e modifica le **regole automatiche del server** finché sei
+  collegato.
+- Un server più vecchio, o un account senza librerie, viene detto chiaramente.
 
 **Librerie Subsonic: regole automatiche** (desktop e web)
 - Una regola **converte da sola i nuovi album di una libreria** che soddisfano le sue condizioni: tipi di file, almeno

@@ -94,6 +94,73 @@ public class ClientModeTests
         window.Close();
     }
 
+    /// <summary>
+    /// Against a real server (KNA_TEST_SERVER) whose account has a Subsonic library: browsed, converted there, the
+    /// album back in this computer's folder; the server's automatic rules in the settings.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task The_servers_subsonic_library_is_converted_for_this_computer()
+    {
+        if (Environment.GetEnvironmentVariable("KNA_TEST_SERVER")?.Split('|') is not [var url, var user, var password]) return;
+        var data = Directory.CreateTempSubdirectory("kna-client-").FullName;
+        var output = Path.Combine(data, "home");
+        var queue = new QueueService(new SettingsStore(data), restoreQueue: false);
+        var vm = new MainViewModel(queue);
+        await vm.ConnectAsync(new RemoteServerSettings { Url = url, User = user, Enabled = true }, password);
+        var source = await ServerSubsonicSource.OpenAsync(vm.Remote!, output);
+        if (source.Accounts.Count == 0) return;
+        Assert.All(source.Accounts, a => Assert.Null(a.Secret));
+
+        var browser = new SubsonicBrowserWindow(source, new KnA.Core.Music.MusicSettings { Format = KnA.Core.Music.MusicFormat.Opus });
+        browser.Show();
+        Button? Link() => browser.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("link"));
+        await Pump(() => Link() is not null);
+        Shot(browser, "subsonic-on-server.png");
+        var artist = (string)Link()!.Content!;
+        Link()!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Pump(() => Link() is { } l && (string)l.Content! != artist);
+        browser.GetVisualDescendants().OfType<CheckBox>().First().IsChecked = true;
+        browser.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, KnA.Core.Localization.L.T("Convert selected")))
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Pump(() => browser.Queued);
+        Assert.True(browser.Queued);
+        await vm.Remote!.Client.StartAsync();
+        await Pump(() => Directory.Exists(output) && Directory.EnumerateFiles(output, "*.opus", SearchOption.AllDirectories).Any()
+                         && !vm.Remote.Jobs.Any(vm.Remote.OnServer), 60000);
+        Assert.NotEmpty(Directory.EnumerateFiles(output, "*.opus", SearchOption.AllDirectories));
+
+        // a playlist named from a template: its songs and the .m3u8 come home together
+        var library = source.Accounts[0];
+        if ((await source.BrowseAsync(library, "playlists", null)).Playlists is [var playlist, ..])
+        {
+            Assert.Equal(1, await source.ConvertAsync(library, "playlist", [playlist.Id],
+                new KnA.Core.Music.MusicSettings { Format = KnA.Core.Music.MusicFormat.Flac, NameTemplate = "{artist}/{title}" }, KnA.Core.Music.SubsonicDelivery.Download));
+            await vm.Remote.Client.StartAsync();
+            await Pump(() => Directory.EnumerateFiles(output, "*.m3u8", SearchOption.AllDirectories).Any() && !vm.Remote.Jobs.Any(vm.Remote.OnServer), 60000);
+            var m3u = Assert.Single(Directory.EnumerateFiles(output, "*.m3u8", SearchOption.AllDirectories));
+            Assert.All(File.ReadAllLines(m3u).Where(l => !l.StartsWith('#')), l => Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(m3u)!, l)), l));
+        }
+
+        // the rules the server runs: tried, saved there, shown in the settings
+        var rules = new ServerSubsonicRules(vm.Remote.Client);
+        await rules.RefreshAsync();
+        var before = rules.Rules;
+        var rule = new KnA.Core.Music.SubsonicRule { Name = "From the desktop", AccountId = library.Id, IncludeExisting = true };
+        Assert.Null(rules.Problem(rule));
+        Assert.NotEmpty((await rules.TryAsync(rule)).Albums);
+        await Assert.ThrowsAsync<RemoteException>(() => rules.TryAsync(rule with { IntervalMinutes = 1 }));   // refused by the server, said
+        await rules.SaveAsync([.. before, rule]);
+        Assert.Empty(queue.Settings.SubsonicRules);
+        var settings = new SettingsWindow(queue, "subsonic", vm: vm);
+        settings.Show();
+        await Pump(() => settings.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == rule.Name), 5000);
+        Assert.Contains(settings.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == rule.Name);
+        Shot(settings, "settings-subsonic-on-server.png");
+        settings.Close();
+        await rules.SaveAsync(before);
+        await vm.DisconnectAsync();
+    }
+
     [Fact]
     public void Notification_texts_cannot_break_out_of_their_quotes()
     {

@@ -182,6 +182,26 @@ public class SubsonicBrowseTests
     }
 
     [Fact]
+    public async Task Albums_for_a_desktop_app_wait_in_the_uploads_whatever_the_settings()
+    {
+        var uploads = Path.Combine(Path.GetTempPath(), "uploads");
+        var c = Client(new Library());
+        var writeBack = new SubsonicAccount { Id = "acc", Name = "Home", Url = "x", WriteFolder = Path.GetTempPath() };
+        var job = Assert.Single(await SubsonicImport.JobsAsync(c, "/data/subsonic", Account, "album", ["al-1"], new MusicSettings()));
+        var back = Assert.Single(await SubsonicImport.JobsAsync(c, "/data/subsonic", writeBack, "album", ["al-1"], new MusicSettings(), default, SubsonicDelivery.WriteBack));
+        SubsonicImport.ForClient([job, back], uploads);
+
+        Assert.Null(back.Subsonic!.ClientFolder);   // only written back: nothing goes home
+        var folder = job.Subsonic!.ClientFolder!;
+        Assert.Equal(uploads, Path.GetDirectoryName(folder));
+        var album = Path.GetFileName(job.Root);
+        Assert.Equal(Path.Combine(folder, album), MusicPlanner.OutputRoot(job, "/server/output"));
+        // new settings while it waits (another folder, a name template): still one folder of the client's own
+        job.Settings = new MusicSettings { Format = MusicFormat.Flac, OutputFolder = "/elsewhere", NameTemplate = "{artist}/{title}" };
+        Assert.Equal(Path.Combine(folder, album + " [FLAC]"), MusicPlanner.OutputRoot(job, null));
+    }
+
+    [Fact]
     public async Task A_playlist_is_downloaded_converted_and_listed()
     {
         var dir = Directory.CreateTempSubdirectory("kna-sub-run-").FullName;

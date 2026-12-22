@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using KnA.App.ViewModels;
 using KnA.Core.Localization;
 using KnA.Core.Music;
 using KnA.Core.Remote;
@@ -46,9 +45,8 @@ public static class SubsonicKeychain
 /// </summary>
 public sealed class SubsonicBrowserWindow : Window
 {
-    private readonly MainViewModel _vm;
+    private readonly ISubsonicSource _source;
     private readonly MusicSettings _settings;
-    private readonly List<SubsonicAccount> _accounts;
     private SubsonicAccount _account;
     private readonly StackPanel _list = new() { Spacing = 2 };
     private readonly TextBlock _title = Ui.H2(""), _picked = Ui.Muted("");
@@ -62,12 +60,12 @@ public sealed class SubsonicBrowserWindow : Window
     /// <summary>True when something was queued.</summary>
     public bool Queued { get; private set; }
 
-    public SubsonicBrowserWindow(MainViewModel vm, MusicSettings settings)
+    /// <param name="source">This computer's libraries, or the KnA server's in client mode: at least one.</param>
+    public SubsonicBrowserWindow(ISubsonicSource source, MusicSettings settings)
     {
-        _vm = vm;
+        _source = source;
         _settings = settings;
-        _accounts = vm.Queue.Settings.Subsonic.ToList();
-        _account = _accounts.First();
+        _account = source.Accounts[0];
         Title = L.T("Subsonic library");
         Width = 760; Height = 640; MinWidth = 520; MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -77,7 +75,7 @@ public sealed class SubsonicBrowserWindow : Window
             (SubsonicDelivery.Download, L.T("Results: into the output folder")), (SubsonicDelivery.WriteBack, L.T("Results: next to the originals in the library")),
             (SubsonicDelivery.Both, L.T("Results: both")),
         }, SubsonicDelivery.Download, d => _deliveryValue = d);
-        var library = Ui.Combo(_accounts.Select(a => (a, a.Display)), _account, a =>
+        var library = Ui.Combo(source.Accounts.Select(a => (a, a.Display)), _account, a =>
         {
             _account = a; _chosen.Clear(); Count(); ShowDelivery();
             _ = Tab(_stack.FirstOrDefault().View ?? "artists");
@@ -148,33 +146,24 @@ public sealed class SubsonicBrowserWindow : Window
         _title.Text = title;
         _list.Children.Clear();
         _list.Children.Add(Ui.Muted(L.T("Loading…")));
-        if (SubsonicKeychain.Client(_account) is not { } c)
-        {
-            Say("✕ " + L.T("No password is saved for this library: edit it and enter it again."));
-            return;
-        }
         try
         {
+            var page = await _source.BrowseAsync(_account, view, id);
             var rows = new List<Control>();
-            switch (view)
+            bool sections = view is "starred" or "search";   // what was found, by kind; the other views hold one kind
+            void Add(string title, IEnumerable<Control>? items)
             {
-                case "artists": rows.AddRange((await c.ArtistsAsync()).Select(ArtistRow)); break;
-                case "artist": rows.AddRange((await c.ArtistAsync(id!)).Albums.Select(AlbumRow)); break;
-                case "album": rows.AddRange((await c.AlbumAsync(id!)).Songs.Select(SongRow)); break;
-                case "playlists": rows.AddRange((await c.PlaylistsAsync()).Select(PlaylistRow)); break;
-                case "playlist": rows.AddRange((await c.PlaylistAsync(id!)).Songs.Select(SongRow)); break;
-                default:
-                    var f = view == "starred" ? await c.StarredAsync() : await c.SearchAsync(id ?? "");
-                    Section(rows, L.T("Artists"), f.Artists.Select(ArtistRow));
-                    Section(rows, L.T("Albums"), f.Albums.Select(AlbumRow));
-                    Section(rows, L.T("Songs"), f.Songs.Select(SongRow));
-                    break;
+                if (sections) Section(rows, title, items ?? []); else rows.AddRange(items ?? []);
             }
+            Add(L.T("Artists"), page.Artists?.Select(ArtistRow));
+            Add(L.T("Albums"), page.Albums?.Select(AlbumRow));
+            Add(L.T("Songs"), page.Songs?.Select(SongRow));
+            Add(L.T("Playlists"), page.Playlists?.Select(PlaylistRow));
             _list.Children.Clear();
             if (rows.Count == 0) _list.Children.Add(Ui.Muted(L.T("Nothing here.")));
             _list.Children.AddRange(rows);
         }
-        catch (SubsonicException ex) { Say("✕ " + ex.Message); }
+        catch (Exception ex) when (ISubsonicSource.Explain(ex) is not null) { Say("✕ " + ISubsonicSource.Explain(ex)); }
     }
 
     private void Say(string text)
@@ -231,21 +220,21 @@ public sealed class SubsonicBrowserWindow : Window
 
     private async Task ConvertAsync()
     {
-        if (SubsonicKeychain.Client(_account) is not { } c) return;
         _convert.IsEnabled = false;
+        var said = "";
         try
         {
-            if (SubsonicImport.DeliveryProblem(_account, _deliveryValue) is { } why) { _picked.Text = "✕ " + why; return; }
-            var staging = SubsonicImport.StagingRoot(_vm.Queue.Store.DataDirectory);
-            var jobs = new List<MusicJob>();
-            foreach (var g in _chosen.Values.GroupBy(x => x.Kind))
-                jobs.AddRange(await SubsonicImport.JobsAsync(c, staging, _account, g.Key, g.Select(x => x.Id).ToList(), _settings, default, _deliveryValue));
-            var added = _vm.Queue.AddSubsonic(jobs);
-            Queued = added.Count > 0;
+            foreach (var g in _chosen.ToList().GroupBy(x => x.Value.Kind))
+            {
+                if (await _source.ConvertAsync(_account, g.Key, g.Select(x => x.Value.Id).ToList(), _settings, _deliveryValue) > 0) Queued = true;
+                foreach (var (key, _) in g) _chosen.Remove(key);   // queued: not again if the next kind fails
+            }
             if (Queued) { Close(); return; }
-            _picked.Text = L.T("No music files found");
+            said = L.T("No music files found");
         }
-        catch (SubsonicException ex) { _picked.Text = "✕ " + ex.Message; }
-        finally { Count(); }
+        catch (Exception ex) when (ISubsonicSource.Explain(ex) is not null) { said = "✕ " + ISubsonicSource.Explain(ex); }
+        Count();
+        if (_stack.Count > 0) await Show(_stack[^1].View, _stack[^1].Id, _stack[^1].Title, push: false);   // the ticks left
+        _picked.Text = said;
     }
 }
