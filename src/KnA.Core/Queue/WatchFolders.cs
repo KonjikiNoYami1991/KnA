@@ -280,14 +280,14 @@ public sealed class WatchFolderService : IDisposable
     {
         try
         {
-            string json;
             lock (_lock)
             {
                 // Forget files that no longer exist so the state does not grow forever.
                 _seen = _seen.Where(k => k.Split('|')[0] is var p && (File.Exists(p) || Directory.Exists(p))).ToHashSet();
-                json = JsonSerializer.Serialize(_seen);
+                // replaced only when complete: a file cut short by a crash would queue the whole folder again
+                File.WriteAllText(StatePath + ".tmp", JsonSerializer.Serialize(_seen));
+                File.Move(StatePath + ".tmp", StatePath, true);
             }
-            File.WriteAllText(StatePath, json);
         }
         catch (IOException) { }
     }

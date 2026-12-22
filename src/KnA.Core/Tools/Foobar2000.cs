@@ -146,8 +146,18 @@ public static class Foobar2000
         var plist = Path.Combine(app, "Contents", "Info.plist");
         if (File.Exists(plist) && Regex.Match(File.ReadAllText(plist), @"<key>CFBundleShortVersionString</key>\s*<string>([^<]+)</string>") is { Success: true } m)
             version = m.Groups[1].Value.Trim();
-        // Where foobar2000 for Mac keeps its profile and components is not documented on an official page: not guessed.
-        return new(app, exe, version, "macos", false, null, [], [], source);
+        // no official page says where foobar2000 for Mac keeps its profile; ~/Library/foobar2000-v2 with "user-components"
+        // is what component authors document (github.com/Stwarf/foo_vis_projectm_mac) and what KnA's CI checks on a real one
+        var profile = MacProfile();
+        return new(app, exe, version, "macos", false, profile, [], profile is null ? [] : ComponentsIn(Path.Combine(profile, "user-components")), source);
+    }
+
+    /// <summary>foobar2000 for Mac's profile, once it has started at least once ($KNA_FOOBAR2000_PROFILE overrides it).</summary>
+    private static string? MacProfile()
+    {
+        if (Settings.AppEnv.Get("FOOBAR2000_PROFILE") is { } env) return env;
+        var library = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "foobar2000-v2");
+        return Directory.Exists(library) ? library : null;
     }
 
     private static int MajorOf(string? version) => version is { } v && int.TryParse(v.Split('.')[0], out var m) ? m : 0;
@@ -161,17 +171,17 @@ public static class Foobar2000
         return [.. Directory.EnumerateDirectories(profile, "user-components*").SelectMany(ComponentsIn).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>Component names in a folder: one subfolder per component (v2), or loose foo_*.dll files (v1).</summary>
+    /// <summary>Component names in a folder: one subfolder per component (v2), loose foo_*.dll files (v1) or foo_*.component bundles (Mac).</summary>
     private static IReadOnlyList<string> ComponentsIn(string folder)
     {
         if (!Directory.Exists(folder)) return [];
-        var names = Directory.EnumerateDirectories(folder).Select(Path.GetFileName)
+        var names = Directory.EnumerateDirectories(folder).Select(d => d.EndsWith(".component", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(d) : Path.GetFileName(d))
             .Concat(Directory.EnumerateFiles(folder, "*.dll").Select(Path.GetFileNameWithoutExtension))
             .Where(n => n is { Length: > 0 } && n.StartsWith("foo_", StringComparison.OrdinalIgnoreCase));
         return [.. names.Select(n => n!).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>foo_kna's package shipped with KnA (Windows packages: tools/foo_kna), or $KNA_FOO_KNA.</summary>
+    /// <summary>foo_kna's package shipped with KnA (Windows and macOS packages: tools/foo_kna), or $KNA_FOO_KNA.</summary>
     public static string? BundledCompanion()
     {
         if (Settings.AppEnv.Get("FOO_KNA") is { } env && File.Exists(env)) return env;
@@ -187,10 +197,12 @@ public static class Foobar2000
     /// </summary>
     public static string InstallCompanion(Foobar2000Install fb, string package, Func<bool>? running = null, string? knaProgram = null)
     {
-        if (fb.Architecture == "macos") throw new InvalidOperationException(Localization.L.T("foo_kna is not built for foobar2000 for Mac yet."));
-        if (fb.Profile is null) throw new InvalidOperationException(Localization.L.T("foobar2000's profile folder is not known on this system."));
+        if (fb.Profile is null) throw new InvalidOperationException(fb.Architecture == "macos"
+            ? Localization.L.T("Start foobar2000 once, then close it: its profile folder does not exist yet.")
+            : Localization.L.T("foobar2000's profile folder is not known on this system."));
         if ((running ?? IsRunning)()) throw new InvalidOperationException(Localization.L.T("Close foobar2000 first: its components can be changed only while it is closed."));
         using var zip = System.IO.Compression.ZipFile.OpenRead(package);
+        if (fb.Architecture == "macos") return InstallMacBundle(fb, zip, knaProgram);
         var entry = CompanionEntry(zip, fb)
                     ?? throw new InvalidOperationException(Localization.L.T("This foo_kna package has no {0} build.", fb.Architecture));
         var dll = CompanionDll(fb.Profile, fb);
@@ -205,14 +217,44 @@ public static class Foobar2000
         return dll;
     }
 
-    /// <summary>The package's layout: the 32-bit DLL at the root, "x64/" and "ARM64EC/" for the others.</summary>
+    /// <summary>The whole foo_kna.component bundle, unpacked beside the old one and swapped in.</summary>
+    private static string InstallMacBundle(Foobar2000Install fb, System.IO.Compression.ZipArchive zip, string? knaProgram)
+    {
+        const string prefix = "mac/foo_kna.component/";
+        var dll = CompanionDll(fb.Profile!, fb);
+        var folder = Path.Combine(fb.Profile!, "user-components");
+        var bundle = Path.Combine(folder, "foo_kna.component");
+        var fresh = Path.Combine(folder, ".foo_kna.new");
+        var files = zip.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.Ordinal) && e.Name.Length > 0).ToList();
+        if (files.Count == 0) throw new InvalidOperationException(Localization.L.T("This foo_kna package has no {0} build.", fb.Architecture));
+        if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+        try
+        {
+            foreach (var e in files)
+            {
+                var to = Path.GetFullPath(Path.Combine(fresh, e.FullName[prefix.Length..]));
+                if (!to.StartsWith(fresh + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new InvalidDataException(e.FullName);
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                System.IO.Compression.ZipFileExtensions.ExtractToFile(e, to);
+            }
+            if (Directory.Exists(bundle)) Directory.Delete(bundle, true);
+            Directory.Move(fresh, bundle);
+        }
+        finally { if (Directory.Exists(fresh)) Directory.Delete(fresh, true); }
+        // beside the bundle, not inside it: a file more would break its signature
+        if (knaProgram is { Length: > 0 }) File.WriteAllText(Path.Combine(folder, "foo_kna.txt"), knaProgram, new System.Text.UTF8Encoding(false));
+        return dll;
+    }
+
+    /// <summary>The package's layout: the 32-bit DLL at the root, "x64/" and "ARM64EC/" for the others; the Mac one has "mac/foo_kna.component".</summary>
     private static System.IO.Compression.ZipArchiveEntry? CompanionEntry(System.IO.Compression.ZipArchive zip, Foobar2000Install fb)
     {
-        var name = fb.Architecture switch { "x86" => "foo_kna.dll", "x64" => "x64/foo_kna.dll", _ => "ARM64EC/foo_kna.dll" };
+        var name = fb.Architecture switch { "x86" => "foo_kna.dll", "x64" => "x64/foo_kna.dll", "macos" => "mac/foo_kna.component/Contents/MacOS/foo_kna", _ => "ARM64EC/foo_kna.dll" };
         return zip.Entries.FirstOrDefault(e => e.FullName.Replace('\\', '/').Equals(name, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static string CompanionDll(string profile, Foobar2000Install fb) =>
+    private static string CompanionDll(string profile, Foobar2000Install fb) => fb.Architecture == "macos"
+        ? Path.Combine(profile, "user-components", "foo_kna.component", "Contents", "MacOS", "foo_kna") :
         Path.Combine(profile, fb.Architecture == "x86" ? "user-components" : "user-components-" + fb.Architecture, "foo_kna", "foo_kna.dll");
 
     /// <summary>foo_kna is installed, but it is not the one of this KnA's package (compared by content).</summary>

@@ -63,7 +63,7 @@ public class WorkflowTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
 
         File.Copy(fx.Black, Path.Combine(watch, "new.mkv"), true);
         var deadline = DateTime.UtcNow.AddSeconds(40);
-        while (q.Jobs.Count == 0 && DateTime.UtcNow < deadline) await Task.Delay(500);
+        while (w.Status[0].Queued == 0 && DateTime.UtcNow < deadline) await Task.Delay(500);
         var job = Assert.Single(q.Jobs);
         Assert.EndsWith("new.mkv", job.SourcePath);
         Assert.Equal("Watch preset", job.Settings.PresetName);

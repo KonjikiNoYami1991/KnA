@@ -155,6 +155,7 @@ cm "$S/webp" -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWE
 fetch openjpeg https://github.com/uclouvain/openjpeg/archive/refs/tags/v2.5.4.tar.gz a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a
 cm "$S/openjpeg" -DBUILD_CODEC=OFF -DBUILD_TESTING=OFF
 fetch xvid https://downloads.xvid.com/downloads/xvidcore-1.3.7.tar.bz2 aeeaae952d4db395249839a3bd03841d6844843f5a4f84c271ff88f7aa1acff7
+# shellcheck disable=SC2046   # no word at all outside macOS: quoted, configure would get an empty argument
 (cd "$S/xvid/build/generic" && ./configure --prefix="$PREFIX" $([ "$OS" = Darwin ] && echo --disable-assembly) >/dev/null && make >/dev/null && make install >/dev/null)
 rm -f "$PREFIX"/lib/libxvidcore.so* "$PREFIX"/lib/libxvidcore*.dylib   # link the static one
 fetch bluray https://download.videolan.org/videolan/libbluray/1.5.0/libbluray-1.5.0.tar.xz f676408e91a5d321abf8b8d4dfdae36205c297dab5c54c3ec519639025f474a2

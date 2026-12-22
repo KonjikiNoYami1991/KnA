@@ -218,3 +218,82 @@ jobs:
           }
           Get-CimInstance Win32_Process | Where-Object { $_.Name -like "*notepad*" -or $_.Name -like "foobar*" } | Format-Table Name, CommandLine
           throw 'Send to KnA did not start the program'
+
+  # foobar2000 for Mac: one universal bundle, built on Apple Silicon and loaded there and on an Intel Mac.
+  build-mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the foobar2000 SDK
+        run: |
+          curl -fsSL https://www.foobar2000.org/SDK -o sdk.html
+          url=$(grep -oE 'href="[^"]*SDK[^"]*\.7z"' sdk.html | head -1 | sed 's/^href="//;s/"$//')
+          case "$url" in http*) ;; /*) url="https://www.foobar2000.org$url" ;; *) url="https://www.foobar2000.org/$url" ;; esac
+          echo "SDK: $url"
+          curl -fsSL "$url" -o sdk.7z
+          mkdir sdk && tar -xf sdk.7z -C sdk
+          ls sdk sdk/foobar2000 sdk/foobar2000/shared
+      - name: Build foo_kna.component
+        run: bash foo_kna/build-mac.sh sdk out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foo_kna-mac
+          path: out/foo_kna.fb2k-component
+
+  smoke-mac:
+    needs: build-mac
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: foo_kna-mac
+      - name: Install foobar2000 for Mac and foo_kna
+        run: |
+          curl -fsSL https://www.foobar2000.org/mac -o mac.html
+          grep -oE 'href="[^"]*"' mac.html | sort -u | grep -iE 'dmg|zip|mac|get' || true
+          url=$(grep -oE 'href="[^"]*foobar2000[^"]*\.(dmg|zip)"' mac.html | head -1 | sed 's/^href="//;s/"$//')
+          full() { case "$1" in http*) echo "$1" ;; /*) echo "https://www.foobar2000.org$1" ;; *) echo "https://www.foobar2000.org/$1" ;; esac; }
+          curl -fsSL "$(full "$url")" -o fb.bin
+          if file fb.bin | grep -qi html; then   # a "getfile" page: follow its download link
+            url=$(grep -oE 'href="[^"]*\.(dmg|zip)"' fb.bin | head -1 | sed 's/^href="//;s/"$//')
+            curl -fsSL "$(full "$url")" -o fb.bin
+          fi
+          file fb.bin
+          mkdir fb
+          if ! unzip -q fb.bin -d fb 2>/dev/null; then hdiutil attach fb.bin -mountpoint "$PWD/fb" -nobrowse; fi
+          sudo cp -R fb/*.app /Applications/
+          app=/Applications/foobar2000.app
+          defaults read "$app/Contents/Info" CFBundleShortVersionString
+          lipo -info "$app/Contents/MacOS/foobar2000"
+          codesign -d --entitlements - "$app" || true
+          c="$HOME/Library/foobar2000-v2/user-components"
+          mkdir -p "$c" && unzip -q foo_kna.fb2k-component -d pkg && cp -R pkg/mac/foo_kna.component "$c/"
+          open -g -j -a "$app"
+          sleep 15
+          pgrep -fl foobar2000 || true
+          find "$HOME/Library/foobar2000-v2" -maxdepth 3
+          echo "TMPDIR=$TMPDIR"; ls "$TMPDIR" | grep CoreFx || true
+      - name: KnA's protocol through foobar2000 for Mac
+        run: python3 foo_kna/smoke_mac.py "$RUNNER_TEMP"
+      - name: What happened
+        if: failure()
+        run: |
+          lsof -p "$(pgrep -x foobar2000 | head -1)" | grep -iE "foo_|CoreFx" || true
+          find ~/Library/foobar2000-v2 -name "*.txt" -o -name "*.log" | head | while read -r f; do echo "== $f"; tail -40 "$f"; done
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null || true
+          log show --last 3m --predicate 'process == "foobar2000"' --style compact 2>/dev/null | grep -iE "foo_kna|dlopen|component|library" | tail -30 || true
+          screencapture -x screen.png || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: screen-${{ matrix.os }}
+          path: screen.png
+          if-no-files-found: ignore
