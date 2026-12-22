@@ -338,9 +338,11 @@ public sealed class QueueService : IDisposable, IQueueEngine
 
     /// <summary>
     /// Queues music: one job per album found among the paths (files dropped together from one folder, a folder,
-    /// a whole discography; CD1 / CD2 folders stay one album). Albums already waiting are not queued twice.
+    /// a whole discography; CD1 / CD2 folders stay one album). Albums already waiting with these settings are not
+    /// queued twice. <paramref name="picked"/>: see <see cref="Music.MusicLibrary.KeepPicked"/>.
     /// </summary>
-    public IReadOnlyList<QueueJob> AddMusic(IEnumerable<string> paths, Music.MusicSettings settings, Guid? owner = null, bool forClient = false)
+    public IReadOnlyList<QueueJob> AddMusic(IEnumerable<string> paths, Music.MusicSettings settings, Guid? owner = null, bool forClient = false,
+        IReadOnlyDictionary<string, List<int>>? picked = null)
     {
         var added = new List<QueueJob>();
         lock (_lock)
@@ -348,10 +350,18 @@ public sealed class QueueService : IDisposable, IQueueEngine
             foreach (var (root, files) in Music.MusicLibrary.Albums(paths))
             {
                 var waiting = _jobs.FirstOrDefault(j => j.Music is { } m && j.Status is JobStatus.Ready or JobStatus.Running or JobStatus.Paused
-                                                        && m.Root == root && j.Owner == owner);
-                var fresh = waiting is null ? files : files.Where(f => waiting.Music!.Tracks.All(t => t.Source != f && t.Cue?.Sheet != f)).ToList();
+                                                        && m.Root == root && j.Owner == owner
+                                                        && m.Settings == settings);
+                bool Queued(string f)
+                {
+                    var there = waiting.Music!.Tracks.Where(t => t.Source == f || t.Cue?.Sheet == f).ToList();
+                    // of a CUE album maybe only other tracks are waiting
+                    return there.Count > 0 && (picked?.GetValueOrDefault(f) is not { } n || n.All(x => there.Any(t => t.Cue is null || t.Cue.Number == x)));
+                }
+                var fresh = waiting is null ? files : files.Where(f => !Queued(f)).ToList();
                 if (fresh.Count == 0) continue;
                 var job = new QueueJob { SourcePath = root, Music = Music.MusicLibrary.Create(root, fresh, settings), Owner = owner, ForClient = forClient };
+                Music.MusicLibrary.KeepPicked(job.Music, picked);
                 _jobs.Add(job);
                 added.Add(job);
             }

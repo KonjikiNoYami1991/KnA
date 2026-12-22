@@ -131,7 +131,8 @@ public class Foobar2000Tests
             Assert.False(File.Exists(Path.Combine(bundle, "Contents", "old")));
             Assert.Equal("/Applications/KnA.app/Contents/MacOS/KnA", File.ReadAllText(Path.Combine(profile, "user-components", "foo_kna.txt")));
             Assert.False(Foobar2000.CompanionOutdated(fb, package));
-            Assert.Equal(2, Directory.GetFileSystemEntries(Path.Combine(profile, "user-components")).Length);
+            Assert.True(File.Exists(Path.Combine(profile, "user-components", "foo_kna-menu.txt")));
+            Assert.Equal(3, Directory.GetFileSystemEntries(Path.Combine(profile, "user-components")).Length);
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -171,6 +172,14 @@ public class Foobar2000Tests
 
             var dll = Foobar2000.InstallCompanion(fb, package, () => false, @"C:\KnA\KnA.exe");
             Assert.Equal(@"C:\KnA\KnA.exe", File.ReadAllText(Path.Combine(Path.GetDirectoryName(dll)!, "kna.txt")));
+            // the "Send to KnA for" menu: one "id, tab, name" line per destination, no "/" in a name
+            var menu = Path.Combine(Path.GetDirectoryName(dll)!, "kna-menu.txt");
+            var lines = File.ReadAllLines(menu).Select(l => l.Split('\t')).ToList();
+            Assert.Equal(KnA.Core.Settings.QuickMode.MusicDestinations.Select(d => d.Id), lines.Select(l => l[0]));
+            Assert.All(lines, l => Assert.True(l.Length == 2 && l[1].Length > 0 && !l[1].Contains('/')));
+            Assert.False(Foobar2000.UpdateMenu(fb));   // nothing changed
+            File.WriteAllText(menu, "old");
+            Assert.True(Foobar2000.UpdateMenu(fb));
             Assert.Equal(Path.Combine(dir, "profile", "user-components-x64", "foo_kna", "foo_kna.dll"), dll);
             Assert.Equal("x64", File.ReadAllText(dll));
             Assert.False(Foobar2000.CompanionOutdated(fb, package));

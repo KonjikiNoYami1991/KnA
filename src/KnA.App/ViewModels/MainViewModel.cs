@@ -217,6 +217,31 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Files given on the command line (Send To, "open with", foobar2000's "Send to KnA"): music is converted album by
+    /// album, with the destination foobar2000 asked for, the rest is queued as video. What cannot be queued is said.
+    /// </summary>
+    public async Task AddLaunchedAsync(Platform.LaunchArgs a)
+    {
+        bool IsMusic(string p) => a.Music is not null ? KnA.Core.Music.MusicLibrary.IsSource(p) || Directory.Exists(p)
+            : Remote is { } remote ? IsRemoteMusic(remote, p, a.Paths, null)
+            : DropClassifier.Classify([p], Queue).Items is [{ Kind: DropKind.Music }];
+        var music = a.Paths.Where(IsMusic).ToList();
+        var others = a.Paths.Except(music).ToList();
+        var said = new List<string>();
+        if (music.Count > 0)
+        {
+            var settings = Queue.Settings.Music;
+            if (KnA.Core.Settings.QuickMode.MusicDestinations.FirstOrDefault(d => d.Id == a.Music) is { } destination) settings = destination.Apply(settings);
+            else if (a.Music is { Length: > 0 }) said.Add(L.T("KnA no longer has the destination asked for ({0}): your music settings are used. Restart foobar2000 to refresh its menu.", a.Music));
+            if (AddMusic(music, settings, a.Picked) == 0) said.Add(L.T("These tracks are already waiting in the queue with the same settings."));
+        }
+        var unknown = a.Music is null ? [] : others.Where(p => !MediaExtensions.IsVideo(p)).ToList();
+        if (others.Except(unknown).ToList() is { Count: > 0 } videos) AddPaths(videos, a.Preset);
+        if (unknown.Count > 0) said.Add(L.T("KnA does not convert these files:") + "\n" + string.Join("\n", unknown.Take(20).Select(p => "• " + Path.GetFileName(p))) + (unknown.Count > 20 ? "\n…" : ""));
+        if (said.Count > 0 && Dialogs is not null) await Dialogs.ShowTextAsync("KnA", string.Join("\n\n", said));
+    }
+
+    /// <summary>
     /// Smart drop: videos, discs and folders are queued, subtitles/audio/fonts join the job they were dropped on
     /// (or the video with the same name), presets are imported. Rejects, duplicates and big folders are confirmed first.
     /// </summary>
@@ -274,9 +299,9 @@ public sealed partial class MainViewModel : ObservableObject
     private Task OpenMusic() => OpenMusicAsync(Jobs.Where(j => j.IsSelected && j.Job.IsMusic).Select(j => j.Job).ToList());
 
     /// <summary>Music (albums, folders, discographies) queued with <paramref name="settings"/>: one job per album.</summary>
-    public int AddMusic(IReadOnlyList<string> paths, KnA.Core.Music.MusicSettings settings) =>
-        Remote is { } remote ? remote.AddLocalMusic(paths, settings, settings.OutputFolder ?? Queue.Settings.OutputDirectory)
-            : Queue.AddMusic(paths, settings).Count;
+    public int AddMusic(IReadOnlyList<string> paths, KnA.Core.Music.MusicSettings settings, IReadOnlyDictionary<string, List<int>>? picked = null) =>
+        Remote is { } remote ? remote.AddLocalMusic(paths, settings, settings.OutputFolder ?? Queue.Settings.OutputDirectory, picked)
+            : Queue.AddMusic(paths, settings, picked: picked).Count;
 
     public void UpdateMusic(IEnumerable<Guid> ids, KnA.Core.Music.MusicSettings settings)
     {
@@ -666,7 +691,12 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var s = Queue.Settings;
         // Quick mode's destinations: corrected limits come from the repository's copy (at most once a week).
-        if (s.CheckUpdatesOnStart) _ = Task.Run(() => KnA.Core.Settings.QuickMode.RefreshAsync(Queue.Store.DataDirectory));
+        // Then foobar2000's "Send to KnA for" menu lists the ones in use.
+        _ = Task.Run(async () =>
+        {
+            if (s.CheckUpdatesOnStart) await KnA.Core.Settings.QuickMode.RefreshAsync(Queue.Store.DataDirectory);
+            if (KnA.Core.Tools.Foobar2000.Find(s.Foobar2000Path) is { } fb) KnA.Core.Tools.Foobar2000.UpdateMenu(fb);
+        });
         if (!s.CheckUpdatesOnStart || s.LastUpdateCheck is { } last && DateTimeOffset.Now - last < TimeSpan.FromHours(20)) return;
         try
         {

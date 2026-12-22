@@ -227,9 +227,10 @@ public sealed class KnaClient : IDisposable
     }
 
     /// <summary>Queues music the server reaches itself (one job per album); returns the new jobs.</summary>
-    public async Task<IReadOnlyList<Guid>> AddMusicAsync(IEnumerable<string> paths, Music.MusicSettings settings, CancellationToken ct = default, bool forClient = true)
+    public async Task<IReadOnlyList<Guid>> AddMusicAsync(IEnumerable<string> paths, Music.MusicSettings settings, CancellationToken ct = default, bool forClient = true,
+        IReadOnlyDictionary<string, List<int>>? picked = null)
     {
-        var r = await PostAsync("api/music", new { paths = paths.ToList(), settings, forClient }, ct);
+        var r = await PostAsync("api/music", new { paths = paths.ToList(), settings, forClient, picked }, ct);
         return Ids(r);
     }
 

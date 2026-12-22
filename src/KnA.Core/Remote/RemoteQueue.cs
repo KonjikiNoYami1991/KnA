@@ -22,7 +22,8 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     /// <summary>A local file waiting to be (or being) uploaded.</summary>
     private sealed record Pending(Guid LocalId, string Server, string LocalSource, string OutputFolder, JobSettings Settings, string? UploadId);
     /// <summary>A music album of this computer waiting to be sent (not kept across restarts: dropped again, the server resumes its uploads).</summary>
-    private sealed record AlbumUpload(Guid LocalId, string Root, IReadOnlyList<string> Files, Music.MusicSettings Settings, string OutputFolder);
+    private sealed record AlbumUpload(Guid LocalId, string Root, IReadOnlyList<string> Files, Music.MusicSettings Settings, string OutputFolder,
+        IReadOnlyDictionary<string, List<int>>? Picked = null);
     private sealed record StateFile(Dictionary<Guid, Tracked> Jobs, List<Pending> Uploads);
 
     private readonly KnaClient _client;
@@ -422,18 +423,21 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     /// uploaded into a folder of their own and the converted album comes back into <paramref name="outputFolder"/>
     /// (null: next to the album).
     /// </summary>
-    public int AddLocalMusic(IEnumerable<string> paths, Music.MusicSettings settings, string? outputFolder)
+    public int AddLocalMusic(IEnumerable<string> paths, Music.MusicSettings settings, string? outputFolder, IReadOnlyDictionary<string, List<int>>? picked = null)
     {
         var added = new List<QueueJob>();
         lock (_lock)
-            foreach (var (root, files) in Music.MusicLibrary.Albums(paths))
+            foreach (var (root, found) in Music.MusicLibrary.Albums(paths))
             {
-                var a = new AlbumUpload(Guid.NewGuid(), root, files, settings with { OutputFolder = null },
-                    outputFolder ?? Path.GetDirectoryName(root) ?? root);
+                var music = Music.MusicLibrary.Create(root, found, settings with { OutputFolder = null });
+                Music.MusicLibrary.KeepPicked(music, picked);
+                // a CUE sheet sent alone: the images it cuts go with it
+                var files = found.Concat(music.Tracks.Where(t => t.Cue is not null).Select(t => t.Source).Where(f => !found.Contains(f) && File.Exists(f)).Distinct()).ToList();
+                var a = new AlbumUpload(Guid.NewGuid(), root, files, music.Settings, outputFolder ?? Path.GetDirectoryName(root) ?? root, picked);
                 _albums.Add(a);
                 var job = new QueueJob
                 {
-                    Id = a.LocalId, SourcePath = root, Music = Music.MusicLibrary.Create(root, files, a.Settings), Status = JobStatus.Ready,
+                    Id = a.LocalId, SourcePath = root, Music = music, Status = JobStatus.Ready,
                     Stage = L.T("Waiting to be uploaded to the server"), RemoteSummary = L.T("On this computer: it is sent to the server first."),
                 };
                 _jobs.Add(job);
@@ -497,6 +501,9 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
             }
             bool inPlace = located.Count == a.Files.Count;
             var serverPaths = located;
+            var picked = new Dictionary<string, List<int>>();
+            void Pick(string local, string server) { if (a.Picked?.GetValueOrDefault(local) is { } numbers) picked[server] = numbers; }
+            if (inPlace) for (int i = 0; i < located.Count; i++) Pick(a.Files[i], located[i]);
             var settings = a.Settings;
             if (!inPlace)
             {
@@ -526,6 +533,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                     if (Music.MusicLibrary.IsSource(f))
                     {
                         serverPaths.Add(path);
+                        Pick(f, path);
                         if (music.Tracks.FirstOrDefault(t => t.Source == f) is { } t) { t.Percent = 0; t.Message = L.T("Uploaded"); }
                     }
                     sent += new FileInfo(f).Length;
@@ -533,7 +541,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                     JobChanged?.Invoke(job);
                 }
             }
-            var ids = await _client.AddMusicAsync(serverPaths, settings, _life.Token);
+            var ids = await _client.AddMusicAsync(serverPaths, settings, _life.Token, picked: picked.Count > 0 ? picked : null);
             lock (_lock)
             {
                 _albums.RemoveAll(x => x.LocalId == a.LocalId);

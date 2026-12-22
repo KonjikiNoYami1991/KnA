@@ -213,7 +213,7 @@ public static class Foobar2000
         File.Move(tmp, dll, overwrite: true);
         // "Send to KnA" (foobar2000's context menu) starts this program with the selected files
         var txt = Path.Combine(folder, "kna.txt");
-        if (knaProgram is { Length: > 0 }) File.WriteAllText(txt, knaProgram, new System.Text.UTF8Encoding(false));
+        if (knaProgram is { Length: > 0 }) { File.WriteAllText(txt, knaProgram, new System.Text.UTF8Encoding(false)); UpdateMenu(fb); }
         return dll;
     }
 
@@ -242,8 +242,31 @@ public static class Foobar2000
         }
         finally { if (Directory.Exists(fresh)) Directory.Delete(fresh, true); }
         // beside the bundle, not inside it: a file more would break its signature
-        if (knaProgram is { Length: > 0 }) File.WriteAllText(Path.Combine(folder, "foo_kna.txt"), knaProgram, new System.Text.UTF8Encoding(false));
+        if (knaProgram is { Length: > 0 }) { File.WriteAllText(Path.Combine(folder, "foo_kna.txt"), knaProgram, new System.Text.UTF8Encoding(false)); UpdateMenu(fb); }
         return dll;
+    }
+
+    /// <summary>
+    /// KnA's music destinations for foo_kna's "Send to KnA for" menu ("id, tab, name" lines), written next to it when
+    /// "Send to KnA" is set up there and they changed (foobar2000 shows them from its next start). True when written.
+    /// </summary>
+    public static bool UpdateMenu(Foobar2000Install fb)
+    {
+        if (fb.Profile is null) return false;
+        var folder = fb.Architecture == "macos" ? Path.Combine(fb.Profile, "user-components") : Path.GetDirectoryName(CompanionDll(fb.Profile, fb))!;
+        var name = fb.Architecture == "macos" ? "foo_kna" : "kna";
+        try
+        {
+            if (!File.Exists(Path.Combine(folder, name + ".txt"))) return false;
+            var file = Path.Combine(folder, name + "-menu.txt");
+            // one line each; "/" separates submenus in foobar2000's command names
+            static string Plain(string s) => string.Join(' ', s.Split(['\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Replace(" / ", ", ").Replace('/', '-');
+            var text = string.Concat(Settings.QuickMode.MusicDestinations.Select(d => d.Id + "\t" + Plain(d.DisplayName) + "\n"));
+            if (File.Exists(file) && File.ReadAllText(file) == text) return false;
+            File.WriteAllText(file, text, new System.Text.UTF8Encoding(false));
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>The package's layout: the 32-bit DLL at the root, "x64/" and "ARM64EC/" for the others; the Mac one has "mac/foo_kna.component".</summary>

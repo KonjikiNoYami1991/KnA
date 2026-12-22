@@ -663,7 +663,7 @@ app.MapPost("/api/music", (AddMusicRequest req, HttpContext ctx) =>
     var settings = req.Settings ?? MusicFor(ctx.CurrentUser());
     if (settings.OutputFolder is { Length: > 0 } of && !B(ctx).IsWritable(of))
         return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
-    var added = queue.AddMusic(req.Paths, settings, ctx.CurrentUser().OwnerId, req.ForClient);
+    var added = queue.AddMusic(req.Paths, settings, ctx.CurrentUser().OwnerId, req.ForClient, req.Picked);
     return Results.Ok(new { added = added.Count, tracks = added.Sum(j => j.Music!.Tracks.Count), jobs = added.Select(j => j.Id) });
 });
 app.MapPost("/api/music/settings", (UpdateMusicRequest req, HttpContext ctx) =>

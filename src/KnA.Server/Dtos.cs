@@ -270,7 +270,8 @@ public sealed record UploadCreate(string Name, long Size, string? Folder);
 public sealed record StreamCreate(string Name, long Size, JobSettings? Settings, string? Preset, int? Block, bool ForClient = true);
 public sealed record UploadComplete(bool Enqueue, JobSettings? Settings, string? Preset, Guid? AttachTo, string? AttachToSource = null, bool ForClient = false);
 public sealed record DropRequest(List<string> Paths, Guid? TargetJob, JobSettings? Settings, KnA.Core.Music.MusicSettings? Music = null, bool ForClient = false);
-public sealed record AddMusicRequest(List<string> Paths, KnA.Core.Music.MusicSettings? Settings, bool ForClient = false);
+public sealed record AddMusicRequest(List<string> Paths, KnA.Core.Music.MusicSettings? Settings, bool ForClient = false,
+    Dictionary<string, List<int>>? Picked = null);
 public sealed record UpdateMusicRequest(List<Guid> Ids, KnA.Core.Music.MusicSettings Settings);
 public sealed record SubsonicSaveRequest(List<KnA.Core.Music.SubsonicAccount> Accounts);
 public sealed record SubsonicAllowedRequest(List<string> Hosts);
