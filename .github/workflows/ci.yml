@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:   # by hand: also starts the Apple Silicon package on its own Mac
 
 jobs:
   test:
@@ -74,7 +75,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet publish src/KnA.App -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/desktop
       - run: dotnet publish src/KnA.Server -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out/server
-      - name: Right architecture, and the server starts (macOS; arm64 starts in the next job)
+      - name: Right architecture, and the server starts (macOS; arm64: start-mac-arm64)
         if: runner.os == 'macOS'
         run: |
           want=${{ matrix.rid == 'osx-x64' && 'x86_64' || 'arm64' }}
@@ -88,12 +89,13 @@ jobs:
           name: kna-${{ matrix.rid }}
           path: out/
 
-  # The Apple Silicon package on an Apple Silicon Mac, when GitHub has one: its absence does not fail the build.
+  # The Apple Silicon package on an Apple Silicon Mac, only when CI is started by hand: a job GitHub never assigns a
+  # machine to fails the whole run, "continue-on-error" or not.
   start-mac-arm64:
     needs: publish
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - uses: actions/download-artifact@v8
         with:
