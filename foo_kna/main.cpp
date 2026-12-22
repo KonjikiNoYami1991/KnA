@@ -19,10 +19,10 @@
 #include <thread>
 #include <vector>
 
-#define KNA_COMPONENT_VERSION "1.1.0"
+#define KNA_COMPONENT_VERSION "1.2.0"
 
 DECLARE_COMPONENT_VERSION("KnA companion", KNA_COMPONENT_VERSION,
-    "Lets KnA (https://github.com/KonjikiNoYami1991/KnA) decode files through foobar2000's own input components.\n"
+    "Lets KnA (https://github.com/KonjikiNoYami1991/KnA) decode files and write tags through foobar2000's own input components.\n"
     "It only answers KnA running as the same user on this computer.");
 VALIDATE_COMPONENT_FILENAME("foo_kna.dll");
 
@@ -86,13 +86,13 @@ uint32_t Hex4(const std::string& j, size_t p) {
     return static_cast<uint32_t>(std::stoul(j.substr(p, 4), nullptr, 16));
 }
 
-bool JsonString(const std::string& j, const char* key, std::string& out) {
-    size_t p = ValueAt(j, key);
-    if (p == std::string::npos || j[p] != '"') return false;
+// The string starting at p (its opening quote); p ends after the closing one.
+bool ParseString(const std::string& j, size_t& p, std::string& out) {
+    if (p >= j.size() || j[p] != '"') return false;
     out.clear();
     for (++p; p < j.size(); ++p) {
         char c = j[p];
-        if (c == '"') return true;
+        if (c == '"') { ++p; return true; }
         if (c != '\\') { out += c; continue; }
         if (++p >= j.size()) return false;
         switch (j[p]) {
@@ -114,6 +114,42 @@ bool JsonString(const std::string& j, const char* key, std::string& out) {
         }
     }
     return false;
+}
+
+bool JsonString(const std::string& j, const char* key, std::string& out) {
+    size_t p = ValueAt(j, key);
+    return p != std::string::npos && ParseString(j, p, out);
+}
+
+using Fields = std::vector<std::pair<std::string, std::vector<std::string>>>;
+
+// "key":{"NAME":["value",...],...}: the only nested value of the protocol.
+bool JsonFields(const std::string& j, const char* key, Fields& out) {
+    size_t p = ValueAt(j, key);
+    auto next = [&] {
+        while (p < j.size() && (j[p] == ' ' || j[p] == '\t')) ++p;
+        return p < j.size() ? j[p] : '\0';
+    };
+    auto take = [&](char c) { if (next() != c) return false; ++p; return true; };
+    if (p == std::string::npos || !take('{')) return false;
+    if (take('}')) return true;
+    do {
+        std::string name;
+        next();
+        if (!ParseString(j, p, name) || !take(':') || !take('[')) return false;
+        std::vector<std::string> values;
+        if (!take(']')) {
+            do {
+                std::string v;
+                next();
+                if (!ParseString(j, p, v)) return false;
+                values.push_back(v);
+            } while (take(','));
+            if (!take(']')) return false;
+        }
+        out.emplace_back(name, values);
+    } while (take(','));
+    return take('}');
 }
 
 bool JsonInt(const std::string& j, const char* key, long long& out) {
@@ -215,6 +251,60 @@ void DspChain(const std::string& which, dsp_chain_config_impl& out) {
     if (!found) throw std::runtime_error(("no DSP preset named \"" + which + "\"").c_str());
 }
 
+// "meta":{...}: every field with all its values.
+std::string MetaJson(const file_info& info) {
+    std::string out = "\"meta\":{";
+    for (t_size i = 0; i < info.meta_get_count(); ++i) {
+        if (i) out += ",";
+        out += "\"" + Escape(info.meta_enum_name(i)) + "\":[";
+        for (t_size v = 0; v < info.meta_enum_value_count(i); ++v) {
+            if (v) out += ",";
+            out += "\"" + Escape(info.meta_enum_value(i, v)) + "\"";
+        }
+        out += "]";
+    }
+    return out + "}";
+}
+
+std::string TagsAnswer(const char* path, t_uint32 subsong) {
+    input_info_reader::ptr reader;
+    input_entry::g_open_for_info_read(reader, nullptr, path, *g_abort);
+    file_info_impl info;
+    reader->get_info(subsong, info, *g_abort);
+    char len[64];
+    snprintf(len, sizeof len, "%.6f", info.get_length() > 0 ? info.get_length() : 0.0);
+    return std::string("{\"ok\":true,\"length\":") + len + "," + MetaJson(info) + "}";
+}
+
+// "tags" reads a file's fields, "settags" changes the ones named (no values: removed) and answers what the file has then.
+void Tags(HANDLE pipe, const std::string& request, bool write) {
+    std::string path;
+    long long subsong = 0;
+    if (!JsonString(request, "path", path)) { WriteLine(pipe, Error("no path")); return; }
+    JsonInt(request, "subsong", subsong);
+    if (path.find("://") == std::string::npos) path = "file://" + path;
+    const t_uint32 index = static_cast<t_uint32>(subsong);
+    std::string answer;
+    try {
+        if (write) {
+            Fields fields;
+            if (!JsonFields(request, "meta", fields)) { WriteLine(pipe, Error("no meta")); return; }
+            input_info_writer::ptr writer;
+            input_entry::g_open_for_info_write(writer, nullptr, path.c_str(), *g_abort);
+            file_info_impl info;
+            writer->get_info(index, info, *g_abort);
+            for (auto& f : fields) {
+                info.meta_remove_field(f.first.c_str());
+                for (auto& v : f.second) info.meta_add(f.first.c_str(), v.c_str());
+            }
+            writer->set_info(index, info, *g_abort);
+            writer->commit(*g_abort);
+        }
+        answer = TagsAnswer(path.c_str(), index);
+    } catch (const std::exception& e) { answer = Error(e.what()); }
+    WriteLine(pipe, answer);
+}
+
 void Decode(HANDLE pipe, const std::string& request) {
     std::string path, dspName;
     long long subsong = 0;
@@ -263,17 +353,7 @@ void Decode(HANDLE pipe, const std::string& request) {
                 header += std::string(",\"length\":") + len;
                 if (const char* codec = info.info_get("codec")) header += ",\"codec\":\"" + Escape(codec) + "\"";
                 if (dsp) header += ",\"dsp\":\"" + Escape(dspName.c_str()) + "\"";
-                header += ",\"meta\":{";
-                for (t_size i = 0; i < info.meta_get_count(); ++i) {
-                    if (i) header += ",";
-                    header += "\"" + Escape(info.meta_enum_name(i)) + "\":[";
-                    for (t_size v = 0; v < info.meta_enum_value_count(i); ++v) {
-                        if (v) header += ",";
-                        header += "\"" + Escape(info.meta_enum_value(i, v)) + "\"";
-                    }
-                    header += "]";
-                }
-                header += "}}";
+                header += "," + MetaJson(info) + "}";
                 WriteLine(pipe, header);
                 streaming = true;
             }
@@ -326,6 +406,7 @@ void Serve(HANDLE pipe) {
                     + Escape(core_version_info::g_get_version_string()) + "\",\"arch\":\"" + kArch + "\",\"dspPresets\":[" + presets + "]}");
             }
             else if (op == "decode") Decode(pipe, request);
+            else if (op == "tags" || op == "settags") Tags(pipe, request, op == "settags");
             else WriteLine(pipe, Error("unknown request"));
         }
     } catch (...) {}

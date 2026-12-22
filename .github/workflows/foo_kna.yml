@@ -153,7 +153,7 @@ jobs:
             throw "foo_kna did not answer on $pipeName"
           }
           function Read-Line($p) { $b = New-Object Collections.Generic.List[byte]; while (($c = $p.ReadByte()) -ge 0 -and $c -ne 10) { $b.Add([byte]$c) }; [Text.Encoding]::UTF8.GetString($b.ToArray()) }
-          function Send($p, $obj) { $bytes = [Text.Encoding]::UTF8.GetBytes(($obj | ConvertTo-Json -Compress) + "`n"); $p.Write($bytes, 0, $bytes.Length); $p.Flush() }
+          function Send($p, $obj) { $bytes = [Text.Encoding]::UTF8.GetBytes(($obj | ConvertTo-Json -Compress -Depth 6) + "`n"); $p.Write($bytes, 0, $bytes.Length); $p.Flush() }
 
           $p = Open-Pipe; Send $p @{ op = "hello"; v = 1 }; $hello = Read-Line $p; $p.Dispose()
           Write-Host "hello: $hello"
@@ -188,6 +188,21 @@ jobs:
           $p = Open-Pipe; Send $p @{ op = "decode"; v = 1; path = "$env:RUNNER_TEMP\sine.wav"; subsong = 0; dsp = "No such preset" }
           $bad = Read-Line $p; $p.Dispose(); Write-Host "unknown preset: $bad"
           if (($bad | ConvertFrom-Json).ok) { throw "an unknown preset was accepted" }
+
+          # tags through foobar2000's own tag engine: set, read back, one removed, the others untouched, the audio the same
+          function Ask($obj) { $p = Open-Pipe; Send $p $obj; $l = Read-Line $p; $p.Dispose(); Write-Host "$($obj.op): $l"; $l | ConvertFrom-Json }
+          $wav = "$env:RUNNER_TEMP\sine.wav"
+          $title = "Perch$([char]0xE9) `"no`" $([char]0x266B)"
+          $r = Ask ([ordered]@{ op = "settags"; v = 1; path = $wav; subsong = 0; meta = [ordered]@{ TITLE = @($title); ARTIST = @("A", "B"); TRACKNUMBER = @("3"); TOTALTRACKS = @("9"); path = @("x") } })
+          if (-not $r.ok) { throw "settags failed" }
+          $r = Ask ([ordered]@{ op = "tags"; v = 1; path = $wav; subsong = 0 })
+          if ($r.meta.TITLE[0] -cne $title -or $r.meta.ARTIST.Count -ne 2 -or $r.meta.TRACKNUMBER[0] -ne "3" -or $r.meta.TOTALTRACKS[0] -ne "9") { throw "tags differ" }
+          $r = Ask ([ordered]@{ op = "settags"; v = 1; path = $wav; subsong = 0; meta = [ordered]@{ ARTIST = @(); path = @() } })
+          if (-not $r.ok -or $r.meta.ARTIST -or $r.meta.TITLE[0] -cne $title) { throw "removing a field failed" }
+          if ([Math]::Abs($r.length - $n / 44100) -gt 0.01) { throw "the length changed" }
+          $r = Ask ([ordered]@{ op = "tags"; v = 1; path = "$env:RUNNER_TEMP\missing.wav"; subsong = 0 })
+          if ($r.ok) { throw "a missing file was read" }
+          Write-Host "foobar2000 wrote and read back the tags."
 
       - name: "\"Send to KnA\" from foobar2000's command line"
         shell: pwsh
