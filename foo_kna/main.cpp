@@ -4,7 +4,7 @@
 // licence, sdk-license.txt); the SDK is downloaded by the build, never committed.
 #include <SDK/foobar2000.h>
 
-#include <windows.h>
+#include "platform.h"
 
 #include <atomic>
 #include <chrono>
@@ -24,7 +24,9 @@
 DECLARE_COMPONENT_VERSION("KnA companion", KNA_COMPONENT_VERSION,
     "Lets KnA (https://github.com/KonjikiNoYami1991/KnA) decode files and write tags through foobar2000's own input components.\n"
     "It only answers KnA running as the same user on this computer.");
+#ifdef _WIN32
 VALIDATE_COMPONENT_FILENAME("foo_kna.dll");
+#endif
 
 namespace {
 
@@ -34,9 +36,15 @@ constexpr const char* kArch = "arm64ec";
 constexpr const char* kArch = "x64";
 #elif defined(_M_IX86)
 constexpr const char* kArch = "x86";
+#elif defined(__APPLE__) && defined(__arm64__)
+constexpr const char* kArch = "macos-arm64";
+#elif defined(__APPLE__)
+constexpr const char* kArch = "macos-x64";
 #else
 constexpr const char* kArch = "unknown";
 #endif
+
+using platform::Conn;
 
 struct PipeGone : std::runtime_error { PipeGone() : std::runtime_error("KnA closed the connection") {} };
 
@@ -160,26 +168,25 @@ bool JsonInt(const std::string& j, const char* key, long long& out) {
 
 // ------------------------------------------------------------------ pipe I/O
 
-void WriteAll(HANDLE h, const void* data, size_t size) {
+void WriteAll(Conn h, const void* data, size_t size) {
     auto p = static_cast<const char*>(data);
     while (size > 0) {
-        DWORD chunk = static_cast<DWORD>(size > (1u << 20) ? (1u << 20) : size), done = 0;
-        if (!WriteFile(h, p, chunk, &done, nullptr) || done == 0) throw PipeGone();
+        const size_t done = platform::WriteSome(h, p, size > (1u << 20) ? (1u << 20) : size);
+        if (done == 0) throw PipeGone();
         p += done; size -= done;
     }
 }
 
-void WriteLine(HANDLE h, const std::string& line) {
+void WriteLine(Conn h, const std::string& line) {
     std::string l = line + "\n";
     WriteAll(h, l.data(), l.size());
 }
 
-bool ReadLine(HANDLE h, std::string& line) {
+bool ReadLine(Conn h, std::string& line) {
     line.clear();
     char c;
     for (;;) {
-        DWORD got = 0;
-        if (!ReadFile(h, &c, 1, &got, nullptr) || got == 0) return false;
+        if (platform::ReadSome(h, &c, 1) == 0) return false;
         if (c == '\n') return true;
         if (line.size() > (1u << 20)) return false;
         line += c;
@@ -190,25 +197,12 @@ std::string Error(const char* why) { return std::string("{\"ok\":false,\"error\"
 
 // ------------------------------------------------------------------ the server
 
-std::wstring PipeName() {
-    std::wstring name = L"\\\\.\\pipe\\kna-foobar2000-";
-    wchar_t user[257];
-    DWORD n = 257;
-    if (GetUserNameW(user, &n))
-        for (DWORD i = 0; i + 1 < n; ++i) {
-            wchar_t c = user[i];
-            bool keep = (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9');
-            name += keep ? c : L'_';
-        }
-    return name;
-}
-
 // created in on_init: its constructor asks foobar2000 for a service, which does not exist while the DLL loads
 abort_callback_impl* g_abort = nullptr;
 std::atomic<bool> g_quit{ false };
 std::atomic<int> g_active{ 0 };
 std::mutex g_lock;
-std::set<HANDLE> g_pipes;
+std::set<Conn> g_pipes;
 std::thread g_listener;
 
 // Runs f on foobar2000's main thread (the DSP preset API is valid there only) and waits for it, at most 10 s.
@@ -277,7 +271,7 @@ std::string TagsAnswer(const char* path, t_uint32 subsong) {
 }
 
 // "tags" reads a file's fields, "settags" changes the ones named (no values: removed) and answers what the file has then.
-void Tags(HANDLE pipe, const std::string& request, bool write) {
+void Tags(Conn pipe, const std::string& request, bool write) {
     std::string path;
     long long subsong = 0;
     if (!JsonString(request, "path", path)) { WriteLine(pipe, Error("no path")); return; }
@@ -305,7 +299,7 @@ void Tags(HANDLE pipe, const std::string& request, bool write) {
     WriteLine(pipe, answer);
 }
 
-void Decode(HANDLE pipe, const std::string& request) {
+void Decode(Conn pipe, const std::string& request) {
     std::string path, dspName;
     long long subsong = 0;
     if (!JsonString(request, "path", path)) { WriteLine(pipe, Error("no path")); return; }
@@ -347,7 +341,7 @@ void Decode(HANDLE pipe, const std::string& request) {
                 header += ",\"mask\":" + std::to_string(c.get_channel_config());
                 header += ",\"bits\":" + std::to_string(info.info_get_int("bitspersample"));
                 header += std::string(",\"float\":") + (extra && strstr(extra, "floating") ? "true" : "false");
-                header += std::string(",\"lossless\":") + (encoding && _stricmp(encoding, "lossy") == 0 ? "false" : "true");
+                header += std::string(",\"lossless\":") + (encoding && stricmp_utf8(encoding, "lossy") == 0 ? "false" : "true");
                 char len[64];
                 snprintf(len, sizeof len, "%.6f", info.get_length() > 0 ? info.get_length() : 0.0);
                 header += std::string(",\"length\":") + len;
@@ -394,7 +388,7 @@ void Decode(HANDLE pipe, const std::string& request) {
     }
 }
 
-void Serve(HANDLE pipe) {
+void Serve(Conn pipe) {
     try {
         std::string request, op;
         if (ReadLine(pipe, request) && JsonString(request, "op", op)) {
@@ -410,25 +404,20 @@ void Serve(HANDLE pipe) {
             else WriteLine(pipe, Error("unknown request"));
         }
     } catch (...) {}
-    FlushFileBuffers(pipe);
-    DisconnectNamedPipe(pipe);
+    platform::Finish(pipe);
     {
         std::lock_guard<std::mutex> g(g_lock);
         g_pipes.erase(pipe);
     }
-    CloseHandle(pipe);
+    platform::CloseConn(pipe);
     --g_active;
 }
 
 void Listen() {
-    const std::wstring name = PipeName();
     while (!g_quit) {
-        HANDLE pipe = CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX,
-            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-            PIPE_UNLIMITED_INSTANCES, 1 << 20, 4096, 0, nullptr);
-        if (pipe == INVALID_HANDLE_VALUE) { std::this_thread::sleep_for(std::chrono::seconds(1)); continue; }
-        BOOL ok = ConnectNamedPipe(pipe, nullptr) ? TRUE : (GetLastError() == ERROR_PIPE_CONNECTED);
-        if (!ok || g_quit) { CloseHandle(pipe); continue; }
+        Conn pipe = platform::Accept();
+        if (g_quit) { if (pipe != platform::kNone) platform::CloseConn(pipe); break; }
+        if (pipe == platform::kNone) { std::this_thread::sleep_for(std::chrono::milliseconds(200)); continue; }
         {
             std::lock_guard<std::mutex> g(g_lock);
             g_pipes.insert(pipe);
@@ -436,6 +425,7 @@ void Listen() {
         ++g_active;
         std::thread(Serve, pipe).detach();
     }
+    platform::StopListening();
 }
 
 class kna_initquit : public initquit {
@@ -448,13 +438,11 @@ public:
     void on_quit() override {
         g_quit = true;
         if (g_abort) g_abort->abort();
-        // wake the listener blocked in ConnectNamedPipe
-        HANDLE wake = CreateFileW(PipeName().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-        if (wake != INVALID_HANDLE_VALUE) CloseHandle(wake);
+        platform::Wake();   // the listener waits for a connection
         if (g_listener.joinable()) g_listener.join();
         {
             std::lock_guard<std::mutex> g(g_lock);
-            for (HANDLE h : g_pipes) CancelIoEx(h, nullptr);
+            for (Conn h : g_pipes) platform::Cancel(h);
         }
         for (int i = 0; i < 100 && g_active > 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
@@ -464,47 +452,12 @@ FB2K_SERVICE_FACTORY(kna_initquit);
 
 // ------------------------------------------------------------------ "Send to KnA" (context menu)
 
-std::wstring Wide(const char* utf8) {
-    int n = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, nullptr, 0);
-    std::wstring w(n > 0 ? n - 1 : 0, L'\0');
-    if (n > 1) MultiByteToWideChar(CP_UTF8, 0, utf8, -1, w.data(), n);
-    return w;
-}
-
-// KnA's desktop program, written by KnA next to this DLL ("kna.txt", UTF-8) when it installs the component.
-std::wstring KnaProgram() {
-    HMODULE self = nullptr;
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            reinterpret_cast<LPCWSTR>(&KnaProgram), &self)) return {};
-    wchar_t dll[MAX_PATH * 4];
-    DWORD n = GetModuleFileNameW(self, dll, static_cast<DWORD>(std::size(dll)));
-    if (n == 0 || n >= std::size(dll)) return {};
-    std::wstring txt(dll, n);
-    txt = txt.substr(0, txt.find_last_of(L"\\/") + 1) + L"kna.txt";
-    HANDLE f = CreateFileW(txt.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return {};
-    char buf[4096];
-    DWORD got = 0;
-    BOOL ok = ReadFile(f, buf, sizeof buf - 1, &got, nullptr);
-    CloseHandle(f);
-    if (!ok) return {};
-    buf[got] = 0;
-    std::string path(buf);
+// KnA's desktop program, or "" when it is not known (or gone).
+std::string KnaProgram() {
+    std::string path = platform::KnaTxt();
     if (path.size() >= 3 && static_cast<unsigned char>(path[0]) == 0xEF) path = path.substr(3);   // BOM
     while (!path.empty() && (path.back() == '\n' || path.back() == '\r' || path.back() == ' ')) path.pop_back();
-    std::wstring exe = Wide(path.c_str());
-    return GetFileAttributesW(exe.c_str()) != INVALID_FILE_ATTRIBUTES ? exe : std::wstring();
-}
-
-bool Launch(const std::wstring& exe, const std::wstring& args) {
-    std::wstring cmd = L"\"" + exe + L"\"" + args;
-    STARTUPINFOW si{};
-    si.cb = sizeof si;
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-    return true;
+    return !path.empty() && platform::Exists(path) ? path : std::string();
 }
 
 // {3C9E1F52-8B47-4D6A-9E21-5A7F0C4B8D13}
@@ -522,25 +475,26 @@ public:
     }
 
     void context_command(unsigned, metadb_handle_list_cref data, const GUID&) override {
-        const std::wstring exe = KnaProgram();
+        const std::string exe = KnaProgram();
         if (exe.empty()) {
             popup_message::g_show("KnA's desktop program was not found. Install foo_kna again from KnA (Settings -> foobar2000) "
                 "on this computer, so the component knows where KnA is.", "KnA");
             return;
         }
         std::set<std::string> seen;
-        std::wstring args;
+        std::vector<std::string> args;
+        size_t length = 0;
         size_t skipped = 0;
         for (t_size i = 0; i < data.get_count(); ++i) {
             std::string path = data[i]->get_path();
             if (path.rfind("file://", 0) != 0) { ++skipped; continue; }   // archives, streams: KnA cannot read them
             path = path.substr(7);
             if (!seen.insert(path).second) continue;
-            std::wstring quoted = L" \"" + Wide(path.c_str()) + L"\"";
-            if (args.size() + quoted.size() > 30000) { Launch(exe, args); args.clear(); }   // the command line's limit
-            args += quoted;
+            if (length + path.size() + 3 > platform::kMaxArguments) { platform::Launch(exe, args); args.clear(); length = 0; }
+            args.push_back(path);
+            length += path.size() + 3;
         }
-        if (!args.empty() && !Launch(exe, args))
+        if (!args.empty() && !platform::Launch(exe, args))
             popup_message::g_show("KnA could not be started.", "KnA");
         if (skipped > 0)
             popup_message::g_show((std::to_string(skipped) + " item(s) are not plain files (archives, streams…) and were not sent to KnA.").c_str(), "KnA");
