@@ -449,9 +449,12 @@ should then know the new file.
 - **libplacebo on macOS**: KnA's shaders / libplacebo filters need FFmpeg with Vulkan (MoltenVK) and a shader compiler;
   `build/build-ffmpeg-macos.sh` leaves it out for now. Add MoltenVK + glslang/shaderc + libplacebo to the static build
   (or say plainly in the app that the filter is not available on Mac).
-- **Tesseract and mkvmerge on macOS** still come from Homebrew, which no longer builds bottles for Intel Macs nor
-  macOS 14 (docs.brew.sh/Support-Tiers): on the release runners they are compiled from source by brew (slow, Tier 3).
-  Build them like FFmpeg (static, `build/build-tesseract.sh` already does it for Linux).
+- **Both Mac packages, Intel and Apple Silicon** (2026-12-22): the release workflow makes `KnA-macOS-Intel.zip` and
+  `KnA-macOS-AppleSilicon.zip`, and stops when a tool is missing or built for the other processor. CI builds both on
+  `macos-15-intel` (GitHub's Apple Silicon runners were not assigned for hours) and starts each on its own kind of Mac.
+  Complete Apple Silicon package: test run 51058813054. Intel: test run 51093739766.
+  GitHub retires the macOS 15 runners on 2027-11-29 (deprecated from 2027-08-02, actions/runner-images#15456): move to
+  `macos-26` / `macos-26-intel` before.
 - **`ffmpeg-macos` checked on GitHub's runners** (2026-12-08, test runs 48157555812 Apple Silicon and 48161081955
   Intel): both build FFmpeg 9.1 statically, pass the otool check and package `KnA.app`. Fixed on the way: libvorbis'
   `-force_cpusubtype_ALL` (Xcode 16 ld), a second Xiph mirror, Homebrew's liblzma/libX11 picked up on Intel
