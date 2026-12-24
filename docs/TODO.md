@@ -60,14 +60,11 @@ Point 7 — audio converter (details in point 7 below):
   of its components (`~/Library/foobar2000-v2/user-components`), install from Settings, in the macOS packages.
 
 Asked for in point 7 but never cut into slices until now (2026-12-22; the user says which come next):
-- [ ] **7.F5 foobar2000's converter presets** — imported as KnA presets (format, encoder command line, DSP chain, naming
-  pattern). Studied on a real 2.26.4 (Windows, CI, 2026-12-22): since 2.26 (foobar2000.org/changelog) each preset is a
-  text file, `<profile>/converter presets/<name>.ini` (created at the first use of the Converter; older versions: undocumented
-  blobs in `config.sqlite`). Readable: `fileNamePattern` (title formatting), `outputFolder` (`{ask}`), `ifExists`,
-  `transferTags`, `transferPictures`, `transferReplayGain`, `decodePostProcess`, `keepPartial`, `showOutput`; the format is
-  `encodingID=<GUID>`, its quality `encodingParams=<base64>`: a binary block of that encoder (its GUID, then its values),
-  not documented. No SDK API reads the presets. So bitrate / quality need each encoder's block worked out one by one. KnA's own
-  music presets, needed first, are done (7.M1). Next, if the user wants it: which encoders' blocks to work out.
+- [x] **7.F5 foobar2000's converter presets** — imported as music presets (Settings → foobar2000, desktop and web). Since
+  2.26 each preset is `<profile>/converter presets/<name>.ini`; the undocumented `encodingParams` blocks were worked out from
+  presets a real 2.26.4 saved in CI (2026-12-24): all its encoders, plus the "Custom" command lines KnA recognises. A block
+  not as expected is refused, never guessed; every difference is said before importing. The DSP chain is kept and runs in
+  foobar2000 (foo_kna 1.4, `chain:<base64>`). Older foobar2000 (presets inside `config.sqlite`) is not read.
 - [x] **7.M1 Music presets of the user's own** — saved from the Music window, listed with the destinations everywhere.
 - [x] **7.F6 "Send to KnA" with a destination** — a preset or quick destination chosen in foobar2000's menu; album + CUE.
 - [x] **7.S6 Subsonic from the desktop in client mode** — browse, convert and rules through the server.

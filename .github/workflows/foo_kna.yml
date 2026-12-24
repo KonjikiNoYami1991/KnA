@@ -188,6 +188,19 @@ jobs:
           $p = Open-Pipe; Send $p @{ op = "decode"; v = 1; path = "$env:RUNNER_TEMP\sine.wav"; subsong = 0; dsp = "No such preset" }
           $bad = Read-Line $p; $p.Dispose(); Write-Host "unknown preset: $bad"
           if (($bad | ConvertFrom-Json).ok) { throw "an unknown preset was accepted" }
+          # a chain as a converter preset stores it: the Advanced Limiter, saved by foobar2000 2.26.4; then one with an unknown DSP
+          foreach ($chain in @("AQAAACU6sRGCwvZBsfDOt+y86qgAAAAA", "AQAAAAAAAAAAAAAAAAAAAAAAAAEAAAAA")) {
+            $p = Open-Pipe; Send $p @{ op = "decode"; v = 1; path = "$env:RUNNER_TEMP\sine.wav"; subsong = 0; dsp = "chain:$chain" }
+            $h = Read-Line $p; Write-Host "chain: $h"; $ok = ($h | ConvertFrom-Json).ok
+            if ($ok) {
+              $frames = 0
+              while ($true) { $p.ReadExactly($len, 0, 4); $size = [BitConverter]::ToInt32($len, 0); if ($size -eq 0) { break }; $buf = New-Object byte[] $size; $p.ReadExactly($buf, 0, $size); $frames += $size / 8 }
+              Write-Host "chain frames: $frames"
+              if ([Math]::Abs($frames - $n) -gt 4410) { throw "the chain changed the length" }
+            }
+            $p.Dispose()
+            if ($ok -ne ($chain -like "AQAAACU6*")) { throw "wrong answer to a DSP chain" }
+          }
 
           # tags through foobar2000's own tag engine: set, read back, one removed, the others untouched, the audio the same
           function Ask($obj) { $p = Open-Pipe; Send $p $obj; $l = Read-Line $p; $p.Dispose(); Write-Host "$($obj.op): $l"; $l | ConvertFrom-Json }

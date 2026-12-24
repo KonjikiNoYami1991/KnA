@@ -201,7 +201,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void DeleteMusicPreset(string id) => SetMusicPresets(Queue.Settings.MusicPresets.Where(p => p.Id != id).ToList());
 
-    private void SetMusicPresets(List<KnA.Core.Music.MusicPreset> list)
+    public void SetMusicPresets(List<KnA.Core.Music.MusicPreset> list)
     {
         Queue.Settings.MusicPresets = list;
         Queue.SaveSettings();

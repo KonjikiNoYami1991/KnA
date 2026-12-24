@@ -993,6 +993,22 @@ app.MapPost("/api/foobar2000/install", async () =>
     catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException) { return Results.Problem(ex.Message, statusCode: 409); }
     return Results.Ok(await Foobar2000State());
 }).AdminOnly();
+// foobar2000's own converter presets, added to the administrators' music presets (slice 7.F5)
+app.MapGet("/api/foobar2000/presets", () => Results.Ok(
+    KnA.Core.Music.FoobarPresets.List(KnA.Core.Tools.Foobar2000.Find(queue.Settings.Foobar2000Path))
+        .Select(p => new { p.Name, p.Problem, p.Notes, label = p.Settings?.Label }))).AdminOnly();
+app.MapPost("/api/foobar2000/presets", (FoobarImportRequest req) =>
+{
+    var presets = KnA.Core.Music.FoobarPresets.List(KnA.Core.Tools.Foobar2000.Find(queue.Settings.Foobar2000Path));
+    int added;
+    lock (musicPresetLock)
+    {
+        (queue.Settings.MusicPresets, added) = KnA.Core.Music.FoobarPresets.Import(queue.Settings.MusicPresets, presets, req.Names);
+        queue.SaveSettings();
+    }
+    PresetsChanged();
+    return Results.Ok(new { added });
+}).AdminOnly();
 app.MapPut("/api/foobar2000", async (Foobar2000Request req) =>
 {
     queue.Settings.Foobar2000Path = req.Path?.Trim() is { Length: > 0 } p ? p : null;

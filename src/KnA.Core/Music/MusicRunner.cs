@@ -237,13 +237,14 @@ public static class MusicRunner
         string workDir, string? dsp, RunnerContext ctx, CancellationToken ct)
     {
         dsp = dsp is { Length: > 0 } ? dsp.Trim() : null;
+        var dspName = dsp?.StartsWith(Foobar2000Companion.ChainPrefix, StringComparison.Ordinal) == true ? L.T("imported chain") : dsp;
         var (link, why) = await Foobar2000Link(ctx.Settings.Foobar2000Path, ct);
         if (link is null)
         {
             job.AppendLog("foobar2000: " + why);
             if (dsp is not null)   // asked for: every track says why, none is converted without it
             {
-                foreach (var path in unreadable.Keys) unreadable[path] = L.T("The foobar2000 DSP \"{0}\" was asked for, but foobar2000 cannot be used: {1}", dsp, why ?? "");
+                foreach (var path in unreadable.Keys) unreadable[path] = L.T("The foobar2000 DSP \"{0}\" was asked for, but foobar2000 cannot be used: {1}", dspName ?? "", why ?? "");
                 probes.Clear();
                 return;
             }

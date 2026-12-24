@@ -283,6 +283,7 @@ public sealed class SettingsWindow : Window
                 var value = new TextBlock { Text = v, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap };
                 result.Children.Add(Ui.Field(k, value));
             }
+            result.Children.Add(FoobarPresetsPanel(f));
             var installed = f.UserComponents.Contains("foo_kna", StringComparer.OrdinalIgnoreCase);
             if (installed && (Foobar2000.BundledCompanion() is not { } own || !Foobar2000.CompanionOutdated(f, own))) return;
             if (Foobar2000.BundledCompanion() is not { } package)
@@ -312,6 +313,33 @@ public sealed class SettingsWindow : Window
             Ui.Check(L.T("Write tags through foobar2000 (“Fix the tags”)"), _queue.Settings.Foobar2000Tags, v => { _queue.Settings.Foobar2000Tags = v; _queue.SaveSettings(); }),
             Ui.Muted(L.T("Off: KnA writes them itself, named as MusicBrainz Picard does. On: foobar2000's own tag engine and field names. TAK, TTA and OptimFROG always go through foobar2000, the only one that reads them.")),
             result);
+    }
+
+    /// <summary>The presets of foobar2000's converter, importable as music presets (slice 7.F5).</summary>
+    private StackPanel FoobarPresetsPanel(Foobar2000Install f)
+    {
+        var panel = new StackPanel { Spacing = 4 };
+        var presets = KnA.Core.Music.FoobarPresets.List(f);
+        if (presets.Count == 0)
+        {
+            panel.Children.Add(Ui.Muted(L.T("No converter presets found: foobar2000 2.26 and newer keep them in files, from the first use of its Converter.")));
+            return panel;
+        }
+        panel.Children.Add(new TextBlock { Text = L.T("Presets of foobar2000's converter"), FontWeight = FontWeight.SemiBold });
+        var chosen = presets.Where(p => p.Settings is not null).Select(p => p.Name).ToHashSet();
+        foreach (var p in presets)
+        {
+            if (p.Settings is null) panel.Children.Add(Ui.Muted($"{p.Name}: {p.Problem}"));
+            else panel.Children.Add(Ui.Check($"{p.Name} ({p.Settings.Label})", true, on => { if (on) chosen.Add(p.Name); else chosen.Remove(p.Name); }));
+            foreach (var n in p.Notes) panel.Children.Add(Ui.Muted("    " + n));
+        }
+        panel.Children.Add(Ui.Row(8, Ui.Button(L.T("Import as music presets"), () =>
+        {
+            var (list, added) = KnA.Core.Music.FoobarPresets.Import(_queue.Settings.MusicPresets, presets, chosen);
+            if (_vm is not null) _vm.SetMusicPresets(list); else { _queue.Settings.MusicPresets = list; _queue.SaveSettings(); }
+            panel.Children.Add(Ui.Note("✓ " + L.T("{0} presets imported: they are in the Music window, with the destinations.", added)));
+        })));
+        return panel;
     }
 
     private static string Foobar2000Source(string s) => s switch

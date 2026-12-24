@@ -281,6 +281,7 @@ public sealed record SubsonicRulesRequest(List<KnA.Core.Music.SubsonicRule> Rule
 public sealed record TaggerLookupRequest(string Folder);
 public sealed record AcoustIdKeyRequest(string? ClientKey);
 public sealed record Foobar2000Request(string? Path, bool? Tags = null);
+public sealed record FoobarImportRequest(List<string>? Names);
 public sealed record TaggerWriteRequest(string Folder, string ReleaseId, KnA.Core.Music.TagEdits? Edits = null);
 /// <summary>Albums, playlists or songs of a Subsonic library to convert (<see cref="Kind"/>: album, playlist or song).</summary>
 public sealed record SubsonicConvertRequest(string Kind, List<string> Ids, KnA.Core.Music.MusicSettings? Settings = null,

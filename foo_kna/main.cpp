@@ -20,7 +20,7 @@
 #include <thread>
 #include <vector>
 
-#define KNA_COMPONENT_VERSION "1.3.0"
+#define KNA_COMPONENT_VERSION "1.4.0"
 
 DECLARE_COMPONENT_VERSION("KnA companion", KNA_COMPONENT_VERSION,
     "Lets KnA (https://github.com/KonjikiNoYami1991/KnA) decode files and write tags through foobar2000's own input components.\n"
@@ -231,8 +231,36 @@ std::vector<std::string> DspPresets() {
     return names;
 }
 
-// "playback": the chain playback uses now; any other name: the DSP preset with that name.
+std::vector<unsigned char> Base64(const std::string& text) {
+    static const std::string kDigits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::vector<unsigned char> out;
+    unsigned value = 0;
+    int bits = 0;
+    for (char c : text) {
+        if (c == '=') break;
+        const auto digit = kDigits.find(c);
+        if (digit == std::string::npos) throw std::runtime_error("bad DSP chain");
+        value = (value << 6 | static_cast<unsigned>(digit)) & 0xFFFFFF;
+        bits += 6;
+        if (bits >= 8) { bits -= 8; out.push_back(static_cast<unsigned char>(value >> bits & 0xFF)); }
+    }
+    return out;
+}
+
+// "playback": the chain playback uses now; "chain:<base64>": the chain itself, as foobar2000's converter presets store it
+// (dsp_chain_config::contents_to_stream); any other name: the DSP preset with that name.
 void DspChain(const std::string& which, dsp_chain_config_impl& out) {
+    if (which.compare(0, 6, "chain:") == 0) {
+        const auto data = Base64(which.substr(6));
+        stream_reader_memblock_ref reader(data.data(), data.size());
+        out.contents_from_stream(&reader, *g_abort);
+        for (t_size i = 0; i < out.get_count(); ++i) {   // foobar2000 would skip a missing one without a word
+            dsp_entry::ptr entry;
+            if (!dsp_entry::g_get_interface(entry, out.get_item(i).get_owner()))
+                throw std::runtime_error("a DSP of this chain is not installed in foobar2000");
+        }
+        return;
+    }
     bool found = false;
     OnMainThread([&] {
         auto m = dsp_config_manager_v2::get();

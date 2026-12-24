@@ -63,6 +63,9 @@
 - An older foo_kna is updated by itself when KnA starts foobar2000, or with "Update foo_kna".
 - **foobar2000's DSP on the way**: the music panel can run foobar2000's playback chain or one of your DSP presets
   (resamplers, dither…) on every track.
+- **Your converter presets**: Settings → foobar2000 lists the presets of foobar2000's converter (2.26 and newer) and imports
+  them as KnA music presets: format and quality of every built-in encoder and of known command lines, bit depth, name
+  pattern, ReplayGain and DSP chain. What is not the same in KnA is said before importing.
 
 **Subsonic libraries from the desktop app connected to a KnA server** (client mode)
 - "From a Subsonic library…" browses the libraries of **your account on the server**; the server reads and converts them
@@ -671,6 +674,9 @@
 - Un foo_kna più vecchio si aggiorna da solo quando KnA avvia foobar2000, oppure con "Aggiorna foo_kna".
 - **DSP di foobar2000 durante la conversione**: il pannello musica può applicare a ogni traccia la catena di
   riproduzione di foobar2000 o uno dei tuoi preset DSP (resampler, dither…).
+- **I tuoi preset del convertitore**: Impostazioni → foobar2000 elenca i preset del convertitore di foobar2000 (2.26 e
+  successivi) e li importa come preset musicali di KnA: formato e qualità di ogni encoder incluso e delle righe di comando
+  note, profondità in bit, schema dei nomi, ReplayGain e catena DSP. Ciò che in KnA non è uguale è detto prima.
 
 **Librerie Subsonic dall'app desktop collegata a un server KnA** (client mode)
 - "Da una libreria Subsonic…" sfoglia le librerie del **tuo account sul server**; le legge e converte il server (la
