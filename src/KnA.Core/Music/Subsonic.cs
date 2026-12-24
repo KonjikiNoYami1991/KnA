@@ -41,7 +41,7 @@ public sealed record SubsonicAccount
     public SubsonicRemote? Remote { get; init; }
 
     /// <summary>Without any password or key (as browsers and other accounts see it).</summary>
-    public SubsonicAccount WithoutSecrets() => this with { Secret = null, Remote = Remote is null ? null : Remote with { Secret = null } };
+    public SubsonicAccount WithoutSecrets() => this with { Secret = null, Remote = Remote is null ? null : Remote with { Secret = null, Key = null } };
 
     /// <summary>Whether results can be written back: a folder of this machine or an SFTP / SMB folder is set.</summary>
     [JsonIgnore] public bool CanWriteBack => !string.IsNullOrWhiteSpace(WriteFolder) || Remote is { Host.Length: > 0 };
@@ -303,8 +303,8 @@ public static class SubsonicAccounts
 {
     /// <summary>The accounts as sent to a browser: without the password or key, with whether one is kept.</summary>
     public static IEnumerable<object> Public(IEnumerable<SubsonicAccount> accounts) =>
-        accounts.Select(a => new { a.Id, a.Name, a.Url, a.User, a.Auth, a.WriteFolder, Remote = a.Remote is null ? null : a.Remote with { Secret = null },
-            HasSecret = !string.IsNullOrEmpty(a.Secret), HasRemoteSecret = !string.IsNullOrEmpty(a.Remote?.Secret) });
+        accounts.Select(a => new { a.Id, a.Name, a.Url, a.User, a.Auth, a.WriteFolder, Remote = a.Remote is null ? null : a.Remote with { Secret = null, Key = null },
+            HasSecret = !string.IsNullOrEmpty(a.Secret), HasRemoteSecret = !string.IsNullOrEmpty(a.Remote?.Secret), HasRemoteKey = !string.IsNullOrEmpty(a.Remote?.Key) });
 
     /// <summary>
     /// The list a browser saved, with the kept passwords: an empty one keeps the stored password of the same account
@@ -323,18 +323,21 @@ public static class SubsonicAccounts
             };
         }).GroupBy(a => a.Id).Select(g => g.First()).ToList();
 
-    /// <summary>The SFTP / SMB folder saved: its password kept while host, port, user and kind are the same ("-" removes it).</summary>
+    /// <summary>The SFTP / SMB folder saved: its password and SSH key kept while host, port, user and kind are the same ("-" removes
+    /// them). A new key comes with its own passphrase. A key file's path is dropped: nobody makes the server sign in with a file of its own.</summary>
     public static SubsonicRemote? MergeRemote(SubsonicRemote? old, SubsonicRemote? incoming)
     {
         if (incoming is null || string.IsNullOrWhiteSpace(incoming.Host)) return null;
         var same = old is not null && old.Kind == incoming.Kind && old.Host == incoming.Host.Trim() && old.EffectivePort == incoming.EffectivePort && old.User == incoming.User.Trim();
-        var secret = incoming.Secret switch { null or "" => same ? old!.Secret : null, "-" => null, var x => x };
-        return incoming with { Host = incoming.Host.Trim(), User = incoming.User.Trim(), Share = incoming.Share?.Trim(), Folder = incoming.Folder.Trim(), Secret = secret };
+        var key = incoming.Kind != SubsonicRemoteKind.Sftp ? null : incoming.Key switch { null or "" => same ? old!.Key : null, "-" => null, var k => k.Trim() };
+        // a password is not a passphrase: the saved one stays only with the same way of signing in
+        var secret = incoming.Secret switch { null or "" => same && old!.Key == key ? old.Secret : null, "-" => null, var x => x };
+        return incoming with { Key = key, KeyFile = null, Host = incoming.Host.Trim(), User = incoming.User.Trim(), Share = incoming.Share?.Trim(), Folder = incoming.Folder.Trim(), Secret = secret };
     }
 
-    /// <summary>The SFTP / SMB password to test with: the one typed, else the stored one of the same folder.</summary>
-    public static string? RemoteSecretFor(IReadOnlyList<SubsonicAccount> stored, SubsonicAccount account) =>
-        account.Remote?.Secret is { Length: > 0 } s && s != "-" ? s : MergeRemote(stored.FirstOrDefault(o => o.Id == account.Id)?.Remote, account.Remote)?.Secret;
+    /// <summary>The SFTP / SMB folder to test, with the password and key typed, else the stored ones of the same folder.</summary>
+    public static SubsonicRemote? RemoteFor(IReadOnlyList<SubsonicAccount> stored, SubsonicAccount account) =>
+        MergeRemote(stored.FirstOrDefault(o => o.Id == account.Id)?.Remote, account.Remote);
 
     /// <summary>
     /// The shared list with a promoted user's own libraries added: one already there (same id, or same address, user

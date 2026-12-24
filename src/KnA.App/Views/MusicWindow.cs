@@ -62,7 +62,7 @@ public sealed class MusicWindow : Window
     private async Task DeletePresetAsync()
     {
         if (_preset is not { } p) return;
-        if (MusicPresets.InUse(p.Id, _vm.Queue.Settings.SubsonicRules) is { } why) { await TextWindow.ShowAsync(this, L.T("Delete preset"), why); return; }
+        if (MusicPresets.InUse(p.Id, _vm.Queue.Settings.SubsonicRules, _vm.Queue.Settings.Arr) is { } why) { await TextWindow.ShowAsync(this, L.T("Delete preset"), why); return; }
         if (!await Ui.ConfirmAsync(this, L.T("Delete preset"), L.T("Delete the preset \"{0}\"?", p.Name))) return;
         _vm.DeleteMusicPreset(p.Id);
         _preset = null;

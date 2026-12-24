@@ -77,6 +77,7 @@ public sealed class MusicPresetTests : IDisposable
         Assert.Equal(128, rule.SettingsFrom(new(), MusicPresets.Destinations(list)).Kbps);
         Assert.Contains("New jazz", MusicPresets.InUse(saved.Id, [rule]));
         Assert.Null(MusicPresets.InUse("other", [rule]));
+        Assert.Contains("Albums", MusicPresets.InUse("x", [], [new KnA.Core.Arr.ArrInstance { Url = "nas", Rules = [new KnA.Core.Arr.ArrRule { Name = "Albums", Target = "music:x" }] }]));
 
         var account = new SubsonicAccount { Id = "acc", Url = "http://127.0.0.1:9", User = "me" };
         Assert.NotNull(SubsonicRules.Problem(rule, [account], QuickMode.MusicDestinations));

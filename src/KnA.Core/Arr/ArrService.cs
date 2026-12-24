@@ -30,6 +30,8 @@ public sealed class ArrService : IDisposable
 {
     public static readonly TimeSpan PollEvery = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan GiveUp = TimeSpan.FromDays(7);
+    /// <summary>Lidarr imports an album track by track and then writes its tags: KnA looks at it once that is over.</summary>
+    private static readonly TimeSpan Settle = TimeSpan.FromSeconds(40);
     private const string WorkPrefix = ".kna-arr-";
 
     private readonly QueueService _queue;
@@ -123,8 +125,8 @@ public sealed class ArrService : IDisposable
             await FinishAsync(ct);
             foreach (var i in _env.Instances())
             {
-                var last = Store.Read(d => d.Instances.GetValueOrDefault(i.Id)?.LastCheck);
-                if (!poked.Contains(i.Id) && last is { } l && DateTimeOffset.Now - l < PollEvery) continue;
+                var (last, due) = Store.Read(d => d.Instances.GetValueOrDefault(i.Id) is { } s ? (s.LastCheck, s.Waiting.Any(w => w.Next <= DateTimeOffset.Now)) : (null, false));
+                if (!poked.Contains(i.Id) && !due && last is { } l && DateTimeOffset.Now - l < PollEvery) continue;
                 await LookAsync(i, ct);
             }
         }
@@ -191,6 +193,11 @@ public sealed class ArrService : IDisposable
     /// <summary>One imported file (Lidarr: its album): true when a job was queued.</summary>
     private async Task<bool> TakeAsync(ArrInstance i, ArrClient client, ArrImport import, int tries, CancellationToken ct)
     {
+        if (i.Kind == ArrKind.Lidarr && tries == 0 && DateTimeOffset.Now - import.Date is var age && age < Settle && age > -TimeSpan.FromHours(1))
+        {
+            Store.Of(i.Id, s => s.Waiting.Add(new(import, DateTimeOffset.Now + Settle, 0)));
+            return false;
+        }
         ArrItem? item;
         try { item = (await client.ItemAsync(import.ItemId, ct)).FirstOrDefault(x => x.Files.Any(f => f.Path == import.Path)); }
         catch (ArrException ex) when (ex.Status == 404) { return false; }   // deleted meanwhile
@@ -201,7 +208,7 @@ public sealed class ArrService : IDisposable
         catch (ArrLaterException ex)
         {
             var first = tries == 0;
-            var again = DateTimeOffset.Now + TimeSpan.FromMinutes(Math.Min(720, 10 * Math.Pow(2, tries)));
+            var again = DateTimeOffset.Now + TimeSpan.FromMinutes(Math.Min(720, Math.Pow(2, tries)));
             var give = again - import.Date > GiveUp + TimeSpan.FromHours(12);
             Store.Of(i.Id, s =>
             {

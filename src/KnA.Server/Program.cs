@@ -755,9 +755,9 @@ app.MapPost("/api/subsonic/writetest", async (KnA.Core.Music.SubsonicAccount acc
     if (account.Remote is { Host.Length: > 0 } remote)
     {
         if (SubsonicRefusal(user.IsAdmin, remote.Host + ":" + remote.EffectivePort) is { } refused) return Results.Ok(new { ok = false, message = refused });
-        var secret = KnA.Core.Music.SubsonicAccounts.RemoteSecretFor(SubsonicOf(user), account);
-        if (string.IsNullOrEmpty(secret)) return Results.Ok(new { ok = false, message = L.T("Enter the password of the SFTP / SMB account.") });
-        await using var folder = KnA.Core.Music.SubsonicFolders.Of(null, remote, secret)!;
+        remote = KnA.Core.Music.SubsonicAccounts.RemoteFor(SubsonicOf(user), account)!;
+        if (string.IsNullOrEmpty(remote.Secret) && !remote.UsesKey) return Results.Ok(new { ok = false, message = L.T("Enter the password of the SFTP / SMB account.") });
+        await using var folder = KnA.Core.Music.SubsonicFolders.Of(null, remote, remote.Secret)!;
         var why = await folder.TestAsync(ct);
         return Results.Ok(new { ok = why is null, message = why ?? L.T("KnA can write into this folder."), hostKey = (folder as KnA.Core.Music.SftpSubsonicFolder)?.SeenHostKey });
     }
@@ -1495,7 +1495,7 @@ app.MapDelete("/api/music/presets/{id}", (string id, HttpContext ctx) =>
     if (MusicPresetsOf(user).All(p => p.Id != id))
         return queue.Settings.MusicPresets.FirstOrDefault(p => p.Id == id) is { } shared
             ? Results.Problem(L.T("\"{0}\" is a shared preset: only an administrator can delete it.", shared.Name), statusCode: 403) : Results.NotFound();
-    if (KnA.Core.Music.MusicPresets.InUse(id, RulesOf(user)) is { } why) return Results.Problem(why, statusCode: 409);
+    if (KnA.Core.Music.MusicPresets.InUse(id, RulesOf(user), queue.Settings.Arr) is { } why) return Results.Problem(why, statusCode: 409);
     if (user.HasOwnData) userData.UpdateSettings(user.Id, s => s with { MusicPresets = (s.MusicPresets ?? []).Where(p => p.Id != id).ToList() });
     else lock (musicPresetLock) { queue.Settings.MusicPresets = queue.Settings.MusicPresets.Where(p => p.Id != id).ToList(); queue.SaveSettings(); }
     PresetsChanged();

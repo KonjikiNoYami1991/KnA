@@ -16,11 +16,17 @@ function remoteFromForm() {
   if (!kind) return null;
   return { kind, host: $("#sub-r-host").value.trim(), port: +$("#sub-r-port").value || 0, user: $("#sub-r-user").value.trim(),
     secret: $("#sub-r-secret").value, share: kind === "Smb" ? $("#sub-r-share").value.trim() : null, folder: $("#sub-r-folder").value.trim(),
-    hostKey: kind === "Sftp" ? hostKey : null };
+    hostKey: kind === "Sftp" ? hostKey : null, key: usesKey() ? $("#sub-r-key").value : "-" };
 }
+
+const usesKey = () => $("#sub-wb-kind").value === "Sftp" && $("#sub-r-auth").value === "key";
 
 function showRemote() {
   const kind = $("#sub-wb-kind").value;
+  $("#sub-r-auth-field").hidden = kind !== "Sftp";
+  $("#sub-r-key-field").hidden = !usesKey();
+  $("#sub-r-key-note").textContent = editing?.hasRemoteKey ? t("Saved on the server: leave empty to keep it.") : t("Paste it or choose its file (OpenSSH, PEM or PuTTY). It stays on the KnA server.");
+  $("#sub-r-secret-label").textContent = usesKey() ? t("Passphrase of the key (if it has one)") : t("Password");
   $("#sub-folder-row").hidden = !!kind;
   $("#sub-remote").hidden = !kind;
   $("#sub-r-share-field").hidden = kind !== "Smb";
@@ -65,6 +71,8 @@ function edit(a) {
   $("#sub-r-host").value = r?.host ?? ""; $("#sub-r-port").value = r?.port || ""; $("#sub-r-user").value = r?.user ?? "";
   $("#sub-r-secret").value = ""; $("#sub-r-share").value = r?.share ?? ""; $("#sub-r-folder").value = r?.folder ?? "";
   hostKey = r?.hostKey ?? null;
+  $("#sub-r-key").value = ""; $("#sub-r-key-file").value = "";
+  fillSelect($("#sub-r-auth"), [{ value: "password", label: t("User and password") }, { value: "key", label: t("SSH key") }], editing.hasRemoteKey ? "key" : "password");
   showRemote();
   $("#sub-url").value = editing.url;
   $("#sub-user").value = editing.user;
@@ -155,7 +163,8 @@ $("#sub-folder-pick").onclick = guard(async () => {
   const picked = await openExplorer({ mode: "pick", pick: "folder", title: t("Music folder, to write results back"), label: t("Choose this folder"), needWritable: true });
   if (picked?.[0]) $("#sub-folder").value = picked[0];
 });
-$("#sub-wb-kind").onchange = showRemote;
+$("#sub-wb-kind").onchange = $("#sub-r-auth").onchange = showRemote;
+$("#sub-r-key-file").onchange = async e => { if (e.target.files[0]) $("#sub-r-key").value = await e.target.files[0].text(); e.target.value = ""; };
 $("#sub-r-forget").onclick = () => { hostKey = null; showRemote(); };
 $("#sub-folder-test").onclick = guard(async () => {
   $("#sub-result").textContent = t("Connecting…");

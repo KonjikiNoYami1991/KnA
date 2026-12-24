@@ -562,7 +562,10 @@
             <label class="field"><span data-i18n>Host</span><input id="sub-r-host" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="nas.local"></label>
             <label class="field" id="sub-r-port-field"><span data-i18n>Port</span><input id="sub-r-port" type="number" min="0" max="65535" data-i18n-ph="Default"></label>
             <label class="field"><span data-i18n>User name</span><input id="sub-r-user" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-            <label class="field"><span data-i18n>Password</span><input id="sub-r-secret" type="password" autocomplete="new-password"><small class="muted" id="sub-r-secret-note"></small></label>
+            <label class="field" id="sub-r-auth-field"><span data-i18n>Sign in with</span><select id="sub-r-auth"></select></label>
+            <label class="field" id="sub-r-key-field"><span data-i18n>Private SSH key</span><textarea id="sub-r-key" class="mono small" rows="3" autocomplete="off" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+              <input type="file" id="sub-r-key-file"><small class="muted" id="sub-r-key-note"></small></label>
+            <label class="field"><span id="sub-r-secret-label"></span><input id="sub-r-secret" type="password" autocomplete="new-password"><small class="muted" id="sub-r-secret-note"></small></label>
             <label class="field" id="sub-r-share-field"><span data-i18n>Share</span><input id="sub-r-share" autocomplete="off" placeholder="music"></label>
             <label class="field"><span data-i18n>Folder of the library</span><input id="sub-r-folder" class="mono" autocomplete="off" placeholder="/srv/music"></label>
             <div class="row"><small class="muted" id="sub-r-hostkey"></small><button class="btn ghost sm" type="button" id="sub-r-forget" hidden data-i18n>Forget the key</button></div>

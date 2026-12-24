@@ -74,6 +74,9 @@
   pattern, ReplayGain and DSP chain. What is not the same in KnA is said before importing.
 
 **Subsonic libraries from the desktop app connected to a KnA server** (client mode)
+- **SFTP with an SSH key**: a library's folder reached over SFTP can be signed in to with a private key (OpenSSH, PEM or
+  PuTTY, also with a passphrase) instead of a password. The desktop reads the key's own file; on a server the key is kept
+  there and never sent back to the browser.
 - "From a Subsonic library…" browses the libraries of **your account on the server**; the server reads and converts them
   (the library's password never leaves it) and the albums **come back into this computer's output folder**, also after the
   computer was off, then are deleted from the server. Written back into the library only: nothing needs to come back.
@@ -201,7 +204,7 @@
 - KnA.app now carries its own static FFmpeg (`build/build-ffmpeg-macos.sh`, Apple Silicon and Intel) instead of
   Homebrew's, which lacks libass (burnt-in subtitles), libsoxr, libvorbis, zimg, aom, rav1e, vvenc, OpenJPEG, Xvid and
   libbluray — and Homebrew no longer builds bottles for Intel Macs nor macOS 14. Same features as the Windows and
-  Linux packages (BtbN), except libplacebo for now.
+  Linux packages (BtbN), except libplacebo: KnA says plainly on Mac that EWA Lanczos, Anime4K and FSRCNNX are not available.
 
 **Golden Darkness theme** (desktop and web)
 - A theme of its own next to System / Light / Dark (Settings → Theme): black, gold and deep crimson, built on the dark
@@ -692,6 +695,9 @@
   note, profondità in bit, schema dei nomi, ReplayGain e catena DSP. Ciò che in KnA non è uguale è detto prima.
 
 **Librerie Subsonic dall'app desktop collegata a un server KnA** (client mode)
+- **SFTP con una chiave SSH**: alla cartella di una libreria via SFTP si può accedere con una chiave privata (OpenSSH, PEM o
+  PuTTY, anche con passphrase) invece che con la password. Il desktop legge il file della chiave dov'è; su un server la chiave
+  resta lì e non torna mai al browser.
 - "Da una libreria Subsonic…" sfoglia le librerie del **tuo account sul server**; le legge e converte il server (la
   password della libreria non esce mai da lì) e gli album **tornano nella cartella di output di questo computer**, anche
   se nel frattempo era spento, poi vengono cancellati dal server. Se si riscrive solo nella libreria, non torna nulla.
@@ -832,7 +838,7 @@
 - KnA.app ora contiene un suo FFmpeg statico (`build/build-ffmpeg-macos.sh`, Apple Silicon e Intel) al posto di quello
   di Homebrew, che non ha libass (sottotitoli impressi), libsoxr, libvorbis, zimg, aom, rav1e, vvenc, OpenJPEG, Xvid e
   libbluray — e Homebrew non produce più bottle per i Mac Intel né per macOS 14. Stesse funzioni dei pacchetti Windows
-  e Linux (BtbN), per ora tranne libplacebo.
+  e Linux (BtbN), tranne libplacebo: su Mac KnA dice chiaramente che EWA Lanczos, Anime4K e FSRCNNX non sono disponibili.
 
 **Tema Golden Darkness** (desktop e web)
 - Un tema a sé accanto a Sistema / Chiaro / Scuro (Impostazioni → Tema): nero, oro e cremisi, costruito sul tema scuro.

@@ -51,9 +51,10 @@ public static class MusicPresets
     }
 
     /// <summary>Why a preset cannot be deleted: a rule still converts with it (null: it can).</summary>
-    public static string? InUse(string id, IEnumerable<SubsonicRule> rules)
+    public static string? InUse(string id, IEnumerable<SubsonicRule> rules, IEnumerable<Arr.ArrInstance>? arr = null)
     {
-        var names = rules.Where(r => r.DestinationId == id).Select(r => r.Name.Length > 0 ? r.Name : L.T("Untitled rule")).ToList();
+        var names = rules.Where(r => r.DestinationId == id).Select(r => r.Name.Length > 0 ? r.Name : L.T("Untitled rule"))
+            .Concat((arr ?? []).SelectMany(i => i.Rules.Where(r => r.Target == "music:" + id).Select(r => $"{i.Display}: {r.Name}"))).ToList();
         return names.Count == 0 ? null : L.T("An automatic rule converts with this preset ({0}): choose something else there first.", string.Join(", ", names));
     }
 

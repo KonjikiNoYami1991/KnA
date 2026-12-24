@@ -31,8 +31,14 @@ public sealed record SubsonicRemote
     public string Folder { get; init; } = "";
     /// <summary>SFTP: the server's host key (SHA-256 fingerprint), pinned at the first connection.</summary>
     public string? HostKey { get; init; }
+    /// <summary>The password; with an SSH key, its passphrase (none = the key is not encrypted).</summary>
     public string? Secret { get; init; }
+    /// <summary>SFTP on a KnA server: the private key itself (OpenSSH, PEM or PuTTY), a secret like the password.</summary>
+    public string? Key { get; init; }
+    /// <summary>SFTP on the desktop: the private key's file, read when connecting and never copied. A server ignores it (<see cref="SubsonicAccounts.MergeRemote"/>).</summary>
+    public string? KeyFile { get; init; }
 
+    [JsonIgnore] public bool UsesKey => Kind == SubsonicRemoteKind.Sftp && (!string.IsNullOrEmpty(Key) || !string.IsNullOrEmpty(KeyFile));
     [JsonIgnore] public int EffectivePort => Kind == SubsonicRemoteKind.Smb ? 445 : Port > 0 ? Port : 22;
     [JsonIgnore] public string KeychainKey => KnA.Core.Remote.SecretStores.Key($"subsonic-{Kind.ToString().ToLowerInvariant()}:{Host}:{EffectivePort}", User);
     [JsonIgnore] public string Display => Kind == SubsonicRemoteKind.Sftp
@@ -106,10 +112,26 @@ public sealed class SftpSubsonicFolder(SubsonicRemote remote, string password) :
     /// <summary>The SHA-256 fingerprint of the host key the server showed.</summary>
     public string? SeenHostKey { get; private set; }
 
+    private Renci.SshNet.AuthenticationMethod SignIn()
+    {
+        if (!remote.UsesKey) return new PasswordAuthenticationMethod(remote.User, password);
+        try
+        {
+            using Stream key = !string.IsNullOrEmpty(remote.Key) ? new MemoryStream(System.Text.Encoding.UTF8.GetBytes(remote.Key.Trim() + "\n")) : File.OpenRead(remote.KeyFile!);
+            return new PrivateKeyAuthenticationMethod(remote.User, new PrivateKeyFile(key, string.IsNullOrEmpty(password) ? null : password));
+        }
+        catch (SshPassPhraseNullOrEmptyException) { throw new IOException(L.T("SFTP: this SSH key is protected: enter its passphrase.")); }
+        catch (Exception ex) when (ex is SshException or IOException or UnauthorizedAccessException or NotSupportedException or FormatException or ArgumentException
+            or System.Security.Cryptography.CryptographicException or InvalidOperationException)
+        {
+            throw new IOException(L.T("SFTP: the SSH key cannot be used (wrong passphrase, or not a private key): {0}", ex.Message));
+        }
+    }
+
     private async Task<SftpClient> ClientAsync(CancellationToken ct)
     {
         if (_client is { IsConnected: true }) return _client;
-        var client = new SftpClient(new ConnectionInfo(remote.Host, remote.EffectivePort, remote.User, new PasswordAuthenticationMethod(remote.User, password))
+        var client = new SftpClient(new ConnectionInfo(remote.Host, remote.EffectivePort, remote.User, SignIn())
             { Timeout = TimeSpan.FromSeconds(20) });
         client.HostKeyReceived += (_, e) =>
         {
@@ -125,7 +147,7 @@ public sealed class SftpSubsonicFolder(SubsonicRemote remote, string password) :
         catch (Exception ex) when (ex is SshException or System.Net.Sockets.SocketException or SshOperationTimeoutException)
         {
             client.Dispose();
-            throw new IOException(ex is SshAuthenticationException ? L.T("SFTP: wrong user name or password.") : L.T("SFTP: {0}", ex.Message));
+            throw new IOException(ex is SshAuthenticationException ? remote.UsesKey ? L.T("SFTP: the server does not accept this SSH key for {0}.", remote.User) : L.T("SFTP: wrong user name or password.") : L.T("SFTP: {0}", ex.Message));
         }
         _client = client;
         return client;
@@ -319,9 +341,9 @@ public sealed class SmbSubsonicFolder(SubsonicRemote remote, string password) : 
 
 public static class SubsonicFolders
 {
-    /// <summary>The music folder of a library: its SFTP / SMB folder (with the password), else its local one; null without either.</summary>
+    /// <summary>The music folder of a library: its SFTP / SMB folder (with the password or an SSH key), else its local one; null without either.</summary>
     public static ISubsonicFolder? Of(string? localFolder, SubsonicRemote? remote, string? remotePassword) =>
-        remote is { Host.Length: > 0 } r && !string.IsNullOrEmpty(remotePassword)
-            ? r.Kind == SubsonicRemoteKind.Sftp ? new SftpSubsonicFolder(r, remotePassword) : new SmbSubsonicFolder(r, remotePassword)
+        remote is { Host.Length: > 0 } r && (r.UsesKey || !string.IsNullOrEmpty(remotePassword))
+            ? r.Kind == SubsonicRemoteKind.Sftp ? new SftpSubsonicFolder(r, remotePassword ?? "") : new SmbSubsonicFolder(r, remotePassword!)
             : !string.IsNullOrWhiteSpace(localFolder) ? new LocalSubsonicFolder(localFolder) : null;
 }
