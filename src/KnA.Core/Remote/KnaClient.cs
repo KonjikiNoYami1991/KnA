@@ -275,6 +275,25 @@ public sealed class KnaClient : IDisposable
 
     public Task RunSubsonicRuleAsync(string id, CancellationToken ct = default) => PostAsync($"api/subsonic/rules/{Uri.EscapeDataString(id)}/run", null, ct);
 
+    /// <summary>The server's Radarr, Sonarr and Lidarr (administrators).</summary>
+    public Arr.IArrHost Arr => new RemoteArr(this);
+
+    private sealed class RemoteArr(KnaClient c) : Arr.IArrHost
+    {
+        private static string At(string id, string what) => $"api/arr/{Uri.EscapeDataString(id)}/{what}";
+        private Task<T> Post<T>(string path, object body, CancellationToken ct) => c.SendJsonAsync<T>(HttpMethod.Post, path, body, ct);
+        public Task<Arr.ArrView> LoadAsync(CancellationToken ct) => c.GetAsync<Arr.ArrView>("api/arr", ct);
+        public Task<Arr.ArrView> SaveAsync(Arr.ArrInstance instance, CancellationToken ct) => c.SendJsonAsync<Arr.ArrView>(HttpMethod.Put, "api/arr", new { instance }, ct);
+        public Task<Arr.ArrView> DeleteAsync(string id, CancellationToken ct) => c.SendJsonAsync<Arr.ArrView>(HttpMethod.Delete, "api/arr/" + Uri.EscapeDataString(id), new { }, ct);
+        public Task<Arr.ArrCheck> TestAsync(string id, CancellationToken ct) => Post<Arr.ArrCheck>(At(id, "test"), new { }, ct);
+        public Task<Arr.ArrView> CheckNowAsync(string id, CancellationToken ct) => Post<Arr.ArrView>(At(id, "check"), new { }, ct);
+        public async Task<IReadOnlyList<Arr.ArrProposal>> ProposeAsync(string id, CancellationToken ct) => await Post<List<Arr.ArrProposal>>(At(id, "propose"), new { }, ct);
+        public Task<Arr.ArrTry> TryAsync(string id, CancellationToken ct) => Post<Arr.ArrTry>(At(id, "dryrun"), new { }, ct);
+        public async Task<int> ApplyAsync(string id, int max, CancellationToken ct) => (await Post<JsonElement>(At(id, "apply"), new { max }, ct)).GetProperty("queued").GetInt32();
+        public Task ConnectAsync(string id, string address, CancellationToken ct) => Post<JsonElement>(At(id, "connect"), new { address }, ct);
+        public Task<Arr.ArrView> DecideAsync(string pendingId, bool replace, CancellationToken ct) => Post<Arr.ArrView>("api/arr/held/" + Uri.EscapeDataString(pendingId), new { replace }, ct);
+    }
+
     /// <summary>New settings for the server's music jobs (they start again).</summary>
     public Task UpdateMusicAsync(IEnumerable<Guid> ids, Music.MusicSettings settings, CancellationToken ct = default) =>
         PostAsync("api/music/settings", new { ids = ids.ToList(), settings }, ct);

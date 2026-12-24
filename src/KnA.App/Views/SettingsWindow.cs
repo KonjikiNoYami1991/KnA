@@ -79,6 +79,7 @@ public sealed class SettingsWindow : Window
         Add("updates", "Updates & components", Updates());
         Add("subsonic", "Subsonic libraries", new SubsonicPage(queue, this, vm?.SubsonicRules, vm?.Remote));
         Add("foobar2000", "foobar2000", Foobar2000Page());
+        Add("arr", "Radarr, Sonarr, Lidarr", new ArrPanel(this, vm?.Remote?.Client.Arr ?? vm?.Arr ?? LocalArr.Create(queue, () => true, start: false).Host, vm?.IsRemote == true, vm?.Remote?.Client.BaseUri.ToString()));
         if (vm is not null) Add("server", "KnA server", new ServerPage(vm, this));
         tabs.SelectedItem = tabs.Items.OfType<TabItem>().FirstOrDefault(t => (string?)t.Tag == tab) ?? tabs.Items[0];
 

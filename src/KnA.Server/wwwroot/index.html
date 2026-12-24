@@ -406,6 +406,7 @@
       <button type="button" data-tab="outbox" data-i18n>Outbox</button>
       <button type="button" data-tab="subsonic" data-i18n>Subsonic libraries</button>
       <button type="button" data-tab="foobar2000" id="s-tab-fb2k">foobar2000</button>
+      <button type="button" data-tab="arr">Radarr, Sonarr, Lidarr</button>
     </nav>
     <div class="dialog-body">
       <section data-pane="general">
@@ -522,6 +523,12 @@
             <small class="muted" data-i18n>0 = no limit. Beyond it the oldest results are deleted first; the newest always stays.</small></label>
         </div>
         <div id="s-outbox-list"></div>
+      </section>
+      <section data-pane="arr" hidden>
+        <p class="muted small" data-i18n>KnA converts by itself what Radarr, Sonarr and Lidarr import, by rules you decide, puts the result in place of the original and tells the app. Nothing is done until you turn a rule on. Files still being seeded are never touched. Changes here are saved at once.</p>
+        <div id="arr-list"></div>
+        <div class="row"><button class="btn sm" type="button" id="arr-add" data-i18n>Add an app…</button></div>
+        <div id="arr-edit" class="card" hidden></div>
       </section>
       <section data-pane="foobar2000" hidden>
         <p class="muted small" data-i18n>KnA can use your own foobar2000 for the formats only its components read (TAK, OptimFROG, game and tracker music…). KnA never ships foobar2000: it finds the one on this machine, installed or portable. Leave the folder empty to look in the usual places.</p>

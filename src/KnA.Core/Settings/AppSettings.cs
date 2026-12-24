@@ -102,6 +102,9 @@ public sealed class AppSettings
     /// <summary>Automatic rules on the Subsonic libraries (the desktop's, or the administrators' shared ones).</summary>
     public List<KnA.Core.Music.SubsonicRule> SubsonicRules { get; set; } = [];
 
+    /// <summary>Radarr, Sonarr and Lidarr (the API keys in the keychain on the desktop, here on the server).</summary>
+    public List<KnA.Core.Arr.ArrInstance> Arr { get; set; } = [];
+
     /// <summary>The AcoustID application key, when not the one the release was built with ($ACOUSTID_CLIENT_KEY otherwise).</summary>
     public string? AcoustIdClientKey { get; set; }
     /// <summary>On a KnA server: the administrators' AcoustID user key (never sent to the browser).</summary>

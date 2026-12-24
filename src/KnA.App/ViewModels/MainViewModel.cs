@@ -33,6 +33,9 @@ public sealed partial class MainViewModel : ObservableObject
     public QueueService Queue { get; }
     /// <summary>The automatic rules on the Subsonic libraries (Settings → Subsonic libraries).</summary>
     public KnA.Core.Music.SubsonicRuleService SubsonicRules { get; }
+    /// <summary>Radarr, Sonarr and Lidarr followed by this computer.</summary>
+    public KnA.Core.Arr.ArrService ArrService { get; }
+    public KnA.Core.Arr.IArrHost Arr { get; }
     /// <summary>The KnA server the queue runs on (client mode); null = this computer.</summary>
     public RemoteQueue? Remote { get; private set; }
     /// <summary>The queue shown: the server's in client mode, this computer's otherwise.</summary>
@@ -139,6 +142,7 @@ public sealed partial class MainViewModel : ObservableObject
             () => IsRemote ? [] : queue.Settings.SubsonicRules.Select(r => new KnA.Core.Music.SubsonicRuleService.Entry(null, r,
                 queue.Settings.Subsonic.FirstOrDefault(a => a.Id == r.AccountId), queue.Settings.Music, MusicDestinations)).ToList(),
             (_, a) => KnA.App.Views.SubsonicKeychain.Client(a));
+        (ArrService, Arr) = KnA.App.Views.LocalArr.Create(queue, () => IsRemote);
         queue.QueueCompleted += action => Dispatcher.UIThread.Post(() =>
             PowerActions.Run(action, () => Dialogs?.CloseApp()));
         Jobs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));

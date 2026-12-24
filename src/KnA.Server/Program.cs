@@ -42,6 +42,9 @@ if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")) 
     builder.WebHost.UseUrls(AppEnv.Get("URLS") ?? "http://0.0.0.0:8585");
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 4 << 20);
 
+// the log of every request would hold the webhooks' keys (ArrEndpoints: ?key=…)
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.PropertyNamingPolicy = SettingsStore.Json.PropertyNamingPolicy;
@@ -907,6 +910,7 @@ app.MapPost("/api/subsonic/rules/{id}/run", async (string id, HttpContext ctx, C
     var run = await subsonicRules.RunAsync(EntryOf(user, rule), dryRun: false, CancellationToken.None);
     return Results.Ok(new { run.Message, queued = run.Matches.Count, view = RulesView(user) });
 });
+app.MapArr(queue, browser);   // Radarr, Sonarr, Lidarr (point 8)
 // ---------------------------------------------------------------- Autotagger (slice 7.A1b): MusicBrainz review list
 // KNA_MUSICBRAINZ_URL: a MusicBrainz mirror of your own (the default is musicbrainz.org)
 var musicBrainz = new KnA.Core.Music.MusicBrainzClient(new HttpClient { Timeout = TimeSpan.FromSeconds(20) }, Environment.GetEnvironmentVariable("KNA_MUSICBRAINZ_URL") is { Length: > 0 } mbUrl ? mbUrl : null);
