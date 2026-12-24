@@ -28,6 +28,9 @@ public sealed class Foobar2000Companion(string? pipe = null)
 {
     public const int ProtocolVersion = 1;
 
+    /// <summary>A DSP chain itself instead of a name (foo_kna 1.4): this prefix, then base64 as in foobar2000's converter presets.</summary>
+    public const string ChainPrefix = "chain:";
+
     /// <summary>One pipe per user: named pipes are machine-wide on Windows.</summary>
     public static string DefaultPipe => "kna-foobar2000-" + new string(Environment.UserName.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_').ToArray());
 

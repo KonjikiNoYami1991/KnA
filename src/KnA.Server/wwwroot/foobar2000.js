@@ -7,6 +7,24 @@ export async function loadFoobar2000() {
   show(await api("GET", "api/foobar2000"));
 }
 
+/** The presets of foobar2000's converter, importable as music presets (slice 7.F5). */
+async function showPresets(found) {
+  const box = $("#fb-presets"), list = found ? await api("GET", "api/foobar2000/presets") : [];
+  if (!list.length) {
+    box.innerHTML = found ? `<p class="muted">${esc(t("No converter presets found: foobar2000 2.26 and newer keep them in files, from the first use of its Converter."))}</p>` : "";
+    return;
+  }
+  box.innerHTML = `<h4>${esc(t("Presets of foobar2000's converter"))}</h4>` + list.map((p, i) =>
+    `<label class="check"><input type="checkbox" data-fb-preset="${i}" ${p.problem ? "disabled" : "checked"}><span><b>${esc(p.name)}</b> ${esc(p.problem ?? p.label)}${
+      p.notes.map(n => `<br><small class="muted">${esc(n)}</small>`).join("")}</span></label>`).join("")
+    + `<div class="row"><button class="btn sm" type="button" id="fb-import">${esc(t("Import as music presets"))}</button></div>`;
+  $("#fb-import").onclick = guard(async () => {
+    const names = [...box.querySelectorAll("[data-fb-preset]:checked")].map(c => list[c.dataset.fbPreset].name);
+    const { added } = await post("api/foobar2000/presets", { names });
+    toast(t("{0} presets imported: they are in the Music window, with the destinations.", added), "ok");
+  });
+}
+
 const sourceName = s => ({
   settings: t("the folder in Settings"), registry: t("the Windows registry"), "default folder": t("the default folder"),
   wine: t("Wine's default prefix (not assumed to work)"), applications: t("the Applications folder"), environment: "KNA_FOOBAR2000",
@@ -16,6 +34,7 @@ function show(s) {
   $("#fb-path").value = s.path ?? "";
   $("#fb-tags").checked = !!s.tags;
   const f = s.found;
+  guard(() => showPresets(!!f))();
   if (!f) {
     $("#fb-result").innerHTML = `<p class="warn">${esc(s.path
       ? t("No foobar2000 in that folder (foobar2000.exe, or foobar2000.app on macOS, was not found).")

@@ -33,7 +33,8 @@ foobar2000's main thread through `dsp_config_manager_v2` (SDK: valid from the ma
 ```
 
 `dsp` (optional, since 1.1): `playback` runs the chain playback uses now (`get_core_settings`), any other value the
-DSP preset with that name (unknown name = an error); the chain runs through `dsp_manager`, flushed at the end
+DSP preset with that name (unknown name = an error); since 1.4 `chain:<base64>` is a chain itself, as foobar2000's
+converter presets store it (`dspChain`), refused when one of its DSPs is not installed. The chain runs through `dsp_manager`, flushed at the end
 (`END_OF_TRACK | FLUSH`). The header then carries `"dsp":"<name>"` and describes the DSP's output format.
 
 1. A header line. Success:
