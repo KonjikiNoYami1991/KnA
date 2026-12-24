@@ -348,7 +348,8 @@ public sealed class ArrService : IDisposable
         var item = await client.AlbumAsync(stuck.ArtistId, stuck.AlbumId, ct) with { CueImage = true };
         if (ArrRules.Decide(i.Rules, item) is not var (rule, why) || rule.Action == ArrAction.Leave) return false;
         if (ArrRules.Problem(rule, i.Kind, t => Resolve(i.Kind, t) is not null) is { } problem) { Once($"✕ {item.Title} · {rule.Name}: {problem}"); return false; }
-        var release = (await client.ReleasesAsync(stuck.AlbumId, album.Tracks.Count, ct)).FirstOrDefault(r => Fits(r, album));
+        var release = (await client.ReleasesAsync(stuck.AlbumId, album.Tracks.Count, ct)).Select(r => (Release: r, Off: Distance(r, album))).Where(x => x.Off is not null)
+            .OrderByDescending(x => x.Release.Monitored).ThenBy(x => x.Off).Select(x => x.Release).FirstOrDefault();
         if (release is null)
         {
             Once("✕ " + L.T("{0}: the CUE sheet has {1} tracks that no release Lidarr knows of this album matches: left as it is.", item.Title, album.Tracks.Count));
@@ -371,14 +372,22 @@ public sealed class ArrService : IDisposable
         return true;
     }
 
-    /// <summary>The sheet's track lengths (the last of a file has none) are those of the release, within a few seconds.</summary>
-    internal static bool Fits(ArrRelease release, MusicJob album)
+    /// <summary>
+    /// How far the sheet's track lengths (the last of a file has none) are from the release's, in seconds all together; null when it is not
+    /// that release: another number of tracks, or one more than 15 seconds off.
+    /// </summary>
+    internal static double? Distance(ArrRelease release, MusicJob album)
     {
-        if (release.Tracks.Count != album.Tracks.Count) return false;
+        if (release.Tracks.Count != album.Tracks.Count) return null;
+        double all = 0;
         for (var n = 0; n < album.Tracks.Count; n++)
-            if (album.Tracks[n].Cue is { End: { } end } c && release.Tracks[n].Seconds > 0
-                && Math.Abs((end - c.Start) / (double)c.PositionsPerSecond - release.Tracks[n].Seconds) > 15) return false;
-        return true;
+        {
+            if (album.Tracks[n].Cue is not { End: { } end } c || release.Tracks[n].Seconds <= 0) continue;
+            var off = Math.Abs((end - c.Start) / (double)c.PositionsPerSecond - release.Tracks[n].Seconds);
+            if (off > 15) return null;
+            all += off;
+        }
+        return all;
     }
 
     // ---------------------------------------------------------------- after the conversion

@@ -1,0 +1,28 @@
+# KnA's server against the real Radarr, Sonarr and Lidarr (tests/arr/e2e.py). Their latest images: a change of their API shows here.
+name: Radarr, Sonarr, Lidarr
+on:
+  push:
+    branches: [master]
+    paths: ["src/KnA.Core/Arr/**", "src/KnA.Server/ArrEndpoints.cs", "tests/arr/**", ".github/workflows/arr.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arr-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [radarr, sonarr, lidarr]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - run: dotnet build src/KnA.Server -v q -o /tmp/kna-server
+      - run: python3 -u tests/arr/e2e.py /tmp/kna-server/kna-server.dll ${{ matrix.app }}

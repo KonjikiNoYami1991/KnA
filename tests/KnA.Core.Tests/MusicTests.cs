@@ -146,6 +146,22 @@ public class MusicPlannerTests
         Assert.Equal(Path.Combine("/elsewhere", "Album"), MusicPlanner.OutputRoot(job, "/elsewhere"));
     }
 
+    /// <summary>Releases are often named "… [FLAC]": only the folder KnA made next to its source is skipped.</summary>
+    [Fact]
+    public void A_release_named_like_an_output_folder_is_a_source()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-names-").FullName;
+        try
+        {
+            foreach (var album in new[] { "Artist - One (1977) [FLAC]", "Two", "Two [Opus]" })
+                File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(dir, album)).FullName, "01 A.flac"), [0]);
+            Assert.Equal(["Artist - One (1977) [FLAC]", "Two"], MusicLibrary.Albums([dir]).Select(a => Path.GetFileName(a.Root)));
+            Assert.Single(MusicLibrary.Albums([Path.Combine(dir, "Artist - One (1977) [FLAC]")]));
+            Assert.Single(MusicLibrary.Albums([Path.Combine(dir, "Two [Opus]")]));   // chosen as such
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public void Picture_block_follows_the_flac_layout()
     {
