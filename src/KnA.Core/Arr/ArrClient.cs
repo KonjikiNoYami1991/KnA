@@ -16,7 +16,7 @@ public sealed class ArrException(string message, int status = 0) : Exception(mes
 
 /// <summary>
 /// The API of Radarr / Sonarr (v3) and Lidarr (v1), key in <c>X-Api-Key</c>. Field and command names were read from the
-/// answers of real Radarr 7.1.2, Sonarr 4.0.20 and Lidarr 3.1.6 (linuxserver images in CI, 2026-12-24), see docs/arr.md.
+/// answers of real Radarr 7.1.2, Sonarr 4.0.20 and Lidarr 3.1.6 (linuxserver images in CI, 2026-12-24), see docs/ARR.md.
 /// </summary>
 public sealed class ArrClient
 {

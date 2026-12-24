@@ -173,7 +173,8 @@ public sealed class Assistant(AiSettings ai, FfmpegCapabilities? caps, HttpClien
             s = s with { Backend = EncoderBackend.Software };
         }
         if (s.Upscale.Method is UpscaleMethod.Placebo or UpscaleMethod.Anime4K or UpscaleMethod.Fsrcnnx && caps is { HasLibplacebo: false })
-            warnings.Add(L.T("{0} needs an FFmpeg with libplacebo and a working Vulkan GPU.", UpscaleText.Display(s.Upscale.Method)));
+            warnings.Add(L.T(caps.OnMac ? "{0} is not available on Mac, where KnA's FFmpeg has no libplacebo: choose the standard resize or a neural network."
+                : "{0} needs an FFmpeg with libplacebo and a working Vulkan GPU.", UpscaleText.Display(s.Upscale.Method)));
 
         var explanation = a["explanation"] is JsonValue ev && ev.TryGetValue<string>(out var e2) ? e2 : "";
         return new AiSuggestion(s with { PresetName = null }, explanation, changes, warnings);

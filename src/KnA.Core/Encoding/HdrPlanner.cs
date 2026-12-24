@@ -299,7 +299,8 @@ public static class HdrPlanner
         {
             if (hdr.DolbyVisionWithoutFallback)
                 issues.Add(Containers.Warning(
-                    "Dolby Vision profile 5 needs libplacebo (Vulkan) for correct colours; without it the result will have a green/purple tint."));
+                    OperatingSystem.IsMacOS() ? "Dolby Vision profile 5 cannot be converted to SDR with correct colours on Mac (KnA's FFmpeg has no libplacebo there): the result will have a green/purple tint. Keep it as Dolby Vision, or convert it on Windows, Linux or a KnA server."
+                    : "Dolby Vision profile 5 needs libplacebo (Vulkan) for correct colours; without it the result will have a green/purple tint."));
             if (!env.HasZscale)
             {
                 issues.Add(Containers.Error("This FFmpeg build has no zscale filter: HDR to SDR conversion is impossible."));

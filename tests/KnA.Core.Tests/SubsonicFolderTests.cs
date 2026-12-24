@@ -70,6 +70,42 @@ public class SubsonicFolderTests
         Assert.Contains("wrong user name or password", await wrong.TestAsync(CancellationToken.None));
     }
 
+    /// <summary>KNA_TEST_SFTP_KEY=key file|passphrase: a private key the same server accepts.</summary>
+    [Fact]
+    public async Task Sftp_signs_in_with_a_key()
+    {
+        if (Server("KNA_TEST_SFTP", SubsonicRemoteKind.Sftp) is not var (remote, _, local) || Environment.GetEnvironmentVariable("KNA_TEST_SFTP_KEY")?.Split('|') is not [var file, var pass]) return;
+        await RoundTrip(remote with { KeyFile = file }, pass, local);
+        await RoundTrip(remote with { Key = await File.ReadAllTextAsync(file) }, pass, local);
+        async Task<string?> Said(SubsonicRemote r, string p) { await using var f = SubsonicFolders.Of(null, r, p)!; return await f.TestAsync(CancellationToken.None); }
+        if (pass.Length > 0)
+        {
+            Assert.Contains("enter its passphrase", await Said(remote with { KeyFile = file }, ""));
+            Assert.Contains("cannot be used", await Said(remote with { KeyFile = file }, pass + "x"));
+        }
+        Assert.Contains("cannot be used", await Said(remote with { Key = "not a key" }, ""));
+        Assert.Contains("does not accept this SSH key", await Said(remote with { KeyFile = file, User = "nobody" }, pass));
+    }
+
+    [Fact]
+    public void A_server_keeps_the_key_secret_and_never_reads_one_of_its_own_files()
+    {
+        var typed = new SubsonicAccount { Id = "a", Url = "http://m", Remote = new SubsonicRemote { Host = "nas", User = "u", Key = "KEY", Secret = "phrase", KeyFile = "/root/.ssh/id_ed25519" } };
+        var stored = SubsonicAccounts.Merge([], [typed]);
+        Assert.Equal(("KEY", "phrase", null), (stored[0].Remote!.Key, stored[0].Remote!.Secret, stored[0].Remote!.KeyFile));
+        var shown = System.Text.Json.JsonSerializer.Serialize(SubsonicAccounts.Public(stored));
+        Assert.DoesNotContain("KEY", shown);
+        Assert.DoesNotContain("phrase", shown);
+        Assert.Null(stored[0].WithoutSecrets().Remote!.Key);
+        SubsonicRemote Again(SubsonicRemote r) => SubsonicAccounts.Merge(stored, [typed with { Remote = r }])[0].Remote!;
+        var empty = typed.Remote! with { Key = null, Secret = null };
+        Assert.Equal(("KEY", "phrase"), (Again(empty).Key, Again(empty).Secret));
+        Assert.Equal((null, null), (Again(empty with { Host = "elsewhere" }).Key, Again(empty with { Host = "elsewhere" }).Secret));
+        Assert.Equal((null, "pw"), (Again(empty with { Key = "-", Secret = "pw" }).Key, Again(empty with { Key = "-", Secret = "pw" }).Secret));
+        Assert.Null(Again(empty with { Key = "OTHER" }).Secret);   // the old key's passphrase
+        Assert.False((empty with { Kind = SubsonicRemoteKind.Smb, Key = "KEY" }).UsesKey);
+    }
+
     [Fact]
     public async Task Smb_writes_back()
     {

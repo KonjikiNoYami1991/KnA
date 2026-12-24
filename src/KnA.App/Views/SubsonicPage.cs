@@ -23,17 +23,17 @@ public sealed class SubsonicPage : StackPanel
     private readonly StackPanel _list = new() { Spacing = 8 };
     private readonly StackPanel _form = new() { Spacing = 10, IsVisible = false };
     private SubsonicAccount _editing = new();
-    private readonly TextBox _name, _url, _user, _secret, _folder, _rHost, _rPort, _rUser, _rSecret, _rShare, _rFolder;
+    private readonly TextBox _name, _url, _user, _secret, _folder, _rHost, _rPort, _rUser, _rSecret, _rShare, _rFolder, _rKey;
     private readonly ComboBox _rKind;
     private SubsonicRemoteKind? _rKindValue;
     private string? _hostKey;
-    private readonly Control _folderField, _remoteFields, _shareField, _portField;
+    private readonly Control _folderField, _remoteFields, _shareField, _portField, _keyField;
     private readonly TextBlock _hostKeyNote = Ui.Muted("");
     private Button? _forgetKey;
     private readonly ComboBox _auth;
     private SubsonicAuth _authValue;
     private readonly Control _userField;
-    private readonly TextBlock _secretLabel = Ui.Label("Password"), _secretNote = Ui.Muted(""), _result = Ui.Muted("", 13);
+    private readonly TextBlock _secretLabel = Ui.Label("Password"), _rSecretLabel = Ui.Label("Password"), _secretNote = Ui.Muted(""), _result = Ui.Muted("", 13);
 
     public SubsonicPage(QueueService queue, Window owner, SubsonicRuleService? rules = null, RemoteQueue? remote = null)
     {
@@ -63,6 +63,15 @@ public sealed class SubsonicPage : StackPanel
         _rFolder = Ui.Text("", _ => { }, "/srv/music", mono: true);
         _shareField = Ui.Field("Share", _rShare);
         _portField = Ui.Field("Port", _rPort);
+        _rKey = Ui.Text("", _ => ShowRemote(), L.T("Optional: signs in with the key instead of a password"), mono: true);
+        var pickKey = Ui.Button(L.T("Change…"), async () =>
+        {
+            var r = await _owner.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions { Title = L.T("Private SSH key") });
+            if (r.Count > 0 && r[0].TryGetLocalPath() is { } p) _rKey.Text = p;
+        });
+        DockPanel.SetDock(pickKey, Dock.Right);
+        pickKey.Margin = new Avalonia.Thickness(8, 0, 0, 0);
+        _keyField = Ui.Field("Private SSH key", new DockPanel { Children = { pickKey, _rKey } }, L.T("Its file stays where it is: KnA reads it when it connects (OpenSSH, PEM or PuTTY)."));
         _rKind = Ui.Combo(new (SubsonicRemoteKind?, string)[]
         {
             (null, L.T("A folder of this computer (or none)")), (SubsonicRemoteKind.Sftp, "SFTP"), (SubsonicRemoteKind.Smb, "SMB (Windows / Samba share)"),
@@ -72,7 +81,7 @@ public sealed class SubsonicPage : StackPanel
             Spacing = 10, IsVisible = false,
             Children =
             {
-                Ui.Columns(Ui.Field("Host", _rHost), _portField), Ui.Columns(Ui.Field("User name", _rUser), Ui.Field("Password", _rSecret)),
+                Ui.Columns(Ui.Field("Host", _rHost), _portField), _keyField, Ui.Columns(Ui.Field("User name", _rUser), new StackPanel { Spacing = 4, Children = { _rSecretLabel, _rSecret } }),
                 Ui.Columns(_shareField, Ui.Field("Folder of the library", _rFolder)),
                 Ui.Row(8, _hostKeyNote, _forgetKey = Ui.Button(L.T("Forget the key"), () => { _hostKey = null; ShowRemote(); })),
             },
@@ -167,7 +176,7 @@ public sealed class SubsonicPage : StackPanel
         _rKindValue = r?.Kind;
         _rKind.SelectedIndex = r is null ? 0 : r.Kind == SubsonicRemoteKind.Sftp ? 1 : 2;
         _rHost.Text = r?.Host ?? ""; _rPort.Text = r is { Port: > 0 } ? r.Port.ToString() : ""; _rUser.Text = r?.User ?? "";
-        _rSecret.Text = ""; _rShare.Text = r?.Share ?? ""; _rFolder.Text = r?.Folder ?? "";
+        _rSecret.Text = ""; _rShare.Text = r?.Share ?? ""; _rFolder.Text = r?.Folder ?? ""; _rKey.Text = r?.KeyFile ?? "";
         _hostKey = r?.HostKey;
         ShowRemote();
         _secret.Text = "";
@@ -188,6 +197,7 @@ public sealed class SubsonicPage : StackPanel
             Kind = k, Host = (_rHost.Text ?? "").Trim(), Port = int.TryParse(_rPort.Text, out var port) ? port : 0, User = (_rUser.Text ?? "").Trim(),
             Share = k == SubsonicRemoteKind.Smb ? (_rShare.Text ?? "").Trim() : null, Folder = (_rFolder.Text ?? "").Trim(),
             HostKey = k == SubsonicRemoteKind.Sftp ? _hostKey : null,
+            KeyFile = k == SubsonicRemoteKind.Sftp && !string.IsNullOrWhiteSpace(_rKey.Text) ? _rKey.Text.Trim() : null,
         } : null,
     };
 
@@ -197,6 +207,8 @@ public sealed class SubsonicPage : StackPanel
         _remoteFields.IsVisible = _rKindValue is not null;
         _shareField.IsVisible = _rKindValue == SubsonicRemoteKind.Smb;
         _portField.IsVisible = _rKindValue != SubsonicRemoteKind.Smb;   // SMB is reached on port 445
+        _keyField.IsVisible = _rKindValue == SubsonicRemoteKind.Sftp;
+        _rSecretLabel.Text = L.T(_rKindValue == SubsonicRemoteKind.Sftp && !string.IsNullOrWhiteSpace(_rKey.Text) ? "Passphrase of the key (if it has one)" : "Password").ToUpper(System.Globalization.CultureInfo.CurrentCulture);
         if (_forgetKey is not null) _forgetKey.IsVisible = _rKindValue == SubsonicRemoteKind.Sftp && _hostKey is not null;
         _hostKeyNote.Text = _rKindValue == SubsonicRemoteKind.Sftp
             ? _hostKey is { } key ? L.T("Host key pinned: {0}", key) : L.T("The host key is pinned at the first test.") : "";
@@ -211,7 +223,7 @@ public sealed class SubsonicPage : StackPanel
     {
         var a = FromForm();
         _result.Text = L.T("Connecting…");
-        if (a.Remote is { } r && RemoteSecretOf(a) is not { Length: > 0 }) { _result.Text = "✕ " + L.T("Enter the password of the SFTP / SMB account."); return; }
+        if (a.Remote is { UsesKey: false } && RemoteSecretOf(a) is not { Length: > 0 }) { _result.Text = "✕ " + L.T("Enter the password of the SFTP / SMB account."); return; }
         await using var folder = SubsonicFolders.Of(a.WriteFolder, a.Remote, RemoteSecretOf(a));
         if (folder is null) { _result.Text = "✕ " + L.T("No music folder is set for this library."); return; }
         var why = await folder.TestAsync(CancellationToken.None);

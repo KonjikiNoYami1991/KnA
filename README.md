@@ -154,9 +154,9 @@ its encoder (custom builds first, the one with libfdk_aac preferred). The compon
 | Method | Runs on | For |
 |---|---|---|
 | Standard (Lanczos) | CPU | downscaling only, as before |
-| EWA Lanczos (libplacebo) | any Vulkan GPU | high-quality enlarging |
-| **Anime4K** modes A/B/C/A+A | GPU (libplacebo) | anime, near real time |
-| **FSRCNNX** | GPU (libplacebo) | small neural network, live action too |
+| EWA Lanczos (libplacebo) | any Vulkan GPU (not on Mac) | high-quality enlarging |
+| **Anime4K** modes A/B/C/A+A | GPU (libplacebo, not on Mac) | anime, near real time |
+| **FSRCNNX** | GPU (libplacebo, not on Mac) | small neural network, live action too |
 | **Neural**: Real-ESRGAN, AnimeVideo v3, any *spandrel* model (.pth/.safetensors) or .onnx | PyTorch on CUDA (RTX 50 included), ROCm, Apple MPS, CPU | best quality |
 
 Shaders and the **AI runtime** (a private Python environment with the PyTorch build that fits your GPU) install from *Components*.
@@ -190,6 +190,8 @@ validated field by field and checked against the hardware detection; nothing cha
   videos are queued with the chosen preset, subtitles/audio/fonts join their video.
 - **Watch folders**: each folder has its **preset**, output folder, subfolders, auto start and an after-success action
   (keep, move to `_done`, delete). Scanning works on NAS shares and bind mounts; a file is taken once it stops growing.
+- **Radarr, Sonarr, Lidarr**: what they import is converted by rules you decide and put in place of the original, which the app
+  is told; also from the desktop app ([guide](docs/ARR.md)).
 - Every job's result downloads from the ⬇ button in the queue.
 
 ### Subtitle OCR

@@ -531,7 +531,7 @@ function aacNote() {
 
 function upscaleNote(method) {
   const caps = state.settings.capabilities;
-  if (["Placebo", "Anime4K", "Fsrcnnx"].includes(method) && caps && !caps.hasLibplacebo) return " — " + t("needs libplacebo");
+  if (["Placebo", "Anime4K", "Fsrcnnx"].includes(method) && caps && !caps.hasLibplacebo) return " — " + t(caps.onMac ? "not available on Mac" : "needs libplacebo");
   return "";
 }
 

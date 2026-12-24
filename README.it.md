@@ -155,9 +155,9 @@ il suo encoder (prima le personalizzate, preferendo quella con libfdk_aac). Il c
 | Metodo | Dove gira | Per cosa |
 |---|---|---|
 | Standard (Lanczos) | CPU | riduce soltanto, come prima |
-| EWA Lanczos (libplacebo) | qualsiasi GPU Vulkan | ingrandimento di qualità |
-| **Anime4K** modi A/B/C/A+A | GPU (libplacebo) | anime, in tempo quasi reale |
-| **FSRCNNX** | GPU (libplacebo) | rete neurale piccola, anche live action |
+| EWA Lanczos (libplacebo) | qualsiasi GPU Vulkan (non su Mac) | ingrandimento di qualità |
+| **Anime4K** modi A/B/C/A+A | GPU (libplacebo, non su Mac) | anime, in tempo quasi reale |
+| **FSRCNNX** | GPU (libplacebo, non su Mac) | rete neurale piccola, anche live action |
 | **Neurale**: Real-ESRGAN, AnimeVideo v3, qualsiasi modello *spandrel* (.pth/.safetensors) o .onnx | PyTorch su CUDA (RTX 50 inclusa), ROCm, Apple MPS, CPU | qualità massima |
 
 Gli shader e il **runtime AI** (ambiente Python privato con la build PyTorch giusta per la tua GPU) si installano da *Componenti*.
@@ -192,6 +192,8 @@ validato campo per campo e confrontato con il rilevamento hardware; non cambia n
   i video vanno in coda con il preset scelto, sottotitoli/audio/font si agganciano al loro video.
 - **Cartelle monitorate**: ogni cartella ha il suo **preset**, cartella di uscita, sottocartelle, avvio automatico della coda e cosa fare dopo
   (lasciare, spostare in `_done`, eliminare). La scansione funziona anche su NAS e bind mount; un file viene preso quando smette di crescere.
+- **Radarr, Sonarr, Lidarr**: ciò che importano viene convertito secondo regole decise da te e messo al posto dell'originale,
+  e l'app viene avvisata; anche dall'app desktop ([guida](docs/ARR.it.md)).
 - Il risultato di ogni lavoro si scarica dal pulsante ⬇ della coda.
 
 

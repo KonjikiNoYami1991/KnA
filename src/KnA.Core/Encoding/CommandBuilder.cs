@@ -271,7 +271,8 @@ public static class CommandBuilder
         {
             if (ctx.Options.Capabilities is { IsCurrent: true, HasLibplacebo: false })
             {
-                issues.Add(Containers.Error("{0} needs an FFmpeg with libplacebo and a working Vulkan GPU.", Ai.UpscaleText.Display(up.Method)));
+                issues.Add(Containers.Error(ctx.Options.Capabilities.OnMac ? "{0} is not available on Mac, where KnA's FFmpeg has no libplacebo: choose the standard resize or a neural network."
+                    : "{0} needs an FFmpeg with libplacebo and a working Vulkan GPU.", Ai.UpscaleText.Display(up.Method)));
                 placebo = false;
             }
             else if (up.Method != UpscaleMethod.Placebo && (env?.ShaderFile is not { } sh || !File.Exists(sh)))

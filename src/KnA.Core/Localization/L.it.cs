@@ -3136,5 +3136,18 @@ public static partial class L
         ["With"] = "Con",
         ["The converted file"] = "Il file convertito",
         ["What to do"] = "Che cosa fare",
+        ["SFTP: this SSH key is protected: enter its passphrase."] = "SFTP: questa chiave SSH è protetta: inserisci la sua passphrase.",
+        ["SFTP: the SSH key cannot be used (wrong passphrase, or not a private key): {0}"] = "SFTP: la chiave SSH non è utilizzabile (passphrase errata, o non è una chiave privata): {0}",
+        ["SFTP: the server does not accept this SSH key for {0}."] = "SFTP: il server non accetta questa chiave SSH per {0}.",
+        ["Private SSH key"] = "Chiave SSH privata",
+        ["SSH key"] = "Chiave SSH",
+        ["Passphrase of the key (if it has one)"] = "Passphrase della chiave (se ne ha una)",
+        ["Paste it or choose its file (OpenSSH, PEM or PuTTY). It stays on the KnA server."] = "Incollala o scegli il suo file (OpenSSH, PEM o PuTTY). Resta sul server KnA.",
+        ["Optional: signs in with the key instead of a password"] = "Facoltativa: accede con la chiave invece che con la password",
+        ["Its file stays where it is: KnA reads it when it connects (OpenSSH, PEM or PuTTY)."] = "Il file resta dov'è: KnA lo legge quando si collega (OpenSSH, PEM o PuTTY).",
+        ["not available on Mac"] = "non disponibile su Mac",
+        ["{0} is not available on Mac, where KnA's FFmpeg has no libplacebo: choose the standard resize or a neural network."] = "{0} non è disponibile su Mac, dove l'FFmpeg di KnA non ha libplacebo: scegli il ridimensionamento standard o una rete neurale.",
+        ["Not available on Mac: KnA's FFmpeg has no libplacebo there."] = "Non disponibile su Mac: lì l'FFmpeg di KnA non ha libplacebo.",
+        ["Dolby Vision profile 5 cannot be converted to SDR with correct colours on Mac (KnA's FFmpeg has no libplacebo there): the result will have a green/purple tint. Keep it as Dolby Vision, or convert it on Windows, Linux or a KnA server."] = "Su Mac il Dolby Vision profilo 5 non può essere convertito in SDR con i colori giusti (lì l'FFmpeg di KnA non ha libplacebo): il risultato avrà una dominante verde/viola. Lascialo in Dolby Vision, oppure convertilo su Windows, Linux o un server KnA.",
     };
 }

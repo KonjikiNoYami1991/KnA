@@ -75,7 +75,7 @@ Point 8 — *arr integration (questions answered by the user on 2026-12-24, see 
   read from the history, conversion, swap with a way back, rescan, image + CUE given to Lidarr track by track.
 - [x] **8.2 Server and web page** — `ArrHost` (Core, shared with the desktop), `ArrEndpoints`, `arr.js`: instances, rules, webhook, dry run, library.
 - [x] **8.3 Desktop** — `ArrPanel`: the same in Settings, keys in the keychain, no webhook (it looks every 10 minutes); in client mode the server's apps.
-- [ ] **8.4 The three real programs in CI**, and docs/arr.md.
+- [ ] **8.4 The three real programs in CI**, and docs/ARR.md.
 
 ## 1. Web server: separate user accounts
 
@@ -453,7 +453,8 @@ should then know the new file.
 
 - **libplacebo on macOS**: KnA's shaders / libplacebo filters need FFmpeg with Vulkan (MoltenVK) and a shader compiler;
   `build/build-ffmpeg-macos.sh` leaves it out for now. Add MoltenVK + glslang/shaderc + libplacebo to the static build
-  (or say plainly in the app that the filter is not available on Mac).
+  (or say plainly in the app that the filter is not available on Mac). **Said plainly in the app** (2026-12-24: the upscaling
+  list, Components, the job's check, Dolby Vision profile 5 to SDR); the build with MoltenVK is only an improvement left.
 - **Both Mac packages, Intel and Apple Silicon** (2026-12-22): the release workflow makes `KnA-macOS-Intel.zip` and
   `KnA-macOS-AppleSilicon.zip`, and stops when a tool is missing or built for the other processor. CI builds both on
   `macos-15-intel` (GitHub's Apple Silicon runners were not assigned for hours) and starts the Intel one;
@@ -636,7 +637,9 @@ should then know the new file.
   the "Test writing" button, a changed key refuses the connection ("Forget the key" to re-pin). On a KnA server the
   SFTP / SMB host of a user's library must be in the administrators' allowlist too. Tested against a real OpenSSH
   (internal-sftp) and Samba 4 in the container (`KNA_TEST_SFTP` / `KNA_TEST_SMB`, skipped elsewhere). **Not done**:
-  reading the originals over SFTP / SMB instead of the API (the TODO's "when faster"), SSH keys instead of a password.
+  reading the originals over SFTP / SMB instead of the API (the TODO's "when faster"). **SSH keys** done 2026-12-24
+  (`SubsonicRemote.KeyFile` on the desktop, `Key` on a server, with a passphrase; tried against a real OpenSSH with Ed25519
+  and RSA keys).
 
 - Subsonic, slice 7.S3 (point 7): `SubsonicAccount.WriteFolder` (the library's folder as KnA sees it; on the server
   inside the account's writable roots), `SubsonicWriteBack` (write test with a temporary file; `Locate` maps the API's
