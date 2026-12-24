@@ -43,7 +43,8 @@ un file nuovo nella libreria e lascia stare l'altro link. Lo spazio si libera qu
 
 Lidarr non sa importare un album fatto di un solo file lungo con un foglio CUE. Una regola con *Rilascio: Immagine unica + CUE* (è tra
 quelle proposte) lo divide in tracce, di norma copiando l'audio così com'è, e le dà a Lidarr, che le nomina e le mette a posto. KnA deve
-vedere anche la cartella dei download (basta la lettura).
+vedere anche la cartella dei download (basta la lettura). KnA non tocca il download; è poi Lidarr a rimuoverlo o a lasciarlo, secondo la sua
+impostazione *Completed Download Handling*, come dopo ogni importazione.
 
 ## Cartelle
 

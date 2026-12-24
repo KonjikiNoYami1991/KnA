@@ -43,7 +43,8 @@ library and leaves the other link alone. The space is therefore freed only when 
 
 Lidarr cannot import an album that is one long file with a CUE sheet. A rule with *Release: One image + CUE* (among the proposed
 ones) splits it into tracks, by default with the audio copied as it is, and gives them to Lidarr, which names and files them. KnA must see the
-download folder too (reading is enough).
+download folder too (reading is enough). KnA does not touch the download; Lidarr then removes it, or leaves it, by its own *Completed
+Download Handling* setting, as after any import.
 
 ## Folders
 

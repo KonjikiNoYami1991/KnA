@@ -75,7 +75,11 @@ Point 8 — *arr integration (questions answered by the user on 2026-12-24, see 
   read from the history, conversion, swap with a way back, rescan, image + CUE given to Lidarr track by track.
 - [x] **8.2 Server and web page** — `ArrHost` (Core, shared with the desktop), `ArrEndpoints`, `arr.js`: instances, rules, webhook, dry run, library.
 - [x] **8.3 Desktop** — `ArrPanel`: the same in Settings, keys in the keychain, no webhook (it looks every 10 minutes); in client mode the server's apps.
-- [ ] **8.4 The three real programs in CI**, and docs/ARR.md.
+- [x] **8.4 The three real programs in CI** (`tests/arr/e2e.py`, workflow `arr.yml`: Radarr 7.1.2, Sonarr 4.0.20, Lidarr 3.1.6),
+  and docs/ARR.md. Checked there: the webhook KnA makes, folders found by themselves, replacement with the same name and with another
+  one (MP4 to MKV), quality / group / languages / monitoring kept, a hard-linked download untouched, `kna-skip`, both files
+  kept, a whole album to Opus, an image with its CUE sheet split into the right release, no loops. Found on the way: folders
+  named "… [FLAC]" were taken for KnA's own output and skipped.
 
 ## 1. Web server: separate user accounts
 

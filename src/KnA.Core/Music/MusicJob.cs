@@ -157,8 +157,8 @@ public static partial class MusicLibrary
                 {
                     foreach (var f in Directory.EnumerateFiles(p, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
                     {
-                        if ((MusicFormats.IsAudioFile(f) || CueSheet.IsCueFile(f)) && !IsWorkFile(f)) Add(Path.GetFullPath(f));
-                        else if (SacdImage.IsSacd(f) && !IsWorkFile(f)) AddSacd(Path.GetFullPath(f));
+                        if ((MusicFormats.IsAudioFile(f) || CueSheet.IsCueFile(f)) && !IsWorkFile(p, f)) Add(Path.GetFullPath(f));
+                        else if (SacdImage.IsSacd(f) && !IsWorkFile(p, f)) AddSacd(Path.GetFullPath(f));
                     }
                 }
                 else if (File.Exists(p) && SacdImage.IsSacd(p)) AddSacd(Path.GetFullPath(p));
@@ -216,9 +216,22 @@ public static partial class MusicLibrary
     /// <summary>How many tracks the album gives (an image with a CUE sheet counts its tracks).</summary>
     public static int TrackCount(string root, IReadOnlyList<string> files) => Create(root, files, new MusicSettings()).Tracks.Count;
 
-    /// <summary>KnA's own working files and outputs of earlier runs ("Album [FLAC]") are not sources.</summary>
-    private static bool IsWorkFile(string f) =>
-        Queue.QueueService.IsOwnOutput(f) || f.Split(Path.DirectorySeparatorChar, '/').Any(IsOutputFolderName);
+    /// <summary>
+    /// KnA's own working files and outputs of earlier runs ("Album [FLAC]" next to "Album") are not sources. A release may well be named
+    /// "Artist - Album (1977) [FLAC]" by itself: without the folder it would come from beside it, or chosen as such, it is one.
+    /// </summary>
+    private static bool IsWorkFile(string chosen, string f)
+    {
+        if (Queue.QueueService.IsOwnOutput(f)) return true;
+        var top = Path.GetFullPath(chosen).TrimEnd(Path.DirectorySeparatorChar);
+        for (var dir = Path.GetDirectoryName(Path.GetFullPath(f)); dir is not null && dir.Length > top.Length; dir = Path.GetDirectoryName(dir))
+            if (Path.GetFileName(dir) is var name && IsOutputFolderName(name))
+            {
+                var source = Path.Combine(Path.GetDirectoryName(dir)!, name[..name.LastIndexOf(" [", StringComparison.Ordinal)]);
+                if (Directory.Exists(source) || File.Exists(source + ".iso")) return true;
+            }
+        return false;
+    }
 
     /// <summary>"Album [FLAC 8]": an output folder written by KnA next to its source.</summary>
     public static bool IsOutputFolderName(string name) =>
