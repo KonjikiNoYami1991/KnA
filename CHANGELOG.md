@@ -55,6 +55,9 @@
 - **Send to KnA**: in foobar2000, right-click files or a playlist selection → "Send to KnA" opens KnA with them;
   **"Send to KnA for"** converts them for a destination of KnA (phone, car stereo, archive, music server). Of an album cut
   by a CUE sheet only the selected tracks are converted. Also with the app connected to a KnA server.
+- **Fixed**: with Navidrome, results could not be written back next to the originals: unless "Report Real Path" is on, it gives paths
+  made up from the tags. KnA now finds each original by its content, also over SFTP and SMB.
+- **Fixed**: a Subsonic automatic rule put its albums in the queue but did not start it. KnA is now tested against the real Navidrome and gonic.
 - **Fixed**: an album whose folder is named like many releases ("Artist - Album (1977) [FLAC]") was taken for one of KnA's own output
   folders and skipped without a word. Now only the folder KnA made next to its source is skipped.
 - **Fixed**: audio files given to KnA by "Send to KnA", the system's "Send to" or the command line are queued as music (they
@@ -677,6 +680,9 @@
 - **Invia a KnA**: in foobar2000, clic destro su file o su una selezione di playlist → "Send to KnA" li apre in KnA;
   **"Send to KnA for"** li converte per una destinazione di KnA (telefono, autoradio, archivio, server musicale). Di un
   album tagliato da un foglio CUE si convertono solo i brani selezionati. Anche con l'app collegata a un server KnA.
+- **Risolto**: con Navidrome i risultati non si potevano rimettere accanto agli originali: se "Report Real Path" è spento, dà percorsi
+  inventati dai tag. Ora KnA ritrova ogni originale dal contenuto, anche via SFTP e SMB.
+- **Risolto**: una regola automatica di una libreria Subsonic metteva gli album in coda senza avviarla. KnA ora è provata con i veri Navidrome e gonic.
 - **Risolto**: un album la cui cartella si chiama come molti rilasci ("Artista - Album (1977) [FLAC]") veniva preso per una cartella
   prodotta da KnA e saltato senza dire niente. Ora si salta solo la cartella che KnA ha creato accanto alla sua sorgente.
 - **Risolto**: i file audio passati a KnA da "Send to KnA", da "Invia a" del sistema o dalla riga di comando ora finiscono in

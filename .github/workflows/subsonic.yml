@@ -1,0 +1,28 @@
+# KnA's server against the real Navidrome and gonic (tests/subsonic/e2e.py), in their latest images.
+name: Navidrome, gonic
+on:
+  push:
+    branches: [master]
+    paths: ["src/KnA.Core/Music/Subsonic*", "src/KnA.Core/Music/MusicRunner.cs", "tests/subsonic/**", ".github/workflows/subsonic.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: subsonic-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [navidrome, gonic]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - run: dotnet build src/KnA.Server -v q -o /tmp/kna-server
+      - run: python3 -u tests/subsonic/e2e.py /tmp/kna-server/kna-server.dll ${{ matrix.app }}

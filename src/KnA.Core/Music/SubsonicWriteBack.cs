@@ -51,6 +51,72 @@ public static class SubsonicWriteBack
         return (null, skip);
     }
 
+    /// <summary>An original to look for: the copy KnA downloaded, and the path the API gave.</summary>
+    public sealed record Wanted(string Downloaded, string? ApiPath);
+
+    /// <summary>
+    /// The originals the API's path does not lead to, looked for in the folder by their content. Navidrome gives a path made up from the
+    /// tags unless "Report Real Path" is on (off by default; server/subsonic/helpers.go, fakePath), so this is the normal
+    /// case with it. A file is the original when its extension, its size and samples of its bytes are those of the copy downloaded.
+    /// Folders named as in the API's path come first, and the search ends as soon as everything is found.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Wanted, IReadOnlyList<string>>> SearchAsync(ISubsonicFolder folder, IReadOnlyCollection<Wanted> wanted, CancellationToken ct)
+    {
+        var found = new Dictionary<Wanted, IReadOnlyList<string>>();
+        var left = wanted.Where(w => File.Exists(w.Downloaded)).Select(w => (Wanted: w, Size: new FileInfo(w.Downloaded).Length)).Where(w => w.Size > 0).ToList();
+        var hints = left.SelectMany(w => (w.Wanted.ApiPath ?? "").Split('/', '\\').SkipLast(1)).Select(Letters).Where(h => h.Length > 0).ToHashSet();
+        bool Likely(string name) => Letters(name) is { Length: > 0 } n && hints.Any(h => n.Contains(h) || h.Contains(n));
+        var next = new Stack<IReadOnlyList<string>>();
+        next.Push([]);
+        while (left.Count > 0 && next.TryPop(out var at))
+        {
+            ct.ThrowIfCancellationRequested();
+            var entries = await folder.ListAsync(at, ct);
+            foreach (var f in entries.Where(e => !e.IsFolder))
+            {
+                string[] parts = [.. at, f.Name];
+                foreach (var w in left.Where(w => w.Size == f.Size && string.Equals(Path.GetExtension(w.Wanted.Downloaded), Path.GetExtension(f.Name), StringComparison.OrdinalIgnoreCase)).ToList())
+                    if (await SameAsync(folder, parts, w.Wanted.Downloaded, w.Size, ct))
+                    {
+                        found[w.Wanted] = parts;
+                        left.Remove(w);
+                    }
+            }
+            // a link that leads back to a folder above would never end
+            if (at.Count < 16)
+                foreach (var d in entries.Where(e => e.IsFolder && !e.Name.StartsWith('.')).OrderBy(e => Likely(e.Name)).ThenByDescending(e => e.Name, StringComparer.OrdinalIgnoreCase))
+                    next.Push([.. at, d.Name]);   // the last pushed is the first looked at
+        }
+        return found;
+    }
+
+    private static string Letters(string s) => new([.. s.ToLowerInvariant().Where(char.IsLetterOrDigit)]);
+
+    /// <summary>The start, the middle and the end are the same bytes.</summary>
+    private static async Task<bool> SameAsync(ISubsonicFolder folder, IReadOnlyList<string> parts, string local, long size, CancellationToken ct)
+    {
+        const int Part = 64 * 1024;
+        await using var mine = File.OpenRead(local);
+        foreach (var offset in new[] { 0, Math.Max(0, size / 2 - Part / 2), Math.Max(0, size - Part) }.Distinct())
+        {
+            byte[] theirs;
+            try { theirs = await folder.ReadAsync(parts, offset, Part, ct); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+            var ours = await ReadPartAsync(mine, offset, Part, ct);
+            if (!theirs.AsSpan().SequenceEqual(ours)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Up to <paramref name="count"/> bytes of a stream from <paramref name="offset"/>.</summary>
+    internal static async Task<byte[]> ReadPartAsync(Stream stream, long offset, int count, CancellationToken ct)
+    {
+        stream.Seek(offset, SeekOrigin.Begin);
+        var bytes = new byte[count];
+        var read = await stream.ReadAtLeastAsync(bytes, count, throwOnEndOfStream: false, ct);
+        return bytes[..read];
+    }
+
     /// <summary>
     /// Writes <paramref name="output"/> next to the original (<paramref name="original"/>: its parts below the folder),
     /// with the output's file name, through a temporary name. Never over the original; an existing file only with

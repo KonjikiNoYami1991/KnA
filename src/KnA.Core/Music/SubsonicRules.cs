@@ -274,6 +274,9 @@ public sealed class SubsonicRuleService : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly ConcurrentDictionary<string, byte> _running = new();
 
+    private readonly bool _start;
+
+    /// <param name="start">Works by itself: looks at the libraries at each rule's interval and starts the queue for what it finds.</param>
     public SubsonicRuleService(Queue.QueueService queue, SubsonicRuleStore store, Func<IEnumerable<Entry>> rules,
         Func<Guid?, SubsonicAccount, SubsonicClient?> client, bool start = true)
     {
@@ -281,6 +284,7 @@ public sealed class SubsonicRuleService : IDisposable
         _store = store;
         _rules = rules;
         _client = client;
+        _start = start;
         if (start) _ = LoopAsync();
     }
 
@@ -361,6 +365,9 @@ public sealed class SubsonicRuleService : IDisposable
                 if (found.Matches.Count == 0 && s.Log.FirstOrDefault()?.EndsWith(found.Message, StringComparison.Ordinal) != true) s.Write(found.Message);
                 return 0;
             });
+            if (jobs.Count > 0 && _start && !_queue.IsRunning)
+                try { _queue.Start(_ => false); }   // the new albums; what the user stopped stays stopped
+                catch (InvalidOperationException ex) { _store.Use(rule.Id, s => { s.Write("✕ " + ex.Message); return 0; }); }
             return found;
         }
         finally { if (!dryRun) _running.TryRemove(rule.Id, out _); }

@@ -282,6 +282,19 @@ public class SubsonicBrowseTests
             Assert.Equal("02 Blue.flac", (await SubsonicWriteBack.LocateAsync(folder, "/srv/music/Miles Davis/Kind of Blue/02 Blue.flac", 12, skip, CancellationToken.None)).Parts![^1]);
             Assert.Null((await SubsonicWriteBack.LocateAsync(folder, "Miles Davis/Kind of Blue/02 Blue.flac", 99, skip, CancellationToken.None)).Parts);   // another size
 
+            // Navidrome makes the path up from the tags unless told otherwise: the original is found by its content
+            var other = Directory.CreateDirectory(Path.Combine(lib, "Compilations", "Jazz")).FullName;
+            byte[] blue = Enumerable.Repeat((byte)7, 300_001).ToArray(), green = Enumerable.Repeat((byte)8, 300_001).ToArray();
+            await File.WriteAllBytesAsync(Path.Combine(album, "b.flac"), blue);
+            await File.WriteAllBytesAsync(Path.Combine(other, "b.flac"), blue);
+            await File.WriteAllBytesAsync(Path.Combine(other, "a.flac"), green);
+            string One(string name, byte[] bytes) { var f = Path.Combine(dir, name); File.WriteAllBytes(f, bytes); return f; }
+            SubsonicWriteBack.Wanted w1 = new(One("d1.flac", blue), "Miles Davis/Kind of Blue/03 - Blue in Green.flac"), w2 = new(One("d2.flac", new byte[300_001]), "x/y/z.flac"),
+                w3 = new(One("d3.mp3", blue), "Miles Davis/Kind of Blue/4.mp3");
+            var searched = await SubsonicWriteBack.SearchAsync(folder, [w1, w2, w3], CancellationToken.None);
+            Assert.Equal(["Miles Davis", "Kind of Blue", "b.flac"], searched[w1]);   // the folder named as in the API's path first
+            Assert.Single(searched);   // another content or another type is not it
+
             var output = Path.Combine(dir, "01 So What.opus");
             await File.WriteAllTextAsync(output, "opus");
             var dest = await SubsonicWriteBack.WriteAsync(folder, output, first!, overwrite: false, CancellationToken.None);
