@@ -91,7 +91,7 @@ public class MainWindowTests
         vm.Dialogs = w;
         w.Show();
         App.ApplyTheme("Dark");
-        await Pump(() => !vm.IsDetecting && vm.Hardware.Count > 0, 60000);
+        await Pump(() => !vm.IsDetecting && vm.Hardware.Count > 0, 180000);   // every encoder is tried: over a minute on a busy CI machine
         Shot(w, "app-01-empty-dark.png");
         Assert.True(vm.IsEmpty);
         Assert.Contains(vm.Hardware, r => r.Name == "CPU" && r.Av1.Ok);
