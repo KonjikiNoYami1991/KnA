@@ -399,12 +399,31 @@ public static class MusicRunner
         int? skip = null;
         var written = new List<string>();
         int n = 0;
+        var originals = new Dictionary<MusicTrack, IReadOnlyList<string>>();
+        string? trouble = null;   // the folder itself failed (connection lost…): said instead of "the original is not there"
+        try
+        {
+            foreach (var t in done)
+            {
+                (var original, skip) = await SubsonicWriteBack.LocateAsync(folder, t.Remote!.Path, t.Remote.Size, skip, ct);
+                if (original is not null) originals[t] = original;
+            }
+            var wanted = done.Where(t => !originals.ContainsKey(t)).ToDictionary(t => t, t => new SubsonicWriteBack.Wanted(t.Source, t.Remote!.Path));
+            if (wanted.Count > 0)
+            {
+                job.AppendLog($"The library's path does not lead to {wanted.Count} originals (e.g. {wanted.Values.First().ApiPath ?? "none given"}): looking for them by content in {folder.Display}.");
+                var found = await SubsonicWriteBack.SearchAsync(folder, wanted.Values, ct);
+                foreach (var (t, w) in wanted)
+                    if (found.TryGetValue(w, out var parts)) originals[t] = parts;
+                job.AppendLog($"Originals found by content: {wanted.Count(w => originals.ContainsKey(w.Key))} of {wanted.Count}.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { trouble = ex.Message; }
         foreach (var t in done)
         {
             try
             {
-                (var original, skip) = await SubsonicWriteBack.LocateAsync(folder, t.Remote!.Path, t.Remote.Size, skip, ct);
-                if (original is null) throw new IOException(L.T("Not written back: the original is not in {0} (the API says {1}).", folder.Display, t.Remote.Path ?? "?"));
+                if (originals.GetValueOrDefault(t) is not { } original) throw new IOException(trouble ?? L.T("Not written back: the original is not in {0} (the API says {1}).", folder.Display, t.Remote!.Path ?? "?"));
                 var parts = await SubsonicWriteBack.WriteAsync(folder, t.Output!, original, overwrite, ct);
                 var dest = folder.PathOf(parts);
                 written.Add(dest);

@@ -46,6 +46,9 @@ public sealed record SubsonicRemote
         : $"\\\\{Host}\\{Share}{(Folder.Length > 0 ? "\\" + Folder.Replace('/', '\\') : "")}";
 }
 
+/// <summary>A file or a folder inside a library's music folder.</summary>
+public readonly record struct SubsonicFolderEntry(string Name, bool IsFolder, long Size);
+
 /// <summary>A library's music folder KnA writes into: a local / mounted folder, or one reached over SFTP / SMB.</summary>
 public interface ISubsonicFolder : IAsyncDisposable
 {
@@ -57,6 +60,10 @@ public interface ISubsonicFolder : IAsyncDisposable
     Task<string?> TestAsync(CancellationToken ct);
     /// <summary>The size of a file below the folder (path parts), or null when there is none.</summary>
     Task<long?> SizeAsync(IReadOnlyList<string> parts, CancellationToken ct);
+    /// <summary>What a folder holds (path parts; none = the music folder itself); empty when it cannot be read.</summary>
+    Task<IReadOnlyList<SubsonicFolderEntry>> ListAsync(IReadOnlyList<string> parts, CancellationToken ct);
+    /// <summary>Up to <paramref name="count"/> bytes of a file from <paramref name="offset"/> (fewer at its end).</summary>
+    Task<byte[]> ReadAsync(IReadOnlyList<string> parts, long offset, int count, CancellationToken ct);
     /// <summary>
     /// Copies a local file to <paramref name="parts"/> under a temporary name, then renames it; an existing file is
     /// replaced only with <paramref name="overwrite"/> (otherwise <see cref="IOException"/>).
@@ -76,6 +83,22 @@ public sealed class LocalSubsonicFolder(string root) : ISubsonicFolder
         var f = Path.Combine([root, .. parts]);
         try { return Task.FromResult<long?>(File.Exists(f) ? new FileInfo(f).Length : null); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Task.FromResult<long?>(null); }
+    }
+
+    public Task<IReadOnlyList<SubsonicFolderEntry>> ListAsync(IReadOnlyList<string> parts, CancellationToken ct)
+    {
+        try
+        {
+            return Task.FromResult<IReadOnlyList<SubsonicFolderEntry>>(new DirectoryInfo(Path.Combine([root, .. parts])).EnumerateFileSystemInfos()
+                .Select(e => e is FileInfo f ? new SubsonicFolderEntry(f.Name, false, ((f.ResolveLinkTarget(true) as FileInfo) ?? f) is { Exists: true } real ? real.Length : 0) : new SubsonicFolderEntry(e.Name, true, 0)).ToList());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Task.FromResult<IReadOnlyList<SubsonicFolderEntry>>([]); }
+    }
+
+    public async Task<byte[]> ReadAsync(IReadOnlyList<string> parts, long offset, int count, CancellationToken ct)
+    {
+        await using var f = File.OpenRead(Path.Combine([root, .. parts]));
+        return await SubsonicWriteBack.ReadPartAsync(f, offset, count, ct);
     }
 
     public async Task WriteAsync(string localFile, IReadOnlyList<string> parts, bool overwrite, CancellationToken ct)
@@ -184,6 +207,41 @@ public sealed class SftpSubsonicFolder(SubsonicRemote remote, string password) :
         catch (SftpPathNotFoundException) { return null; }
     }
 
+    public async Task<IReadOnlyList<SubsonicFolderEntry>> ListAsync(IReadOnlyList<string> parts, CancellationToken ct)
+    {
+        var c = await ClientAsync(ct);
+        var found = new List<SubsonicFolderEntry>();
+        try
+        {
+            await foreach (var e in c.ListDirectoryAsync(RemotePath(parts), ct))
+            {
+                if (e.Name is "." or "..") continue;
+                if (e.IsDirectory || e.IsRegularFile) found.Add(new(e.Name, e.IsDirectory, e.Length));
+                else if (e.IsSymbolicLink)   // a list describes the link itself: ask what it leads to
+                    try
+                    {
+                        var to = await c.GetAttributesAsync(RemotePath([.. parts, e.Name]), ct);
+                        if (to.IsDirectory || to.IsRegularFile) found.Add(new(e.Name, to.IsDirectory, to.Size));
+                    }
+                    catch (Exception ex) when (ex is SftpPathNotFoundException or SftpPermissionDeniedException) { }
+            }
+        }
+        catch (Exception ex) when (ex is SftpPathNotFoundException or SftpPermissionDeniedException) { }
+        catch (SshException ex) { throw new IOException(L.T("SFTP: {0}", ex.Message), ex); }
+        return found;
+    }
+
+    public async Task<byte[]> ReadAsync(IReadOnlyList<string> parts, long offset, int count, CancellationToken ct)
+    {
+        var c = await ClientAsync(ct);
+        try
+        {
+            await using var f = await c.OpenAsync(RemotePath(parts), FileMode.Open, FileAccess.Read, ct);
+            return await SubsonicWriteBack.ReadPartAsync(f, offset, count, ct);
+        }
+        catch (SshException ex) { throw new IOException(L.T("SFTP: {0}", ex.Message), ex); }
+    }
+
     public async Task WriteAsync(string localFile, IReadOnlyList<string> parts, bool overwrite, CancellationToken ct)
     {
         var c = await ClientAsync(ct);
@@ -290,6 +348,43 @@ public sealed class SmbSubsonicFolder(SubsonicRemote remote, string password) : 
         {
             return Task.FromResult<long?>(share.GetFileInformation(out var info, h, FileInformationClass.FileStandardInformation) == NTStatus.STATUS_SUCCESS
                 && info is FileStandardInformation std && !std.Directory ? std.EndOfFile : null);
+        }
+        finally { share.CloseFile(h); }
+    }
+
+    public Task<IReadOnlyList<SubsonicFolderEntry>> ListAsync(IReadOnlyList<string> parts, CancellationToken ct)
+    {
+        var share = Share();
+        if (share.CreateFile(out var h, out _, RemotePath(parts), AccessMask.GENERIC_READ, SmbFileAttributes.Directory, ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete,
+            CreateDisposition.FILE_OPEN, CreateOptions.FILE_DIRECTORY_FILE, null) != NTStatus.STATUS_SUCCESS)
+            return Task.FromResult<IReadOnlyList<SubsonicFolderEntry>>([]);
+        try
+        {
+            // ends with STATUS_NO_MORE_FILES, the list filled all the same
+            share.QueryDirectory(out var all, h, "*", FileInformationClass.FileDirectoryInformation);
+            return Task.FromResult<IReadOnlyList<SubsonicFolderEntry>>((all ?? []).OfType<FileDirectoryInformation>().Where(e => e.FileName is not ("." or ".."))
+                .Select(e => new SubsonicFolderEntry(e.FileName, e.FileAttributes.HasFlag(SmbFileAttributes.Directory), e.EndOfFile)).ToList());
+        }
+        finally { share.CloseFile(h); }
+    }
+
+    public Task<byte[]> ReadAsync(IReadOnlyList<string> parts, long offset, int count, CancellationToken ct)
+    {
+        var share = Share();
+        Check(share.CreateFile(out var h, out _, RemotePath(parts), AccessMask.GENERIC_READ | AccessMask.SYNCHRONIZE, SmbFileAttributes.Normal, ShareAccess.Read | ShareAccess.Write,
+            CreateDisposition.FILE_OPEN, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT, null), parts[^1]);
+        try
+        {
+            var got = new List<byte>(count);
+            while (got.Count < count)
+            {
+                ct.ThrowIfCancellationRequested();
+                var status = share.ReadFile(out var data, h, offset + got.Count, (int)Math.Min(share.MaxReadSize, count - got.Count));
+                if (status == NTStatus.STATUS_END_OF_FILE || data is null or { Length: 0 }) break;
+                Check(status, parts[^1]);
+                got.AddRange(data);
+            }
+            return Task.FromResult(got.ToArray());
         }
         finally { share.CloseFile(h); }
     }

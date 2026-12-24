@@ -38,6 +38,13 @@ public class SubsonicFolderTests
             Assert.Null(await folder.TestAsync(CancellationToken.None));
             var (original, skip) = await SubsonicWriteBack.LocateAsync(folder, "/music/" + string.Join('/', parts) + "/01 Song.flac", 123, null, CancellationToken.None);
             Assert.Equal(1, skip);
+            // the same file under a path the server made up (Navidrome's default): found by its content
+            var copy = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".flac");
+            File.Copy(Path.Combine(album, "01 Song.flac"), copy);
+            await File.WriteAllBytesAsync(Path.Combine(album, "00 Another.flac"), [.. new byte[122], 1]);   // same size, another content
+            var wanted = new SubsonicWriteBack.Wanted(copy, parts[0] + "/The Album/01-01 - Song.flac");
+            Assert.Equal([.. parts, "01 Song.flac"], (await SubsonicWriteBack.SearchAsync(folder, [wanted], CancellationToken.None))[wanted]);
+            File.Delete(copy);
             var dest = await SubsonicWriteBack.WriteAsync(folder, output, original!, overwrite: false, CancellationToken.None);
             Assert.Equal("converted", await File.ReadAllTextAsync(Path.Combine(album, "01 Song.opus")));
             Assert.Equal(9, await folder.SizeAsync(dest, CancellationToken.None));

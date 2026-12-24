@@ -680,7 +680,9 @@ should then know the new file.
   `subsonic:<url>|<user or apikey>`; server: `Secret` kept, stripped from `/api/state`, `/api/subsonic` GET / PUT
   (empty keeps, "-" clears, a changed address or user drops it) and `/api/subsonic/test`); desktop `SubsonicPage`, web
   `subsonic.js`. Checked against subsonic.org/pages/api.jsp and opensubsonic.github.io (2026-12-09); tested against a
-  fake server (unit tests) and in Chromium, **not yet against a real Navidrome / gonic** (to do with 7.S2). The test
+  fake server (unit tests), in Chromium and, since 2026-12-24, against the real Navidrome 0.66 and gonic 0.23 in CI
+  (`tests/subsonic/e2e.py`, workflow `subsonic.yml`), which found two bugs: Navidrome's made-up paths (server/subsonic/helpers.go,
+  `fakePath`) broke the write-back, now done by content (`SubsonicWriteBack.SearchAsync`); rules did not start the queue. The test
   (`/api/subsonic/test`) is for administrators only (asked by the user, 2026-12-12): it makes the server contact any
   address typed. Web users (not administrators) have no Settings dialog: their own libraries are in their account
   dialog, "My Subsonic libraries" (the same `#sub-box` moved there; decided by the user, 2026-12-12).
