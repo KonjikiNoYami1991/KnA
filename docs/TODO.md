@@ -69,7 +69,13 @@ Asked for in point 7 but never cut into slices until now (2026-12-22; the user s
 - [x] **7.F6 "Send to KnA" with a destination** — a preset or quick destination chosen in foobar2000's menu; album + CUE.
 - [x] **7.S6 Subsonic from the desktop in client mode** — browse, convert and rules through the server.
 
-Point 8 — *arr integration: its open questions go to the user first; then it is split here the same way.
+Point 8 — *arr integration (questions answered by the user on 2026-12-24, see point 8):
+
+- [x] **8.1 Engine** (`src/KnA.Core/Arr/`) — client of the three APIs, rules, folders found by themselves, the service: imports
+  read from the history, conversion, swap with a way back, rescan, image + CUE given to Lidarr track by track.
+- [ ] **8.2 Server and web page** — instances, rules, webhook, dry run, library.
+- [ ] **8.3 Desktop** — the same in Settings.
+- [ ] **8.4 The three real programs in CI**, and docs/arr.md.
 
 ## 1. Web server: separate user accounts
 
@@ -437,9 +443,11 @@ should then know the new file.
   deciding the flow.
 - **Safety**: the endpoint is reachable only with its secret; only files inside KnA's media roots are touched; an
   upgrade (`IsUpgrade`) that replaces a file KnA is encoding cancels or requeues that job.
-- **Open questions for the user before starting**: which rules KnA should propose first; whether KnA may configure
-  the webhook in the *arr itself. (Decided: the default for the file is to replace it; Lidarr splits image + CUE into
-  tracks and copies them, encodes only through rules.)
+- **Decided by the user (2026-12-24)**: KnA may add the webhook to the *arr itself, with one click (the address to copy
+  stays too); the proposed rules are the cautious ones: `kna-skip` never touched, HDR / Dolby Vision left as they are,
+  large H.264 to HEVC, anime with its own preset, image + CUE split into tracks; none is on until the user turns it on.
+  (Before: the default for the file is to replace it; Lidarr splits image + CUE into tracks and copies them, encodes only
+  through rules.)
 
 ## Packaging: macOS follow-ups (found 2026-12-08)
 
