@@ -73,8 +73,8 @@ Point 8 — *arr integration (questions answered by the user on 2026-12-24, see 
 
 - [x] **8.1 Engine** (`src/KnA.Core/Arr/`) — client of the three APIs, rules, folders found by themselves, the service: imports
   read from the history, conversion, swap with a way back, rescan, image + CUE given to Lidarr track by track.
-- [ ] **8.2 Server and web page** — instances, rules, webhook, dry run, library.
-- [ ] **8.3 Desktop** — the same in Settings.
+- [x] **8.2 Server and web page** — `ArrHost` (Core, shared with the desktop), `ArrEndpoints`, `arr.js`: instances, rules, webhook, dry run, library.
+- [x] **8.3 Desktop** — `ArrPanel`: the same in Settings, keys in the keychain, no webhook (it looks every 10 minutes); in client mode the server's apps.
 - [ ] **8.4 The three real programs in CI**, and docs/arr.md.
 
 ## 1. Web server: separate user accounts

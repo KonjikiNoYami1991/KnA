@@ -334,7 +334,7 @@ public static class Mapping
             ai["hasApiKey"] = s.Ai.HasApiKey;
         }
         // Subsonic libraries carry their passwords: they go through /api/subsonic, without them.
-        if (node is System.Text.Json.Nodes.JsonObject root) { root.Remove("subsonic"); root.Remove("subsonicRules"); root.Remove("musicPresets"); root.Remove("acoustIdUserKey"); root.Remove("acoustIdClientKey"); }
+        if (node is System.Text.Json.Nodes.JsonObject root) { root.Remove("subsonic"); root.Remove("subsonicRules"); root.Remove("musicPresets"); root.Remove("arr"); root.Remove("acoustIdUserKey"); root.Remove("acoustIdClientKey"); }
         return node;
     }
 }

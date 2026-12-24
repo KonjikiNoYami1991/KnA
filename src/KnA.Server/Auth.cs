@@ -79,6 +79,12 @@ public static class Auth
                 await next();
                 return;
             }
+            // a webhook has no session: it shows its own key (ArrEndpoints)
+            if (path.StartsWith(KnA.Core.Arr.ArrHost.HookPath, StringComparison.OrdinalIgnoreCase) && HttpMethods.IsPost(ctx.Request.Method))
+            {
+                await next();
+                return;
+            }
             if (Anonymous.Any(a => path.Equals(a, StringComparison.OrdinalIgnoreCase)))
             {
                 await next();

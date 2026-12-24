@@ -63,6 +63,12 @@
 - An older foo_kna is updated by itself when KnA starts foobar2000, or with "Update foo_kna".
 - **foobar2000's DSP on the way**: the music panel can run foobar2000's playback chain or one of your DSP presets
   (resamplers, dither…) on every track.
+- **Radarr, Sonarr and Lidarr**: Settings → Radarr, Sonarr, Lidarr. KnA converts by itself what they import, by rules you decide
+  (tags, quality, codec, resolution, HDR, size, series type, languages, custom formats…), puts the result in place of the
+  original, next to it or elsewhere, and tells the app, which keeps its quality and history. Proposed rules made from your own
+  library, a dry run that changes nothing, conversion of what is already there, releases of one image + CUE split into tracks
+  for Lidarr. A result that is larger, incomplete or came with a warning never replaces the original by itself. On a server
+  a webhook (KnA adds it with one click) starts at once; the desktop looks every 10 minutes, or manages its server's apps.
 - **Your converter presets**: Settings → foobar2000 lists the presets of foobar2000's converter (2.26 and newer) and imports
   them as KnA music presets: format and quality of every built-in encoder and of known command lines, bit depth, name
   pattern, ReplayGain and DSP chain. What is not the same in KnA is said before importing.
@@ -674,6 +680,13 @@
 - Un foo_kna più vecchio si aggiorna da solo quando KnA avvia foobar2000, oppure con "Aggiorna foo_kna".
 - **DSP di foobar2000 durante la conversione**: il pannello musica può applicare a ogni traccia la catena di
   riproduzione di foobar2000 o uno dei tuoi preset DSP (resampler, dither…).
+- **Radarr, Sonarr e Lidarr**: Impostazioni → Radarr, Sonarr, Lidarr. KnA converte da sola ciò che importano, secondo regole
+  decise da te (tag, qualità, codec, risoluzione, HDR, dimensione, tipo di serie, lingue, formati personalizzati…), mette il
+  risultato al posto dell'originale, accanto o altrove, e avvisa l'app, che mantiene qualità e cronologia. Regole proposte
+  a partire dalla tua libreria, una prova che non cambia niente, conversione di ciò che c'è già, rilasci con immagine unica + CUE
+  divisi in tracce per Lidarr. Un risultato più grande, incompleto o con un avviso non sostituisce mai l'originale da solo. Su
+  un server un webhook (KnA lo aggiunge con un clic) fa partire tutto subito; il desktop controlla ogni 10 minuti, oppure
+  gestisce le app del suo server.
 - **I tuoi preset del convertitore**: Impostazioni → foobar2000 elenca i preset del convertitore di foobar2000 (2.26 e
   successivi) e li importa come preset musicali di KnA: formato e qualità di ogni encoder incluso e delle righe di comando
   note, profondità in bit, schema dei nomi, ReplayGain e catena DSP. Ciò che in KnA non è uguale è detto prima.
