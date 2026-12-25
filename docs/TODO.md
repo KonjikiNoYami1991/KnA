@@ -491,7 +491,7 @@ should then know the new file.
   its own: the hardware test runs the filter and says when it does not work.
   Run on GitHub's Macs (test run 51777744258: Apple Silicon with macOS 26, Intel with macOS 15; virtual GPUs, Intel's without
   Metal argument buffers): EWA Lanczos, Anime4K A, FSRCNNX, HDR to SDR and Dolby Vision profile 5 give the pictures Linux
-  gives. The packages' complete FFmpeg passes the check on macOS 26 too (runs 51780688539 Apple Silicon, 51780676608 Intel).
+  gives. The packages' complete FFmpeg passes the check on macOS 26 too (runs 51805010099 Apple Silicon, 51805012430 Intel).
   Speed and a whole film on a real Mac are not checked.
 - **Both Mac packages, Intel and Apple Silicon** (2026-12-22): the release workflow makes `KnA-macOS-Intel.zip` and
   `KnA-macOS-AppleSilicon.zip`, and stops when a tool is missing or built for the other processor. CI builds both on
@@ -504,8 +504,8 @@ should then know the new file.
   the 14 Info.plist promises. Complete packages with libplacebo, no release: test runs 51780676608 (Intel)
   and 51780688539 (Apple Silicon); both start on macOS 15 and 26, with their tools and VapourSynth plugins. FFmpeg's
   libplacebo filter without an explicit Vulkan device crashed on GitHub's Apple Silicon (15 and 26 alike). KnA passes the
-  device except when VideoToolbox filters hold the only one, so `VK_EXT_host_image_copy` is now off in libplacebo too; the
-  packages of these two runs do not have this fix yet.
+  device except when VideoToolbox filters hold the only one, so host image copies are now off in libplacebo too; the check
+  runs that case as well. Packages with this fix: test runs 51805010099 (Apple Silicon) and 51805012430 (Intel).
 - **Ten VapourSynth plugins need macOS 15** (found by that check, not new: the versions are fixed): BestSource, L-SMASH,
   MVTools, mvutensils, BM3D, znedi3, KNLMeansCL, subtext, vs-placebo and vszip are built for macOS 15+ (all but vszip by their PyPI
   wheel tag too). KnA's minimum stays macOS 14 and the README says it; the filter lists mark a filter whose plugin does
