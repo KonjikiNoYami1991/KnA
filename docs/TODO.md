@@ -95,9 +95,14 @@ results and for people who want to know whether KnA is for them on their devices
 - [x] **5.C1 The answer in plain words** — button on desktop and web (empty queue, Hardware panel, Settings → General): what
   works, what doesn't, how long a film takes on the graphics card and on the processor; the report saved by the person,
   never sent; the technical details on request.
-- [ ] **5.C2 Video flows** — in the same test, with a source made there (several audio tracks, ASS subtitles with a font,
-  PGS, chapters): quick mode's destinations with their size limit, remux, demux of every stream, tracks / chapters / fonts
-  kept, burned and OCR'd subtitles, a VapourSynth chain, an encode stopped and continued. A "Flows" line in the answer.
+- [x] **5.C2 Video flows** — `HardwareCheckFlows.cs`, in the same test and report, with a "Whole jobs" line in the answer: a
+  film made there (5.1 and stereo audio, ASS with a font of its own, PGS, chapters; the font and the pictures are embedded,
+  made by `build/make-check-assets.py`) through quick mode (size limit kept; every destination in the full test, one per
+  group in the short one), remux to MKV / MP4 (PGS read by OCR), demux, a trimmed encode keeping everything, burned text
+  and picture subtitles, a VapourSynth chain, an encode stopped and continued.
+- [ ] **5.C2b Stop and continue with NVEncC / QSVEncC / VCEEncC** — found while doing 5.C2: `JobRunner` sends these encodes
+  to `RigayaRunner`, which keeps no pieces, so a stopped one starts again from the beginning (said in the README
+  since 5.C2). The test says it as a warning in the details. Same pieces as 2.R2: to be done together.
 - [ ] **5.C3 Music and folder flows** — an album with a CUE that names the wrong file to FLAC / Opus / AAC with tags and gain,
   a watched folder, the desktop app encoding on a KnA server started on the same machine.
 - [ ] **5.C4 Every platform** — the release workflow runs the check on each package (Mac Apple Silicon / Intel, Linux x64 /
