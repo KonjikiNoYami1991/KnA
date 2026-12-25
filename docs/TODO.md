@@ -192,7 +192,8 @@ and placebo.Deband, HDR10 / HDR10+ / Dolby Vision 8.1 with a trim and a crop (ev
 shifted RPU is seen). Not covered: real films (drop them), TVs and players, telecine, the keep-awake, driver updates.
 - [ ] **NVIDIA** (the user's RTX 5070 Ti): report to be sent back.
 - [ ] **Intel** (QSVEncC): the same Windows x64 package on a PC with Intel graphics; nobody with one yet. GitHub's runners have
-  no Intel GPU.
+  no Intel GPU. Checked without the card (2026-12-25): QSVEncC 8.41, NVEncC 9.44 and VCEEncC 9.25 accept every speed profile and
+  filter preset KnA writes (71 commands each); encoding, quality and HDR on the card remain.
 - **Windows on Arm**: the release workflow's `check-windows` job starts the package on GitHub's `windows-11-arm` (window,
   programs, the check on the CPU). Not covered: a Snapdragon's GPU, which KnA has no encoder for.
 
