@@ -234,7 +234,7 @@ jobs:
           fi
           if [ -d fdk/out ]; then
             # "if", not "&&": a package without the server would end the loop on a false test and fail the step (bash -e)
-            for d in out/desktop out/server; do if [ -d "$d" ]; then mkdir -p "$d/tools" && cp fdk/out/* "$d/tools/"; fi; done
+            for d in out/desktop out/server; do if [ -d "$d" ]; then mkdir -p "$d/tools" && cp fdk/out/* "$d/tools/" && chmod 755 "$d/tools/"fdkaac*; fi; done
           else
             echo "::warning::fdkaac not available for ${{ matrix.rid }}: AAC falls back to FFmpeg's encoder"
           fi
@@ -278,7 +278,7 @@ jobs:
         run: |
           b=bundle
           mkdir -p "$b/data" && touch "$b/portable.txt"
-          if [ -d fdk/out ]; then mkdir -p "$b/tools/fdkaac" && cp fdk/out/* "$b/tools/fdkaac/"; fi
+          if [ -d fdk/out ]; then mkdir -p "$b/tools/fdkaac" && cp fdk/out/* "$b/tools/fdkaac/" && chmod 755 "$b/tools/fdkaac/"fdkaac*; fi   # (artifacts lose the executable bit)
           if [ -d sacd ]; then mkdir -p "$b/tools/sacd_extract" && cp sacd/* "$b/tools/sacd_extract/" && chmod 755 "$b/tools/sacd_extract/"sacd_extract*
           elif [ -z "${{ inputs.test_package }}" ]; then echo "::error::sacd_extract (${{ matrix.fdk }}) missing: a release package must contain it."; exit 1
           else echo "::warning::sacd_extract not available for ${{ matrix.rid }}: SACD ISO images cannot be read"; fi
@@ -461,6 +461,9 @@ jobs:
           for t in ffmpeg ffprobe fdkaac sacd_extract tesseract mkvmerge fpcalc dovi_tool hdr10plus_tool vspipe foo_kna.fb2k-component; do
             [ -n "$(find "$app/Contents/MacOS/tools" -name "$t" \( -type f -o -type l \) | head -1)" ] || { echo "::error::$t missing from KnA-${{ matrix.name }}"; bad=1; }
           done
+          for t in ffmpeg ffprobe fdkaac sacd_extract tesseract mkvmerge fpcalc dovi_tool hdr10plus_tool; do
+            [ -z "$(find "$app/Contents/MacOS/tools" -name "$t" -type f ! -perm -u+x)" ] || { echo "::error::$t cannot be started (no executable bit)"; bad=1; }
+          done
           while IFS= read -r -d '' f; do
             archs=$(lipo -archs "$f" 2>/dev/null) || continue   # not a program: a script, a data file
             case " $archs " in *" $want "*) ;; *) echo "::error::${f#"$app"/} is $archs, not $want"; bad=1 ;; esac
@@ -540,7 +543,7 @@ jobs:
           ok fpcalc $(find $T -type f -name fpcalc) -version
           ok dovi_tool $(find $T -type f -name dovi_tool) --version
           ok hdr10plus_tool $(find $T -type f -name hdr10plus_tool) --version
-          ok vspipe $(find $T/vapoursynth \( -type f -o -type l \) -name vspipe | head -1) --version
+          ok vspipe $(find $T/vapoursynth -path "*site-packages/vapoursynth/vspipe" | head -1) --version
           exit $r
       - name: KnA starts
         run: |
