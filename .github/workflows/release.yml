@@ -480,6 +480,76 @@ jobs:
             KnA-*.zip
             KnA-*.tar.gz
 
+  # TEMPORARY (never on master): the new package on the previous macOS, compared with the one built on macOS 15
+  old-mac:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' && startsWith(inputs.test_package, 'macOS') }}
+    permissions: { actions: read, contents: read }
+    strategy:
+      fail-fast: false
+      matrix:
+        old: [true, false]
+    runs-on: ${{ inputs.test_package == 'macOS-Intel' && (matrix.old && 'macos-15-intel' || 'macos-26-intel') || (matrix.old && 'macos-15' || 'macos-26') }}
+    timeout-minutes: 30
+    env:
+      RID: ${{ inputs.test_package == 'macOS-Intel' && 'osx-x64' || 'osx-arm64' }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: "kna-${{ inputs.test_package == 'macOS-Intel' && 'osx-x64' || 'osx-arm64' }}", path: new }
+      - uses: actions/download-artifact@v8
+        with:
+          name: kna-${{ inputs.test_package == 'macOS-Intel' && 'osx-x64' || 'osx-arm64' }}
+          path: before
+          run-id: ${{ inputs.test_package == 'macOS-Intel' && '51093739766' || '51093778327' }}
+          github-token: ${{ github.token }}
+      - name: Unpack, compare weak imports (functions the oldest macOS may lack)
+        run: |
+          sw_vers; for d in new before; do (cd $d && ditto -x -k KnA-*.zip .); done
+          a=$(uname -m)
+          for d in before new; do
+            for t in ffmpeg ffprobe fdkaac sacd_extract tesseract; do
+              f=$(find $d/KnA.app/Contents/MacOS/tools -type f -name $t | head -1)
+              echo "== $d $t: $(otool -arch $a -l "$f" | grep -E 'minos|sdk' | xargs)"
+              otool -arch $a -L "$f" | tail -n +2 | awk '{print $1}' | sort > $d.$t.libs
+              nm -arch $a -m -u "$f" | grep weak | sort > $d.$t.weak || true
+              grep -E 'libSystem|libc\+\+' $d.$t.weak || true
+            done
+          done
+          for t in ffmpeg ffprobe fdkaac sacd_extract tesseract; do echo "== diff $t"; diff before.$t.libs new.$t.libs || true; diff before.$t.weak new.$t.weak || true; done
+      - name: Every tool runs
+        run: |
+          T=new/KnA.app/Contents/MacOS/tools; F=$(find $T -type f -name ffmpeg); r=0
+          ok() { local n=$1; shift; if "$@" > log.txt 2>&1; then echo "ok   $n"; else echo "::error::$n failed"; tail -15 log.txt; r=1; fi; }
+          for c in libx264 libx265 libsvtav1 "libaom-av1 -cpu-used 8" "librav1e -speed 10" libvpx-vp9 libvvenc libxvid hevc_videotoolbox; do
+            ok "$c" $F -y -f lavfi -i testsrc2=s=320x240:d=1 -pix_fmt yuv420p -c:v $c -f null -
+          done
+          ok x265-10bit $F -y -f lavfi -i testsrc2=s=320x240:d=1 -pix_fmt yuv420p10le -c:v libx265 -f null -
+          for c in libopus libvorbis libmp3lame aac aac_at flac; do ok $c $F -y -f lavfi -i "sine=d=1,aformat=channel_layouts=stereo" -c:a $c -f null -; done
+          printf '1\n00:00:00,000 --> 00:00:01,000\nHello\n' > s.srt
+          ok libass $F -y -f lavfi -i testsrc2=s=640x360:d=1 -vf subtitles=s.srt -frames:v 5 -f null -
+          ok zscale $F -y -f lavfi -i testsrc2=d=1 -vf zscale=w=640:h=360,format=yuv420p -f null -
+          ok soxr $F -y -f lavfi -i sine=d=1 -af aresample=96000:resampler=soxr -f null -
+          ok vmaf $F -y -f lavfi -i testsrc2=d=1 -f lavfi -i testsrc2=d=1 -lavfi libvmaf -f null -
+          ok webp $F -y -f lavfi -i testsrc2=d=1 -frames:v 1 -c:v libwebp o.webp
+          ok ffprobe $(find $T -type f -name ffprobe) -v error -show_streams o.webp
+          $F -v error -y -f lavfi -i sine=d=1 o.wav; ok fdkaac $(find $T -type f -name fdkaac) -b 128 o.wav -o o.m4a
+          $F -v error -y -f lavfi -i color=white:s=600x120 -vf "subtitles=s.srt:force_style='FontSize=80,PrimaryColour=&H000000&,OutlineColour=&H000000&'" -frames:v 1 o.png
+          ok tesseract $(find $T -type f -name tesseract) --version
+          ok sacd_extract bash -c "$(find $T -type f -name sacd_extract) --help 2>&1 | grep -i usage"
+          ok mkvmerge $(find $T -name mkvmerge -type f) --version
+          ok fpcalc $(find $T -type f -name fpcalc) -version
+          ok dovi_tool $(find $T -type f -name dovi_tool) --version
+          ok hdr10plus_tool $(find $T -type f -name hdr10plus_tool) --version
+          ok vspipe $(find $T/vapoursynth \( -type f -o -type l \) -name vspipe | head -1) --version
+          exit $r
+      - name: KnA starts
+        run: |
+          new/KnA.app/Contents/MacOS/KnA > app.log 2>&1 & p=$!
+          sleep 25; if kill -0 $p; then echo "KnA is running"; screencapture -x screen.png || true; else cat app.log; exit 1; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "screen-${{ matrix.old }}", path: screen.png, if-no-files-found: ignore }
+
   # ---------------------------------------------------------------- Docker image (ghcr.io/<owner>/kna)
   # Each architecture on its own runner (no emulation), then one multi-arch tag. ":<version>" now; ":latest"
   # follows when the draft release is published (docker-latest.yml), so nobody pulls an unreleased version.
