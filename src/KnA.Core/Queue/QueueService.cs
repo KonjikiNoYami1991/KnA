@@ -694,9 +694,9 @@ public sealed class QueueService : IDisposable, IQueueEngine
             return new JobAnalysis(j.Media, j.ExternalMedia, tracks, isDefault, [], "txt", [], "", null, j.Media.Duration);
 
         var compiled = CommandBuilder.Compile(ctx with { ForcedOutputPath = Path.Combine(j.Folder, "(output)." + j.Settings.EffectiveContainer) });
-        j.Issues = compiled.Issues;
+        j.Issues = j.WithReaderIssue(compiled.Issues);
         j.HdrSummary = compiled.Hdr.Summary;
-        return new JobAnalysis(j.Media, j.ExternalMedia, tracks, isDefault, compiled.Issues, compiled.Container,
+        return new JobAnalysis(j.Media, j.ExternalMedia, tracks, isDefault, j.Issues, compiled.Container,
             Containers.AllowedFor(j.Settings, tracks, new Dictionary<string, MediaInfo>(j.ExternalMedia) { [j.SourcePath] = j.Media },
                 JobRunner.AudioEncodersFor(Settings.Capabilities, tools)), compiled.Hdr.Summary,
             RigayaCommand(compiled, ctx.Options, tools) ?? (compiled.Plan.Arguments.Count > 0 ? compiled.Plan.CommandLine(tools.Ffmpeg) : null), compiled.OutputDuration)

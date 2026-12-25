@@ -597,6 +597,36 @@ public class CatalogueEncodeTests(FeatureFixture fx) : IClassFixture<FeatureFixt
 public class StandardFrameserverTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
 {
     [Fact]
+    public async Task Ffmpeg_reading_in_place_of_a_reader_that_does_not_load_is_said()
+    {
+        if (fx.Tools is null) return;
+        using var q = new QueueService(new SettingsStore(Path.Combine(fx.Dir, "data-noreader")), restoreQueue: false);
+        var s = new JobSettings { Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.H264, Resolution = 0, Subtitles = SubtitleMode.None };
+        var job = Assert.Single(q.AddPaths([fx.Black], s));
+        job.Media = await new MediaProber(fx.Tools.Ffprobe).ProbeAsync(fx.Black);
+        void Ensure(params string[]? plugins) => JobRunner.EnsureFrameserverScript(job, q.Store, q.Settings, plugins?.ToHashSet());
+
+        Ensure("std", "bs");
+        Assert.Null(job.FrameserverScript);
+        var said = Assert.Single(job.WithReaderIssue([]));
+        Assert.False(said.IsError);
+        Assert.Contains("L-SMASH", said.Message);
+
+        Ensure("std", "lsmas");                       // the reader loads: it reads, nothing to say
+        Assert.NotNull(job.FrameserverScript);
+        Assert.Empty(job.WithReaderIssue([]));
+        Ensure(null);                                 // no VapourSynth here
+        Assert.Empty(job.WithReaderIssue([]));
+        q.Settings.VapourSynthForEncodes = false;     // not wanted
+        Ensure("std");
+        Assert.Empty(job.WithReaderIssue([]));
+        q.Settings.VapourSynthForEncodes = true;
+        job.Settings = s with { Backend = EncoderBackend.Nvenc };   // FFmpeg would read it anyway
+        Ensure("std");
+        Assert.Empty(job.WithReaderIssue([]));
+    }
+
+    [Fact]
     public async Task Cpu_encodes_read_the_video_through_vapoursynth()
     {
         var vspipe = Environment.GetEnvironmentVariable("KNA_VSPIPE");

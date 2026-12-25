@@ -49,6 +49,10 @@ public sealed class QueueJob
     public string? FrameserverScript { get; internal set; }
     /// <summary>Whether VapourSynth reads the video (standard frameserver) and, when not, why (log, editor).</summary>
     public string? ScriptNote { get; internal set; }
+    /// <summary>Said when VapourSynth should read the video but its reader does not load here, so FFmpeg does (editor, log).</summary>
+    internal ValidationIssue? ReaderIssue { get; set; }
+    /// <summary>The validation's issues, with <see cref="ReaderIssue"/>.</summary>
+    internal IReadOnlyList<ValidationIssue> WithReaderIssue(IReadOnlyList<ValidationIssue> issues) => ReaderIssue is { } r ? [.. issues, r] : issues;
     public JobStatus Status { get; internal set; } = JobStatus.Ready;
     public string? Message { get; internal set; }
     public string? Stage { get; internal set; }

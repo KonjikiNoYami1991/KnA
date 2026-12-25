@@ -1494,6 +1494,7 @@ public static partial class L
         ["AI upscaler (it reads the file itself)"] = "upscaler AI (legge il file da sé)",
         ["MPEG stream (timestamps that don't start at 0)"] = "flusso MPEG (timestamp che non partono da 0)",
         ["the video is copied"] = "il video viene copiato",
+        ["VapourSynth's L-SMASH plugin does not load on this computer"] = "il plugin L-SMASH di VapourSynth non si carica su questo computer",
         ["VapourSynth reads the video (standard frameserver, like StaxRip); KnA's filters follow in FFmpeg."] = "VapourSynth legge il video (frameserver standard, come StaxRip); i filtri di KnA seguono in FFmpeg.",
         ["FFmpeg reads the video instead of VapourSynth: {0}."] = "FFmpeg legge il video al posto di VapourSynth: {0}.",
         ["VapourSynth reads the video of CPU encodes (like StaxRip)"] = "VapourSynth legge il video delle codifiche su CPU (come StaxRip)",
