@@ -273,7 +273,9 @@ public static partial class HdrMetadata
     {
         var path = Path.Combine(workDir, name);
         var o = new Dictionary<string, object>();
-        if (remove is { Count: > 0 }) o["remove"] = remove;
+        // Last range first: hdr10plus_tool 1.7.2 takes each range off the list before it looks at the next one, so in
+        // ascending order a cut at both ends failed with "invalid end range". dovi_tool takes any order.
+        if (remove is { Count: > 0 }) o["remove"] = remove.Reverse().ToList();
         if (duplicate is { } d) o["duplicate"] = new[] { new { source = d.Source, offset = d.Offset, length = d.Length } };
         File.WriteAllText(path, JsonSerializer.Serialize(o));
         return path;

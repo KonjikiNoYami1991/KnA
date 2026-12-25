@@ -71,8 +71,10 @@ public class HdrPathTests
         Assert.Contains("max-cll=1000,400", x);
         Assert.Contains("colorprim=bt2020", x);
         Assert.Contains("chromaloc=2", x);
-        Assert.Contains("dolby-vision-profile=8.1", x);
-        Assert.Contains("dolby-vision-rpu=/w/RPU.kept.bin", x);
+        // FFmpeg's libx265 has no dolby-vision-rpu ("Unknown option", the RPU silently lost): injected afterwards.
+        Assert.DoesNotContain("dolby-vision", x);
+        Assert.Equal(HdrCarry.Inject, j.Hdr.DolbyVision);
+        Assert.Equal("8.1", j.Hdr.DolbyVisionProfile);
         Assert.Contains("smpte2084", j.Plan.Arguments);
         Assert.Contains(j.Hdr.Details, d => d.Contains("script", StringComparison.OrdinalIgnoreCase));
     }
@@ -94,7 +96,7 @@ public class HdrPathTests
     {
         var j = CommandBuilder.Compile(Ctx(Media(Source(Dv81)), X265, Script(3840, 1600), files: Files));
         Assert.True(j.Hdr.RpuCrop);
-        Assert.Equal(HdrCarry.Encoder, j.Hdr.DolbyVision);
+        Assert.Equal(HdrCarry.Inject, j.Hdr.DolbyVision);
     }
 
     [Fact]
@@ -158,6 +160,18 @@ public class HdrPathTests
     }
 
     [Fact]
+    public void X265_through_ffmpeg_gets_dynamic_metadata_injected()
+    {
+        var p5 = new HdrInfo { Format = HdrFormat.DolbyVision, DolbyVisionProfile = 5, DolbyVisionCompatibility = 0 };
+        var plan = HdrPlanner.Plan(Source(p5), X265, false, new HdrRoute(), Tools);
+        Assert.Equal((HdrCarry.Inject, "5.0", HdrAction.Preserve), (plan.DolbyVision, plan.DolbyVisionProfile, plan.Action));
+        // Without mkvmerge the injected stream could not be timed: said, never silently lost.
+        var bare = HdrPlanner.Plan(Source(Dv81 with { HasHdr10Plus = true }), X265, false, new HdrRoute(), Tools with { HasMkvmerge = false });
+        Assert.Equal((HdrCarry.None, HdrCarry.Encoder), (bare.DolbyVision, bare.Hdr10Plus));
+        Assert.Contains(bare.Issues, i => i.Message.Contains("mkvmerge"));
+    }
+
+    [Fact]
     public void Sdr_output_gets_no_hdr_parameter()
     {
         var plan = HdrPlanner.Plan(Source(Dv81 with { HasHdr10Plus = true }), X265 with { Codec = VideoCodec.H264, TenBit = false }, false, new HdrRoute(), Tools);
@@ -173,10 +187,10 @@ public class HdrPathTests
     {
         var edit = new JobEdit { TrimStart = 60, TrimEnd = 120 };
         var j = CommandBuilder.Compile(Ctx(Media(Source(Dv81 with { HasHdr10Plus = true })), X265, edit: edit, files: Files));
-        Assert.Equal(HdrCarry.Encoder, j.Hdr.DolbyVision);
-        Assert.Equal(HdrCarry.Encoder, j.Hdr.Hdr10Plus);
+        Assert.Equal(HdrCarry.Inject, j.Hdr.DolbyVision);
+        Assert.Equal(HdrCarry.Inject, j.Hdr.Hdr10Plus);
         Assert.Equal([(60.0, 120.0)], j.Hdr.KeptSeconds!);
-        Assert.Contains("dhdr10-info=/w/hdr10plus.kept.json", X265Params(j));
+        Assert.DoesNotContain("dhdr10-info", X265Params(j));
         // A crop: the active area follows.
         var c = CommandBuilder.Compile(Ctx(Media(Source(Dv81)), X265 with { VideoFilters = new VideoFilterSettings { Crop = new CropSettings(0, 280, 0, 280) } }, files: Files));
         Assert.True(c.Hdr.RpuCrop);
