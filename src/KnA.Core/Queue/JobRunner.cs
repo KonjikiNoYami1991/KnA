@@ -410,7 +410,8 @@ public static class JobRunner
             // A copy of a track already read (the same subtitle in two formats) reuses its text.
             if (done.TryGetValue(t.SourceKey, out var prev))
             {
-                tracks[i] = t with { File = prev.Srt, Stream = media[prev.Srt].Subtitles.FirstOrDefault()?.Index ?? 0, Codec = "subrip", Output = null, Include = prev.Count > 0 };
+                if (prev.Count == 0) { tracks[i] = t with { Include = false }; continue; }
+                tracks[i] = t with { File = prev.Srt, Stream = media[prev.Srt].Subtitles.FirstOrDefault()?.Index ?? 0, Codec = "subrip", Output = null };
                 continue;
             }
             job.BeginStage(L.T("Subtitle OCR ({0})", t.Language ?? "und"));
@@ -420,11 +421,18 @@ public static class JobRunner
             var codec = (TrackPlanner.Lookup(t, media) as SubtitleStream)?.CodecName;
             var r = await Ocr.SubtitleOcr.RecognizeAsync(ctx.Tools.Ffmpeg, tesseract ?? "", ctx.Store.DataDirectory, t.File, t.Stream, t.Language, srt, workDir,
                 progress, line => job.AppendLog(line), ct, codec, options with { Language = null });
-            if (r.Subtitles == 0) job.AppendLog(L.T("OCR: no text found in track #{0}: it is left out.", t.Stream));
+            if (r.Subtitles == 0)
+            {
+                // Nothing to probe either: FFprobe refuses an empty file, and the whole job would stop for it.
+                job.AppendLog(L.T("OCR: no text found in track #{0}: it is left out.", t.Stream));
+                done[t.SourceKey] = (srt, 0);
+                tracks[i] = t with { Include = false };
+                continue;
+            }
             var m = await prober.ProbeAsync(srt, ct, requireVideo: false);
             media[srt] = m;
             done[t.SourceKey] = (srt, r.Subtitles);
-            tracks[i] = t with { File = srt, Stream = m.Subtitles.FirstOrDefault()?.Index ?? 0, Codec = "subrip", Output = null, Include = r.Subtitles > 0 };
+            tracks[i] = t with { File = srt, Stream = m.Subtitles.FirstOrDefault()?.Index ?? 0, Codec = "subrip", Output = null };
         }
         job.Progress = null;
         media.Remove(cc.Source.Path);

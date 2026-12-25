@@ -145,7 +145,9 @@ public sealed partial class HardwareCheck
 
     /// <summary>One fingerprint per stream of the given kinds, of its data as it is stored (nothing decoded).</summary>
     private async Task<string> CopiedDataAsync(FfmpegTools t, string file, string map, CancellationToken ct) =>
-        (await OutputAsync(t, ["-i", file, "-map", map, "-c", "copy", "-f", "streamhash", "-hash", "md5", "-"], ct)).Trim();
+        string.Join('\n', (await OutputAsync(t, ["-i", file, "-map", map, "-c", "copy", "-f", "streamhash", "-hash", "md5", "-"], ct))
+            // Newer FFmpegs write a header with the time base, which belongs to the container and not to the data.
+            .Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#').Select(l => l[(l.LastIndexOf('=') + 1)..].Split(',')[^1].Trim()));
 
     private async Task<string> OutputAsync(FfmpegTools t, IReadOnlyList<string> args, CancellationToken ct)
     {
