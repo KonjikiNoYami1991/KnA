@@ -33,6 +33,22 @@ public static class MachineFingerprint
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return path; }
     }
 
+    /// <summary>The processor's name, as the system says it.</summary>
+    public static string Cpu()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+                return (Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", null) as string)?.Trim() ?? "?";
+            if (OperatingSystem.IsLinux())
+                return File.ReadLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name", StringComparison.Ordinal))?.Split(':', 2)[1].Trim() ?? "?";
+            if (OperatingSystem.IsMacOS())
+                return Processing.ProcessRunner.RunAsync("/usr/sbin/sysctl", ["-n", "machdep.cpu.brand_string"], timeout: TimeSpan.FromSeconds(5)).GetAwaiter().GetResult().StdOut.Trim();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.ComponentModel.Win32Exception) { }
+        return "?";
+    }
+
     /// <summary>The GPUs and their drivers, as the system lists them (no external program is started).</summary>
     public static IEnumerable<string> Gpus()
     {

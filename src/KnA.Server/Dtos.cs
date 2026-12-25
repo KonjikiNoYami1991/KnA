@@ -215,6 +215,7 @@ public sealed record IdsRequest(List<Guid> Ids);
 public sealed record UpdateJobsRequest(List<Guid> Ids, JobSettings Settings);
 public sealed record ParameterOptionsRequest(string Tool, JobSettings Settings);
 public sealed record SizeRequest(JobSettings Settings, JobEdit? Edit);
+public sealed record CheckRequest(bool Full);
 public sealed record GpuBenchmarkRequest(EncoderBackend Backend, VideoCodec Codec);
 public sealed record OcrRequest(string File, int Stream, string? Language);
 public sealed record OcrOpenRequest(Guid JobId, string File, int Stream, int Copy = 0);

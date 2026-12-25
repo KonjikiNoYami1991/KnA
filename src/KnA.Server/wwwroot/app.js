@@ -7,6 +7,7 @@ import { openExplorer, setUploadDir } from "./explorer.js";
 import { openAssistant, openAiSetup } from "./ai.js";
 import { signIn, initUserUi, loadAccounts } from "./accounts.js";
 import { renderOutbox } from "./outbox.js";
+import { openCheck, renderCheck } from "./check.js";
 import { loadSubsonic } from "./subsonic.js";
 import { loadFoobar2000 } from "./foobar2000.js";
 import { loadArr } from "./arr.js";
@@ -256,6 +257,8 @@ $("#btn-detect").onclick = guard(async () => {
     toast(t("Hardware detection finished"), "ok");
   } finally { b.disabled = false; b.textContent = t("Detect again"); }
 });
+
+$("#btn-check").onclick = $("#btn-check-empty").onclick = $("#s-check").onclick = openCheck;
 
 // ---------------------------------------------------------------- queue rendering
 const statusClass = s => s.toLowerCase();
@@ -719,6 +722,8 @@ function connect() {
       if ($("#dlg-settings").open && !$("[data-pane=watch]").hidden) renderWatch();
     } else if (type === "toast") {
       toast(payload.text, "ok");
+    } else if (type === "check") {
+      renderCheck(payload);
     } else if (type === "detect") {
       $("#btn-detect").textContent = payload.line.trim().slice(0, 28);
     }

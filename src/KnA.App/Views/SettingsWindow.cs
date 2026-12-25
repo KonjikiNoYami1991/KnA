@@ -157,7 +157,11 @@ public sealed class SettingsWindow : Window
                 : L.T("Inside KnA: no scripts or helper programs, the package's SHA-256 is checked. The new version starts with the next launch.")),
             Ui.Toggle(L.T("Restore the queue at the next start"), _restoreQueue, v => _restoreQueue = v),
             Ui.Toggle(L.T("Ask before closing while encoding"), _confirmClose, v => _confirmClose = v),
-            info);
+            info,
+            Ui.Row(8, Ui.Button(L.T("Does KnA suit this computer? Test it"), async () =>
+            {
+                if (_vm is not null) await new HardwareCheckWindow(_vm.HardwareCheck) { Icon = Icon }.ShowDialog(this);
+            }).Also(b => b.IsVisible = _vm is not null)));
     }
 
     private Control Output()

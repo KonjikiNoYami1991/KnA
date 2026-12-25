@@ -296,6 +296,16 @@ profilo si può solo importare: le sue scelte diventano valori visibili nei camp
 - **Linux**: "Apri con", script di Nautilus e menu di servizio di Dolphin con le stesse voci.
 - Riga di comando: `KnA [--preset "Nome"] [--start] file-o-cartelle…`
 
+## KnA va bene per il tuo dispositivo?
+
+Premi **KnA va bene per questo computer? Provalo** (coda vuota, riquadro Hardware o Impostazioni → Generale; sul server web lo
+stesso pulsante per gli amministratori). KnA crea alcuni brevi video, li converte, riapre i risultati e risponde con parole semplici:
+cosa funziona, cosa no, se la scheda grafica aiuta, quanto ci vuole per un film di due ore in Full HD e in 4K. I tuoi file e le
+impostazioni non vengono toccati. **Non viene inviato nulla**: il rapporto è un file di testo senza il tuo nome né le tue cartelle.
+
+Da terminale: `KnA --check-hardware --quick` (o `kna-server`); senza `--quick` prova anche ogni filtro GPU e ogni comando,
+per il rapporto a chi sviluppa KnA.
+
 ## Avvio rapido
 
 ### Download (portable)

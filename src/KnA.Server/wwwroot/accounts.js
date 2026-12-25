@@ -52,7 +52,7 @@ export function initUserUi(user) {
   $("#btn-user").title = user.isAdmin ? t("{0} (administrator)", user.name) : user.name;
   // Users encode; the server's settings, components and accounts are the administrators'.
   $("#btn-settings").hidden = !user.isAdmin;
-  $("#btn-detect").hidden = !user.isAdmin;
+  $("#btn-detect").hidden = $("#btn-check").hidden = $("#btn-check-empty").hidden = !user.isAdmin;
   $("#s-tab-accounts").hidden = !user.isAdmin || !accountsOn;
   // Users have no Settings dialog: their own Subsonic libraries live in their account dialog (asked by the user, 2026-12-12).
   const ownLibraries = !user.isAdmin && accountsOn;

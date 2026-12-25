@@ -67,6 +67,8 @@ var app = builder.Build();
 var queue = app.Services.GetRequiredService<QueueService>();
 AutoUpdateResult autoUpdate = new(AutoUpdateState.UpToDate, "", new UpdateCheck(AppUpdater.CurrentVersion, null, false, null, ""));
 var hub = app.Services.GetRequiredService<EventHub>();
+var check = new KnA.Core.Queue.HardwareCheckHost(store, () => queue.IsRunning);
+check.Changed += () => hub.ToAdmins("check", check.Status);
 // Each account's own presets and settings (users); administrators use the shared ones.
 var userData = new UserDataStore(store.DataDirectory, queue.Presets);
 // Guards the shared Subsonic list (administrators' saves, a promoted user's libraries joining it).
@@ -1678,6 +1680,17 @@ app.MapPost("/api/hardware/detect", async (CancellationToken ct) =>
     return caps is null ? Results.Problem(L.T("FFmpeg was not found. Configure it in Settings."), statusCode: 409) : Results.Ok(caps);
 }).AdminOnly();
 
+// "Does KnA suit this server?": the check runs as a second process (HardwareCheckHost), its report is downloaded from here.
+app.MapGet("/api/check", () => Results.Ok(check.Status)).AdminOnly();
+app.MapPost("/api/check/start", (CheckRequest req) =>
+{
+    try { check.Start(req.Full); return Results.Ok(check.Status); }
+    catch (InvalidOperationException ex) { return Results.Problem(ex.Message, statusCode: 409); }
+}).AdminOnly();
+app.MapPost("/api/check/stop", () => { check.Stop(); return Results.Ok(); }).AdminOnly();
+app.MapGet("/api/check/report", () => check.ReportPath is { } p && File.Exists(p)
+    ? Results.File(File.ReadAllBytes(p), "text/plain; charset=utf-8", Path.GetFileName(p)) : Results.NotFound()).AdminOnly();
+
 app.MapGet("/api/updates", async (CancellationToken ct) =>
 {
     try
@@ -1783,6 +1796,7 @@ app.Lifetime.ApplicationStarted.Register(async () =>
 });
 app.Lifetime.ApplicationStopping.Register(() =>
 {
+    check.Dispose();
     queue.StopAsync().Wait(TimeSpan.FromSeconds(10));
     queue.SaveQueue();
 });

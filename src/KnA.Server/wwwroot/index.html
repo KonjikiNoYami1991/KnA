@@ -107,6 +107,7 @@
       <h3 data-i18n>Nothing in the queue yet</h3>
       <p data-i18n>Pick episodes or whole folders from the server. Subtitles and fonts inside MKV files are found automatically.</p>
       <button class="btn primary" id="btn-add-empty"><svg><use href="#i-plus"/></svg><span data-i18n>Add files</span></button>
+      <p class="chk-empty"><button class="btn ghost sm" id="btn-check-empty" data-i18n>Does KnA suit this server? Test it</button></p>
     </div>
   </section>
 
@@ -149,6 +150,7 @@
         <h2><svg class="h-icon"><use href="#i-chip"/></svg><span data-i18n>Hardware</span></h2>
         <button class="btn ghost sm" id="btn-detect" data-i18n>Detect again</button>
       </div>
+      <button class="btn sm wide-btn" id="btn-check" data-i18n>Does KnA suit this server? Test it</button>
       <div id="hw-table" class="hw-table"></div>
       <p class="muted small" id="hw-info"></p>
     </section>
@@ -387,6 +389,28 @@
   </form>
 </dialog>
 
+<!-- Does KnA suit this device? -->
+<dialog id="dlg-check" class="dialog wide">
+  <form method="dialog" class="dialog-inner">
+    <header class="dialog-head">
+      <h2 data-i18n>Does KnA suit this server?</h2>
+      <button class="btn icon ghost" value="cancel" data-i18n-title="Close"><svg><use href="#i-x"/></svg></button>
+    </header>
+    <div class="dialog-body">
+    <p class="muted small" data-i18n>KnA makes a few short videos, converts them on this server and checks the results: a few minutes, longer without a graphics card. Your files and settings are not touched, and nothing is sent: the report stays here, without your name or folders, and you decide whether to share it.</p>
+    <label class="check"><input type="checkbox" id="chk-full"> <span data-i18n>Also the technical details for KnA's developers (takes longer)</span></label>
+    <div class="chk-actions">
+      <button class="btn primary" type="button" id="chk-start"></button>
+      <button class="btn" type="button" id="chk-stop" data-i18n hidden>Stop</button>
+      <a class="btn" id="chk-report" href="api/check/report" download data-i18n hidden>Save the report…</a>
+    </div>
+    <p class="small" id="chk-step"></p>
+    <div id="chk-answer"></div>
+    <details id="chk-details" hidden><summary data-i18n>Every test</summary><div id="chk-lines" class="small"></div></details>
+    </div>
+  </form>
+</dialog>
+
 <!-- Settings -->
 <dialog id="dlg-settings" class="dialog wide">
   <form method="dialog" class="dialog-inner">
@@ -419,6 +443,7 @@
         <label class="toggle"><input type="checkbox" id="s-autoinstall"><span class="switch"></span><span data-i18n>Install updates by themselves</span></label>
         <label class="toggle"><input type="checkbox" id="s-restore"><span class="switch"></span><span data-i18n>Restore the queue at the next start</span></label>
         <div class="tools-box" id="about-box"></div>
+        <button class="btn sm" type="button" id="s-check" data-i18n>Does KnA suit this server? Test it</button>
       </section>
       <section data-pane="output" hidden>
         <label class="field"><span data-i18n>Output folder</span>

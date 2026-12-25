@@ -89,6 +89,21 @@ Point 2 — the result sent back while it is written (the user gave the go-ahead
   chain; HEVC gets Dolby Vision / HDR10+ injected on the client, AV1 can't (refuse it). Joined cuts: each kept part
   encoded as pieces, the rest and the chapters remapped on the client. To be tried on the RTX (point 5).
 
+Point 5 — a test anybody can run (asked by the user, 2026-12-25: "a test for every platform, automatic, to give you the
+results and for people who want to know whether KnA is for them on their devices", then "compatibility and also flows").
+"Flows" is read as KnA's whole paths, from a source file to the finished and checked result; stream extraction is among them.
+- [x] **5.C1 The answer in plain words** — button on desktop and web (empty queue, Hardware panel, Settings → General): what
+  works, what doesn't, how long a film takes on the graphics card and on the processor; the report saved by the person,
+  never sent; the technical details on request.
+- [ ] **5.C2 Video flows** — in the same test, with a source made there (several audio tracks, ASS subtitles with a font,
+  PGS, chapters): quick mode's destinations with their size limit, remux, demux of every stream, tracks / chapters / fonts
+  kept, burned and OCR'd subtitles, a VapourSynth chain, an encode stopped and continued. A "Flows" line in the answer.
+- [ ] **5.C3 Music and folder flows** — an album with a CUE that names the wrong file to FLAC / Opus / AAC with tags and gain,
+  a watched folder, the desktop app encoding on a KnA server started on the same machine.
+- [ ] **5.C4 Every platform** — the release workflow runs the check on each package (Mac Apple Silicon / Intel, Linux x64 /
+  ARM64, the Docker image), not only Windows; `check-hardware.cmd` dropped or kept as a shortcut; test packages for the
+  user's machines (RTX 5070 Ti, M4 Pro, AMD on Proxmox).
+
 ## 1. Web server: separate user accounts
 
 Done (see "Done" below): accounts, roles and permissions, security, migration from `KNA_PASSWORD`; each user's own
@@ -182,6 +197,12 @@ one day match StaxRip (which doesn't exist for Linux/macOS; there the reference 
 
 Not verifiable in the development container; do them when a test release (workflow input `test_package`) or the
 user's machines are available.
+
+**For everybody (2026-12-25, slices 5.C)**: the same check answers "does KnA suit this device?" in plain words
+(`CheckVerdict`: each `CheckResult` has a topic; "Technical" ones never change the answer) behind a button of the desktop
+app and the web page. `HardwareCheckHost` runs it as a second KnA process (`--check-hardware --json`), so a driver that crashes
+takes down the check only. Without the technical box ticked it is `--quick`. Speed: two lengths of the same clip encoded by the
+queue, their difference leaves the start-up out; 4K is a quarter of the measured 1080p. Nothing is ever sent.
 
 **How (2026-12-25)**: `--check-hardware` (`HardwareCheck`, in KnA and KnA-server) makes its own clips, encodes them with
 every GPU encoder found (NVIDIA, Intel, AMD, VideoToolbox; the CPU when there is none), opens every output again and

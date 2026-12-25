@@ -382,6 +382,15 @@ input[type=range] { width: 100%; accent-color: var(--accent-2); }
 .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .update-box { font-size: 13px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-2); margin-bottom: 8px; }
 .update-box.new { border-color: var(--accent); }
+.wide-btn { width: 100%; justify-content: center; margin-bottom: 12px; }
+.empty .chk-empty { margin: 12px auto 0; }
+.chk-actions { display: flex; gap: 8px; margin: 12px 0 6px; }
+#chk-answer h3 { margin: 10px 0; font-size: 19px; }
+.chk-point { display: flex; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-2); margin-bottom: 6px; }
+.chk-point i { font-style: normal; font-weight: 700; width: 14px; text-align: center; color: var(--muted); }
+.chk-point.ok i { color: #10b981; } .chk-point.warning i { color: #f59e0b; } .chk-point.failed i { color: #ef4444; }
+.chk-point p { margin: 2px 0 0; font-size: 13px; }
+#chk-details { margin-top: 10px; } #chk-lines { margin-top: 6px; line-height: 1.6; }
 .comp-list { display: flex; flex-direction: column; gap: 6px; }
 .comp { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-2); font-size: 12.5px; }
 .comp b { font-size: 13.5px; }
