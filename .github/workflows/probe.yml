@@ -1,0 +1,29 @@
+name: probe
+on:
+  push:
+    branches: [claude/project-thread-7o03m1]
+    paths: [".github/workflows/probe.yml"]
+permissions: { actions: read, contents: read }
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: kna-win-x64, path: dl, run-id: 51769255909, github-token: "${{ github.token }}" }
+      - shell: pwsh
+        run: |
+          Expand-Archive dl/KnA-Windows-x64.zip -DestinationPath pkg
+          $t = "pkg/KnA/tools"
+          foreach ($e in "nvencc/NVEncC64.exe","qsvencc/QSVEncC64.exe","vceencc/VCEEncC64.exe") {
+            $p = Get-ChildItem $t -Recurse -Filter (Split-Path $e -Leaf) | Select-Object -First 1
+            "##### $($p.FullName)"
+            foreach ($a in "--help","-h") {
+              & $p.FullName $a > out.txt 2> err.txt
+              "== $a exit $LASTEXITCODE lines $((Get-Content out.txt).Count) err $((Get-Content err.txt).Count) vpp $((Select-String '^\s*--vpp-' out.txt).Count)"
+            }
+            Get-Content out.txt | Select-Object -First 25
+            Select-String 'vpp' out.txt | Select-Object -First 40 | ForEach-Object Line
+            Get-Content err.txt | Select-Object -First 5
+            "== plain"; & $p.FullName --avsw -i nofile.mkv -c h264 -o x.264 2>&1 | Select-Object -First 12
+            "== bad vpp"; & $p.FullName --avsw -i nofile.mkv -c h264 --vpp-knn radius=none -o x.264 2>&1 | Select-Object -First 12
+          }
