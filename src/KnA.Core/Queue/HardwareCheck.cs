@@ -1,0 +1,660 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using KnA.Core.Encoding;
+using KnA.Core.Localization;
+using KnA.Core.Media;
+using KnA.Core.Processing;
+using KnA.Core.Settings;
+using KnA.Core.Tools;
+
+namespace KnA.Core.Queue;
+
+public enum CheckState { Ok, Warning, Failed, Skipped }
+
+/// <summary>One line of the hardware check's report; <see cref="Log"/> (commands, errors) follows at the end of the file.</summary>
+public sealed record CheckResult(string Area, string Name, CheckState State, string Detail, double Seconds, string? Log = null);
+
+/// <summary>
+/// Proves on the real machine what no test server can (docs/TODO.md, point 5): the GPU encoders, their filters, HDR10+ and
+/// Dolby Vision, the quality measure. One command, no file needed: the clips are made here, encoded by the same queue as
+/// the app's, and every output is opened again and checked. The result is one text file to send back, without names or
+/// paths of the user. Works in a data folder of its own: settings, presets and queue of the app are not touched.
+/// </summary>
+public sealed partial class HardwareCheck : IDisposable
+{
+    private const int Rate = 24, HdrSeconds = 6, ShotFrames = Rate, SdrSeconds = 8, Bar = 140;
+    /// <summary>First frame kept by the trimmed HDR encode, and the brightness written in the metadata of each shot / frame.</summary>
+    private const int TrimFrame = 2 * Rate, MaxPqBase = 2200, MaxPqStep = 150, AverageBase = 1000;
+
+    private readonly string _dir;
+    private readonly QueueService _queue;
+    private readonly TextWriter _out;
+    private readonly string _reportPath;
+    private readonly List<CheckResult> _results = [];
+    private readonly StringBuilder _machine = new();
+    private readonly DateTimeOffset _started = DateTimeOffset.Now;
+
+    public IReadOnlyList<CheckResult> Results => _results;
+    public string ReportPath => _reportPath;
+
+    public HardwareCheck(SettingsStore user, string reportFolder, TextWriter output)
+    {
+        _out = output;
+        Directory.CreateDirectory(reportFolder);
+        _reportPath = Path.Combine(reportFolder, $"KnA-hardware-{DateTime.Now:yyyyMMdd-HHmm}.txt");
+        _dir = Path.Combine(user.TempDirectory, "hardware-check-" + Guid.NewGuid().ToString("N")[..8]);
+        var mine = user.Load();
+        var tools = FfmpegLocator.Locate(mine.FfmpegPath, user.DataDirectory, mine.ToolPaths);
+        var store = new SettingsStore(Path.Combine(_dir, "data"));
+        var paths = new Dictionary<string, string>(mine.ToolPaths);
+        void Tool(string id, string? path) { if (path is not null) paths[id] = path; }
+        Tool(ToolIds.Ffprobe, tools?.Ffprobe);
+        Tool(ToolIds.DoviTool, tools?.DoviTool);
+        Tool(ToolIds.Hdr10PlusTool, tools?.Hdr10PlusTool);
+        Tool(ToolIds.VsPipe, tools?.VsPipe);
+        Tool(ToolIds.NvencC, tools?.NvencC);
+        Tool(ToolIds.QsvencC, tools?.QsvencC);
+        Tool(ToolIds.VceencC, tools?.VceencC);
+        Tool(ToolIds.Mkvmerge, tools?.Mkvmerge);
+        Tool(ToolIds.Fdkaac, tools?.Fdkaac);
+        store.Save(new AppSettings
+        {
+            Language = mine.Language, FfmpegPath = tools?.Ffmpeg, ToolPaths = paths, CustomFfmpegBuilds = mine.CustomFfmpegBuilds,
+            VaapiDevice = mine.VaapiDevice, Priority = ProcessPriority.Normal,
+        });
+        _queue = new QueueService(store, restoreQueue: false);
+    }
+
+    /// <summary>Runs every check. <paramref name="only"/>: one encoder; null = every GPU encoder that works here (the CPU when none does).</summary>
+    public async Task RunAsync(EncoderBackend? only, IReadOnlyList<string> films, CancellationToken ct)
+    {
+        await DescribeMachineAsync(ct);
+        if (_queue.Tools is not { } tools)
+        {
+            Add(new CheckResult(L.T("Programs"), "FFmpeg", CheckState.Failed, L.T("FFmpeg was not found. Configure it in Settings."), 0));
+            return;
+        }
+        CheckPrograms(tools);
+        await StepAsync(L.T("Hardware"), L.T("Encoders found"), async () =>
+        {
+            await _queue.DetectHardwareAsync(null, ct);
+            return Detected();
+        }, ct);
+        if (_queue.Settings.Capabilities is not { } caps) return;
+        var backends = only is { } one ? [one]
+            : new[] { EncoderBackend.Nvenc, EncoderBackend.Qsv, EncoderBackend.Amf, EncoderBackend.VideoToolbox }.Where(b => caps.IsUsable(VideoCodec.H264, b, false)).ToList();
+        if (backends.Count == 0) backends = [EncoderBackend.Software];
+
+        string? sdr = null, interlaced = null, hdr = null;
+        await StepAsync(L.T("Test clips"), "SDR", async () => { sdr = await SdrClipAsync(tools, ct); interlaced = await InterlacedClipAsync(tools, ct); return (CheckState.Ok, "1080p"); }, ct);
+        await StepAsync(L.T("Test clips"), "Dolby Vision + HDR10+", async () =>
+        {
+            var clip = await HdrClipAsync(tools, ct);
+            // The sample itself first: a wrong clip must not be blamed on an encoder.
+            var r = await VerifyHdrAsync(tools, clip, HdrSeconds * Rate, 0, true, true, ct);
+            if (r.State == CheckState.Ok) hdr = clip;
+            return (r.State, r.Detail);
+        }, ct);
+
+        foreach (var b in backends)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (sdr is not null) await SdrChecksAsync(b, caps, sdr, interlaced!, ct);
+            if (hdr is not null) await HdrChecksAsync(tools, b, caps, hdr, ct);
+            if (RigayaEncoders.ToolId(b) is not null && sdr is not null) await RigayaChecksAsync(tools, b, sdr, interlaced!, ct);
+            foreach (var film in films) await FilmChecksAsync(b, caps, film, ct);
+        }
+        if (sdr is not null) await GpuPluginChecksAsync(caps, sdr, ct);
+    }
+
+    // ---------------------------------------------------------------- the machine
+
+    private async Task DescribeMachineAsync(CancellationToken ct)
+    {
+        _machine.AppendLine($"KnA {AppUpdater.CurrentVersion}  ·  {RuntimeInformation.OSDescription}  ·  {RuntimeInformation.OSArchitecture} (KnA: {RuntimeInformation.ProcessArchitecture})  ·  {Environment.ProcessorCount} threads");
+        foreach (var g in MachineFingerprint.Gpus()) _machine.AppendLine("GPU: " + g);
+        if (_queue.Tools is { } t)
+        {
+            var v = await ProcessRunner.RunAsync(t.Ffmpeg, ["-hide_banner", "-version"], timeout: TimeSpan.FromMinutes(1), ct: ct);
+            _machine.AppendLine(v.StdOut.Split('\n')[0].Trim());
+        }
+        lock (_out) _out.WriteLine(Clean(_machine.ToString()));
+    }
+
+    /// <summary>Every program of the package starts here (missing or broken ones are what a wrong package looks like).</summary>
+    private void CheckPrograms(FfmpegTools t)
+    {
+        // The GPU encoders exist for x64 only (rigaya publishes no Windows on Arm build).
+        bool x64 = RuntimeInformation.OSArchitecture == Architecture.X64;
+        (string Name, string? Path, string Arg, bool Expected)[] list =
+        [
+            ("dovi_tool", t.DoviTool, "--version", true), ("hdr10plus_tool", t.Hdr10PlusTool, "--version", true), ("mkvmerge", t.Mkvmerge, "--version", true),
+            ("vspipe", t.VsPipe, "--version", true), ("fdkaac", t.Fdkaac, "--help", false),
+            ("NVEncC", t.NvencC, "--version", x64 && !OperatingSystem.IsMacOS()), ("QSVEncC", t.QsvencC, "--version", x64 && !OperatingSystem.IsMacOS()),
+            ("VCEEncC", t.VceencC, "--version", x64 && !OperatingSystem.IsMacOS()),
+        ];
+        foreach (var (name, path, arg, expected) in list)
+        {
+            if (path is null)
+            {
+                Add(new CheckResult(L.T("Programs"), name, expected ? CheckState.Failed : CheckState.Skipped, L.T("not in this package"), 0));
+                continue;
+            }
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var r = ProcessRunner.RunAsync(path, [arg], timeout: TimeSpan.FromMinutes(1)).GetAwaiter().GetResult();
+                var text = (r.StdOut + "\n" + r.StdErr).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
+                // Some print their help with an exit code of their own: what counts is that they start and answer.
+                bool ok = text.Length > 0 && r.StdErr != "Timed out.";
+                Add(new CheckResult(L.T("Programs"), name, ok ? CheckState.Ok : CheckState.Failed, ok ? text : $"exit {r.ExitCode}", sw.Elapsed.TotalSeconds));
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+            {
+                Add(new CheckResult(L.T("Programs"), name, CheckState.Failed, ex.Message, sw.Elapsed.TotalSeconds));
+            }
+        }
+    }
+
+    private (CheckState, string) Detected()
+    {
+        var caps = _queue.Settings.Capabilities;
+        if (caps is null) return (CheckState.Failed, "");
+        var found = caps.Encoders.Where(e => e.Usable && e.Backend != EncoderBackend.Software).Select(e => e.Encoder + (e.Works10Bit ? " (10 bit)" : "")).ToList();
+        // A card of that maker is there but none of its encoders work: a driver problem, or ours.
+        var gpus = string.Join('\n', MachineFingerprint.Gpus());
+        var broken = new List<string>();
+        foreach (var (b, names) in new[] { (EncoderBackend.Nvenc, NvidiaName()), (EncoderBackend.Qsv, IntelName()), (EncoderBackend.Amf, AmdName()) })
+            if (names.IsMatch(gpus) && !caps.Encoders.Any(e => e.Backend == b && e.Usable))
+                broken.Add($"{b.Display()}: {caps.Encoders.FirstOrDefault(e => e.Backend == b && e.Error is not null)?.Error}");
+        var text = found.Count > 0 ? string.Join(", ", found) : L.T("no GPU encoder works here: the CPU is checked");
+        return broken.Count > 0 ? (CheckState.Warning, text + " — " + string.Join("; ", broken)) : (CheckState.Ok, text);
+    }
+
+    [GeneratedRegex("NVIDIA", RegexOptions.IgnoreCase)] private static partial Regex NvidiaName();
+    [GeneratedRegex(@"Intel.*Graphics|Intel.*Arc", RegexOptions.IgnoreCase)] private static partial Regex IntelName();
+    [GeneratedRegex(@"AMD.*Radeon|Radeon", RegexOptions.IgnoreCase)] private static partial Regex AmdName();
+
+    // ---------------------------------------------------------------- the clips
+
+    private async Task FfmpegAsync(FfmpegTools t, IReadOnlyList<string> args, CancellationToken ct) => await ToolAsync(t.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", .. args], ct);
+
+    private async Task ToolAsync(string exe, IReadOnlyList<string> args, CancellationToken ct, int maxExit = 0)
+    {
+        var r = await ProcessRunner.RunAsync(exe, args, workingDirectory: _dir, timeout: TimeSpan.FromMinutes(10), ct: ct);
+        if (r.ExitCode < 0 || r.ExitCode > maxExit) throw new InvalidOperationException($"{Path.GetFileNameWithoutExtension(exe)}: {(r.StdErr + "\n" + r.StdOut).Trim()}");
+    }
+
+    /// <summary>Moving detail plus light noise, a tone and a subtitle track.</summary>
+    private async Task<string> SdrClipAsync(FfmpegTools t, CancellationToken ct)
+    {
+        var srt = Path.Combine(_dir, "s.srt");
+        await File.WriteAllTextAsync(srt, "1\n00:00:00,000 --> 00:00:08,000\nKonjiki no Autoencoder\n", ct);
+        var path = Path.Combine(_dir, "sdr.mkv");
+        await FfmpegAsync(t, ["-f", "lavfi", "-i", $"testsrc2=size=1920x1080:rate={Rate}:duration={SdrSeconds}", "-f", "lavfi", "-i", $"sine=frequency=440:duration={SdrSeconds}", "-i", srt,
+            "-map", "0", "-map", "1", "-map", "2", "-vf", "noise=alls=3:allf=t,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16",
+            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "aac", "-c:s", "srt", path], ct);
+        return path;
+    }
+
+    private async Task<string> InterlacedClipAsync(FfmpegTools t, CancellationToken ct)
+    {
+        var path = Path.Combine(_dir, "interlaced.mkv");
+        await FfmpegAsync(t, ["-f", "lavfi", "-i", "testsrc2=size=720x576:rate=50:duration=6", "-vf", "tinterlace=interleave_top,setfield=tff,format=yuv420p",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-flags", "+ildct+ilme", "-x264-params", "tff=1", path], ct);
+        return path;
+    }
+
+    /// <summary>
+    /// HDR10 with bars, Dolby Vision 8.1 and HDR10+ whose values change along the clip, so a wrong frame after a trim is
+    /// seen: each second is a Dolby Vision shot with its own peak, each frame has its own HDR10+ average. Formats:
+    /// dovi_tool docs/generator.md, hdr10plus_tool hdr10plus/src/metadata_json.rs.
+    /// </summary>
+    private async Task<string> HdrClipAsync(FfmpegTools t, CancellationToken ct)
+    {
+        if (t.DoviTool is not { } dovi || t.Hdr10PlusTool is not { } h10 || t.Mkvmerge is not { } mkvmerge)
+            throw new InvalidOperationException(L.T("dovi_tool, hdr10plus_tool and mkvmerge are needed."));
+        const int frames = HdrSeconds * Rate;
+        var raw = Path.Combine(_dir, "hdr.hevc");
+        await FfmpegAsync(t, ["-f", "lavfi", "-i", $"testsrc2=size=1920x{1080 - 2 * Bar}:rate={Rate}:duration={HdrSeconds}", "-vf", $"pad=1920:1080:0:{Bar},format=yuv420p10le",
+            "-c:v", "libx265", "-preset", "ultrafast", "-crf", "18", "-x265-params",
+            "log-level=error:hdr10=1:repeat-headers=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400",
+            "-f", "hevc", raw], ct);
+
+        var shots = Enumerable.Range(0, HdrSeconds).Select(i => new
+        {
+            start = i * ShotFrames, duration = ShotFrames,
+            metadata_blocks = new object[] { new { Level1 = new { min_pq = 0, max_pq = MaxPqBase + i * MaxPqStep, avg_pq = 1300 } } },
+        });
+        var config = Path.Combine(_dir, "dovi.json");
+        await File.WriteAllTextAsync(config, JsonSerializer.Serialize(new
+        {
+            cm_version = "V40", profile = "8.1", length = frames,
+            level5 = new { active_area_left_offset = 0, active_area_right_offset = 0, active_area_top_offset = Bar, active_area_bottom_offset = Bar },
+            level6 = new { max_display_mastering_luminance = 1000, min_display_mastering_luminance = 1, max_content_light_level = 1000, max_frame_average_light_level = 400 },
+            shots,
+        }), ct);
+        var rpu = Path.Combine(_dir, "dovi.bin");
+        await ToolAsync(dovi, ["generate", "-j", config, "-o", rpu], ct);
+
+        var json = Path.Combine(_dir, "hdr10plus-source.json");
+        await File.WriteAllTextAsync(json, JsonSerializer.Serialize(new
+        {
+            JSONInfo = new { HDR10plusProfile = "A", Version = "1.0" },
+            SceneInfo = Enumerable.Range(0, frames).Select(i => new
+            {
+                LuminanceParameters = new
+                {
+                    AverageRGB = AverageBase + i,
+                    LuminanceDistributions = new { DistributionIndex = new[] { 1, 5, 10, 25, 50, 75, 90, 95, 99 }, DistributionValues = new[] { 3, 9000, 95, 300, 800, 1500, 3000, 5000, 8000 } },
+                    MaxScl = new[] { 9000, 8800, 8600 },
+                },
+                NumberOfWindows = 1, TargetedSystemDisplayMaximumLuminance = 0,
+                SceneFrameIndex = i, SceneId = 0, SequenceFrameIndex = i,
+            }),
+            SceneInfoSummary = new { SceneFirstFrameIndex = new[] { 0 }, SceneFrameNumbers = new[] { frames } },
+            ToolInfo = new { Tool = "KnA", Version = "1" },
+        }), ct);
+        var withPlus = Path.Combine(_dir, "hdr.plus.hevc");
+        await ToolAsync(h10, ["inject", "-i", raw, "-j", json, "-o", withPlus], ct);
+        var withBoth = Path.Combine(_dir, "hdr.both.hevc");
+        await ToolAsync(dovi, ["inject-rpu", "-i", withPlus, "--rpu-in", rpu, "-o", withBoth], ct);
+        var path = Path.Combine(_dir, "hdr.mkv");
+        await ToolAsync(mkvmerge, ["-q", "-o", path, "--default-duration", $"0:{Rate}fps", withBoth], ct, maxExit: 1);
+        return path;
+    }
+
+    // ---------------------------------------------------------------- encodes through the queue
+
+    private static JobSettings Settings(EncoderBackend b, VideoCodec codec, bool tenBit, EncoderProgram program) => new()
+    {
+        Profile = ProfileKind.UniversalMkv, Codec = codec, Backend = b, TenBit = tenBit, Resolution = 0, Subtitles = SubtitleMode.None,
+        Encoder = new EncoderOverrides { Program = program }, VideoFilters = new VideoFilterSettings { AutoCrop = false },
+    };
+
+    private async Task<QueueJob> EncodeAsync(string source, JobSettings s, JobEdit edit, string name, CancellationToken ct)
+    {
+        var folder = Path.Combine(_dir, "out", name);
+        Directory.CreateDirectory(folder);
+        var job = _queue.AddPaths([source], s, null, edit with { OutputFolder = folder }).Single();
+        var done = new TaskCompletionSource();
+        void Changed() { if (!_queue.IsRunning && job.Status is not (JobStatus.Ready or JobStatus.Running)) done.TrySetResult(); }
+        _queue.QueueChanged += Changed;
+        try
+        {
+            _queue.Start();
+            using var reg = ct.Register(() => done.TrySetCanceled(ct));
+            // A clip of a few seconds: ten minutes mean that a driver or an encoder hangs.
+            await done.Task.WaitAsync(TimeSpan.FromMinutes(10), ct);
+        }
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+        {
+            await _queue.StopAsync();
+            throw;
+        }
+        finally { _queue.QueueChanged -= Changed; }
+        return job;
+    }
+
+    /// <summary>An encode and its checks as one line of the report; the job's log goes with it unless all is well.</summary>
+    private Task JobAsync(string area, string name, string source, JobSettings s, JobEdit edit, bool native, Func<QueueJob, Task<(CheckState, string)>> verify, CancellationToken ct) =>
+        StepAsync(area, name, async () =>
+        {
+            var job = await EncodeAsync(source, s, edit, (_results.Count + 1).ToString(CultureInfo.InvariantCulture), ct);
+            _lastLog = job.Log;
+            if (job.Status is not (JobStatus.Done or JobStatus.Warning) || job.OutputPath is null) return (CheckState.Failed, job.Message ?? job.Status.ToString());
+            var (state, detail) = await verify(job);
+            // Encoded, but not by the path that should have: the GPU reader gave up and FFmpeg decoded instead.
+            if (native && state == CheckState.Ok && (job.CommandLine ?? "").Contains(" | ", StringComparison.Ordinal))
+                (state, detail) = (CheckState.Warning, detail + "; " + L.T("the encoder could not read the source itself, FFmpeg decoded it"));
+            if (state == CheckState.Ok && job.Status == JobStatus.Warning) (state, detail) = (CheckState.Warning, detail + "; " + job.Message);
+            return (state, detail);
+        }, ct);
+
+    private string? _lastLog;
+
+    private async Task<(CheckState, string)> VerifyAsync(string file, VideoCodec codec, bool tenBit, int frames, int width, int height, CancellationToken ct)
+    {
+        var tools = _queue.Tools!;
+        var v = (await new MediaProber(tools.Ffprobe).ProbeAsync(file, ct)).PrimaryVideo;
+        if (v is null) return (CheckState.Failed, L.T("The file has no video."));
+        int n = await FramesAsync(tools, file, ct);
+        string want = codec switch { VideoCodec.H264 => "h264", VideoCodec.HEVC => "hevc", _ => "av1" };
+        var wrong = new List<string>();
+        if (v.CodecName != want) wrong.Add(want);
+        if (v.BitDepth != (tenBit ? 10 : 8)) wrong.Add(tenBit ? "10 bit" : "8 bit");
+        if (v.Width != width || v.Height != height) wrong.Add($"{width}x{height}");
+        if (Math.Abs(n - frames) > 1) wrong.Add($"{frames} frames");
+        // Decoded from start to end without an error: a file that only looks right is not enough.
+        var d = await ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-i", file, "-map", "0:v:0", "-f", "null", "-"], timeout: TimeSpan.FromMinutes(5), ct: ct);
+        if (d.ExitCode != 0 || d.StdErr.Trim().Length > 0) wrong.Add(L.T("a clean decode") + " (" + d.StdErr.Trim().Split('\n')[0] + ")");
+        var got = $"{v.CodecName}, {v.BitDepth} bit, {v.Width}x{v.Height}, {n} frames";
+        return wrong.Count == 0 ? (CheckState.Ok, got) : (CheckState.Failed, L.T("{0}; expected: {1}", got, string.Join(", ", wrong)));
+    }
+
+    private static async Task<int> FramesAsync(FfmpegTools t, string file, CancellationToken ct)
+    {
+        var r = await ProcessRunner.RunAsync(t.Ffprobe, ["-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file], timeout: TimeSpan.FromMinutes(5), ct: ct);
+        return int.TryParse(r.StdOut.Trim().TrimEnd(','), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0;
+    }
+
+    private async Task SdrChecksAsync(EncoderBackend b, FfmpegCapabilities caps, string sdr, string interlaced, CancellationToken ct)
+    {
+        var area = b.Display();
+        const int frames = SdrSeconds * Rate;
+        bool rigaya = RigayaEncoders.Installed.Contains(b);
+        foreach (var (codec, ten) in new[] { (VideoCodec.H264, false), (VideoCodec.HEVC, true), (VideoCodec.AV1, true) })
+        {
+            if (!caps.IsUsable(codec, b, ten))
+            {
+                Add(new CheckResult(area, codec.Display(), CheckState.Skipped, L.T("this GPU does not encode it"), 0));
+                continue;
+            }
+            // "Automatic", as the user leaves it: it must pick rigaya's encoder by itself.
+            var auto = Settings(b, codec, ten, EncoderProgram.Auto);
+            await JobAsync(area, $"{codec.Display()} · {L.T("Automatic")}", sdr, auto, new JobEdit(), rigaya, async job =>
+            {
+                var r = await VerifyAsync(job.OutputPath!, codec, ten, frames, 1920, 1080, ct);
+                return rigaya && r.Item1 == CheckState.Ok && RigayaEncoders.Resolve(auto) != EncoderProgram.Rigaya
+                    ? (CheckState.Warning, r.Item2 + "; " + L.T("{0} was not chosen", RigayaEncoders.DisplayName(b))) : r;
+            }, ct);
+            if (rigaya)
+                await JobAsync(area, $"{codec.Display()} · FFmpeg", sdr, Settings(b, codec, ten, EncoderProgram.FFmpeg), new JobEdit(), false,
+                    job => VerifyAsync(job.OutputPath!, codec, ten, frames, 1920, 1080, ct), ct);
+        }
+        // KnA's own filters, a trim and burned subtitles in one encode: with rigaya's encoders all of it stays on the GPU.
+        var busy = Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto) with
+        {
+            Resolution = 720, Subtitles = SubtitleMode.Hardsub,
+            VideoFilters = new VideoFilterSettings { AutoCrop = false, Denoise = FilterStrength.Light, Deband = FilterStrength.Light, Sharpen = FilterStrength.Light },
+        };
+        if (caps.IsUsable(VideoCodec.HEVC, b, true))
+        {
+            await JobAsync(area, L.T("Filters, resize, trim and burned subtitles"), sdr, busy, new JobEdit { TrimStart = 2, TrimEnd = 6 }, rigaya,
+                job => VerifyAsync(job.OutputPath!, VideoCodec.HEVC, true, 4 * Rate, 1280, 720, ct), ct);
+            await JobAsync(area, L.T("Deinterlacing found by itself"), interlaced, Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto), new JobEdit(), rigaya, async job =>
+            {
+                int n = await FramesAsync(_queue.Tools!, job.OutputPath!, ct);
+                bool done = DeinterlaceOption().IsMatch(job.CommandLine ?? "");
+                return (done && n is >= 148 and <= 302 ? CheckState.Ok : CheckState.Failed, $"{n} frames; " + (done ? DeinterlaceOption().Match(job.CommandLine!).Value : L.T("no deinterlacer in the command")));
+            }, ct);
+            // The quality measure: VMAF must be in the packaged FFmpeg.
+            await StepAsync(area, L.T("Quality check (VMAF)"), async () =>
+            {
+                var s = Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto);
+                var job = _queue.Jobs.First(j => j.SourcePath == sdr && j.Media is not null);
+                var q = await QualityCheck.RunAsync(_queue, job, s, new JobEdit(), samples: 2, sampleSeconds: 2, ct: ct);
+                return (q.IsVmaf ? q.Score >= 80 ? CheckState.Ok : CheckState.Warning : CheckState.Failed, q.Describe());
+            }, ct);
+        }
+    }
+
+    [GeneratedRegex(@"--vpp-(yadif|nnedi|decomb|afs|deinterlace)|bwdif\w*|yadif\w*|estdif|w3fdif|Bwdif|QTGMC|deinterlace", RegexOptions.IgnoreCase)]
+    private static partial Regex DeinterlaceOption();
+
+    // ---------------------------------------------------------------- HDR10+ / Dolby Vision
+
+    private async Task HdrChecksAsync(FfmpegTools t, EncoderBackend b, FfmpegCapabilities caps, string hdr, CancellationToken ct)
+    {
+        var area = b.Display() + " · HDR";
+        const int frames = HdrSeconds * Rate;
+        bool rigaya = RigayaEncoders.Installed.Contains(b);
+        if (caps.IsUsable(VideoCodec.HEVC, b, true))
+        {
+            await JobAsync(area, $"HEVC · {L.T("Automatic")}", hdr, Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto), new JobEdit(), rigaya,
+                async job => { var r = await VerifyHdrAsync(t, job.OutputPath!, frames, 0, true, true, ct); return (r.State, r.Detail); }, ct);
+            if (rigaya)
+                await JobAsync(area, "HEVC · FFmpeg", hdr, Settings(b, VideoCodec.HEVC, true, EncoderProgram.FFmpeg), new JobEdit(), false,
+                    async job => { var r = await VerifyHdrAsync(t, job.OutputPath!, frames, 0, true, true, ct); return (r.State, r.Detail); }, ct);
+            // The metadata must follow a trim and a crop: the first kept frame keeps its own values.
+            var crop = Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto) with { VideoFilters = new VideoFilterSettings { AutoCrop = false, Crop = new CropSettings(0, Bar, 0, Bar) } };
+            await JobAsync(area, $"HEVC · {L.T("trim and crop")}", hdr, crop, new JobEdit { TrimStart = (double)TrimFrame / Rate, TrimEnd = 5 }, rigaya,
+                async job => { var r = await VerifyHdrAsync(t, job.OutputPath!, 5 * Rate - TrimFrame, TrimFrame, true, true, ct, cropped: true); return (r.State, r.Detail); }, ct);
+            await JobAsync(area, L.T("HDR to SDR"), hdr, Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto) with { Hdr = HdrMode.ToneMapSdr }, new JobEdit(), rigaya, async job =>
+            {
+                var v = (await new MediaProber(t.Ffprobe).ProbeAsync(job.OutputPath!, ct)).PrimaryVideo!;
+                return (!v.Hdr.IsHdr && v.ColorTransfer == "bt709" ? CheckState.Ok : CheckState.Failed, $"{v.Hdr.Description}, {v.ColorTransfer}");
+            }, ct);
+        }
+        // AV1 carries them only through rigaya's encoders (dovi_tool can't add them afterwards).
+        if (rigaya && caps.IsUsable(VideoCodec.AV1, b, true))
+            await JobAsync(area, $"AV1 · {L.T("Automatic")}", hdr, Settings(b, VideoCodec.AV1, true, EncoderProgram.Auto), new JobEdit(), true, async job =>
+            {
+                var v = (await new MediaProber(t.Ffprobe).ProbeAsync(job.OutputPath!, ct)).PrimaryVideo!;
+                bool ok = v.Hdr is { DolbyVisionProfile: 10, HasHdr10Plus: true, Mastering: not null };
+                return (ok ? CheckState.Ok : CheckState.Failed, v.Hdr.Description + (v.Hdr.Mastering is null ? ", " + L.T("no mastering metadata") : ""));
+            }, ct);
+    }
+
+    private sealed record HdrVerdict(CheckState State, string Detail);
+
+    /// <summary>
+    /// HEVC: the record in the container, static HDR10, one RPU and one HDR10+ entry per frame, and the values of the first
+    /// and last frame, which tell which source frame they came from.
+    /// </summary>
+    private async Task<HdrVerdict> VerifyHdrAsync(FfmpegTools t, string file, int frames, int firstFrame, bool dv, bool plus, CancellationToken ct, bool cropped = false)
+    {
+        var v = (await new MediaProber(t.Ffprobe).ProbeAsync(file, ct)).PrimaryVideo!;
+        var wrong = new List<string>();
+        int n = await FramesAsync(t, file, ct);
+        if (Math.Abs(n - frames) > 1) wrong.Add($"{n} frames ≠ {frames}");
+        if (v.Hdr.Mastering is null) wrong.Add(L.T("no mastering metadata"));
+        if (v.Hdr.MaxCll != 1000) wrong.Add($"MaxCLL {v.Hdr.MaxCll}");
+        if (cropped && v.Height != 1080 - 2 * Bar) wrong.Add($"{v.Width}x{v.Height}");
+        var raw = Path.Combine(_dir, "verify.hevc");
+        await FfmpegAsync(t, ["-i", file, "-map", "0:v:0", "-c:v", "copy", "-bsf:v", "hevc_mp4toannexb", "-f", "hevc", raw], ct);
+        if (dv)
+        {
+            if (v.Hdr.DolbyVisionProfile != 8) wrong.Add(L.T("no Dolby Vision profile 8 record") + $" ({v.Hdr.Description})");
+            var rpu = Path.Combine(_dir, "verify.bin");
+            await ToolAsync(t.DoviTool!, ["extract-rpu", raw, "-o", rpu], ct);
+            var count = HdrMetadata.ParseRpuCount((await ProcessRunner.RunAsync(t.DoviTool!, ["info", "-i", rpu, "--summary"], timeout: TimeSpan.FromMinutes(1), ct: ct)).StdOut);
+            if (count != n) wrong.Add($"RPU {count} ≠ {n}");
+            foreach (var i in new[] { 0, n - 1 })
+            {
+                var info = (await ProcessRunner.RunAsync(t.DoviTool!, ["info", "-i", rpu, "-f", i.ToString(CultureInfo.InvariantCulture)], timeout: TimeSpan.FromMinutes(1), ct: ct)).StdOut;
+                int want = MaxPqBase + (firstFrame + i) / ShotFrames * MaxPqStep;
+                int got = Number(MaxPq().Match(info));
+                if (got != want) wrong.Add($"RPU[{i}] max_pq {got} ≠ {want}");
+                int top = Number(TopOffset().Match(info));
+                if (i == 0 && top != (cropped ? 0 : Bar) && !(cropped && top < 0)) wrong.Add($"RPU active area {top}");
+            }
+        }
+        if (plus)
+        {
+            if (!v.Hdr.HasHdr10Plus) wrong.Add(L.T("no HDR10+"));
+            var json = Path.Combine(_dir, "verify.json");
+            await ToolAsync(t.Hdr10PlusTool!, ["extract", raw, "-o", json], ct);
+            var averages = Averages(await File.ReadAllTextAsync(json, ct));
+            if (averages.Count != n) wrong.Add($"HDR10+ {averages.Count} ≠ {n}");
+            else if (averages[0] != AverageBase + firstFrame || averages[^1] != AverageBase + firstFrame + n - 1)
+                wrong.Add($"HDR10+ {averages[0]}…{averages[^1]} ≠ {AverageBase + firstFrame}…{AverageBase + firstFrame + n - 1}");
+        }
+        File.Delete(raw);
+        var text = $"{v.Hdr.Description}, {n} frames";
+        return wrong.Count == 0 ? new HdrVerdict(CheckState.Ok, text) : new HdrVerdict(CheckState.Failed, text + " — " + string.Join("; ", wrong));
+    }
+
+    private static int Number(Match m) => m.Success ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : -1;
+    [GeneratedRegex(@"""max_pq"":\s*(\d+)")] private static partial Regex MaxPq();
+    [GeneratedRegex(@"""active_area_top_offset"":\s*(\d+)")] private static partial Regex TopOffset();
+
+    /// <summary>AverageRGB of every frame of an HDR10+ JSON.</summary>
+    internal static List<int> Averages(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.GetProperty("SceneInfo").EnumerateArray().Select(s => s.GetProperty("LuminanceParameters").GetProperty("AverageRGB").GetInt32()).ToList();
+    }
+
+    // ---------------------------------------------------------------- rigaya's encoders: every filter preset, speeds
+
+    private async Task RigayaChecksAsync(FfmpegTools t, EncoderBackend b, string sdr, string interlaced, CancellationToken ct)
+    {
+        if (JobRunner.RigayaFor(t).GetValueOrDefault(b) is not { } exe) return;
+        var name = RigayaEncoders.DisplayName(b);
+        foreach (var arg in new[] { "--check-device", "--check-features", "--check-environment" })
+        {
+            var r = await ProcessRunner.RunAsync(exe, [arg], timeout: TimeSpan.FromMinutes(1), ct: ct);
+            _machine.AppendLine().AppendLine($"== {name} {arg}").AppendLine((r.StdOut + r.StdErr).Trim());
+        }
+        var area = name + " · " + L.T("GPU filters");
+        var s = Settings(b, VideoCodec.HEVC, true, EncoderProgram.Rigaya);
+        var offered = VppPresets.Available((await _queue.ParameterOptionsAsync(QueueService.ParameterTools.Vpp, s, ct)).Options);
+        foreach (var f in VppPresets.All)
+        {
+            if (!offered.Contains(f)) { Add(new CheckResult(area, f.Name, CheckState.Skipped, L.T("this encoder does not have it"), 0)); continue; }
+            await StepAsync(area, f.Name, async () =>
+            {
+                bool fields = f.Option is "--vpp-yadif" or "--vpp-nnedi" or "--vpp-afs";
+                var failed = new List<string>();
+                var log = new StringBuilder();
+                foreach (var p in f.Presets)
+                {
+                    var output = Path.Combine(_dir, "vpp.264");
+                    File.Delete(output);
+                    List<string> args = ["--avhw", "-i", fields ? interlaced : sdr];
+                    if (fields) args.AddRange(["--interlace", "tff"]);
+                    args.AddRange(["--frames", "24", f.Option, p.Value, "-c", "h264", "-o", output]);
+                    var r = await ProcessRunner.RunAsync(exe, args, workingDirectory: _dir, timeout: TimeSpan.FromMinutes(2), ct: ct);
+                    if (r.ExitCode == 0 && File.Exists(output) && new FileInfo(output).Length > 0) continue;
+                    failed.Add($"{p.Id} ({p.Value})");
+                    log.AppendLine(new EncodePlan(args, output).CommandLine(name)).AppendLine((r.StdErr + r.StdOut).Trim());
+                }
+                _lastLog = log.ToString();
+                return failed.Count == 0 ? (CheckState.Ok, L.T("{0} presets", f.Presets.Count)) : (CheckState.Failed, string.Join(", ", failed));
+            }, ct);
+        }
+        await StepAsync(area, L.T("Before/after frame"), async () =>
+        {
+            var job = _queue.Jobs.First(j => j.SourcePath == sdr && j.Media is not null);
+            var r = new FilterPreviewRequest { Seconds = 3, Vpp = "--vpp-unsharp radius=4,weight=1", Settings = s };
+            var before = await File.ReadAllBytesAsync(await _queue.Preview.FilterFrameAsync(job.Id, r, false, ct), ct);
+            var after = await File.ReadAllBytesAsync(await _queue.Preview.FilterFrameAsync(job.Id, r, true, ct), ct);
+            return before.AsSpan().SequenceEqual(after) ? (CheckState.Failed, L.T("the filter changed nothing")) : (CheckState.Ok, "PNG");
+        }, ct);
+        await StepAsync(name, L.T("Speed at 1080p"), async () =>
+        {
+            var r = await GpuBenchmark.RunAsync(_queue, b, VideoCodec.HEVC, null, ct);
+            return (CheckState.Ok, string.Join(" · ", r.Select(x => $"{x.Profile} {x.Fps1080.ToString("0", CultureInfo.InvariantCulture)} fps")));
+        }, ct);
+    }
+
+    /// <summary>GPU plugins outside the encoders: libplacebo (Vulkan) in FFmpeg, KNLMeansCL (OpenCL) and placebo.Deband in VapourSynth.</summary>
+    private async Task GpuPluginChecksAsync(FfmpegCapabilities caps, string sdr, CancellationToken ct)
+    {
+        var area = L.T("Other GPU filters");
+        Add(new CheckResult(area, "FFmpeg libplacebo (Vulkan)", caps.HasLibplacebo ? CheckState.Ok : CheckState.Warning, caps.HasLibplacebo ? "" : L.T("needs a GPU with Vulkan"), 0));
+        if (_queue.Tools?.VsPipe is null) return;
+        foreach (var (id, plugin) in new[] { ("vs.knlm", "knlm"), ("vs.placebo", "placebo") })
+            await StepAsync(area, FilterCatalog.Get(id)!.Name, async () =>
+            {
+                if (!VapourSynthRuntime.Has(plugin)) return (CheckState.Skipped, L.T("not in this package"));
+                var job = _queue.Jobs.First(j => j.SourcePath == sdr && j.Media is not null);
+                var r = new FilterPreviewRequest { Seconds = 3, Frameserver = new FrameserverSettings { Kind = FrameserverKind.VapourSynth, Chain = [new FrameserverFilter(id)] } };
+                try { await _queue.Preview.FilterFrameAsync(job.Id, r, true, ct); return (CheckState.Ok, "PNG"); }
+                // No OpenCL / Vulkan device (a virtual machine): nothing KnA could do.
+                catch (InvalidOperationException ex) { _lastLog = ex.Message; return (CheckState.Warning, ex.Message.Split('\n')[^1]); }
+            }, ct);
+    }
+
+    // ---------------------------------------------------------------- the user's own films
+
+    private async Task FilmChecksAsync(EncoderBackend b, FfmpegCapabilities caps, string film, CancellationToken ct)
+    {
+        if (!caps.IsUsable(VideoCodec.HEVC, b, true)) return;
+        MediaInfo media;
+        try { media = await MediaProber.For(_queue.Tools!).ProbeAsync(film, ct); }
+        catch (InvalidOperationException ex) { Add(new CheckResult(L.T("Your film"), b.Display(), CheckState.Failed, ex.Message, 0)); return; }
+        if (media.PrimaryVideo is not { } src) return;
+        double start = Math.Round(media.Duration.TotalSeconds * 0.3), end = Math.Min(media.Duration.TotalSeconds, start + 20);
+        var s = Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto) with { VideoFilters = new VideoFilterSettings() };
+        var edit = new JobEdit { TrimStart = start, TrimEnd = end };
+        await JobAsync(L.T("Your film"), $"{b.Display()} · {src.CodecName} {src.Width}x{src.Height} {src.Hdr.Description}", film, s, edit, false, async job =>
+        {
+            var v = (await new MediaProber(_queue.Tools!.Ffprobe).ProbeAsync(job.OutputPath!, ct)).PrimaryVideo!;
+            var lost = new List<string>();
+            if (src.Hdr.IsHdr && !v.Hdr.IsHdr) lost.Add("HDR");
+            if (src.Hdr.IsDolbyVision && !v.Hdr.IsDolbyVision) lost.Add("Dolby Vision");
+            if (src.Hdr.HasHdr10Plus && !v.Hdr.HasHdr10Plus) lost.Add("HDR10+");
+            if (src.Hdr.Mastering is not null && v.Hdr.Mastering is null) lost.Add(L.T("mastering metadata"));
+            var q = await QualityCheck.RunAsync(_queue, job, s, edit, samples: 2, sampleSeconds: 3, ct: ct);
+            var text = $"{v.CodecName} {v.Width}x{v.Height} {v.Hdr.Description}; {q.Describe()}";
+            return lost.Count == 0 ? (CheckState.Ok, text) : (CheckState.Failed, text + " — " + L.T("lost: {0}", string.Join(", ", lost)));
+        }, ct);
+    }
+
+    // ---------------------------------------------------------------- report
+
+    private async Task StepAsync(string area, string name, Func<Task<(CheckState State, string Detail)>> run, CancellationToken ct)
+    {
+        _lastLog = null;
+        lock (_out) _out.WriteLine($"… {area}: {name}");
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var (state, detail) = await run();
+            Add(new CheckResult(area, name, state, detail, sw.Elapsed.TotalSeconds, state is CheckState.Ok or CheckState.Skipped ? null : _lastLog));
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // One check that breaks must not hide the others: it is a line of the report like any failure.
+            Add(new CheckResult(area, name, CheckState.Failed, ex.Message.Trim().Split('\n')[0], sw.Elapsed.TotalSeconds, _lastLog + "\n" + ex));
+        }
+    }
+
+    private void Add(CheckResult r)
+    {
+        _results.Add(r);
+        lock (_out) _out.WriteLine(Clean(Line(r)));
+        // Written after every check: a driver that takes the machine down still leaves what was done.
+        File.WriteAllText(_reportPath, Clean(Report()));
+    }
+
+    private static string Line(CheckResult r) =>
+        $"[{r.State switch { CheckState.Ok => "OK", CheckState.Warning => "!!", CheckState.Failed => "KO", _ => "--" }}] {r.Area}: {r.Name}{(r.Detail.Length > 0 ? " — " + r.Detail : "")}{(r.Seconds >= 0.05 ? $"  ({r.Seconds.ToString("0.0", CultureInfo.InvariantCulture)} s)" : "")}";
+
+    public string Summary => L.T("{0} passed, {1} to look at, {2} failed, {3} skipped",
+        _results.Count(r => r.State == CheckState.Ok), _results.Count(r => r.State == CheckState.Warning),
+        _results.Count(r => r.State == CheckState.Failed), _results.Count(r => r.State == CheckState.Skipped));
+
+    private string Report()
+    {
+        var b = new StringBuilder();
+        b.AppendLine($"{L.T("KnA hardware check")} · {_started:yyyy-MM-dd HH:mm} · {Summary}").AppendLine();
+        foreach (var r in _results) b.AppendLine(Line(r));
+        b.AppendLine().AppendLine(_machine.ToString());
+        foreach (var r in _results.Where(r => r.Log is { Length: > 0 }))
+        {
+            var log = r.Log!.Trim();
+            b.AppendLine().AppendLine($"======== {r.Area}: {r.Name}").AppendLine(log.Length > 12000 ? log[..4000] + "\n[…]\n" + log[^8000..] : log);
+        }
+        return b.ToString();
+    }
+
+    /// <summary>The report is made to be sent: no folder, account or computer name of the user in it.</summary>
+    private string Clean(string text) => Anonymous(text, _dir, AppContext.BaseDirectory, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.UserName, Environment.MachineName);
+
+    internal static string Anonymous(string text, string work, string app, string home, string user, string machine)
+    {
+        foreach (var (what, with) in new[] { (work, "<work>"), (app, "<kna>"), (home, "<home>") })
+        {
+            var path = what.TrimEnd('/', '\\');
+            if (path.Length < 3) continue;
+            foreach (var form in new[] { path, path.Replace("\\", "\\\\"), path.Replace('\\', '/') }.Distinct())
+                text = text.Replace(form, with, StringComparison.OrdinalIgnoreCase);
+        }
+        foreach (var (word, with) in new[] { (machine, "<pc>"), (user, "<user>") })
+            if (word.Length > 2) text = Regex.Replace(text, $@"(?<!\w){Regex.Escape(word)}(?!\w)", with, RegexOptions.IgnoreCase);
+        return text;
+    }
+
+    public void Dispose()
+    {
+        _queue.Dispose();
+        try { Directory.Delete(_dir, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+}
