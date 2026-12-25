@@ -26,6 +26,21 @@ public class HardwareCheckTests
         Assert.Equal("Error opening input files: Invalid argument", JobRunner.LastError("Error opening input files: Invalid argument"));
     }
 
+    /// <summary>Help of NVEncC 9.44: with only the first bracket read, every filter with parameters was missing in the editor.</summary>
+    [Fact]
+    public void Gpu_filters_are_found_in_rigayas_help()
+    {
+        var o = KnA.Core.Tools.ToolHelp.ParseGnu("""
+            VPP Options:
+               --vpp-deinterlace <string> Hardware decoder deinterlacing; requires avhw input. (default: none)
+               --vpp-nnedi [<param1>=<value>][,<param2>=<value>][...]
+               --vpp-knn [<param1>=<value>][,<param2>=<value>][...]
+               --vpp-gauss <string>     Gaussian smoothing mask. (default: disabled)
+            """);
+        Assert.Equal(["--vpp-knn", "--vpp-nnedi"], KnA.Core.Encoding.VppPresets.Available(o).Select(f => f.Option).Order());
+        Assert.False(o.Single(x => x.Name == "--vpp-knn").IsFlag);
+    }
+
     [Fact]
     public async Task Wrong_arguments_are_refused()
     {

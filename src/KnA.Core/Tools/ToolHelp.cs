@@ -226,7 +226,8 @@ public static partial class ToolHelp
         };
     }
 
-    [GeneratedRegex(@"^\s{0,8}(?:(-[A-Za-z0-9])\s*,\s*)?(--?[A-Za-z0-9][\w\-:.]*)(?:[ =](<[^>]*>|\[[^\]]*\]|[A-Za-z_]+\b(?=\s{2,}|$)))?(?:\s{2,}(.*))?$")]
+    // The argument may be several groups: rigaya's filters are "--vpp-knn [<param1>=<value>][,<param2>=<value>][...]".
+    [GeneratedRegex(@"^\s{0,8}(?:(-[A-Za-z0-9])\s*,\s*)?(--?[A-Za-z0-9][\w\-:.]*)(?:[ =](<[^>]*>|(?:\[[^\]]*\])+|[A-Za-z_]+\b(?=\s{2,}|$)))?(?:\s{2,}(.*))?$")]
     private static partial Regex GnuOption();
 
     /// <summary>
@@ -268,7 +269,8 @@ public static partial class ToolHelp
                 Flush();
                 sectionOf = section;
                 name = m.Groups[2].Value;
-                arg = m.Groups[3].Success && m.Groups[3].Value.Length > 0 ? m.Groups[3].Value.Trim('<', '>', '[', ']') : null;
+                arg = m.Groups[3].Success && m.Groups[3].Value is { Length: > 0 } a
+                    ? a.Contains("][", StringComparison.Ordinal) ? "name=value,…" : a.Trim('<', '>', '[', ']') : null;
                 desc.Append(m.Groups[4].Value);
                 continue;
             }

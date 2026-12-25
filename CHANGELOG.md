@@ -49,6 +49,7 @@ quality measure with clips it makes itself, and writes one report (no names or f
 
 - **Fixed**: a CPU (x265) encode of a Dolby Vision source lost the Dolby Vision data without saying so; and a source with HDR10+
   cut both at the start and at the end failed.
+- **Fixed**: with the current NVEncC, QSVEncC and VCEEncC the editor did not offer the presets of their GPU filters.
 
 **foobar2000: your own copy, found by itself** (desktop and web)
 - Settings → foobar2000 finds the foobar2000 on the machine (Windows registry and default folders, a portable copy
@@ -688,6 +689,7 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
 
 - **Corretto**: una codifica su CPU (x265) di un sorgente Dolby Vision perdeva i dati Dolby Vision senza dirlo; e un sorgente con
   HDR10+ tagliato sia all'inizio sia alla fine andava in errore.
+- **Corretto**: con le versioni attuali di NVEncC, QSVEncC e VCEEncC l'editor non proponeva i preset dei loro filtri GPU.
 
 **foobar2000: la tua copia, trovata da sola** (desktop e web)
 - Impostazioni → foobar2000 trova il foobar2000 sulla macchina (registro di Windows e cartelle predefinite, una copia
