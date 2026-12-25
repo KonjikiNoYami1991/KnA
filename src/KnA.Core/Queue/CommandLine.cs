@@ -10,17 +10,19 @@ namespace KnA.Core.Queue;
 ///   KnA-server --encode &lt;files or folders…&gt; [--preset "name"] [--output &lt;folder&gt;] [--size &lt;MB&gt;] [--codec hevc|av1|h264]
 ///              [--quality 0-7] [--resolution 1080] [--gpu nvenc|qsv|amf|vaapi|software] [--trim start-end]
 ///   KnA-server --list-presets
+///   KnA-server --check-hardware [film…] [--gpu nvenc|qsv|amf|software] [--report &lt;folder&gt;]  (see <see cref="HardwareCheck"/>)
 /// The same engine, settings and components as the app: whatever is not given comes from the default settings.
 /// Exit code 0 = every file done, 1 = some failed, 2 = bad arguments.
 /// </summary>
 public static class CommandLine
 {
-    public static bool Handles(string[] args) => args.Length > 0 && args[0] is "--encode" or "--list-presets" or "--help-cli";
+    public static bool Handles(string[] args) => args.Length > 0 && args[0] is "--encode" or "--list-presets" or "--check-hardware" or "--help-cli";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken ct = default)
     {
         var store = new SettingsStore();
         if (args[0] == "--help-cli") { output.WriteLine(Usage); return 0; }
+        if (args[0] == "--check-hardware") return await CheckHardwareAsync(args, store, output, ct);
         using var queue = new QueueService(store, restoreQueue: false);
         if (args[0] == "--list-presets")
         {
@@ -52,7 +54,7 @@ public static class CommandLine
                     case "--quality": s = s with { Quality = (QualityLevel)Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 0, 7), Encoder = s.Encoder with { RateControl = RateControl.Auto } }; break;
                     case "--resolution": s = s with { Resolution = int.Parse(Next(), CultureInfo.InvariantCulture) }; break;
                     case "--gpu":
-                        s = s with { Backend = Next().ToLowerInvariant() switch { "nvenc" or "nvidia" => EncoderBackend.Nvenc, "qsv" or "intel" => EncoderBackend.Qsv, "amf" or "amd" => EncoderBackend.Amf, "vaapi" => EncoderBackend.Vaapi, "software" or "cpu" => EncoderBackend.Software, var g => throw new ArgumentException(g) } };
+                        s = s with { Backend = Gpu(Next()) };
                         break;
                     case "--trim":
                         var parts = Next().Split('-', 2);
@@ -93,6 +95,39 @@ public static class CommandLine
         return failed > 0 ? 1 : 0;
     }
 
+    private static EncoderBackend Gpu(string name) => name.ToLowerInvariant() switch
+    {
+        "nvenc" or "nvidia" => EncoderBackend.Nvenc, "qsv" or "intel" => EncoderBackend.Qsv, "amf" or "amd" => EncoderBackend.Amf,
+        "vaapi" => EncoderBackend.Vaapi, "software" or "cpu" => EncoderBackend.Software, var g => throw new ArgumentException(g),
+    };
+
+    /// <summary>Exit code 0 = nothing failed, 1 = something failed, 2 = bad arguments.</summary>
+    private static async Task<int> CheckHardwareAsync(string[] args, SettingsStore store, TextWriter output, CancellationToken ct)
+    {
+        EncoderBackend? only = null;
+        var folder = Environment.CurrentDirectory;
+        var films = new List<string>();
+        try
+        {
+            for (int i = 1; i < args.Length; i++)
+            {
+                string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException(L.T("{0} needs a value.", args[i]));
+                if (args[i] == "--gpu") only = Gpu(Next());
+                else if (args[i] == "--report") folder = Path.GetFullPath(Next());
+                else if (args[i].StartsWith("--", StringComparison.Ordinal)) throw new ArgumentException(L.T("Unknown option {0}.", args[i]));
+                else if (File.Exists(args[i])) films.Add(Path.GetFullPath(args[i]));
+                else throw new ArgumentException(L.T("File not found: {0}", args[i]));
+            }
+        }
+        catch (ArgumentException ex) { output.WriteLine(ex.Message); output.WriteLine(Usage); return 2; }
+        using var check = new HardwareCheck(store, folder, output);
+        await check.RunAsync(only, films, ct);
+        output.WriteLine();
+        output.WriteLine(check.Summary);
+        output.WriteLine(L.T("Report: {0}", check.ReportPath));
+        return check.Results.Any(r => r.State == CheckState.Failed) ? 1 : 0;
+    }
+
     private static double Seconds(string text) =>
         TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out var t) && text.Contains(':') ? t.TotalSeconds : double.Parse(text, CultureInfo.InvariantCulture);
 
@@ -106,5 +141,7 @@ public static class CommandLine
             --gpu nvenc|qsv|amf|vaapi|software
             --trim 00:01:30-00:22:10     keep only this part (seconds or h:mm:ss)
           --list-presets
+          --check-hardware [film…]       try the GPU encoders, their filters, HDR and the quality check; writes one report
+            --gpu nvenc|qsv|amf|software only this encoder     --report <folder> where the report goes
         """;
 }

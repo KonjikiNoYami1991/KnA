@@ -165,6 +165,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
+      windows: ${{ steps.m.outputs.windows }}
     steps:
       - id: m
         env:
@@ -180,6 +181,8 @@ jobs:
           if [ -n "$TEST" ]; then m=$(echo "$all" | jq -c --arg n "$TEST" 'map(select(.name == $n))'); else m=$(echo "$all" | jq -c .); fi
           [ "$m" != "[]" ] || { echo "::error::Unknown package $TEST"; exit 1; }
           echo "matrix=$m" >> "$GITHUB_OUTPUT"
+          # check-windows: each Windows package on its own processor
+          echo "windows=$(echo "$m" | jq -c '[.[] | select(.rid | startswith("win-")) | {rid, name, os: (if .rid == "win-arm64" then "windows-11-arm" else "windows-latest" end)}]')" >> "$GITHUB_OUTPUT"
 
   # foo_kna, KnA's companion component for the user's own foobar2000 (Windows and macOS packages; foobar2000 itself never ships)
   foo-kna:
@@ -414,6 +417,8 @@ jobs:
             if [ -d bundle/ai ]; then cp -R bundle/ai "$k/ai"; fi
             mkdir -p "$k/data" && if [ -d bundle/data/tools ]; then cp -R bundle/data/tools "$k/data/tools"; fi
             note "$k"
+            # test packages: a double click runs the hardware check and leaves its report next to it
+            if [ -n "${{ inputs.test_package }}" ] && [ "$v" = desktop ] && [ "$RUNNER_OS" = Windows ]; then cp build/check-hardware.cmd "$k/"; fi
             echo "== $k" && du -sh "$k"
           done
       - name: Package (Windows)
@@ -476,6 +481,50 @@ jobs:
           path: |
             KnA-*.zip
             KnA-*.tar.gz
+
+  # ---------------------------------------------------------------- the Windows packages, started for real
+  # Extracted as a person does, on a machine without anything of KnA: the window opens, every program of the package
+  # answers, and "--check-hardware" encodes on the CPU (GitHub's runners have no GPU encoder). ARM64 runs on a real Windows
+  # on Arm machine (windows-11-arm, free for public repositories: docs.github.com/actions/reference/runners/github-hosted-runners).
+  check-windows:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.plan.outputs.windows != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.windows) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: kna-${{ matrix.rid }}
+          path: dl
+      - name: Extract
+        shell: pwsh
+        run: Expand-Archive "dl/KnA-${{ matrix.name }}.zip" -DestinationPath pkg
+      - name: The window opens
+        shell: pwsh
+        run: |
+          $p = Start-Process pkg/KnA/KnA.exe -PassThru
+          foreach ($i in 1..60) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited -or $p.MainWindowHandle -ne 0) { break } }
+          if ($p.HasExited) { Write-Host "::error::KnA.exe ended with code $($p.ExitCode)"; Get-ChildItem pkg/KnA/data/logs -ErrorAction Ignore | Get-Content; exit 1 }
+          if ($p.MainWindowHandle -eq 0) { Write-Host "::error::KnA.exe opened no window in a minute"; $p.Kill($true); exit 1 }
+          Write-Host "Window: $($p.MainWindowTitle)"
+          $p.Kill($true); $p.WaitForExit()
+      - name: Hardware check (CPU)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory report | Out-Null
+          $p = Start-Process pkg/KnA/KnA.exe -ArgumentList '--check-hardware', '--gpu', 'software', '--report', 'report' -PassThru -NoNewWindow
+          $p | Wait-Process -Timeout 1800
+          Get-Content report/*.txt -Encoding utf8
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: hardware-report-${{ matrix.rid }}
+          path: report/
 
   # ---------------------------------------------------------------- Docker image (ghcr.io/<owner>/kna)
   # Each architecture on its own runner (no emulation), then one multi-arch tag. ":<version>" now; ":latest"
