@@ -159,7 +159,7 @@ jobs:
   # name = package suffix; server = also the server edition (Windows on Arm and Macs: desktop only, a Mac or Arm PC
   # used as a server runs the Docker image or the Linux package in a VM). fdk: fdkaac build (Windows on Arm: x64,
   # emulated). macos-26 (GitHub retires macos-15 on 2027-11-29, actions/runner-images#15456): everything in the app still
-  # runs on macOS 14+ (MACOSX_DEPLOYMENT_TARGET; build/check-macos-target.sh stops the package otherwise);
+  # runs on macOS 15+ (MACOSX_DEPLOYMENT_TARGET; build/check-macos-target.sh stops the package otherwise);
   # macos-26-intel: x86_64 builds.
   # A test run (input test_package) builds that one package only and leaves it as a workflow artifact.
   plan:
@@ -467,7 +467,7 @@ jobs:
             <key>CFBundleExecutable</key><string>KnA</string>
             <key>CFBundleIconFile</key><string>kna.icns</string>
             <key>CFBundlePackageType</key><string>APPL</string>
-            <key>LSMinimumSystemVersion</key><string>14.0</string>
+            <key>LSMinimumSystemVersion</key><string>15.0</string>
             <key>NSHighResolutionCapable</key><true/>
           </dict></plist>
           EOF
@@ -485,9 +485,8 @@ jobs:
             case " $archs " in *" $want "*) ;; *) echo "::error::${f#"$app"/} is $archs, not $want"; bad=1 ;; esac
           done < <(find "$app/Contents/MacOS" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0)
           [ "$bad" = 0 ]
-          # ... and on the oldest macOS Info.plist promises, not only on the runner's. Known exception: ten VapourSynth
-          # plugins (BestSource, L-SMASH, MVTools, BM3D, znedi3, subtext…) are built by their authors for macOS 15+
-          bash build/check-macos-target.sh "$app/Contents/MacOS" "$want" "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" tools/vapoursynth=15.0
+          # ... and on the oldest macOS Info.plist promises, not only on the runner's
+          bash build/check-macos-target.sh "$app/Contents/MacOS" "$want" "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")"
           # ad-hoc signature for every program and library (some load paths were rewritten; Apple Silicon refuses unsigned code)
           find "$app/Contents/MacOS" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0 \
             | xargs -0 -n 50 codesign --force --sign - 2>/dev/null || true

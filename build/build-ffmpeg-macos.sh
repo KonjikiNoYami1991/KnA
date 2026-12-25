@@ -28,7 +28,7 @@ WORK="${KNA_FFMPEG_WORK:-$(mktemp -d)}"
 [ -n "${KNA_FFMPEG_WORK:-}" ] || trap 'rm -rf "$WORK"' EXIT
 PREFIX="$WORK/prefix"
 mkdir -p "$PREFIX" "$WORK/src"
-export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig"
 export PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig"   # never a system library by mistake
 export PATH="$PREFIX/bin:$HOME/.cargo/bin:$PATH"

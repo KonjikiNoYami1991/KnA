@@ -218,8 +218,10 @@ quality measure with clips it makes itself, and writes one report (no names or f
   libbluray — and Homebrew no longer builds bottles for Intel Macs nor macOS 14. Same features as the Windows and
   Linux packages (BtbN), **libplacebo** included: EWA Lanczos, Anime4K, FSRCNNX, HDR → SDR on the GPU and Dolby Vision
   profile 5 → SDR with the right colours. macOS has no Vulkan: MoltenVK, inside the program, runs them on Metal.
-- The packages are built on macOS 26 and still run on macOS 14 (some VapourSynth filters are built by their authors for
-  macOS 15 or later). fdkaac in the Mac and Linux packages can be started: it had lost its executable permission.
+- **KnA.app now needs macOS 15 or later** (it was 14): ten VapourSynth plugins, L-SMASH's reader among them, are built by
+  their authors for macOS 15. On macOS 14 stay on 3.2.1.
+- The packages are built on macOS 26. fdkaac in the Mac and Linux packages can be started: it had lost
+  its executable permission.
 - When VapourSynth should read the video but its L-SMASH plugin does not load, the editor and the log now say that FFmpeg
   reads it instead.
 
@@ -636,7 +638,7 @@ quality measure with clips it makes itself, and writes one report (no names or f
   KnA-Linux-x64.tar.gz, KnA-Server-…); fdkaac for the component manager in a separate "components" pre-release. The
   in-app updater of 3.2.1 and older does not know the new names: download 3.3.0 once by hand.
 - **Every package complete** (CLAUDE.md): Tesseract built statically for Linux, FFmpeg and Tesseract from Homebrew made
-  relocatable inside `KnA.app` (macOS 14+, no Homebrew needed), the archive engine (portable Python + py7zr) and the OCR
+  relocatable inside `KnA.app` (macOS 15+, no Homebrew needed), the archive engine (portable Python + py7zr) and the OCR
   models everywhere, x64 tools in the Windows on Arm package. Only PyTorch (AI upscaler) and PaddleOCR stay outside:
   KnA offers them with one click where they are needed.
 - Docker: ready-made image `ghcr.io/konjikinoyami1991/kna` (amd64 + arm64), PUID/PGID/UMASK, GPU groups joined
@@ -878,8 +880,9 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   libbluray — e Homebrew non produce più bottle per i Mac Intel né per macOS 14. Stesse funzioni dei pacchetti Windows
   e Linux (BtbN), **libplacebo** compreso: EWA Lanczos, Anime4K, FSRCNNX, HDR → SDR sulla GPU e Dolby Vision profilo 5 →
   SDR con i colori giusti. macOS non ha Vulkan: MoltenVK, dentro il programma, li fa girare su Metal.
-- I pacchetti sono compilati su macOS 26 e girano ancora da macOS 14 (alcuni filtri VapourSynth sono compilati dai loro
-  autori per macOS 15 o successivo). fdkaac nei pacchetti Mac e Linux si avvia: aveva perso il permesso di esecuzione.
+- **KnA.app ora richiede macOS 15 o successivo** (prima 14): dieci plugin VapourSynth, tra cui il lettore L-SMASH, sono
+  compilati dai loro autori per macOS 15. Su macOS 14 resta alla 3.2.1.
+- I pacchetti sono compilati su macOS 26. fdkaac nei pacchetti Mac e Linux si avvia: aveva perso il permesso di esecuzione.
 - Quando il video dovrebbe leggerlo VapourSynth ma il suo plugin L-SMASH non si carica, l'editor e il log ora dicono che
   lo legge FFmpeg.
 
@@ -1325,7 +1328,7 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   KnA-Linux-x64.tar.gz, KnA-Server-…); fdkaac per il component manager in una pre-release "components" separata.
   L'aggiornamento interno della 3.2.1 e precedenti non conosce i nuovi nomi: scarica la 3.3.0 a mano una volta.
 - **Ogni pacchetto completo** (CLAUDE.md): Tesseract compilato statico per Linux, FFmpeg e Tesseract di Homebrew resi
-  rilocabili dentro `KnA.app` (macOS 14+, senza Homebrew), il motore archivi (Python portabile + py7zr) e i modelli OCR
+  rilocabili dentro `KnA.app` (macOS 15+, senza Homebrew), il motore archivi (Python portabile + py7zr) e i modelli OCR
   ovunque, strumenti x64 nel pacchetto Windows su Arm. Restano fuori solo PyTorch (upscaler AI) e PaddleOCR: KnA li
   offre con un clic dove servono.
 - Docker: immagine pronta `ghcr.io/konjikinoyami1991/kna` (amd64 + arm64), PUID/PGID/UMASK, gruppi GPU aggiunti da soli;
