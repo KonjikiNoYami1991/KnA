@@ -36,14 +36,11 @@ permissions:
 jobs:
   # ---------------------------------------------------------------- fdkaac (Fraunhofer AAC, standalone program)
   fdkaac:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-24.04, target: linux-x64 }
-          - { os: ubuntu-24.04, target: win-x64 }
-          - { os: ubuntu-24.04-arm, target: linux-arm64 }
-          - { os: macos-15-intel, target: osx }   # universal (arm64 + x86_64); arm64 runners are often short
+        include: ${{ fromJSON(needs.plan.outputs.helpers) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -71,14 +68,11 @@ jobs:
   # system DLLs (MinGW-w64 cross build; Windows on Arm runs the x64 one emulated), macOS universal with the system's
   # libxml2 / libiconv. A release package without it fails (see "Tools bundle").
   sacd-extract:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-24.04, target: linux-x64 }
-          - { os: ubuntu-24.04, target: win-x64 }
-          - { os: ubuntu-24.04-arm, target: linux-arm64 }
-          - { os: macos-15-intel, target: osx }   # universal (arm64 + x86_64); arm64 runners are often short
+        include: ${{ fromJSON(needs.plan.outputs.helpers) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -166,6 +160,7 @@ jobs:
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
       windows: ${{ steps.m.outputs.windows }}
+      helpers: ${{ steps.m.outputs.helpers }}
     steps:
       - id: m
         env:
@@ -181,6 +176,14 @@ jobs:
           if [ -n "$TEST" ]; then m=$(echo "$all" | jq -c --arg n "$TEST" 'map(select(.name == $n))'); else m=$(echo "$all" | jq -c .); fi
           [ "$m" != "[]" ] || { echo "::error::Unknown package $TEST"; exit 1; }
           echo "matrix=$m" >> "$GITHUB_OUTPUT"
+          # fdkaac and sacd_extract: only the builds these packages carry (a Windows test does not wait for a Mac).
+          # osx: universal (arm64 + x86_64); arm64 runners are often short.
+          helpers='[
+            {"os":"ubuntu-24.04","target":"linux-x64"},
+            {"os":"ubuntu-24.04","target":"win-x64"},
+            {"os":"ubuntu-24.04-arm","target":"linux-arm64"},
+            {"os":"macos-15-intel","target":"osx"}]'
+          echo "helpers=$(echo "$helpers" | jq -c --argjson m "$m" 'map(select(.target as $t | any($m[]; .fdk == $t)))')" >> "$GITHUB_OUTPUT"
           # check-windows: each Windows package on its own processor
           echo "windows=$(echo "$m" | jq -c '[.[] | select(.rid | startswith("win-")) | {rid, name, os: (if .rid == "win-arm64" then "windows-11-arm" else "windows-latest" end)}]')" >> "$GITHUB_OUTPUT"
 
