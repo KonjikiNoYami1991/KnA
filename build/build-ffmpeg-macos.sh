@@ -63,9 +63,11 @@ git_at() {
 
 CMAKE=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_PREFIX_PATH="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib
        -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -G Ninja)
-cm() { local s=$1; shift; cmake -S "$s" -B "$s/kna-build" "${CMAKE[@]}" "$@" >/dev/null && cmake --build "$s/kna-build" -j "$JOBS" >/dev/null && cmake --install "$s/kna-build" >/dev/null; }
-ms() { local s=$1; shift; meson setup "$s/kna-build" "$s" --prefix="$PREFIX" --libdir=lib --buildtype=release --default-library=static "$@" >/dev/null && meson compile -C "$s/kna-build" >/dev/null && meson install -C "$s/kna-build" >/dev/null; }
-ac() { local s=$1; shift; (cd "$s" && ./configure --prefix="$PREFIX" --disable-shared --enable-static "$@" >/dev/null && make -j "$JOBS" >/dev/null && make install >/dev/null); }
+# quiet <command...>: its output only when it fails (ninja and meson write the compiler's errors to stdout)
+quiet() { "$@" > "$WORK/step.log" 2>&1 || { local e=$?; echo "Failed: $*" >&2; tail -n 60 "$WORK/step.log" >&2; return $e; }; }
+cm() { local s=$1; shift; quiet cmake -S "$s" -B "$s/kna-build" "${CMAKE[@]}" "$@" && quiet cmake --build "$s/kna-build" -j "$JOBS" && quiet cmake --install "$s/kna-build"; }
+ms() { local s=$1; shift; quiet meson setup "$s/kna-build" "$s" --prefix="$PREFIX" --libdir=lib --buildtype=release --default-library=static "$@" && quiet meson compile -C "$s/kna-build" && quiet meson install -C "$s/kna-build"; }
+ac() { local s=$1; shift; (cd "$s" && quiet ./configure --prefix="$PREFIX" --disable-shared --enable-static "$@" && quiet make -j "$JOBS" && quiet make install); }
 
 S="$WORK/src"
 
@@ -199,10 +201,11 @@ fi
 printf '%s\n' "Name: vulkan" "Description: Vulkan (MoltenVK on macOS; elsewhere the system's loader, opened when used)" \
   "Version: $VK_VERSION" "Cflags: -I$PREFIX/include" "Libs: $vklibs" > "$PREFIX/lib/pkgconfig/vulkan.pc"
 # the same as in FFmpeg below, for a libplacebo that opens the GPU by itself (VideoToolbox filters in the same chain hold
-# FFmpeg's only filter device)
+# FFmpeg's only filter device): the feature is not asked for, so no format is used for host copies (its extension stays in
+# the lists, which a static assertion keeps equal)
 if [ "$OS" = Darwin ]; then
-  perl -ni -e 'print unless /^\s*VK_EXT_HOST_IMAGE_COPY_EXTENSION_NAME,$/' "$S/libplacebo/src/vulkan/context.c"
-  if grep -qE '^ *VK_EXT_HOST_IMAGE_COPY_EXTENSION_NAME,$' "$S/libplacebo/src/vulkan/context.c"; then echo "VK_EXT_host_image_copy still in libplacebo" >&2; exit 1; fi
+  perl -ni -e 'print unless /^\s*\.hostImageCopy = true,$/' "$S/libplacebo/src/vulkan/context.c"
+  if grep -q 'hostImageCopy = true' "$S/libplacebo/src/vulkan/context.c"; then echo "hostImageCopy still in libplacebo" >&2; exit 1; fi
 fi
 ms "$S/libplacebo" -Dvulkan=enabled -Dvk-proc-addr=$procaddr -Dshaderc=enabled -Dglslang=disabled -Dlcms=enabled -Dopengl=disabled \
   -Dd3d11=disabled -Dlibdovi=disabled -Ddovi=enabled -Dunwind=disabled -Dxxhash=disabled -Ddemos=false -Dtests=false
