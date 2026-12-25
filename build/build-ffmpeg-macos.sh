@@ -198,6 +198,12 @@ if [ "$OS" = Darwin ]; then
 fi
 printf '%s\n' "Name: vulkan" "Description: Vulkan (MoltenVK on macOS; elsewhere the system's loader, opened when used)" \
   "Version: $VK_VERSION" "Cflags: -I$PREFIX/include" "Libs: $vklibs" > "$PREFIX/lib/pkgconfig/vulkan.pc"
+# the same as in FFmpeg below, for a libplacebo that opens the GPU by itself (VideoToolbox filters in the same chain hold
+# FFmpeg's only filter device)
+if [ "$OS" = Darwin ]; then
+  perl -ni -e 'print unless /^\s*VK_EXT_HOST_IMAGE_COPY_EXTENSION_NAME,$/' "$S/libplacebo/src/vulkan/context.c"
+  if grep -qE '^ *VK_EXT_HOST_IMAGE_COPY_EXTENSION_NAME,$' "$S/libplacebo/src/vulkan/context.c"; then echo "VK_EXT_host_image_copy still in libplacebo" >&2; exit 1; fi
+fi
 ms "$S/libplacebo" -Dvulkan=enabled -Dvk-proc-addr=$procaddr -Dshaderc=enabled -Dglslang=disabled -Dlcms=enabled -Dopengl=disabled \
   -Dd3d11=disabled -Dlibdovi=disabled -Ddovi=enabled -Dunwind=disabled -Dxxhash=disabled -Ddemos=false -Dtests=false
 
@@ -237,7 +243,7 @@ printf '%s\n' "FFmpeg $FF_VERSION (https://ffmpeg.org, GPL v3) built for KnA by 
   "LAME 4.0, Opus 1.6.1, libogg 1.3.6, libvorbis 1.3.7, soxr 0.1.3, libass 0.17.5, FreeType 2.15.0, FriBidi 1.0.18," \
   "HarfBuzz 15.2.0, zimg 3.0.6, libvmaf 3.2.1, libwebp 1.6.0, OpenJPEG 2.5.4, Xvid 1.3.7, libbluray 1.5.0," \
   "libplacebo 7.387.0 (LGPL v2.1+), shaderc 2026.5 (Apache 2.0), Little CMS 2.20 (MIT), MoltenVK 1.4.2 (Khronos' build, Apache 2.0)." \
-  "One change to FFmpeg's source: VK_EXT_host_image_copy is not used (the script says why)." \
+  "One change to the sources of FFmpeg and libplacebo: VK_EXT_host_image_copy is not used (the script says why)." \
   "KnA runs it as a separate program." > "$OUT/SOURCE.txt"
 # Only the system's own libraries may be loaded
 if [ "$OS" = Darwin ]; then
