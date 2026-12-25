@@ -228,7 +228,7 @@ public sealed class SettingsForm : StackPanel
             var box = new StackPanel { Spacing = 10 };
             var caps2 = _caps();
             box.Children.Add(Ui.Field("Method",
-                Ui.Combo(Enum.GetValues<UpscaleMethod>().Select(m => (m, UpscaleText.Display(m) + (Upscalers.UsesLibplacebo(m) && caps2 is { HasLibplacebo: false } ? " — " + L.T(caps2.OnMac ? "not available on Mac" : "needs libplacebo") : ""))),
+                Ui.Combo(Enum.GetValues<UpscaleMethod>().Select(m => (m, UpscaleText.Display(m) + (Upscalers.UsesLibplacebo(m) && caps2 is { HasLibplacebo: false } ? " — " + L.T("needs libplacebo") : ""))),
                     up.Method, v => Set(s with { Upscale = up with { Method = v, Model = null } })),
                 UpscaleText.Description(up.Method)));
             if (up.Method == UpscaleMethod.Anime4K)

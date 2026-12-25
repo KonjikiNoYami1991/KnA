@@ -484,10 +484,11 @@ should then know the new file.
 
 ## Packaging: macOS follow-ups (found 2026-12-08)
 
-- **libplacebo on macOS**: KnA's shaders / libplacebo filters need FFmpeg with Vulkan (MoltenVK) and a shader compiler;
-  `build/build-ffmpeg-macos.sh` leaves it out for now. Add MoltenVK + glslang/shaderc + libplacebo to the static build
-  (or say plainly in the app that the filter is not available on Mac). **Said plainly in the app** (2026-12-24: the upscaling
-  list, Components, the job's check, Dolby Vision profile 5 to SDR); the build with MoltenVK is only an improvement left.
+- [x] **libplacebo on macOS** (2026-12-25): `build/build-ffmpeg-macos.sh` links MoltenVK 1.4.2 (Khronos' static library, as
+  `libvulkan.a`: FFmpeg 9.1's configure finds nothing else with `--enable-vulkan-static`), shaderc and libplacebo. MoltenVK
+  has no Vulkan Video, so the `*_vulkan` encoders and hwaccels are off, and `VK_EXT_host_image_copy` too (it crashed on Apple Silicon).
+  `build/check-libplacebo.sh` runs the filters in the release workflow and compares the pictures. The app needs nothing of
+  its own: the hardware test runs the filter and says when it does not work. @@
 - **Both Mac packages, Intel and Apple Silicon** (2026-12-22): the release workflow makes `KnA-macOS-Intel.zip` and
   `KnA-macOS-AppleSilicon.zip`, and stops when a tool is missing or built for the other processor. CI builds both on
   `macos-15-intel` (GitHub's Apple Silicon runners were not assigned for hours) and starts the Intel one;

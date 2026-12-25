@@ -137,11 +137,17 @@ jobs:
       - name: Build tools
         if: env.WANTED == 'true' && steps.cache.outputs.cache-hit != 'true'
         run: |
-          pip3 install --break-system-packages meson ninja cmake || pip3 install meson ninja cmake
+          # (pip has no ninja for every runner's Python; the ones the runner already has are kept)
+          for t in meson ninja cmake; do command -v $t || pip3 install --break-system-packages $t || brew install $t; done
           brew install pkgconf autoconf automake libtool || true
       - name: Build
         if: env.WANTED == 'true' && steps.cache.outputs.cache-hit != 'true'
         run: bash build/build-ffmpeg-macos.sh out
+      # compiled in is not enough: the filters run on the runner's GPU (Metal) and their pictures are compared; a runner
+      # without a GPU only warns
+      - name: libplacebo filters
+        if: env.WANTED == 'true'
+        run: bash build/check-libplacebo.sh out/ffmpeg
       - uses: actions/upload-artifact@v7
         if: env.WANTED == 'true'
         with:

@@ -154,9 +154,9 @@ its encoder (custom builds first, the one with libfdk_aac preferred). The compon
 | Method | Runs on | For |
 |---|---|---|
 | Standard (Lanczos) | CPU | downscaling only, as before |
-| EWA Lanczos (libplacebo) | any Vulkan GPU (not on Mac) | high-quality enlarging |
-| **Anime4K** modes A/B/C/A+A | GPU (libplacebo, not on Mac) | anime, near real time |
-| **FSRCNNX** | GPU (libplacebo, not on Mac) | small neural network, live action too |
+| EWA Lanczos (libplacebo) | any Vulkan GPU (on Mac through Metal) | high-quality enlarging |
+| **Anime4K** modes A/B/C/A+A | GPU (libplacebo) | anime, near real time |
+| **FSRCNNX** | GPU (libplacebo) | small neural network, live action too |
 | **Neural**: Real-ESRGAN, AnimeVideo v3, any *spandrel* model (.pth/.safetensors) or .onnx | PyTorch on CUDA (RTX 50 included), ROCm, Apple MPS, CPU | best quality |
 
 Shaders and the **AI runtime** (a private Python environment with the PyTorch build that fits your GPU) install from *Components*.

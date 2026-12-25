@@ -92,13 +92,12 @@ public sealed partial class ComponentManager(string dataDirectory)
 
         // ---------------------------------------------------------------- upscaling shaders and the AI runtime
         var shaders = Ai.Upscalers.ShaderDir(dataDirectory);
-        var noPlacebo = OperatingSystem.IsMacOS() ? L.T("Not available on Mac: KnA's FFmpeg has no libplacebo there.") : null;
         bool a4k = File.Exists(Path.Combine(shaders, "kna-anime4k-A.glsl"));
         list.Add(new ComponentStatus("anime4k", "Anime4K shaders", L.T("CNN upscaling shaders for anime (bloc97/Anime4K, MIT). Run on the GPU through libplacebo."),
-            a4k && state.TryGetValue("anime4k", out var av) ? av.Version : null, a4k ? shaders : null, a4k, null, false, noPlacebo is null, noPlacebo));
+            a4k && state.TryGetValue("anime4k", out var av) ? av.Version : null, a4k ? shaders : null, a4k, null, false, true, null));
         bool fsr = File.Exists(Path.Combine(shaders, Ai.Upscalers.FsrcnnxShader));
         list.Add(new ComponentStatus("fsrcnnx", "FSRCNNX shader", L.T("Neural ×2 upscaling shader (igv/FSRCNN-TensorFlow). Runs on the GPU through libplacebo."),
-            fsr && state.TryGetValue("fsrcnnx", out var fv) ? fv.Version : null, fsr ? shaders : null, fsr, null, false, noPlacebo is null, noPlacebo));
+            fsr && state.TryGetValue("fsrcnnx", out var fv) ? fv.Version : null, fsr ? shaders : null, fsr, null, false, true, null));
         {
             var venvPy = VenvPython(dataDirectory);
             bool venv = File.Exists(venvPy);
