@@ -549,24 +549,25 @@ public sealed partial class HardwareCheck : IDisposable
     }
 
     /// <summary>
-    /// An encoder without its GPU here: it cannot encode, but it reads its command line before it looks for the card. Every
-    /// option KnA writes must end in the same error as a plain command (no GPU); any other error is an option it refuses.
+    /// An encoder without its GPU here: it cannot encode, but it reads its command line before it looks for the card. An
+    /// option it refuses is an "Error: " of its own, which a plain command does not have.
     /// </summary>
     private Task SyntaxCheckAsync(FfmpegTools t, EncoderBackend b, string sdr, CancellationToken ct) =>
         StepAsync(RigayaEncoders.DisplayName(b), L.T("Commands accepted (its GPU is not here)"), async () =>
         {
             var exe = JobRunner.RigayaFor(t)[b];
-            async Task<(string Errors, string All)> Run(IEnumerable<string> options)
+            async Task<(bool Refused, string All)> Run(IEnumerable<string> options)
             {
+                // Without its driver VCEEncC sometimes hangs at the end: the command line was read long before.
                 var r = await ProcessRunner.RunAsync(exe, ["--avhw", "-i", sdr, "--frames", "2", .. options, "-o", Path.Combine(_dir, "syntax.264")],
-                    workingDirectory: _dir, timeout: TimeSpan.FromMinutes(1), ct: ct);
+                    workingDirectory: _dir, timeout: TimeSpan.FromSeconds(5), ct: ct);
                 var all = (r.StdErr + "\n" + r.StdOut).Trim();
-                return (string.Join('\n', all.Split('\n').Select(l => l.Trim()).Where(l => ErrorLine().IsMatch(l))), all);
+                return (RefusedOption().IsMatch(all), all);
             }
             var plain = await Run(["-c", "h264"]);
             var wrong = await Run(["-c", "h264", "--vpp-knn", "radius=none"]);
             _lastLog = plain.All + "\n----\n" + wrong.All;
-            if (plain.Errors == wrong.Errors) return (CheckState.Warning, L.T("a wrong option is not told apart from the missing GPU"));
+            if (plain.Refused || !wrong.Refused) return (CheckState.Warning, L.T("a wrong option is not told apart from the missing GPU"));
 
             var tries = new List<(string Name, IReadOnlyList<string> Options)>();
             var video = new VideoStream { Index = 0, Kind = "video", CodecName = "h264", Width = 1920, Height = 1080, FrameRate = Rate };
@@ -583,16 +584,16 @@ public sealed partial class HardwareCheck : IDisposable
             foreach (var (name, options) in tries)
             {
                 var r = await Run(options);
-                if (r.Errors == plain.Errors) continue;
+                if (!r.Refused) continue;
                 refused.Add(name);
                 log.AppendLine("== " + string.Join(' ', options)).AppendLine(r.All);
             }
-            log.AppendLine("== (plain)").AppendLine(plain.All);
             _lastLog = log.ToString();
             return refused.Count == 0 ? (CheckState.Ok, L.T("{0} commands", tries.Count)) : (CheckState.Failed, string.Join("; ", refused));
         }, ct);
 
-    [GeneratedRegex("error|invalid|unknown|unsupported|fail|not supported|available", RegexOptions.IgnoreCase)] private static partial Regex ErrorLine();
+    /// <summary>rigaya's answer to an option it does not take: "Error: Invalid value "none" for "--vpp-knn radius="" (coloured).</summary>
+    [GeneratedRegex(@"^(\x1b\[[\d;]*m)*Error: ", RegexOptions.Multiline)] private static partial Regex RefusedOption();
 
     /// <summary>GPU plugins outside the encoders: libplacebo (Vulkan) in FFmpeg, KNLMeansCL (OpenCL) and placebo.Deband in VapourSynth.</summary>
     private async Task GpuPluginChecksAsync(FfmpegCapabilities caps, string sdr, CancellationToken ct)
