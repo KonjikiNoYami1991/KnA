@@ -881,8 +881,16 @@ public static class JobRunner
         ctx.Changed(job);
     }
 
-    internal static string? LastError(string log) =>
-        log.Split('\n').Select(l => l.Trim())
+    internal static string? LastError(string log)
+    {
+        var last = LastErrorLine(log.Split('\n'));
+        // A script that fails leaves FFmpeg an empty pipe ("Error opening input…"): the reason is what vspipe said.
+        return last is not null && last.Contains("Error opening input", StringComparison.Ordinal)
+            ? LastErrorLine(log.Split('\n').Where(l => l.StartsWith("[vspipe]", StringComparison.Ordinal))) ?? last : last;
+    }
+
+    private static string? LastErrorLine(IEnumerable<string> lines) =>
+        lines.Select(l => l.Trim())
             .LastOrDefault(l => l.Length > 0 && !ProgressParser.IsProgressLine(l) && !l.StartsWith("Result:", StringComparison.Ordinal)
                                 && !l.StartsWith("Warning:", StringComparison.Ordinal)
                                 && (l.Contains("rror", StringComparison.Ordinal) || l.Contains("nvalid", StringComparison.Ordinal)

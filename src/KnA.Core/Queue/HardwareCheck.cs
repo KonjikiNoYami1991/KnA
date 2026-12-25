@@ -451,7 +451,9 @@ public sealed partial class HardwareCheck : IDisposable
         {
             if (v.Hdr.DolbyVisionProfile != 8) wrong.Add(L.T("no Dolby Vision profile 8 record") + $" ({v.Hdr.Description})");
             var rpu = Path.Combine(_dir, "verify.bin");
-            await ToolAsync(t.DoviTool!, ["extract-rpu", raw, "-o", rpu], ct);
+            File.Delete(rpu);
+            try { await ToolAsync(t.DoviTool!, ["extract-rpu", raw, "-o", rpu], ct); }
+            catch (InvalidOperationException ex) { wrong.Add(ex.Message); }
             var count = HdrMetadata.ParseRpuCount((await ProcessRunner.RunAsync(t.DoviTool!, ["info", "-i", rpu, "--summary"], timeout: TimeSpan.FromMinutes(1), ct: ct)).StdOut);
             if (count != n) wrong.Add($"RPU {count} ≠ {n}");
             foreach (var i in new[] { 0, n - 1 })
@@ -468,8 +470,9 @@ public sealed partial class HardwareCheck : IDisposable
         {
             if (!v.Hdr.HasHdr10Plus) wrong.Add(L.T("no HDR10+"));
             var json = Path.Combine(_dir, "verify.json");
-            await ToolAsync(t.Hdr10PlusTool!, ["extract", raw, "-o", json], ct);
-            var averages = Averages(await File.ReadAllTextAsync(json, ct));
+            var averages = new List<int>();
+            try { await ToolAsync(t.Hdr10PlusTool!, ["extract", raw, "-o", json], ct); averages = Averages(await File.ReadAllTextAsync(json, ct)); }
+            catch (InvalidOperationException ex) { wrong.Add(ex.Message); }
             if (averages.Count != n) wrong.Add($"HDR10+ {averages.Count} ≠ {n}");
             else if (averages[0] != AverageBase + firstFrame || averages[^1] != AverageBase + firstFrame + n - 1)
                 wrong.Add($"HDR10+ {averages[0]}…{averages[^1]} ≠ {AverageBase + firstFrame}…{AverageBase + firstFrame + n - 1}");

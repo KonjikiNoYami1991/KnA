@@ -98,8 +98,8 @@ public sealed record HdrRoute
 ///    zscale+hable). Script video is tagged with the source's colours first (vspipe's y4m carries none);
 ///  • 10-bit HEVC/AV1 output → HDR10 / HLG kept with explicit colour tags and mastering metadata;
 ///  • Dolby Vision and HDR10+ are extracted from the source (dovi_tool / hdr10plus_tool), edited for a trim (only the
-///    kept frames) or a crop (RPU active area), then given to the encoder (x265, NVEncC/QSVEncC/VCEEncC) or injected
-///    into the finished HEVC when the encoder can't take them (FFmpeg's GPU encoders, chunked or multi-part encodes);
+///    kept frames) or a crop (RPU active area), then given to the encoder (NVEncC/QSVEncC/VCEEncC) or injected into the
+///    finished HEVC when the encoder can't take them (FFmpeg's encoders, x265 included);
 ///  • when frames are added or removed (frame-rate change, a script that changes the count) dynamic metadata can no
 ///    longer match frame by frame: static HDR10 only, said clearly.
 /// Copied video (remux) always keeps everything untouched.
@@ -154,9 +154,11 @@ public static class HdrPlanner
             if (!env.HasDoviTool) issues.Add(Containers.Warning("dovi_tool is missing: the Dolby Vision layer is dropped, the HDR10 base is kept."));
             else if (route.FrameCountChanged)
                 issues.Add(Containers.Warning("Dolby Vision is dropped because {0} (its metadata no longer matches frame by frame): static HDR is kept.", why));
-            else if (x265Single || rigayaOne) dv = HdrCarry.Encoder;
-            else if (codec == VideoCodec.HEVC && !p5 && !route.VariableFrameRate && env.HasMkvmerge) dv = HdrCarry.Inject;
-            else if (codec == VideoCodec.HEVC && !p5 && !env.HasMkvmerge)
+            else if (rigayaOne) dv = HdrCarry.Encoder;
+            // x265 too: its dolby-vision-rpu is an option of its own command line only, FFmpeg's libx265 answers "Unknown
+            // option" and encodes without the RPU (trac.ffmpeg.org/ticket/9131, seen with the packaged build 2026-12-25).
+            else if (codec == VideoCodec.HEVC && (!p5 || x265Single) && !route.VariableFrameRate && env.HasMkvmerge) dv = HdrCarry.Inject;
+            else if (codec == VideoCodec.HEVC && (!p5 || x265Single) && !env.HasMkvmerge)
                 issues.Add(Containers.Warning("mkvmerge is missing: Dolby Vision can't be added to {0} after encoding, static HDR is kept.", encoderName));
             else issues.Add(Containers.Warning("Dolby Vision can't be added to {0} after encoding (dovi_tool works on HEVC): static HDR is kept.",
                 codec == VideoCodec.HEVC ? encoderName : codec.Display()));
@@ -185,8 +187,9 @@ public static class HdrPlanner
                 else h10 = HdrCarry.Copy;
             }
             else if (!env.HasHdr10PlusTool) issues.Add(Containers.Warning("hdr10plus_tool is missing: HDR10+ dynamic metadata is dropped, static HDR10 is kept."));
-            else if (x265Single) h10 = HdrCarry.Encoder;
             else if (codec == VideoCodec.HEVC && !route.VariableFrameRate && env.HasMkvmerge) h10 = HdrCarry.Inject;
+            // Without mkvmerge or with a variable frame rate: x265 reads the JSON itself, if it was built with HDR10+.
+            else if (x265Single) h10 = HdrCarry.Encoder;
             else if (codec == VideoCodec.HEVC && !env.HasMkvmerge)
                 issues.Add(Containers.Warning("mkvmerge is missing: HDR10+ can't be added to {0} after encoding, static HDR10 is kept.", encoderName));
             else issues.Add(Containers.Warning("HDR10+ can only be added to HEVC (hdr10plus_tool): {0} keeps static HDR10.", encoderName));

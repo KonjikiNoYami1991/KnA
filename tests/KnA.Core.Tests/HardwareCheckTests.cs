@@ -19,6 +19,14 @@ public class HardwareCheckTests
         Assert.Equal([1000, 1001], HardwareCheck.Averages("""{"SceneInfo":[{"LuminanceParameters":{"AverageRGB":1000}},{"LuminanceParameters":{"AverageRGB":1001}}]}"""));
 
     [Fact]
+    public void A_failed_script_is_blamed_not_ffmpegs_empty_pipe()
+    {
+        Assert.Equal("[vspipe] knlm.KNLMeansCL: no compatible opencl platforms available! (Error)",
+            JobRunner.LastError("[vspipe] knlm.KNLMeansCL: no compatible opencl platforms available! (Error)\n[in#0] Error opening input: x\nError opening input files: Invalid argument\n"));
+        Assert.Equal("Error opening input files: Invalid argument", JobRunner.LastError("Error opening input files: Invalid argument"));
+    }
+
+    [Fact]
     public async Task Wrong_arguments_are_refused()
     {
         var w = new StringWriter();

@@ -911,8 +911,7 @@ public static class CommandBuilder
     {
         if (hdr.Action != HdrAction.Preserve || hdr.X265Params.Count == 0) return;
         var extra = new List<string>(hdr.X265Params);
-        if (hdr.DolbyVision == HdrCarry.Encoder && files?.DolbyVisionRpu is { } rpu)
-            extra.AddRange([$"dolby-vision-profile={hdr.DolbyVisionProfile ?? "8.1"}", "dolby-vision-rpu=" + EscapeX265(rpu)]);
+        // (Dolby Vision is injected afterwards: FFmpeg's libx265 does not know dolby-vision-rpu, see HdrPlanner)
         if (hdr.Hdr10Plus == HdrCarry.Encoder && files?.Hdr10PlusJson is { } json)
             extra.Add("dhdr10-info=" + EscapeX265(json));
         int i = venc.IndexOf("-x265-params");
