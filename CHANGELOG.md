@@ -220,6 +220,8 @@ quality measure with clips it makes itself, and writes one report (no names or f
   profile 5 → SDR with the right colours. macOS has no Vulkan: MoltenVK, inside the program, runs them on Metal.
 - The packages are built on macOS 26 and still run on macOS 14 (some VapourSynth filters are built by their authors for
   macOS 15 or later). fdkaac in the Mac and Linux packages can be started: it had lost its executable permission.
+- When VapourSynth should read the video but its L-SMASH plugin does not load, the editor and the log now say that FFmpeg
+  reads it instead.
 
 **Golden Darkness theme** (desktop and web)
 - A theme of its own next to System / Light / Dark (Settings → Theme): black, gold and deep crimson, built on the dark
@@ -878,6 +880,8 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   SDR con i colori giusti. macOS non ha Vulkan: MoltenVK, dentro il programma, li fa girare su Metal.
 - I pacchetti sono compilati su macOS 26 e girano ancora da macOS 14 (alcuni filtri VapourSynth sono compilati dai loro
   autori per macOS 15 o successivo). fdkaac nei pacchetti Mac e Linux si avvia: aveva perso il permesso di esecuzione.
+- Quando il video dovrebbe leggerlo VapourSynth ma il suo plugin L-SMASH non si carica, l'editor e il log ora dicono che
+  lo legge FFmpeg.
 
 **Tema Golden Darkness** (desktop e web)
 - Un tema a sé accanto a Sistema / Chiaro / Scuro (Impostazioni → Tema): nero, oro e cremisi, costruito sul tema scuro.

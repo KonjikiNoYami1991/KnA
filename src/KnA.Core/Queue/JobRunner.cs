@@ -91,9 +91,9 @@ public static class JobRunner
             var check = CommandBuilder.Compile(baseCtx);
             if (job.ReturnPieces && PiecesBlocker(job, baseCtx, check) is { } blocker)
                 throw new InvalidOperationException(L.T("The server has no room for the result, and this video can't be sent back in pieces: {0}. Free space on the server and send it again, or encode it on your computer.", blocker));
-            job.Issues = check.Issues;
+            job.Issues = job.WithReaderIssue(check.Issues);
             job.HdrSummary = check.Hdr.Summary;
-            foreach (var i in check.Issues) job.AppendLog((i.IsError ? "ERROR: " : "Warning: ") + i.Message);
+            foreach (var i in job.Issues) job.AppendLog((i.IsError ? "ERROR: " : "Warning: ") + i.Message);
             if (check.HasErrors) throw new InvalidOperationException(check.Issues.First(i => i.IsError).Message);
             job.AppendLog("HDR: " + check.Hdr.Summary);
             foreach (var d in check.Hdr.Details) job.AppendLog("  " + d);
@@ -595,17 +595,25 @@ public static class JobRunner
     /// Writes the job's VapourSynth/AviSynth script and remembers its path: the job's own frameserver settings, or the
     /// standard VapourSynth script (<see cref="StandardFrameserver"/>) when VapourSynth reads the video of encodes.
     /// </summary>
-    internal static void EnsureFrameserverScript(QueueJob job, SettingsStore store, AppSettings? settings = null)
+    internal static void EnsureFrameserverScript(QueueJob job, SettingsStore store, AppSettings? settings = null) =>
+        EnsureFrameserverScript(job, store, settings, VapourSynthRuntime.Available);
+
+    /// <param name="plugins">The plugins VapourSynth loads here (null = no VapourSynth, or not known yet).</param>
+    internal static void EnsureFrameserverScript(QueueJob job, SettingsStore store, AppSettings? settings, IReadOnlySet<string>? plugins)
     {
         var fs = job.Settings.Frameserver;
         job.ScriptNote = null;
-        if (fs.Kind == FrameserverKind.None && settings?.VapourSynthForEncodes == true && VapourSynthRuntime.Has("lsmas") && VapourSynthRuntime.Available is not null)
+        job.ReaderIssue = null;
+        if (fs.Kind == FrameserverKind.None && settings?.VapourSynthForEncodes == true && plugins is not null)
         {
             var blocker = StandardFrameserver.Blocker(job.Settings, job.Media, job.SourcePath, job.Edit);
-            job.ScriptNote = blocker is null
+            // VapourSynth is here but its reader is not (e.g. a plugin built for a newer macOS): never switched in silence
+            bool missing = blocker is null && !plugins.Contains(StandardFrameserver.Settings.Source!);
+            if (missing) job.ReaderIssue = Containers.Warning("FFmpeg reads the video instead of VapourSynth: {0}.", L.T("VapourSynth's L-SMASH plugin does not load on this computer"));
+            else job.ScriptNote = blocker is null
                 ? L.T("VapourSynth reads the video (standard frameserver, like StaxRip); KnA's filters follow in FFmpeg.")
                 : L.T("FFmpeg reads the video instead of VapourSynth: {0}.", blocker);
-            if (blocker is null) fs = StandardFrameserver.Settings;
+            if (blocker is null && !missing) fs = StandardFrameserver.Settings;
         }
         if (fs.Kind == FrameserverKind.None || string.IsNullOrWhiteSpace(fs.EffectiveScript) || Frameserver.KindOf(job.SourcePath) != FrameserverKind.None
             || !job.Settings.ProfileDefinition.UsesVideoFilters)
