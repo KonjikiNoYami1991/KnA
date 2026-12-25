@@ -9,8 +9,11 @@
 # the same formulae (x265 8/10/12-bit in one library as in x265's build/linux/multilib.sh, libvpx's target, libass
 # with CoreText instead of fontconfig on macOS).
 #
-# Not included: libplacebo (needs Vulkan through MoltenVK and a shader compiler; docs/TODO.md), fdk-aac (non-free:
-# KnA ships the separate fdkaac program instead).
+# libplacebo (EWA Lanczos, Anime4K, FSRCNNX, tone mapping, Dolby Vision profile 5) needs Vulkan: macOS has none, so
+# MoltenVK (Khronos' own static library, Vulkan on top of Metal) is linked into the programs, with shaderc as the
+# shader compiler. No Vulkan loader and no driver file (ICD) to install.
+#
+# Not included: fdk-aac (non-free: KnA ships the separate fdkaac program instead).
 #
 # Usage: build/build-ffmpeg-macos.sh <output-dir>
 # Needs: Xcode command line tools, cmake, meson, ninja, nasm (x86_64), pkg-config, autoconf, automake, libtool, Rust
@@ -49,6 +52,7 @@ fetch() {
 }
 
 # git_at <name> <repo> <tag> <commit>: a shallow clone of a tag, checked against the commit Homebrew pins
+# (a tag "-": only the commit is known)
 git_at() {
   local name=$1 repo=$2 ref=$3 commit=$4
   [ -d "$WORK/src/$name" ] && return
@@ -162,10 +166,52 @@ fetch bluray https://download.videolan.org/videolan/libbluray/1.5.0/libbluray-1.
 ms "$S/bluray" -Dbdj_jar=disabled -Dfontconfig=disabled -Dfreetype=disabled -Dlibxml2=disabled -Denable_tools=false
 rm -f "$PREFIX"/lib/*.dylib "$PREFIX"/lib/*.so "$PREFIX"/lib/*.so.*   # static libraries only
 
+# ---------------------------------------------------------------- libplacebo (Vulkan through MoltenVK)
+log "shaderc, lcms2, MoltenVK, libplacebo"
+# revisions: shaderc's own DEPS file; one library with glslang and SPIRV-Tools inside (libshaderc_combined.a)
+git_at shaderc https://github.com/google/shaderc.git v2026.5 a990be083b48bd2357fe0c2db553ca92ac125494
+git_at shaderc/third_party/glslang https://github.com/KhronosGroup/glslang.git - d1af4663be4afac702c852479b233a93272165b9
+git_at shaderc/third_party/spirv-headers https://github.com/KhronosGroup/SPIRV-Headers.git - fb1379425b16e58dcbdda7be0f8604a7f5cdce78
+git_at shaderc/third_party/spirv-tools https://github.com/KhronosGroup/SPIRV-Tools.git - bae21b0eccf2959ae63addd37723403a30eb1070
+# as Homebrew's formula (google/shaderc#1413): nothing of glslang / SPIRV-Tools is installed on its own
+perl -pi -e 's/\$\{SHADERC_SKIP_INSTALL\}/ON/; s/^\s*set\(GLSLANG_ENABLE_INSTALL .*\n//' "$S/shaderc/third_party/CMakeLists.txt"
+cm "$S/shaderc" -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON -DSHADERC_SKIP_COPYRIGHT_CHECK=ON
+cp "$PREFIX/lib/pkgconfig/shaderc_combined.pc" "$PREFIX/lib/pkgconfig/shaderc.pc"
+rm -f "$PREFIX/bin/glslc"   # with it FFmpeg would also build its *_vulkan filters, which KnA does not use
+fetch lcms2 https://downloads.sourceforge.net/project/lcms/lcms/2.20/lcms2-2.20.tar.gz 18ff5504fa9cc8a2b1f3591180d90ead16c8a2ea78e530523b46eab70e1ca6b9
+ac "$S/lcms2" --without-jpeg --without-tiff
+git_at libplacebo https://code.videolan.org/videolan/libplacebo.git v7.387.0 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
+git -C "$S/libplacebo" submodule -q update --init --depth 1 3rdparty/jinja 3rdparty/markupsafe 3rdparty/fast_float 3rdparty/Vulkan-Headers
+VKH="$S/libplacebo/3rdparty/Vulkan-Headers"
+cp -R "$VKH/include/." "$PREFIX/include/"
+VK_VERSION="1.4.$(sed -n 's/^#define VK_HEADER_VERSION \([0-9]*\).*/\1/p' "$VKH/include/vulkan/vulkan_core.h")"
+vklibs=''; vkframeworks=''; procaddr=disabled
+if [ "$OS" = Darwin ]; then
+  fetch moltenvk https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
+  lipo "$S/moltenvk/MoltenVK/static/MoltenVK.xcframework/macos-arm64_x86_64/libMoltenVK.a" -thin "$ARCH" -output "$PREFIX/lib/libvulkan.a"
+  # named libvulkan: with --enable-vulkan-static FFmpeg 9.1's configure asks pkg-config in a way that never succeeds
+  # ("defined VK_VERSION_1_3" taken for a function) and falls back to a plain -lvulkan, so the frameworks go in --extra-libs
+  for f in Metal Foundation QuartzCore CoreGraphics IOSurface IOKit AppKit; do vkframeworks="$vkframeworks -Wl,-framework,$f"; done
+  vkframeworks="$vkframeworks -lobjc"
+  vklibs="-L$PREFIX/lib -lvulkan$vkframeworks -lc++"
+  procaddr=enabled
+fi
+printf '%s\n' "Name: vulkan" "Description: Vulkan (MoltenVK on macOS; elsewhere the system's loader, opened when used)" \
+  "Version: $VK_VERSION" "Cflags: -I$PREFIX/include" "Libs: $vklibs" > "$PREFIX/lib/pkgconfig/vulkan.pc"
+ms "$S/libplacebo" -Dvulkan=enabled -Dvk-proc-addr=$procaddr -Dshaderc=enabled -Dglslang=disabled -Dlcms=enabled -Dopengl=disabled \
+  -Dd3d11=disabled -Dlibdovi=disabled -Ddovi=enabled -Dunwind=disabled -Dxxhash=disabled -Ddemos=false -Dtests=false
+
 # ---------------------------------------------------------------- FFmpeg
 log "FFmpeg"
 FF_VERSION=9.1
 fetch ffmpeg https://ffmpeg.org/releases/ffmpeg-$FF_VERSION.tar.xz 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+# VK_EXT_host_image_copy off on a Mac: with it libplacebo asks for pictures the CPU can write to, and MoltenVK 1.4.2 copies
+# their still empty memory into each new one (MVKImagePlane::updateMTLTextureContent), where Apple's virtual GPU driver
+# ends FFmpeg with a segmentation fault. Without it pictures are uploaded through a buffer, as everywhere else.
+if [ "$OS" = Darwin ]; then
+  perl -ni -e 'print unless /^\s*\{ VK_EXT_HOST_IMAGE_COPY_EXTENSION_NAME,\s+FF_VK_EXT_HOST_IMAGE_COPY\s+\},/' "$S/ffmpeg/libavutil/hwcontext_vulkan.c"
+  if grep -q '{ VK_EXT_HOST_IMAGE_COPY_EXTENSION_NAME,' "$S/ffmpeg/libavutil/hwcontext_vulkan.c"; then echo "VK_EXT_host_image_copy still in FFmpeg" >&2; exit 1; fi
+fi
 ff=(--prefix="$PREFIX" --pkg-config-flags=--static --enable-gpl --enable-version3 --disable-shared --enable-static
     --disable-ffplay --disable-doc --disable-debug --enable-pthreads
     # autodetected libraries the user's Mac may lack: on Intel runners Homebrew lives in /usr/local, the compiler's
@@ -175,9 +221,12 @@ ff=(--prefix="$PREFIX" --pkg-config-flags=--static --enable-gpl --enable-version
     --enable-libmp3lame --enable-libopus --enable-libvorbis --enable-libsoxr
     --enable-libx264 --enable-libx265 --enable-libdav1d --enable-libsvtav1 --enable-libaom --enable-librav1e --enable-libvpx
     --enable-libvvenc --enable-libzimg --enable-libvmaf --enable-libwebp --enable-libopenjpeg --enable-libxvid --enable-libbluray
-    --extra-cflags="-I$PREFIX/include" --extra-ldflags="-L$PREFIX/lib" --extra-libs="$CXXLIB -lm -lpthread")
-if [ "$OS" = Darwin ]; then ff+=(--enable-videotoolbox --enable-audiotoolbox); [ "$ARCH" = arm64 ] && ff+=(--enable-neon); fi
-(cd "$S/ffmpeg" && ./configure "${ff[@]}" > "$WORK/ffmpeg-configure.log" 2>&1 || { tail -40 "$S/ffmpeg/ffbuild/config.log"; exit 1; })
+    --enable-vulkan --enable-libplacebo
+    # MoltenVK has no Vulkan Video: neither these encoders nor "-hwaccel auto" may ever pick it
+    '--disable-encoder=*_vulkan' '--disable-hwaccel=*_vulkan'
+    --extra-cflags="-I$PREFIX/include" --extra-ldflags="-L$PREFIX/lib" --extra-libs="$CXXLIB -lm -lpthread$vkframeworks")
+if [ "$OS" = Darwin ]; then ff+=(--enable-videotoolbox --enable-audiotoolbox --enable-vulkan-static); [ "$ARCH" = arm64 ] && ff+=(--enable-neon); fi
+(cd "$S/ffmpeg" && ./configure "${ff[@]}" > "$WORK/ffmpeg-configure.log" 2>&1 || { tail -40 "$S/ffmpeg/ffbuild/config.log"; tail -5 "$WORK/ffmpeg-configure.log"; exit 1; })
 (cd "$S/ffmpeg" && make -j "$JOBS" >/dev/null && make install >/dev/null)
 
 cp "$PREFIX/bin/ffmpeg" "$PREFIX/bin/ffprobe" "$OUT/"
@@ -186,13 +235,15 @@ cp "$S/ffmpeg/COPYING.GPLv3" "$OUT/LICENSE-ffmpeg.txt"
 printf '%s\n' "FFmpeg $FF_VERSION (https://ffmpeg.org, GPL v3) built for KnA by build/build-ffmpeg-macos.sh, static, with:" \
   "x264 r3222, x265 4.3 (8/10/12-bit), dav1d 1.5.5, SVT-AV1 4.3.0, aom 3.15.3, rav1e 0.8.1, libvpx 1.17.0, vvenc 1.14.0," \
   "LAME 4.0, Opus 1.6.1, libogg 1.3.6, libvorbis 1.3.7, soxr 0.1.3, libass 0.17.5, FreeType 2.15.0, FriBidi 1.0.18," \
-  "HarfBuzz 15.2.0, zimg 3.0.6, libvmaf 3.2.1, libwebp 1.6.0, OpenJPEG 2.5.4, Xvid 1.3.7, libbluray 1.5.0." \
+  "HarfBuzz 15.2.0, zimg 3.0.6, libvmaf 3.2.1, libwebp 1.6.0, OpenJPEG 2.5.4, Xvid 1.3.7, libbluray 1.5.0," \
+  "libplacebo 7.387.0 (LGPL v2.1+), shaderc 2026.5 (Apache 2.0), Little CMS 2.20 (MIT), MoltenVK 1.4.2 (Khronos' build, Apache 2.0)." \
+  "One change to FFmpeg's source: VK_EXT_host_image_copy is not used (the script says why)." \
   "KnA runs it as a separate program." > "$OUT/SOURCE.txt"
 # Only the system's own libraries may be loaded
 if [ "$OS" = Darwin ]; then
   if otool -L "$OUT/ffmpeg" "$OUT/ffprobe" | tail -n +2 | grep -v -E '^\S|/System/Library/|/usr/lib/'; then echo "Non-system library linked" >&2; exit 1; fi
 fi
 "$OUT/ffmpeg" -hide_banner -version | head -1
-for need in libass libsoxr libvorbis libx265 libzimg libvmaf; do
+for need in libass libsoxr libvorbis libx265 libzimg libvmaf libplacebo; do
   "$OUT/ffmpeg" -hide_banner -buildconf | grep -q -- "--enable-$need" || { echo "FFmpeg built without $need" >&2; exit 1; }
 done

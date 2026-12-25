@@ -23,6 +23,9 @@ public static class ProcessRunner
         // Programs unpacked from a .deb by KnA (NVEncC, QSVEncC, VCEEncC…) keep their private libraries in usr/lib.
         if (OperatingSystem.IsLinux() && PrivateLibraryPath(fileName) is { } libs)
             psi.Environment["LD_LIBRARY_PATH"] = libs + (Environment.GetEnvironmentVariable("LD_LIBRARY_PATH") is { Length: > 0 } old ? ":" + old : "");
+        // MoltenVK (Vulkan inside KnA's FFmpeg on a Mac) writes pages of information on stderr by default: errors only.
+        if (OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable("MVK_CONFIG_LOG_LEVEL") is null)
+            psi.Environment["MVK_CONFIG_LOG_LEVEL"] = "1";
         // ArgumentList quotes every argument correctly: no more broken paths with spaces/quotes.
         var list = args as IReadOnlyCollection<string> ?? args.ToList();
         // A source streamed from a client (Remote.StreamRelay): its placeholder becomes the loopback URL the relay serves.

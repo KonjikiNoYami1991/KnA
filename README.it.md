@@ -155,9 +155,9 @@ il suo encoder (prima le personalizzate, preferendo quella con libfdk_aac). Il c
 | Metodo | Dove gira | Per cosa |
 |---|---|---|
 | Standard (Lanczos) | CPU | riduce soltanto, come prima |
-| EWA Lanczos (libplacebo) | qualsiasi GPU Vulkan (non su Mac) | ingrandimento di qualità |
-| **Anime4K** modi A/B/C/A+A | GPU (libplacebo, non su Mac) | anime, in tempo quasi reale |
-| **FSRCNNX** | GPU (libplacebo, non su Mac) | rete neurale piccola, anche live action |
+| EWA Lanczos (libplacebo) | qualsiasi GPU Vulkan (su Mac tramite Metal) | ingrandimento di qualità |
+| **Anime4K** modi A/B/C/A+A | GPU (libplacebo) | anime, in tempo quasi reale |
+| **FSRCNNX** | GPU (libplacebo) | rete neurale piccola, anche live action |
 | **Neurale**: Real-ESRGAN, AnimeVideo v3, qualsiasi modello *spandrel* (.pth/.safetensors) o .onnx | PyTorch su CUDA (RTX 50 inclusa), ROCm, Apple MPS, CPU | qualità massima |
 
 Gli shader e il **runtime AI** (ambiente Python privato con la build PyTorch giusta per la tua GPU) si installano da *Componenti*.

@@ -29,8 +29,6 @@ public sealed record FfmpegBuild(string Path, string Version, bool IsCustom)
 public sealed record FfmpegCapabilities(string Version, IReadOnlyList<EncoderCapability> Encoders,
     bool HasLibass, DateTimeOffset DetectedAt)
 {
-    /// <summary>The machine that converts is a Mac: its FFmpeg has no libplacebo (docs/TODO.md, macOS follow-ups), and nothing the user installs changes that.</summary>
-    public bool OnMac { get; init; } = OperatingSystem.IsMacOS();
     /// <summary>Format of this record; older detections are redone automatically.</summary>
     public const int CurrentSchema = 3;
     public int Schema { get; init; }
