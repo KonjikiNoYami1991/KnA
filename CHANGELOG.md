@@ -216,7 +216,8 @@ quality measure with clips it makes itself, and writes one report (no names or f
 - KnA.app now carries its own static FFmpeg (`build/build-ffmpeg-macos.sh`, Apple Silicon and Intel) instead of
   Homebrew's, which lacks libass (burnt-in subtitles), libsoxr, libvorbis, zimg, aom, rav1e, vvenc, OpenJPEG, Xvid and
   libbluray — and Homebrew no longer builds bottles for Intel Macs nor macOS 14. Same features as the Windows and
-  Linux packages (BtbN), except libplacebo: KnA says plainly on Mac that EWA Lanczos, Anime4K and FSRCNNX are not available.
+  Linux packages (BtbN), **libplacebo** included: EWA Lanczos, Anime4K, FSRCNNX, HDR → SDR on the GPU and Dolby Vision
+  profile 5 → SDR with the right colours. macOS has no Vulkan: MoltenVK, inside the program, runs them on Metal.
 
 **Golden Darkness theme** (desktop and web)
 - A theme of its own next to System / Light / Dark (Settings → Theme): black, gold and deep crimson, built on the dark
@@ -871,7 +872,8 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
 - KnA.app ora contiene un suo FFmpeg statico (`build/build-ffmpeg-macos.sh`, Apple Silicon e Intel) al posto di quello
   di Homebrew, che non ha libass (sottotitoli impressi), libsoxr, libvorbis, zimg, aom, rav1e, vvenc, OpenJPEG, Xvid e
   libbluray — e Homebrew non produce più bottle per i Mac Intel né per macOS 14. Stesse funzioni dei pacchetti Windows
-  e Linux (BtbN), tranne libplacebo: su Mac KnA dice chiaramente che EWA Lanczos, Anime4K e FSRCNNX non sono disponibili.
+  e Linux (BtbN), **libplacebo** compreso: EWA Lanczos, Anime4K, FSRCNNX, HDR → SDR sulla GPU e Dolby Vision profilo 5 →
+  SDR con i colori giusti. macOS non ha Vulkan: MoltenVK, dentro il programma, li fa girare su Metal.
 
 **Tema Golden Darkness** (desktop e web)
 - Un tema a sé accanto a Sistema / Chiaro / Scuro (Impostazioni → Tema): nero, oro e cremisi, costruito sul tema scuro.
