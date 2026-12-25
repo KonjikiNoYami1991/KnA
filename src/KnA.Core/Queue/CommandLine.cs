@@ -10,7 +10,7 @@ namespace KnA.Core.Queue;
 ///   KnA-server --encode &lt;files or folders…&gt; [--preset "name"] [--output &lt;folder&gt;] [--size &lt;MB&gt;] [--codec hevc|av1|h264]
 ///              [--quality 0-7] [--resolution 1080] [--gpu nvenc|qsv|amf|vaapi|software] [--trim start-end]
 ///   KnA-server --list-presets
-///   KnA-server --check-hardware [film…] [--gpu nvenc|qsv|amf|software] [--report &lt;folder&gt;]  (see <see cref="HardwareCheck"/>)
+///   KnA-server --check-hardware [film…] [--gpu nvenc|qsv|amf|software] [--report &lt;folder&gt;] [--quick]  (see <see cref="HardwareCheck"/>)
 /// The same engine, settings and components as the app: whatever is not given comes from the default settings.
 /// Exit code 0 = every file done, 1 = some failed, 2 = bad arguments.
 /// </summary>
@@ -107,12 +107,15 @@ public static class CommandLine
         EncoderBackend? only = null;
         var folder = Environment.CurrentDirectory;
         var films = new List<string>();
+        bool full = true, json = false;
         try
         {
             for (int i = 1; i < args.Length; i++)
             {
                 string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException(L.T("{0} needs a value.", args[i]));
                 if (args[i] == "--gpu") only = Gpu(Next());
+                else if (args[i] == "--quick") full = false;
+                else if (args[i] == "--json") json = true;
                 else if (args[i] == "--report") folder = Path.GetFullPath(Next());
                 else if (args[i].StartsWith("--", StringComparison.Ordinal)) throw new ArgumentException(L.T("Unknown option {0}.", args[i]));
                 else if (File.Exists(args[i])) films.Add(Path.GetFullPath(args[i]));
@@ -120,13 +123,19 @@ public static class CommandLine
             }
         }
         catch (ArgumentException ex) { output.WriteLine(ex.Message); output.WriteLine(Usage); return 2; }
-        using var check = new HardwareCheck(store, folder, output);
-        await check.RunAsync(only, films, ct);
+        // For KnA's own window and web page (HardwareCheckHost): one event per line instead of text.
+        void Send(CheckEvent e) { lock (output) { output.WriteLine(System.Text.Json.JsonSerializer.Serialize(e, EventJson)); output.Flush(); } }
+        using var check = new HardwareCheck(store, folder, json ? TextWriter.Null : output, json ? Send : null);
+        await check.RunAsync(only, films, ct, full);
+        if (json) return 0;
         output.WriteLine();
+        output.WriteLine(check.Verdict.Describe());
         output.WriteLine(check.Summary);
         output.WriteLine(L.T("Report: {0}", check.ReportPath));
         return check.Results.Any(r => r.State == CheckState.Failed) ? 1 : 0;
     }
+
+    internal static readonly System.Text.Json.JsonSerializerOptions EventJson = new(SettingsStore.Json) { WriteIndented = false };
 
     private static double Seconds(string text) =>
         TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out var t) && text.Contains(':') ? t.TotalSeconds : double.Parse(text, CultureInfo.InvariantCulture);
@@ -141,7 +150,9 @@ public static class CommandLine
             --gpu nvenc|qsv|amf|vaapi|software
             --trim 00:01:30-00:22:10     keep only this part (seconds or h:mm:ss)
           --list-presets
-          --check-hardware [film…]       try the GPU encoders, their filters, HDR and the quality check; writes one report
+          --check-hardware [film…]       try the GPU encoders, their filters, HDR and the quality check; says whether KnA
+                                         suits this device and writes one report (nothing is sent)
+            --quick                      without the technical details for the developers
             --gpu nvenc|qsv|amf|software only this encoder     --report <folder> where the report goes
         """;
 }

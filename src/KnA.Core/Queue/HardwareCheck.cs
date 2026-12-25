@@ -16,19 +16,30 @@ namespace KnA.Core.Queue;
 public enum CheckState { Ok, Warning, Failed, Skipped }
 
 /// <summary>One line of the hardware check's report; <see cref="Log"/> (commands, errors) follows at the end of the file.</summary>
-public sealed record CheckResult(string Area, string Name, CheckState State, string Detail, double Seconds, string? Log = null);
+public sealed record CheckResult(string Area, string Name, CheckState State, string Detail, double Seconds,
+    [property: System.Text.Json.Serialization.JsonIgnore] string? Log = null)
+{
+    public CheckTopic Topic { get; init; }
+    public EncoderBackend? Backend { get; init; }
+    public VideoCodec? Codec { get; init; }
+    /// <summary>Measured speed at 1080p (topic Speed).</summary>
+    public double? Fps { get; init; }
+}
 
 /// <summary>
 /// Proves on the real machine what no test server can (docs/TODO.md, point 5): the GPU encoders, their filters, HDR10+ and
 /// Dolby Vision, the quality measure. One command, no file needed: the clips are made here, encoded by the same queue as
 /// the app's, and every output is opened again and checked. The result is one text file to send back, without names or
-/// paths of the user. Works in a data folder of its own: settings, presets and queue of the app are not touched.
+/// paths of the user; it starts with a plain answer for whoever wonders whether KnA suits the device (<see cref="CheckVerdict"/>).
+/// Works in a data folder of its own: settings, presets and queue of the app are not touched.
 /// </summary>
 public sealed partial class HardwareCheck : IDisposable
 {
     private const int Rate = 24, HdrSeconds = 6, ShotFrames = Rate, SdrSeconds = 8, Bar = 140;
     /// <summary>First frame kept by the trimmed HDR encode, and the brightness written in the metadata of each shot / frame.</summary>
     private const int TrimFrame = 2 * Rate, MaxPqBase = 2200, MaxPqStep = 150, AverageBase = 1000;
+
+    internal const string WorkPrefix = "hardware-check-";
 
     private readonly string _dir;
     private readonly QueueService _queue;
@@ -37,16 +48,19 @@ public sealed partial class HardwareCheck : IDisposable
     private readonly List<CheckResult> _results = [];
     private readonly StringBuilder _machine = new();
     private readonly DateTimeOffset _started = DateTimeOffset.Now;
+    private readonly Action<CheckEvent>? _events;
+    private bool _finished;
 
     public IReadOnlyList<CheckResult> Results => _results;
     public string ReportPath => _reportPath;
 
-    public HardwareCheck(SettingsStore user, string reportFolder, TextWriter output)
+    public HardwareCheck(SettingsStore user, string reportFolder, TextWriter output, Action<CheckEvent>? events = null)
     {
+        _events = events;
         _out = output;
         Directory.CreateDirectory(reportFolder);
         _reportPath = Path.Combine(reportFolder, $"KnA-hardware-{DateTime.Now:yyyyMMdd-HHmm}.txt");
-        _dir = Path.Combine(user.TempDirectory, "hardware-check-" + Guid.NewGuid().ToString("N")[..8]);
+        _dir = Path.Combine(user.TempDirectory, WorkPrefix + Guid.NewGuid().ToString("N")[..8]);
         var mine = user.Load();
         var tools = FfmpegLocator.Locate(mine.FfmpegPath, user.DataDirectory, mine.ToolPaths);
         var store = new SettingsStore(Path.Combine(_dir, "data"));
@@ -69,13 +83,27 @@ public sealed partial class HardwareCheck : IDisposable
         _queue = new QueueService(store, restoreQueue: false);
     }
 
-    /// <summary>Runs every check. <paramref name="only"/>: one encoder; null = every GPU encoder that works here (the CPU when none does).</summary>
-    public async Task RunAsync(EncoderBackend? only, IReadOnlyList<string> films, CancellationToken ct)
+    public CheckVerdict Verdict => CheckVerdict.From(_results);
+
+    /// <summary>
+    /// Runs the checks. <paramref name="only"/>: one encoder; null = every GPU encoder that works here (the CPU when none
+    /// does). <paramref name="full"/>: also what only the developers read (every filter preset, every command).
+    /// </summary>
+    public async Task RunAsync(EncoderBackend? only, IReadOnlyList<string> films, CancellationToken ct, bool full = true)
+    {
+        _events?.Invoke(new CheckEvent("report", _reportPath));
+        await RunChecksAsync(only, films, full, ct);
+        _finished = true;
+        File.WriteAllText(_reportPath, Clean(Report()));
+        _events?.Invoke(new CheckEvent("done", Verdict: Verdict));
+    }
+
+    private async Task RunChecksAsync(EncoderBackend? only, IReadOnlyList<string> films, bool full, CancellationToken ct)
     {
         await DescribeMachineAsync(ct);
         if (_queue.Tools is not { } tools)
         {
-            Add(new CheckResult(L.T("Programs"), "FFmpeg", CheckState.Failed, L.T("FFmpeg was not found. Configure it in Settings."), 0));
+            Add(new CheckResult(L.T("Programs"), "FFmpeg", CheckState.Failed, L.T("FFmpeg was not found. Configure it in Settings."), 0) { Topic = CheckTopic.Programs });
             return;
         }
         CheckPrograms(tools);
@@ -83,14 +111,16 @@ public sealed partial class HardwareCheck : IDisposable
         {
             await _queue.DetectHardwareAsync(null, ct);
             return Detected();
-        }, ct);
+        }, ct, new CheckTag(CheckTopic.Hardware));
         if (_queue.Settings.Capabilities is not { } caps) return;
         var backends = only is { } one ? [one]
             : new[] { EncoderBackend.Nvenc, EncoderBackend.Qsv, EncoderBackend.Amf, EncoderBackend.VideoToolbox }.Where(b => caps.IsUsable(VideoCodec.H264, b, false)).ToList();
+        // Linux without the makers' own runtimes (AMD above all): VA-API is what KnA encodes with there.
+        if (backends.Count == 0 && caps.IsUsable(VideoCodec.H264, EncoderBackend.Vaapi, false)) backends = [EncoderBackend.Vaapi];
         if (backends.Count == 0) backends = [EncoderBackend.Software];
 
         string? sdr = null, interlaced = null, hdr = null;
-        await StepAsync(L.T("Test clips"), "SDR", async () => { sdr = await SdrClipAsync(tools, ct); interlaced = await InterlacedClipAsync(tools, ct); return (CheckState.Ok, "1080p"); }, ct);
+        await StepAsync(L.T("Test clips"), "SDR", async () => { sdr = await SdrClipAsync(tools, ct); interlaced = await InterlacedClipAsync(tools, ct); return (CheckState.Ok, "1080p"); }, ct, new CheckTag(CheckTopic.Convert));
         await StepAsync(L.T("Test clips"), "Dolby Vision + HDR10+", async () =>
         {
             var clip = await HdrClipAsync(tools, ct);
@@ -98,16 +128,20 @@ public sealed partial class HardwareCheck : IDisposable
             var r = await VerifyHdrAsync(tools, clip, HdrSeconds * Rate, 0, true, true, ct);
             if (r.State == CheckState.Ok) hdr = clip;
             return (r.State, r.Detail);
-        }, ct);
+        }, ct, new CheckTag(CheckTopic.Hdr));
 
         foreach (var b in backends)
         {
             ct.ThrowIfCancellationRequested();
-            if (sdr is not null) await SdrChecksAsync(b, caps, sdr, interlaced!, ct);
-            if (hdr is not null) await HdrChecksAsync(tools, b, caps, hdr, ct);
-            if (RigayaEncoders.ToolId(b) is not null && sdr is not null) await RigayaChecksAsync(tools, b, sdr, interlaced!, ct);
+            if (sdr is not null) await SdrChecksAsync(b, caps, sdr, interlaced!, full, ct);
+            if (hdr is not null) await HdrChecksAsync(tools, b, caps, hdr, full, ct);
+            if (sdr is not null) await SpeedAsync(tools, b, caps, sdr, ct);
+            if (full && RigayaEncoders.ToolId(b) is not null && sdr is not null) await RigayaChecksAsync(tools, b, sdr, interlaced!, ct);
             foreach (var film in films) await FilmChecksAsync(b, caps, film, ct);
         }
+        // What the processor alone does, next to the graphics card.
+        if (only is null && sdr is not null && !backends.Contains(EncoderBackend.Software)) await SpeedAsync(tools, EncoderBackend.Software, caps, sdr, ct);
+        if (!full) return;
         foreach (var b in RigayaEncoders.Installed.Except(backends))
             if (sdr is not null) await SyntaxCheckAsync(tools, b, sdr, ct);
         if (sdr is not null) await GpuPluginChecksAsync(caps, sdr, ct);
@@ -118,6 +152,7 @@ public sealed partial class HardwareCheck : IDisposable
     private async Task DescribeMachineAsync(CancellationToken ct)
     {
         _machine.AppendLine($"KnA {AppUpdater.CurrentVersion}  ·  {RuntimeInformation.OSDescription}  ·  {RuntimeInformation.OSArchitecture} (KnA: {RuntimeInformation.ProcessArchitecture})  ·  {Environment.ProcessorCount} threads");
+        _machine.AppendLine($"CPU: {MachineFingerprint.Cpu()} ({CpuFeatures.Description})  ·  RAM: {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024.0 * 1024 * 1024):0} GB");
         foreach (var g in MachineFingerprint.Gpus()) _machine.AppendLine("GPU: " + g);
         if (_queue.Tools is { } t)
         {
@@ -143,7 +178,7 @@ public sealed partial class HardwareCheck : IDisposable
         {
             if (path is null)
             {
-                Add(new CheckResult(L.T("Programs"), name, expected ? CheckState.Failed : CheckState.Skipped, L.T("not in this package"), 0));
+                Add(new CheckResult(L.T("Programs"), name, expected ? CheckState.Failed : CheckState.Skipped, L.T("not in this package"), 0) { Topic = CheckTopic.Programs });
                 continue;
             }
             var sw = Stopwatch.StartNew();
@@ -153,11 +188,11 @@ public sealed partial class HardwareCheck : IDisposable
                 var text = (r.StdOut + "\n" + r.StdErr).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
                 // Some print their help with an exit code of their own: what counts is that they start and answer.
                 bool ok = text.Length > 0 && r.StdErr != "Timed out.";
-                Add(new CheckResult(L.T("Programs"), name, ok ? CheckState.Ok : CheckState.Failed, ok ? text : $"exit {r.ExitCode}", sw.Elapsed.TotalSeconds));
+                Add(new CheckResult(L.T("Programs"), name, ok ? CheckState.Ok : CheckState.Failed, ok ? text : $"exit {r.ExitCode}", sw.Elapsed.TotalSeconds) { Topic = CheckTopic.Programs });
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
             {
-                Add(new CheckResult(L.T("Programs"), name, CheckState.Failed, ex.Message, sw.Elapsed.TotalSeconds));
+                Add(new CheckResult(L.T("Programs"), name, CheckState.Failed, ex.Message, sw.Elapsed.TotalSeconds) { Topic = CheckTopic.Programs });
             }
         }
     }
@@ -303,7 +338,7 @@ public sealed partial class HardwareCheck : IDisposable
     }
 
     /// <summary>An encode and its checks as one line of the report; the job's log goes with it unless all is well.</summary>
-    private Task JobAsync(string area, string name, string source, JobSettings s, JobEdit edit, bool native, Func<QueueJob, Task<(CheckState, string)>> verify, CancellationToken ct) =>
+    private Task JobAsync(string area, string name, string source, JobSettings s, JobEdit edit, bool native, Func<QueueJob, Task<(CheckState, string)>> verify, CancellationToken ct, CheckTag? tag = null) =>
         StepAsync(area, name, async () =>
         {
             var job = await EncodeAsync(source, s, edit, (_results.Count + 1).ToString(CultureInfo.InvariantCulture), ct);
@@ -315,9 +350,13 @@ public sealed partial class HardwareCheck : IDisposable
                 (state, detail) = (CheckState.Warning, detail + "; " + L.T("the encoder could not read the source itself, FFmpeg decoded it"));
             if (state == CheckState.Ok && job.Status == JobStatus.Warning) (state, detail) = (CheckState.Warning, detail + "; " + job.Message);
             return (state, detail);
-        }, ct);
+        }, ct, tag);
+
+    /// <summary>What a check says to a person (<see cref="CheckVerdict"/>); without it, a technical detail.</summary>
+    private sealed record CheckTag(CheckTopic Topic, EncoderBackend? Backend = null, VideoCodec? Codec = null);
 
     private string? _lastLog;
+    private double? _lastFps;
 
     private async Task<(CheckState, string)> VerifyAsync(string file, VideoCodec codec, bool tenBit, int frames, int width, int height, CancellationToken ct)
     {
@@ -344,7 +383,7 @@ public sealed partial class HardwareCheck : IDisposable
         return int.TryParse(r.StdOut.Trim().TrimEnd(','), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0;
     }
 
-    private async Task SdrChecksAsync(EncoderBackend b, FfmpegCapabilities caps, string sdr, string interlaced, CancellationToken ct)
+    private async Task SdrChecksAsync(EncoderBackend b, FfmpegCapabilities caps, string sdr, string interlaced, bool full, CancellationToken ct)
     {
         var area = b.Display();
         const int frames = SdrSeconds * Rate;
@@ -353,7 +392,7 @@ public sealed partial class HardwareCheck : IDisposable
         {
             if (!caps.IsUsable(codec, b, ten))
             {
-                Add(new CheckResult(area, codec.Display(), CheckState.Skipped, L.T("this GPU does not encode it"), 0));
+                Add(new CheckResult(area, codec.Display(), CheckState.Skipped, L.T("this GPU does not encode it"), 0) { Topic = CheckTopic.Convert, Backend = b, Codec = codec });
                 continue;
             }
             // "Automatic", as the user leaves it: it must pick rigaya's encoder by itself.
@@ -363,8 +402,8 @@ public sealed partial class HardwareCheck : IDisposable
                 var r = await VerifyAsync(job.OutputPath!, codec, ten, frames, 1920, 1080, ct);
                 return rigaya && r.Item1 == CheckState.Ok && RigayaEncoders.Resolve(auto) != EncoderProgram.Rigaya
                     ? (CheckState.Warning, r.Item2 + "; " + L.T("{0} was not chosen", RigayaEncoders.DisplayName(b))) : r;
-            }, ct);
-            if (rigaya)
+            }, ct, new CheckTag(CheckTopic.Convert, b, codec));
+            if (rigaya && full)
                 await JobAsync(area, $"{codec.Display()} · FFmpeg", sdr, Settings(b, codec, ten, EncoderProgram.FFmpeg), new JobEdit(), false,
                     job => VerifyAsync(job.OutputPath!, codec, ten, frames, 1920, 1080, ct), ct);
         }
@@ -377,13 +416,13 @@ public sealed partial class HardwareCheck : IDisposable
         if (caps.IsUsable(VideoCodec.HEVC, b, true))
         {
             await JobAsync(area, L.T("Filters, resize, trim and burned subtitles"), sdr, busy, new JobEdit { TrimStart = 2, TrimEnd = 6 }, rigaya,
-                job => VerifyAsync(job.OutputPath!, VideoCodec.HEVC, true, 4 * Rate, 1280, 720, ct), ct);
+                job => VerifyAsync(job.OutputPath!, VideoCodec.HEVC, true, 4 * Rate, 1280, 720, ct), ct, new CheckTag(CheckTopic.Filters, b));
             await JobAsync(area, L.T("Deinterlacing found by itself"), interlaced, Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto), new JobEdit(), rigaya, async job =>
             {
                 int n = await FramesAsync(_queue.Tools!, job.OutputPath!, ct);
                 bool done = DeinterlaceOption().IsMatch(job.CommandLine ?? "");
                 return (done && n is >= 148 and <= 302 ? CheckState.Ok : CheckState.Failed, $"{n} frames; " + (done ? DeinterlaceOption().Match(job.CommandLine!).Value : L.T("no deinterlacer in the command")));
-            }, ct);
+            }, ct, new CheckTag(CheckTopic.Filters, b));
             // The quality measure: VMAF must be in the packaged FFmpeg.
             await StepAsync(area, L.T("Quality check (VMAF)"), async () =>
             {
@@ -391,36 +430,74 @@ public sealed partial class HardwareCheck : IDisposable
                 var job = _queue.Jobs.First(j => j.SourcePath == sdr && j.Media is not null);
                 var q = await QualityCheck.RunAsync(_queue, job, s, new JobEdit(), samples: 2, sampleSeconds: 2, ct: ct);
                 return (q.IsVmaf ? q.Score >= 80 ? CheckState.Ok : CheckState.Warning : CheckState.Failed, q.Describe());
-            }, ct);
+            }, ct, new CheckTag(CheckTopic.Filters, b));
         }
     }
 
     [GeneratedRegex(@"--vpp-(yadif|nnedi|decomb|afs|deinterlace)|bwdif\w*|yadif\w*|estdif|w3fdif|Bwdif|QTGMC|deinterlace", RegexOptions.IgnoreCase)]
     private static partial Regex DeinterlaceOption();
 
+    // ---------------------------------------------------------------- how long a film takes
+
+    /// <summary>
+    /// Frames per second of KnA's own encode (HEVC, or what this encoder has) at 1080p. Two lengths of the same clip: their
+    /// difference leaves out the start of the programs, which weighs a lot on a clip of seconds and nothing on a film.
+    /// </summary>
+    private Task SpeedAsync(FfmpegTools t, EncoderBackend b, FfmpegCapabilities caps, string sdr, CancellationToken ct) =>
+        StepAsync(b.Display(), L.T("Speed of a film at 1080p"), async () =>
+        {
+            var options = new[] { (Codec: VideoCodec.HEVC, Ten: true), (Codec: VideoCodec.HEVC, Ten: false), (Codec: VideoCodec.H264, Ten: false) }
+                .Where(o => caps.IsUsable(o.Codec, b, o.Ten)).ToList();
+            if (options.Count == 0) return (CheckState.Skipped, L.T("this GPU does not encode it"));
+            var (codec, ten) = options[0];
+            var s = Settings(b, codec, ten, EncoderProgram.Auto);
+            async Task<double> Time(string clip)
+            {
+                var job = await EncodeAsync(clip, s, new JobEdit(), "speed", ct);
+                _lastLog = job.Log;
+                if (job.Status is not (JobStatus.Done or JobStatus.Warning)) throw new InvalidOperationException(job.Message ?? job.Status.ToString());
+                return (job.FinishedAt - job.StartedAt)?.TotalSeconds ?? throw new InvalidOperationException(job.Status.ToString());
+            }
+            const int frames = SdrSeconds * Rate;
+            double shortTime = await Time(sdr), fps = frames / Math.Max(0.05, shortTime);
+            // About fifteen seconds of work: enough to be right, and a slow processor is not kept busy for minutes.
+            int times = Math.Clamp((int)Math.Round(15 / Math.Max(0.1, shortTime)), 1, 12);
+            if (times > 1)
+            {
+                var clip = Path.Combine(_dir, $"long-{times}.mkv");
+                if (!File.Exists(clip))
+                    await FfmpegAsync(t, ["-stream_loop", (times - 1).ToString(CultureInfo.InvariantCulture), "-i", sdr, "-map", "0:v", "-map", "0:a", "-c", "copy", clip], ct);
+                double longTime = await Time(clip);
+                fps = longTime - shortTime > 0.5 ? frames * (times - 1) / (longTime - shortTime) : frames * times / Math.Max(0.05, longTime);
+            }
+            _lastFps = fps;
+            return (CheckState.Ok, $"{codec.Display()}{(ten ? " 10 bit" : "")}: {fps.ToString("0.0", CultureInfo.InvariantCulture)} fps");
+        }, ct, new CheckTag(CheckTopic.Speed, b));
+
     // ---------------------------------------------------------------- HDR10+ / Dolby Vision
 
-    private async Task HdrChecksAsync(FfmpegTools t, EncoderBackend b, FfmpegCapabilities caps, string hdr, CancellationToken ct)
+    private async Task HdrChecksAsync(FfmpegTools t, EncoderBackend b, FfmpegCapabilities caps, string hdr, bool full, CancellationToken ct)
     {
         var area = b.Display() + " · HDR";
+        var tag = new CheckTag(CheckTopic.Hdr, b);
         const int frames = HdrSeconds * Rate;
         bool rigaya = RigayaEncoders.Installed.Contains(b);
         if (caps.IsUsable(VideoCodec.HEVC, b, true))
         {
             await JobAsync(area, $"HEVC · {L.T("Automatic")}", hdr, Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto), new JobEdit(), rigaya,
-                async job => { var r = await VerifyHdrAsync(t, job.OutputPath!, frames, 0, true, true, ct); return (r.State, r.Detail); }, ct);
-            if (rigaya)
+                async job => { var r = await VerifyHdrAsync(t, job.OutputPath!, frames, 0, true, true, ct); return (r.State, r.Detail); }, ct, tag);
+            if (rigaya && full)
                 await JobAsync(area, "HEVC · FFmpeg", hdr, Settings(b, VideoCodec.HEVC, true, EncoderProgram.FFmpeg), new JobEdit(), false,
-                    async job => { var r = await VerifyHdrAsync(t, job.OutputPath!, frames, 0, true, true, ct); return (r.State, r.Detail); }, ct);
+                    async job => { var r = await VerifyHdrAsync(t, job.OutputPath!, frames, 0, true, true, ct); return (r.State, r.Detail); }, ct, tag);
             // The metadata must follow a trim and a crop: the first kept frame keeps its own values.
             var crop = Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto) with { VideoFilters = new VideoFilterSettings { AutoCrop = false, Crop = new CropSettings(0, Bar, 0, Bar) } };
             await JobAsync(area, $"HEVC · {L.T("trim and crop")}", hdr, crop, new JobEdit { TrimStart = (double)TrimFrame / Rate, TrimEnd = 5 }, rigaya,
-                async job => { var r = await VerifyHdrAsync(t, job.OutputPath!, 5 * Rate - TrimFrame, TrimFrame, true, true, ct, cropped: true); return (r.State, r.Detail); }, ct);
+                async job => { var r = await VerifyHdrAsync(t, job.OutputPath!, 5 * Rate - TrimFrame, TrimFrame, true, true, ct, cropped: true); return (r.State, r.Detail); }, ct, tag);
             await JobAsync(area, L.T("HDR to SDR"), hdr, Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto) with { Hdr = HdrMode.ToneMapSdr }, new JobEdit(), rigaya, async job =>
             {
                 var v = (await new MediaProber(t.Ffprobe).ProbeAsync(job.OutputPath!, ct)).PrimaryVideo!;
                 return (!v.Hdr.IsHdr && v.ColorTransfer == "bt709" ? CheckState.Ok : CheckState.Failed, $"{v.Hdr.Description}, {v.ColorTransfer}");
-            }, ct);
+            }, ct, tag);
         }
         // AV1 carries them only through rigaya's encoders (dovi_tool can't add them afterwards).
         if (rigaya && caps.IsUsable(VideoCodec.AV1, b, true))
@@ -429,7 +506,7 @@ public sealed partial class HardwareCheck : IDisposable
                 var v = (await new MediaProber(t.Ffprobe).ProbeAsync(job.OutputPath!, ct)).PrimaryVideo!;
                 bool ok = v.Hdr is { DolbyVisionProfile: 10, HasHdr10Plus: true, Mastering: not null };
                 return (ok ? CheckState.Ok : CheckState.Failed, v.Hdr.Description + (v.Hdr.Mastering is null ? ", " + L.T("no mastering metadata") : ""));
-            }, ct);
+            }, ct, tag);
     }
 
     private sealed record HdrVerdict(CheckState State, string Detail);
@@ -641,20 +718,23 @@ public sealed partial class HardwareCheck : IDisposable
 
     // ---------------------------------------------------------------- report
 
-    private async Task StepAsync(string area, string name, Func<Task<(CheckState State, string Detail)>> run, CancellationToken ct)
+    private async Task StepAsync(string area, string name, Func<Task<(CheckState State, string Detail)>> run, CancellationToken ct, CheckTag? tag = null)
     {
+        CheckResult Tagged(CheckResult r) => tag is null ? r : r with { Topic = tag.Topic, Backend = tag.Backend, Codec = tag.Codec, Fps = _lastFps };
         _lastLog = null;
+        _lastFps = null;
+        _events?.Invoke(new CheckEvent("step", $"{area}: {name}"));
         lock (_out) _out.WriteLine($"… {area}: {name}");
         var sw = Stopwatch.StartNew();
         try
         {
             var (state, detail) = await run();
-            Add(new CheckResult(area, name, state, detail, sw.Elapsed.TotalSeconds, state is CheckState.Ok or CheckState.Skipped ? null : _lastLog));
+            Add(Tagged(new CheckResult(area, name, state, detail, sw.Elapsed.TotalSeconds, state is CheckState.Ok or CheckState.Skipped ? null : _lastLog)));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // One check that breaks must not hide the others: it is a line of the report like any failure.
-            Add(new CheckResult(area, name, CheckState.Failed, ex.Message.Trim().Split('\n')[0], sw.Elapsed.TotalSeconds, _lastLog + "\n" + ex));
+            Add(Tagged(new CheckResult(area, name, CheckState.Failed, ex.Message.Trim().Split('\n')[0], sw.Elapsed.TotalSeconds, _lastLog + "\n" + ex)));
         }
     }
 
@@ -662,6 +742,7 @@ public sealed partial class HardwareCheck : IDisposable
     {
         _results.Add(r);
         lock (_out) _out.WriteLine(Clean(Line(r)));
+        _events?.Invoke(new CheckEvent("result", Result: r with { Detail = Clean(r.Detail) }));
         // Written after every check: a driver that takes the machine down still leaves what was done.
         File.WriteAllText(_reportPath, Clean(Report()));
     }
@@ -677,6 +758,7 @@ public sealed partial class HardwareCheck : IDisposable
     {
         var b = new StringBuilder();
         b.AppendLine($"{L.T("KnA hardware check")} · {_started:yyyy-MM-dd HH:mm} · {Summary}").AppendLine();
+        b.AppendLine(_finished ? Verdict.Describe() : L.T("The test did not get to the end.") + "\n");
         foreach (var r in _results) b.AppendLine(Line(r));
         b.AppendLine().AppendLine(_machine.ToString());
         foreach (var r in _results.Where(r => r.Log is { Length: > 0 }))

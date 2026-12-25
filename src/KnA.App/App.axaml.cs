@@ -32,6 +32,7 @@ public partial class App : Application
             desktop.ShutdownRequested += (_, _) =>
             {
                 _listen.Cancel();
+                vm.HardwareCheck.Dispose();
                 // On a server the jobs go on there; uploads resume at the next start.
                 if (vm.Remote is { } remote) remote.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
                 queue.StopAsync().Wait(TimeSpan.FromSeconds(10));

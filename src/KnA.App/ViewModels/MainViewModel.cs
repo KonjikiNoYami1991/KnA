@@ -41,6 +41,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The queue shown: the server's in client mode, this computer's otherwise.</summary>
     public IQueueEngine Engine => (IQueueEngine?)Remote ?? Queue;
     public bool IsRemote => Remote is not null;
+    /// <summary>The test of this computer (also in client mode: a server is tested from its own page).</summary>
+    public HardwareCheckHost HardwareCheck { get; }
     private readonly LocalEditorEngine _localEditor;
     /// <summary>What the editor, wizard, AI assistant and OCR editor work with: this computer or the server.</summary>
     public IEditorEngine Editor { get; private set; }
@@ -142,6 +144,7 @@ public sealed partial class MainViewModel : ObservableObject
             () => IsRemote ? [] : queue.Settings.SubsonicRules.Select(r => new KnA.Core.Music.SubsonicRuleService.Entry(null, r,
                 queue.Settings.Subsonic.FirstOrDefault(a => a.Id == r.AccountId), queue.Settings.Music, MusicDestinations)).ToList(),
             (_, a) => KnA.App.Views.SubsonicKeychain.Client(a));
+        HardwareCheck = new HardwareCheckHost(queue.Store, () => queue.IsRunning);
         (ArrService, Arr) = KnA.App.Views.LocalArr.Create(queue, () => IsRemote);
         queue.QueueCompleted += action => Dispatcher.UIThread.Post(() =>
             PowerActions.Run(action, () => Dialogs?.CloseApp()));

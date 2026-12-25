@@ -44,6 +44,10 @@
 - MusicBrainz's rules are followed by themselves: one request a second, a User-Agent that says who KnA is. No account
   or key needed.
 
+**Does KnA suit your device?** (desktop and web): one button tries KnA on your computer or server and answers in plain words —
+what works, what doesn't, whether the graphics card helps, how long a two-hour film takes in Full HD and 4K. Nothing is
+sent: the report is a file you may share.
+
 **Hardware check**: `KnA --check-hardware` tries on your PC the GPU encoders, their filters, HDR10+ / Dolby Vision and the
 quality measure with clips it makes itself, and writes one report (no names or folders of yours in it).
 
@@ -690,6 +694,10 @@ quality measure with clips it makes itself, and writes one report (no names or f
   nulla e il job lo dice.
 - Le regole di MusicBrainz vengono rispettate da sole: una richiesta al secondo, uno User-Agent che dice chi è KnA.
   Nessun account né chiave.
+
+**KnA va bene per il tuo dispositivo?** (desktop e web): un pulsante prova KnA sul tuo computer o server e risponde con parole
+semplici: cosa funziona, cosa no, se la scheda grafica aiuta, quanto ci vuole per un film di due ore in Full HD e in 4K.
+Non viene inviato nulla: il rapporto è un file che puoi condividere tu.
 
 **Controllo hardware**: `KnA --check-hardware` prova sul tuo PC gli encoder della GPU, i loro filtri, HDR10+ / Dolby Vision e la
 misura della qualità con clip che si crea da solo, e scrive un solo rapporto (senza nomi né cartelle tue).

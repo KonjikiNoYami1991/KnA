@@ -188,6 +188,7 @@
               <Button Classes="primary" HorizontalAlignment="Center" Margin="0,8,0,0" Command="{Binding AddFilesCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource IconPlus}" /><TextBlock Text="{v:T 'Add files'}" /></StackPanel>
               </Button>
+              <Button x:Name="TestComputerEmpty" Classes="ghost" HorizontalAlignment="Center" Content="{v:T 'Does KnA suit this computer? Test it'}" Click="OnTestComputer" />
             </StackPanel>
           </Border>
         </Panel>
@@ -216,6 +217,7 @@
                 <TextBlock Classes="h2" Text="{v:T 'Hardware'}" />
                 <Button Grid.Column="1" Classes="ghost" Content="{v:T 'Detect again'}" Command="{Binding DetectHardwareCommand}" IsEnabled="{Binding !IsDetecting}" />
               </Grid>
+              <Button x:Name="TestComputer" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="{v:T 'Does KnA suit this computer? Test it'}" Click="OnTestComputer" />
               <Grid ColumnDefinitions="70,*,*,*">
                 <TextBlock Grid.Column="1" Text="H.264" Classes="muted" FontSize="12" HorizontalAlignment="Center" />
                 <TextBlock Grid.Column="2" Text="HEVC" Classes="muted" FontSize="12" HorizontalAlignment="Center" />

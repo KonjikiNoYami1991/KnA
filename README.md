@@ -291,6 +291,16 @@ profile is only imported: its choices become visible values in the fields, which
 - **Linux**: "Open with", Nautilus scripts and a Dolphin service menu with the same entries.
 - Command line: `KnA [--preset "Name"] [--start] files-or-folders…`
 
+## Does KnA suit your device?
+
+Press **Does KnA suit this computer? Test it** (empty queue, Hardware panel or Settings → General; on the web server the same
+button for administrators). KnA makes a few short videos, converts them, opens the results again and answers in plain words:
+what works, what doesn't, whether the graphics card helps, how long a two-hour film takes in Full HD and 4K. Your files and
+settings are not touched. **Nothing is sent**: the report is a text file without your name or folders, yours to share.
+
+From a terminal: `KnA --check-hardware --quick` (or `kna-server`); without `--quick` it also tries every GPU filter and
+command, for the report to the developers.
+
 ## Quick start
 
 ### Download (portable)
