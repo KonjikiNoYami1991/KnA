@@ -488,6 +488,11 @@ this computer is one click.
   connection is measured, the expected time said, and the laptop is kept awake until the server has read it (it must
   stay on and connected; closing KnA makes the encode wait and it goes on when KnA is back). Settings → KnA server
   chooses Automatic, Whole upload or Streaming; the web page can stream from the browser too.
+- **A server without room even for the result** *(3.3)*: chosen by itself as well. The server only encodes the video and
+  sends it back in pieces of about a minute, each checked here before it is deleted there; the laptop then makes the
+  file (audio, subtitles, chapters, Dolby Vision / HDR10+, container) from its own source. If the laptop falls behind the
+  encoder waits, and after a lost connection it goes on from the last finished piece. It needs the desktop app (a
+  browser can't make the file); not yet with NVEncC / QSVEncC / VCEEncC or several joined cuts, which KnA says.
 - If the server can't be reached, KnA says why and encodes on this computer meanwhile.
 - HTTPS through a reverse proxy works; a self-signed certificate is shown with its fingerprint and pinned once trusted.
   Plain HTTP outside the local network is flagged.

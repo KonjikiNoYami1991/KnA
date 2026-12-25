@@ -78,6 +78,8 @@ public sealed record RemoteJob
     public double? StagePercent { get; init; }
     /// <summary>The source is streamed from a client computer (null: uploaded or the server's own file).</summary>
     public StreamState? Stream { get; init; }
+    /// <summary>The encoded video comes back in pieces while it is written; this computer makes the file.</summary>
+    public bool ReturnPieces { get; init; }
     /// <summary>A music job (an album converted track by track); null for video jobs.</summary>
     public RemoteMusic? Music { get; init; }
 }
@@ -95,7 +97,8 @@ public sealed record StreamState(string Id, double BytesPerSecond, DateTimeOffse
 /// <summary>/api/space: room for what a client sends (streaming mode when the source does not fit).</summary>
 /// <param name="Free">Free bytes in the folder uploads and streamed sources' results go to.</param>
 /// <param name="Streaming">The server can read a source from the client while it encodes.</param>
-public sealed record ServerSpace(long Free, bool Streaming, int Block);
+/// <param name="Pieces">The server can send the encoded video back in pieces while it encodes (older servers: no).</param>
+public sealed record ServerSpace(long Free, bool Streaming, int Block, bool Pieces = false);
 
 public sealed record RemoteQueueState
 {

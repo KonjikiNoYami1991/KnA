@@ -25,6 +25,8 @@ public sealed record JobDto(
 
     /// <summary>The source is streamed from the client computer (streaming mode): how it is going.</summary>
     public KnA.Core.Remote.StreamState? Stream { get; init; }
+    /// <summary>The server keeps nothing: the encoded video goes back to the desktop app in pieces while it is written.</summary>
+    public bool ReturnPieces { get; init; }
     /// <summary>A music job (album): its settings and tracks; null for video jobs.</summary>
     public MusicDto? Music { get; init; }
 
@@ -44,7 +46,7 @@ public sealed record JobDto(
         j.HdrSummary, j.Issues,
         j.Edit.Tracks is not null || j.Edit.IsTrimmed || j.Edit.ExternalFiles.Count > 0 || j.Edit.Chapters is not null,
         j.Progress is not null, j.StageIndeterminate, j.StagePercent is { } sp ? Math.Round(sp, 1) : null)
-    { Owner = j.Owner, OwnerName = j.Owner is { } o ? OwnerNames(o) : null, ForClient = j.ForClient, OutboxUntil = OutboxDeadline(j), Stream = Streams(j), Music = MusicDto.From(j.Music) };
+    { Owner = j.Owner, OwnerName = j.Owner is { } o ? OwnerNames(o) : null, ForClient = j.ForClient, OutboxUntil = OutboxDeadline(j), Stream = Streams(j), ReturnPieces = j.ReturnPieces, Music = MusicDto.From(j.Music) };
 }
 
 /// <param name="OtherAccount">The file being encoded belongs to another account (a user's view).</param>
@@ -268,7 +270,8 @@ public sealed record TrashIdsRequest(List<string>? Ids);
 public sealed record NewFolderRequest(string Parent, string Name);
 public sealed record LocateRequest(List<string>? Segments, long Size, string Hash, List<string>? Candidates);
 public sealed record UploadCreate(string Name, long Size, string? Folder);
-public sealed record StreamCreate(string Name, long Size, JobSettings? Settings, string? Preset, int? Block, bool ForClient = true);
+public sealed record StreamCreate(string Name, long Size, JobSettings? Settings, string? Preset, int? Block, bool ForClient = true, bool Pieces = false);
+public sealed record PieceCollected(string Session);
 public sealed record UploadComplete(bool Enqueue, JobSettings? Settings, string? Preset, Guid? AttachTo, string? AttachToSource = null, bool ForClient = false);
 public sealed record DropRequest(List<string> Paths, Guid? TargetJob, JobSettings? Settings, KnA.Core.Music.MusicSettings? Music = null, bool ForClient = false);
 public sealed record AddMusicRequest(List<string> Paths, KnA.Core.Music.MusicSettings? Settings, bool ForClient = false,

@@ -44,16 +44,18 @@ public static class JobRunner
             ctx.Changed(job);
             var prober = MediaProber.For(ctx.Tools);
             var probed = await prober.ProbeAsync(job.SourcePath, ct);
+            // Of a video the server encoded only Dolby Vision / HDR10+ still depend on the picture (cropped, frames removed).
+            bool analyse = job.Received is null || probed.PrimaryVideo?.Hdr is { IsDolbyVision: true } or { HasHdr10Plus: true };
             if (job.Media?.PrimaryVideo?.Scan is { } known && probed.PrimaryVideo is { } pv) pv.Scan = known;
-            else await ScanDetector.ApplyAsync(ctx.Tools.Ffmpeg, probed, ct);
+            else if (analyse) await ScanDetector.ApplyAsync(ctx.Tools.Ffmpeg, probed, ct);
             if (job.Media?.PrimaryVideo?.DetectedCrop is { } bars && probed.PrimaryVideo is { } pc) pc.DetectedCrop = bars;
-            else if (job.Settings.VideoFilters is { Crop: null, AutoCrop: true }) await CropDetector.ApplyAsync(ctx.Tools.Ffmpeg, probed, ct);
+            else if (analyse && job.Settings.VideoFilters is { Crop: null, AutoCrop: true }) await CropDetector.ApplyAsync(ctx.Tools.Ffmpeg, probed, ct);
             job.Media = probed;
             if (probed.PrimaryVideo?.Scan is { } scan) job.AppendLog("Scan analysis (idet): " + scan);
             if (probed.PrimaryVideo?.DetectedCrop is { IsEmpty: false } dc)
                 job.AppendLog($"Black bars found over the film: {dc.Left}/{dc.Top}/{dc.Right}/{dc.Bottom} (left/top/right/bottom)"
                               + (job.Settings.VideoFilters is { Crop: null, AutoCrop: true } ? ", cut automatically." : "."));
-            EnsureFrameserverScript(job, ctx.Store, ctx.Settings);
+            if (job.Received is null) EnsureFrameserverScript(job, ctx.Store, ctx.Settings);
             if (job.ScriptNote is { } note) job.AppendLog(note);
             await ProbeExternalsAsync(job, prober, ct);
             job.AppendLog($"KnA {AppInfo.Version} · {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
@@ -87,6 +89,8 @@ public static class JobRunner
             // ------------------------------------------------------------ validate
             var baseCtx = BuildContext(job, ctx);
             var check = CommandBuilder.Compile(baseCtx);
+            if (job.ReturnPieces && PiecesBlocker(job, baseCtx, check) is { } blocker)
+                throw new InvalidOperationException(L.T("The server has no room for the result, and this video can't be sent back in pieces: {0}. Free space on the server and send it again, or encode it on your computer.", blocker));
             job.Issues = check.Issues;
             job.HdrSummary = check.Hdr.Summary;
             foreach (var i in check.Issues) job.AppendLog((i.IsError ? "ERROR: " : "Warning: ") + i.Message);
@@ -94,14 +98,15 @@ public static class JobRunner
             job.AppendLog("HDR: " + check.Hdr.Summary);
             foreach (var d in check.Hdr.Details) job.AppendLog("  " + d);
 
-            CheckDestination(p.IsImages ? Path.GetDirectoryName(check.Plan.OutputPath)! : Path.GetDirectoryName(check.Plan.OutputPath)!, job.Media);
+            if (job.ReturnPieces) CheckDestination(WorkFolders.Chunks(job, ctx.Store), job.Media, PiecesRoom);
+            else CheckDestination(Path.GetDirectoryName(check.Plan.OutputPath)!, job.Media);
 
             // ------------------------------------------------------------ prepare
             Directory.CreateDirectory(workDir);
-            baseCtx = await OcrSubtitlesAsync(job, baseCtx, check.Container, workDir, ctx, ct);
+            if (!job.ReturnPieces) baseCtx = await OcrSubtitlesAsync(job, baseCtx, check.Container, workDir, ctx, ct);
             PreparedSubtitles? subs = null;
             var burnTrack = check.Tracks.FirstOrDefault(t => t.Burn && t.Kind == "subtitle");
-            if (burnTrack is not null && p.UsesVideoFilters)
+            if (burnTrack is not null && p.UsesVideoFilters && job.Received is null)
             {
                 job.BeginStage(L.T("Preparing subtitles"));
                 ctx.Changed(job);
@@ -109,7 +114,8 @@ public static class JobRunner
             }
 
             HdrSideFiles? sideFiles = null;
-            if (check.Hdr.UseDolbyVisionRpu || check.Hdr.UseHdr10PlusJson)
+            // With pieces the client adds Dolby Vision / HDR10+ to the finished file, from its own source.
+            if (!job.ReturnPieces && (check.Hdr.UseDolbyVisionRpu || check.Hdr.UseHdr10PlusJson))
             {
                 job.BeginStage(L.T("Extracting HDR metadata"));
                 ctx.Changed(job);
@@ -125,18 +131,26 @@ public static class JobRunner
                     new Progress<double>(pc => { job.StagePercent = Math.Clamp(pc, 0, 100); ctx.Changed(job); }), ct);
             }
 
-            var scriptAudio = await RenderScriptAudioAsync(check.Tracks, workDir, ctx, job, ct);
-            baseCtx = baseCtx with { ScriptAudio = scriptAudio };
-            var preEncoded = await PreEncodeExternalAudioAsync(job, baseCtx, check, workDir, ctx, ct);
-            baseCtx = baseCtx with { PreEncodedAudio = preEncoded };
+            if (!job.ReturnPieces)   // with pieces the audio is made on the client, which has the source
+            {
+                var scriptAudio = await RenderScriptAudioAsync(check.Tracks, workDir, ctx, job, ct);
+                baseCtx = baseCtx with { ScriptAudio = scriptAudio };
+                var preEncoded = await PreEncodeExternalAudioAsync(job, baseCtx, check, workDir, ctx, ct);
+                baseCtx = baseCtx with { PreEncodedAudio = preEncoded };
+            }
             var compiled = CommandBuilder.Compile(baseCtx with { Burn = subs, HdrFiles = sideFiles });
             if (compiled.HasErrors) throw new InvalidOperationException(compiled.Issues.First(i => i.IsError).Message);
+            if (job.ReturnPieces)
+            {
+                await ReturnPiecesAsync(job, ctx, baseCtx with { Burn = subs }, compiled, workDir, ct);
+                return;
+            }
             job.OutputPath = compiled.Plan.OutputPath;
             job.CommandLine = compiled.Plan.CommandLine(ctx.Tools.Ffmpeg);
             job.AppendLog("");
             // With NVEncC/QSVEncC/VCEEncC the FFmpeg-only command is never run: the runner logs the real ones
             // (one command per step), so the log no longer shows two different video encoders.
-            if (compiled.Rigaya is null) job.AppendLog("Command: " + job.CommandLine);
+            if (compiled.Rigaya is null && job.Received is null) job.AppendLog("Command: " + job.CommandLine);
             // Nothing disappears silently: the tracks left out (profile, track rules or the user's choice) are listed.
             var skipped = compiled.Tracks.Where(t => !t.Include && !t.Burn && t.Kind is "audio" or "subtitle").ToList();
             if (skipped.Count > 0)
@@ -154,7 +168,9 @@ public static class JobRunner
             job.BeginStage(p.IsRemux ? L.T("Remuxing") : p.IsImages ? L.T("Exporting images") : L.T("Encoding"));
             ctx.Changed(job);
             bool videoCopied = compiled.Tracks.FirstOrDefault(t => t.Include && t.Kind == "video")?.CopyVideo == true;
-            int exit = job.Edit.IsMultiSegment
+            int exit = job.Received is { } got
+                ? await ChunkedEncoder.AssembleAsync(job, ctx, baseCtx, compiled, got.Folder, got.Files, got.Start, workDir, ct)
+                : job.Edit.IsMultiSegment
                 ? await RunSegmentsAsync(job, ctx, baseCtx with { Burn = subs, HdrFiles = sideFiles }, compiled, workDir, ct)
                 : compiled.Rigaya is not null
                 ? await RigayaRunner.RunAsync(job, ctx, baseCtx with { Burn = subs, HdrFiles = sideFiles }, compiled, workDir, ct)
@@ -175,6 +191,9 @@ public static class JobRunner
                 Complete(job, JobStatus.Error, LastError(job.Log) ?? L.T("FFmpeg exited with code {0}.", exit), ctx);
                 return;
             }
+
+            if (KnA.Core.Remote.StreamRelay.StalledSince(job.SourcePath, job.StartedAt!.Value) is { } stalled)
+                throw new InvalidOperationException(stalled);   // FFmpeg took the client's absence for the end of the file
 
             // Dolby Vision / HDR10+ the encoder couldn't take: injected into the finished HEVC; Dolby Vision's
             // configuration record written with mkvmerge when the encoder left it out.
@@ -220,6 +239,44 @@ public static class JobRunner
             WorkFolders.TidyUp(job);
             WriteLogFile(job, ctx.Store);
         }
+    }
+
+    /// <summary>Room the server needs for the pieces of a job: the ones being written and waiting, never the whole result.</summary>
+    internal const long PiecesRoom = 256L << 20;
+
+    /// <summary>
+    /// Only the video, in pieces that go back to the client as they are finished (<see cref="ResultPieces"/>): the
+    /// result never exists on this server. The job ends when the last piece is written; the client takes the ones left.
+    /// </summary>
+    private static async Task ReturnPiecesAsync(QueueJob job, RunnerContext ctx, CompileContext cc, CompiledJob compiled, string workDir, CancellationToken ct)
+    {
+        job.AppendLog("The server has no room for the result: the encoded video goes back to the client in pieces, which makes the file there.");
+        job.BeginStage(L.T("Encoding"));
+        ctx.Changed(job);
+        int exit = ResumableEncoder.CanUse(job, compiled, ctx.Settings)
+            ? await ResumableEncoder.RunAsync(job, ctx, cc, compiled, workDir, ct)
+            : await ChunkedEncoder.RunAsync(job, ctx, cc, compiled, workDir, ct,
+                job.Settings.Chunks.Enabled ? null : job.Settings.Chunks with { Enabled = true, Workers = 1 });
+        if (exit != 0)
+        {
+            Complete(job, JobStatus.Error, LastError(job.Log) ?? L.T("FFmpeg exited with code {0}.", exit), ctx);
+            return;
+        }
+        job.OutputPath = ResultPieces.FolderFor(job, ctx.Store);
+        Complete(job, JobStatus.Done, L.T("The video is encoded: the computer that sent it takes the last pieces and makes the file."), ctx);
+    }
+
+    /// <summary>
+    /// Why the video of this job can't go back in pieces, or null. Also refused: metadata a single encode would keep and
+    /// pieces would lose (Dolby Vision profile 5, a variable frame rate with dynamic metadata) — said, never dropped.
+    /// </summary>
+    private static string? PiecesBlocker(QueueJob job, CompileContext cc, CompiledJob check)
+    {
+        if (ResultPieces.Blocker(job.Settings, job.Edit, cc.Options.RigayaEncoders.Keys.ToList(), cc.Options.Capabilities) is { } why) return why;
+        if (check.HasErrors) return null;   // the job's own error is the one to say
+        var whole = CommandBuilder.Compile(cc with { InPieces = false }).Hdr;
+        return whole.DolbyVision != HdrCarry.None && check.Hdr.DolbyVision == HdrCarry.None ? L.T("its Dolby Vision would be lost")
+            : whole.Hdr10Plus != HdrCarry.None && check.Hdr.Hdr10Plus == HdrCarry.None ? L.T("its HDR10+ would be lost") : null;
     }
 
     private static int _qaacTried;
@@ -386,12 +443,15 @@ public static class JobRunner
             : job.Edit.Tracks is { } own
             ? job.Edit with { Tracks = [.. EditorModel.ScriptTracks(job, job.Settings, own, automatic: false)] }
             : job.Edit;
+        // The video was encoded by the server: this computer's GPU, encoders and upscalers have no part in it.
+        bool received = job.Received is not null;
         return new CompileContext
         {
             Source = job.Media!,
             Media = media,
-            Settings = job.Settings,
+            Settings = received ? job.Settings with { Upscale = new() } : job.Settings,
             Edit = edit,
+            InPieces = job.ReturnPieces || received,
             Options = new BuildOptions
             {
                 OutputDirectory = settings.OutputDirectory,
@@ -400,9 +460,9 @@ public static class JobRunner
                 HardwareDecoding = settings.HardwareDecoding,
                 ExtraArguments = SplitArgs(settings.ExtraArguments),
                 AppVersion = AppInfo.Version,
-                Capabilities = caps,
+                Capabilities = received ? null : caps,
                 AudioEncoders = AudioEncodersFor(caps, tools),
-                RigayaEncoders = RigayaFor(tools),
+                RigayaEncoders = received ? [] : RigayaFor(tools),
                 CpuLevel = CpuFeatures.X86Level,
             },
             Hdr = new HdrEnvironment(caps?.HasZscale ?? true, caps?.HasLibplacebo ?? false, tools?.DoviTool is not null, tools?.Hdr10PlusTool is not null)
@@ -579,7 +639,7 @@ public static class JobRunner
     }
 
     /// <summary>Fails early when the destination is not writable or clearly too full.</summary>
-    internal static void CheckDestination(string folder, MediaInfo media)
+    internal static void CheckDestination(string folder, MediaInfo media, long? room = null)
     {
         Directory.CreateDirectory(folder);
         var probe = Path.Combine(folder, $".kna-write-test-{Guid.NewGuid():N}");
@@ -592,14 +652,9 @@ public static class JobRunner
         {
             throw new InvalidOperationException(L.T("Cannot write to {0}: {1}", folder, ex.Message));
         }
-        try
-        {
-            var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!);
-            long need = Math.Max(256L << 20, Math.Min(media.SizeBytes / 4, 4L << 30));
-            if (drive.IsReady && drive.AvailableFreeSpace < need)
-                throw new InvalidOperationException(L.T("Not enough free space in {0} ({1} MB left).", folder, drive.AvailableFreeSpace >> 20));
-        }
-        catch (ArgumentException) { /* network paths without drive info */ }
+        long need = room ?? Math.Max(256L << 20, Math.Min(media.SizeBytes / 4, 4L << 30));
+        if (WorkFolders.FreeSpace(folder) is >= 0 and var free && free < need)
+            throw new InvalidOperationException(L.T("Not enough free space in {0} ({1} MB left).", folder, free >> 20));
     }
 
     private static async Task<string> RunDemuxAsync(QueueJob job, RunnerContext ctx, CancellationToken ct)

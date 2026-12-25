@@ -540,6 +540,8 @@ public sealed partial class MainViewModel : ObservableObject
         var client = new KnaClient(server.Url ?? "", server.User ?? "", password, server.PinnedCertificate);
         var paths = new ServerPaths(client, Queue.Store.DataDirectory);
         var remote = new RemoteQueue(client, Queue.Store.DataDirectory, paths) { Transfer = Queue.Settings.Remote.Transfer };
+        // A server without room even for the result: this computer makes the file from the video that comes back.
+        if (Queue.Tools is not null || Queue.RefreshTools() is not null) remote.Finish = Queue.FinishReceivedAsync;
         var editor = new RemoteEditorEngine(client, Path.Combine(Queue.Store.DataDirectory, "remote-cache"), paths);
         // Before connecting: the first sync already reports results deleted unclaimed and brings finished ones home.
         remote.Notice += (text, _) => Dispatcher.UIThread.Post(() => { RemoteNotice = text; UpdateQueueStatus(); UpdateEngineLabel(); RefreshHardware(); });

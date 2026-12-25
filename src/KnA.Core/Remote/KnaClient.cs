@@ -505,9 +505,10 @@ public sealed class KnaClient : IDisposable
     }
 
     /// <summary>Queues a file the server reads from here while it encodes. Returns the stream and its job.</summary>
-    public async Task<(string Stream, Guid Job, int Block)> CreateStreamAsync(string localPath, JobSettings settings, int block, CancellationToken ct = default)
+    /// <param name="pieces">The server has no room even for the result: the encoded video comes back in pieces.</param>
+    public async Task<(string Stream, Guid Job, int Block)> CreateStreamAsync(string localPath, JobSettings settings, int block, CancellationToken ct = default, bool pieces = false)
     {
-        var r = await PostAsync("api/streams", new { name = Path.GetFileName(localPath), size = new FileInfo(localPath).Length, settings, block }, ct);
+        var r = await PostAsync("api/streams", new { name = Path.GetFileName(localPath), size = new FileInfo(localPath).Length, settings, block, pieces }, ct);
         return (r.GetProperty("id").GetString()!, r.GetProperty("job").GetGuid(), r.GetProperty("block").GetInt32());
     }
 
@@ -529,6 +530,36 @@ public sealed class KnaClient : IDisposable
         req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         try { using var _ = await SendAsync(req, ct); return true; }
         catch (RemoteException ex) when (ex.Status is HttpStatusCode.Gone or HttpStatusCode.NotFound) { return false; }
+    }
+
+    // ------------------------------------------------------------------ results that come back in pieces
+
+    public Task<Queue.ResultPiecesView> PiecesAsync(Guid job, CancellationToken ct = default) => GetAsync<Queue.ResultPiecesView>($"api/jobs/{job}/pieces", ct);
+
+    /// <summary>The piece is safe here: the server deletes it.</summary>
+    public Task PieceCollectedAsync(Guid job, string session, int index, CancellationToken ct = default) =>
+        PostAsync($"api/jobs/{job}/pieces/{index}/collected", new { session }, ct);
+
+    /// <summary>Pieces already taken were lost here: the server encodes the video again from the start.</summary>
+    public Task RestartPiecesAsync(Guid job, CancellationToken ct = default) => PostAsync($"api/jobs/{job}/pieces/restart", null, ct);
+
+    /// <summary>Downloads a piece into <paramref name="part"/>, going on from what is already there.</summary>
+    public async Task DownloadPieceAsync(Guid job, int index, string part, CancellationToken ct = default)
+    {
+        long have = File.Exists(part) ? new FileInfo(part).Length : 0;
+        var req = new HttpRequestMessage(HttpMethod.Get, $"api/jobs/{job}/pieces/{index}");
+        if (have > 0) req.Headers.Range = new RangeHeaderValue(have, null);
+        HttpResponseMessage res;
+        try { res = await SendAsync(req, ct); }
+        catch (RemoteException ex) when (ex.Status == HttpStatusCode.RequestedRangeNotSatisfiable) { return; }   // all here: the caller checks it
+        using (res)
+        {
+            await using var input = await res.Content.ReadAsStreamAsync(ct);
+            await using var output = new FileStream(part, res.StatusCode == HttpStatusCode.PartialContent ? FileMode.Append : FileMode.Create,
+                FileAccess.Write, FileShare.None, 1 << 20, useAsync: true);
+            await input.CopyToAsync(output, 1 << 20, ct);
+            output.Flush(flushToDisk: true);   // the server deletes its copy once this one is confirmed
+        }
     }
 
     // ------------------------------------------------------------------ downloads

@@ -395,10 +395,19 @@
   (notice and system notification), never a result that silently doesn't come. The desktop app shows the policy and
   what waits, and gives a **system notification when results are home** (Windows toast, macOS Notification Center,
   Linux freedesktop notifications over D-Bus; switchable off).
+- Sixth part, **servers without room even for the result**: chosen by itself, the server encodes only the video and its
+  finished pieces go back to the desktop app while the encode runs, deleted on the server once checked here (size and
+  SHA-256); the app makes the file from them and from its own source (audio, subtitles, chapters, dynamic HDR, index).
+  The encoder waits when this computer falls behind, and after a lost connection (or KnA closed) it goes on from the
+  last finished piece, by itself when the computer is back. Not with NVEncC / QSVEncC / VCEEncC or several joined cuts
+  yet: said before starting.
+- Fixed with it: a streamed encode whose client went away for good could end as "done" with a cut file (FFmpeg took the
+  absence for the end of the film); on Linux and macOS the free space was read from `/` even when the folder was on
+  another disk or Docker volume; the parts of a streamed file cut in equal parts did not all come home.
 - Fifth part, **streaming mode** for servers with little space: KnA asks the server for its free space
   (`/api/space`) and chooses by itself — the whole upload when the source and its result fit (the computer may then be
   switched off), otherwise the server **reads the source from the client while it encodes** and keeps only the result;
-  without room even for the result KnA says so and the file stays on the computer. Settings → KnA server → "How files
+  without room even for the result the video comes back in pieces (below). Settings → KnA server → "How files
   of this computer reach the server" (Automatic, Whole upload, Streaming); the web page's upload dialog has the same
   choice and can stream from the browser itself. The source on the server is an empty placeholder in the uploads
   folder, and every program KnA starts (FFmpeg, ffprobe, the AI upscaler's FFmpeg) gets a loopback HTTP URL with range
@@ -1053,10 +1062,20 @@
   (avviso e notifica di sistema), mai un risultato che semplicemente non arriva. L'app desktop mostra la regola e cosa
   aspetta, e dà una **notifica di sistema quando i risultati sono tornati** (toast di Windows, Centro notifiche di
   macOS, notifiche freedesktop su Linux via D-Bus; disattivabile).
+- Sesta parte, **server senza spazio nemmeno per il risultato**: scelta da sola, il server codifica solo il video e i
+  pezzi finiti tornano all'app desktop durante la codifica, cancellati dal server una volta controllati qui (dimensione e
+  SHA-256); l'app crea il file da quei pezzi e dalla propria sorgente (audio, sottotitoli, capitoli, HDR dinamico, indice).
+  Il codificatore aspetta quando questo computer resta indietro, e dopo una connessione persa (o KnA chiusa) riparte
+  dall'ultimo pezzo finito, da solo quando il computer torna. Non ancora con NVEncC / QSVEncC / VCEEncC o con più tagli
+  uniti: detto prima di iniziare.
+- Corretti insieme: una codifica in streaming il cui client spariva del tutto poteva finire come "fatta" con un file
+  troncato (FFmpeg prendeva l'assenza per la fine del film); su Linux e macOS lo spazio libero era letto da `/` anche
+  quando la cartella stava su un altro disco o volume Docker; le parti di un file in streaming diviso in parti uguali non
+  tornavano tutte.
 - Quinta parte, la **modalità streaming** per i server con poco spazio: KnA chiede al server lo spazio libero
   (`/api/space`) e sceglie da sola — il caricamento intero quando sorgente e risultato ci stanno (poi il computer si può
   spegnere), altrimenti il server **legge la sorgente dal client mentre codifica** e tiene solo il risultato; se non
-  c'è spazio nemmeno per il risultato KnA lo dice e il file resta sul computer. Impostazioni → Server KnA → "Come
+  c'è spazio nemmeno per il risultato il video torna a pezzi (sotto). Impostazioni → Server KnA → "Come
   arrivano al server i file di questo computer" (Automatico, Caricamento intero, Streaming); la finestra di upload della
   pagina web ha la stessa scelta e può fare streaming dal browser stesso. Sul server la sorgente è un segnaposto vuoto
   nella cartella degli upload, e ogni programma avviato da KnA (FFmpeg, ffprobe, l'FFmpeg dell'upscaler AI) riceve al

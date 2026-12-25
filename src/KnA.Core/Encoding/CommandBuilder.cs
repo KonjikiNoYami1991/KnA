@@ -67,6 +67,11 @@ public sealed record CompileContext
     /// <summary>Chunked encoding, assembly step A: everything except the video (audio, subtitles, attachments,
     /// chapters), trimmed on the final timeline, written to an intermediate Matroska file.</summary>
     public bool RestOnly { get; init; }
+    /// <summary>
+    /// The encoded video travels in pieces and the file is finished elsewhere (<see cref="Queue.ResultPieces"/>):
+    /// dynamic HDR metadata can only be added to the finished file, as with chunked encoding.
+    /// </summary>
+    public bool InPieces { get; init; }
     /// <summary>Script audio (VapourSynth output N) rendered to files: key "script|stream".</summary>
     public IReadOnlyDictionary<string, string> ScriptAudio { get; init; } = new Dictionary<string, string>();
     /// <summary>Audio tracks already encoded by an external encoder (fdkaac): key "file|stream" → .m4a, copied as is.</summary>
@@ -744,7 +749,7 @@ public static class CommandBuilder
         }
         return new HdrRoute
         {
-            Trimmed = trimmed, MultiSegment = ctx.Edit.IsMultiSegment, Chunked = chunked, Rigaya = rigaya,
+            Trimmed = trimmed, MultiSegment = ctx.Edit.IsMultiSegment, Chunked = chunked || ctx.InPieces, Rigaya = rigaya,
             FrameCountChanged = frameReason is not null, FrameCountReason = frameReason, Cropped = cropped,
             FromScript = scriptSource is not null, KeptSeconds = kept, VariableFrameRate = vfr.VariableFrameRate,
         };
