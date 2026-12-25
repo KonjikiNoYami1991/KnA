@@ -9,6 +9,11 @@ on:
     paths: ["foo_kna/**", ".github/workflows/foo_kna.yml"]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      skip_mac:
+        description: "Without the macOS component (a test package for another system: Macs can queue for long)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -250,6 +255,7 @@ jobs:
   # foobar2000 for Mac: one universal bundle, built on an Intel Mac (GitHub's Apple Silicon ones are often short)
   # and loaded there and on an Apple Silicon one.
   build-mac:
+    if: ${{ !inputs.skip_mac }}
     runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
