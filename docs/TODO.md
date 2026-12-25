@@ -89,6 +89,11 @@ Point 2 — the result sent back while it is written (the user gave the go-ahead
   chain; HEVC gets Dolby Vision / HDR10+ injected on the client, AV1 can't (refuse it). Joined cuts: each kept part
   encoded as pieces, the rest and the chapters remapped on the client. To be tried on the RTX (point 5).
 
+- [ ] **2.R1b Pieces sent back: the encode can stall after the client returns** — seen on 2026-12-25, once on GitHub's runner and
+  once here with every core busy (4 more runs under load passed): `ResultPiecesTests.The_file_made_from_the_pieces…(segments:
+  True)`, the second run does nothing until the test's client gives up after 3 minutes. Cause not found; suspects: a block
+  handed to a client that dropped it is offered again only after 90 s (`StreamRelay.Source.Take`), the hold with two workers.
+
 Point 5 — a test anybody can run (asked by the user, 2026-12-25: "a test for every platform, automatic, to give you the
 results and for people who want to know whether KnA is for them on their devices", then "compatibility and also flows").
 "Flows" is read as KnA's whole paths, from a source file to the finished and checked result; stream extraction is among them.
