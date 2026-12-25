@@ -279,7 +279,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
     /// output folder); <paramref name="forClient"/>: a desktop app in client mode collects the results (see <see cref="QueueJob.ForClient"/>).
     /// </summary>
     public IReadOnlyList<QueueJob> AddPaths(IEnumerable<string> paths, JobSettings settings, IEnumerable<string>? folderExtensions, JobEdit? edit, Guid? owner = null,
-        bool forClient = false)
+        bool forClient = false, bool returnPieces = false)
     {
         var exts = (folderExtensions ?? Settings.FolderExtensions).Select(e => e.ToLowerInvariant()).ToHashSet();
         var files = new List<string>();
@@ -321,7 +321,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         {
             foreach (var f in files)
             {
-                var job = new QueueJob { SourcePath = Media.Discs.DiscSource.IsTitlePath(f) ? f : Path.GetFullPath(f), Settings = settings, Owner = owner, ForClient = forClient };
+                var job = new QueueJob { SourcePath = Media.Discs.DiscSource.IsTitlePath(f) ? f : Path.GetFullPath(f), Settings = settings, Owner = owner, ForClient = forClient, ReturnPieces = returnPieces };
                 if (edit is not null) job.Edit = edit;
                 _jobs.Add(job);
                 added.Add(job);
@@ -519,7 +519,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                     result.Add(j);
                     continue;
                 }
-                var copy = new QueueJob { SourcePath = j.SourcePath, Settings = settings, Edit = edit, Media = j.Media, Owner = j.Owner, ForClient = j.ForClient };
+                var copy = new QueueJob { SourcePath = j.SourcePath, Settings = settings, Edit = edit, Media = j.Media, Owner = j.Owner, ForClient = j.ForClient, ReturnPieces = j.ReturnPieces };
                 copy.Message = fit.Message;
                 foreach (var (k, v) in j.ExternalMedia) copy.ExternalMedia[k] = v;
                 _jobs.Insert(at + i, copy);
@@ -648,7 +648,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                     result.Add(j);
                     continue;
                 }
-                var copy = new QueueJob { SourcePath = j.SourcePath, Settings = j.Settings, Edit = edit, Media = j.Media, Owner = j.Owner, ForClient = j.ForClient };
+                var copy = new QueueJob { SourcePath = j.SourcePath, Settings = j.Settings, Edit = edit, Media = j.Media, Owner = j.Owner, ForClient = j.ForClient, ReturnPieces = j.ReturnPieces };
                 foreach (var (k, v) in j.ExternalMedia) copy.ExternalMedia[k] = v;
                 _jobs.Insert(at + i, copy);
                 result.Add(copy);
@@ -878,6 +878,16 @@ public sealed class QueueService : IDisposable, IQueueEngine
         QueueChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Client mode, a server without room for the result: the file is finished here from the video the server encoded
+    /// (<see cref="QueueJob.Received"/>) and this computer's own source. Not a job of this queue: it runs at once.
+    /// </summary>
+    public async Task FinishReceivedAsync(QueueJob job, Action<QueueJob> changed, CancellationToken ct)
+    {
+        if (Tools is null && RefreshTools() is null) throw new InvalidOperationException(L.T("FFmpeg was not found. Configure it in Settings."));
+        await JobRunner.RunAsync(job, new RunnerContext(Tools!, Settings, Store, new ProcessGroup(), changed), ct);
+    }
+
     /// <summary>Command preview for a job without running it.</summary>
     public async Task<string> PreviewCommandAsync(QueueJob job)
     {
@@ -896,7 +906,8 @@ public sealed class QueueService : IDisposable, IQueueEngine
 
     // Id, FinishedAt and ForClient: a desktop app in client mode finds its results again after a restart of the server.
     private sealed record SavedJob(string SourcePath, JobSettings Settings, JobEdit Edit, JobStatus Status, string? OutputPath, string? Message, Guid? Owner = null,
-        Guid? Id = null, DateTimeOffset? FinishedAt = null, bool ForClient = false, Music.MusicJob? Music = null);
+        Guid? Id = null, DateTimeOffset? FinishedAt = null, bool ForClient = false, Music.MusicJob? Music = null,
+        bool ReturnPieces = false);
 
     private string QueuePath => Path.Combine(Store.DataDirectory, "queue.json");
 
@@ -908,7 +919,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         {
             var data = Jobs.Select(j => new SavedJob(j.SourcePath, j.Settings, j.Edit,
                 j.Status is JobStatus.Running or JobStatus.Paused ? JobStatus.Ready : j.Status, j.OutputPath, j.Message, j.Owner,
-                j.Id, j.FinishedAt, j.ForClient, j.Music)).ToList();
+                j.Id, j.FinishedAt, j.ForClient, j.Music, j.ReturnPieces)).ToList();
             var tmp = QueuePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(data, SettingsStore.Json));
             File.Move(tmp, QueuePath, overwrite: true);
@@ -929,7 +940,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                     var j = new QueueJob
                     {
                         Id = s.Id is { } id && _jobs.All(o => o.Id != id) ? id : Guid.NewGuid(),
-                        SourcePath = s.SourcePath, Settings = s.Settings, Edit = s.Edit ?? new JobEdit(), Owner = s.Owner, ForClient = s.ForClient, Music = s.Music,
+                        SourcePath = s.SourcePath, Settings = s.Settings, Edit = s.Edit ?? new JobEdit(), Owner = s.Owner, ForClient = s.ForClient, Music = s.Music, ReturnPieces = s.ReturnPieces,
                     };
                     j.Status = s.Status;
                     j.FinishedAt = s.FinishedAt;

@@ -18,7 +18,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
 {
     /// <summary>What this computer remembers of a job it sent (remote-jobs.json in the data folder).</summary>
     private sealed record Tracked(string Server, string LocalSource, string OutputFolder, string? LocalResult = null, bool InPlace = false,
-        string? Stream = null, int Block = StreamRelay.DefaultBlock);
+        string? Stream = null, int Block = StreamRelay.DefaultBlock, bool Pieces = false);
     /// <summary>A local file waiting to be (or being) uploaded.</summary>
     private sealed record Pending(Guid LocalId, string Server, string LocalSource, string OutputFolder, JobSettings Settings, string? UploadId);
     /// <summary>A music album of this computer waiting to be sent (not kept across restarts: dropped again, the server resumes its uploads).</summary>
@@ -43,6 +43,8 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     private Guid? _current;
     private readonly Dictionary<string, StreamSender> _senders = [];   // sources the server reads from here
     private IDisposable? _awake;
+    private readonly HashSet<Guid> _receiving = [];     // jobs whose video is coming back in pieces
+    private readonly SemaphoreSlim _finishGate = new(1);
 
     public event Action<QueueJob>? JobChanged;
     public event Action<Guid>? JobRemoved;
@@ -69,6 +71,12 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
 
     /// <summary>How files of this computer reach the server (Settings → KnA server; Automatic: by the server's room).</summary>
     public TransferMode Transfer { get; set; } = TransferMode.Automatic;
+
+    /// <summary>
+    /// Makes the file on this computer from the video a server without room sent back in pieces
+    /// (<see cref="QueueService.FinishReceivedAsync"/>); null: this computer can't, and such a file stays here.
+    /// </summary>
+    public Func<QueueJob, Action<QueueJob>, CancellationToken, Task>? Finish { get; set; }
 
     /// <summary>Files the server is reading from this computer now (streaming mode): it must stay on and connected.</summary>
     public int Streaming { get { lock (_lock) return _senders.Count; } }
@@ -212,11 +220,37 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
             job = _jobs.FirstOrDefault(j => j.Id == dto.Id) ?? new QueueJob { Id = dto.Id, SourcePath = dto.SourcePath };
             if (!_jobs.Contains(job)) _jobs.Insert(_jobs.Count(IsServerJob), job);
         }
-        Mirror(job, dto);
-        JobChanged?.Invoke(job);
+        TrackCopy(dto);
+        bool finishing;
+        lock (_lock) finishing = _finishing.Contains(dto.Id);
+        if (!finishing)   // made here now: the server's side has nothing more to show
+        {
+            Mirror(job, dto);
+            JobChanged?.Invoke(job);
+        }
         if (dto.Stream is not null) UpdateAwake();
+        if (dto.ReturnPieces)
+        {
+            Receive(dto.Id);
+            return;
+        }
         if (dto.Status is JobStatus.Done or JobStatus.Warning && dto.OutputPath is not null && _tracked.ContainsKey(dto.Id))
             _ = Task.Run(() => BringHomeAsync(dto.Id, dto.OutputPath));
+    }
+
+    /// <summary>
+    /// A streamed file the server cut into several jobs (quick mode's equal parts, cut segments): each part's result
+    /// comes back like the first one's.
+    /// </summary>
+    private void TrackCopy(RemoteJob dto)
+    {
+        if (dto.Stream is not { } st) return;
+        lock (_lock)
+        {
+            if (_tracked.ContainsKey(dto.Id) || _tracked.Values.FirstOrDefault(t => t.Stream == st.Id && t.Server == _server) is not { } first) return;
+            _tracked[dto.Id] = first with { LocalResult = null };
+        }
+        Save();
     }
 
     /// <summary>The server's view of a job written into a local mirror.</summary>
@@ -374,7 +408,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                 job.Stage = L.T("Uploading to the server");
                 JobChanged?.Invoke(job);
                 // Room for the whole file and its result? Otherwise the server reads it from here while it encodes.
-                var plan = TransferPlanner.Choose(size, p.Settings, await _client.SpaceAsync(_life.Token), Transfer);
+                var plan = TransferPlanner.Choose(size, p.Settings, await _client.SpaceAsync(_life.Token), Transfer, canFinish: Finish is not null);
                 if (plan.Mode is null) throw new RemoteException(L.T("{0} can't go to the server: {1}.", Path.GetFileName(p.LocalSource), plan.Why));
                 if (plan.Mode == TransferMode.Stream)
                 {
@@ -402,13 +436,13 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     }
 
     /// <summary>The file is the server's job now: the placeholder goes, the job is remembered for its result.</summary>
-    private void Sent(Pending p, QueueJob placeholder, Guid? id, bool inPlace, string? stream = null, int block = StreamRelay.DefaultBlock)
+    private void Sent(Pending p, QueueJob placeholder, Guid? id, bool inPlace, string? stream = null, int block = StreamRelay.DefaultBlock, bool pieces = false)
     {
         lock (_lock)
         {
             _pending.RemoveAll(x => x.LocalId == p.LocalId);
             _jobs.Remove(placeholder);
-            if (id is { } jid) _tracked[jid] = new Tracked(_server, p.LocalSource, p.OutputFolder, InPlace: inPlace, Stream: stream, Block: block);
+            if (id is { } jid) _tracked[jid] = new Tracked(_server, p.LocalSource, p.OutputFolder, InPlace: inPlace, Stream: stream, Block: block, Pieces: pieces);
         }
         Save();
         JobRemoved?.Invoke(placeholder.Id);
@@ -590,8 +624,9 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         job.Stage = L.T("Measuring the connection to the server");
         JobChanged?.Invoke(job);
         var (speed, block) = await _client.SpeedTestAsync(StreamRelay.DefaultBlock, _life.Token);
-        var (stream, id, accepted) = await _client.CreateStreamAsync(p.LocalSource, p.Settings, block, _life.Token);
-        Sent(p, job, id, inPlace: false, stream, accepted);
+        var (stream, id, accepted) = await _client.CreateStreamAsync(p.LocalSource, p.Settings, block, _life.Token, plan.Pieces);
+        Sent(p, job, id, inPlace: false, stream, accepted, plan.Pieces);
+        if (plan.Pieces) Receive(id);
         if (Jobs.All(j => j.Id != id)) await SyncAsync(_life.Token);
         StartSender(stream, p.LocalSource, accepted);
         var text = L.T("{0}: {1}. Measured {2}/s: reading the whole file takes {3} (more if the encode is slower).",
@@ -646,7 +681,8 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         bool needed;
         lock (_lock)
             needed = _tracked.Any(t => t.Value.Stream is { } st && _senders.ContainsKey(st)
-                                       && _jobs.FirstOrDefault(j => j.Id == t.Key) is not { Status: JobStatus.Done or JobStatus.Warning or JobStatus.Error });
+                                       && _jobs.FirstOrDefault(j => j.Id == t.Key) is not { Status: JobStatus.Done or JobStatus.Warning or JobStatus.Error })
+                     || _receiving.Any(r => _jobs.FirstOrDefault(j => j.Id == r) is { Status: JobStatus.Done or JobStatus.Warning or JobStatus.Running });
         if (needed && _awake is null)
         {
             _awake = Platform.SleepInhibitor.Acquire(L.T("A KnA server is reading a file from this computer"));
@@ -659,13 +695,165 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         }
     }
 
+    // ------------------------------------------------------------------ the result in pieces (no room for it on the server)
+
+    private readonly HashSet<Guid> _finishing = [];
+
+    /// <summary>Takes a job's encoded video back while the server writes it, then makes the file here (one task per job).</summary>
+    private void Receive(Guid id)
+    {
+        lock (_lock)
+            if (Finish is null || _home.Contains(id) || !_tracked.TryGetValue(id, out var t) || !t.Pieces
+                || _finishing.Contains(id) || !_receiving.Add(id)) return;   // in _finishing without a task: it failed here, Retry decides
+        _ = Task.Run(async () =>
+        {
+            try { await ReceiveAsync(id); }
+            catch (OperationCanceledException) when (_life.IsCancellationRequested) { }
+            catch (ObjectDisposedException) { }
+            finally
+            {
+                lock (_lock) _receiving.Remove(id);
+                if (!_life.IsCancellationRequested) UpdateAwake();
+            }
+        });
+    }
+
+    private async Task ReceiveAsync(Guid id)
+    {
+        Tracked t;
+        lock (_lock) t = _tracked[id];
+        var name = Path.GetFileName(t.LocalSource);
+        var receiver = new PieceReceiver(_client, id, PieceReceiver.FolderFor(t.OutputFolder, id));
+        int failures = 0;
+        bool restart = false;
+        while (true)
+        {
+            _life.Token.ThrowIfCancellationRequested();
+            lock (_lock) if (!_tracked.ContainsKey(id)) { receiver.Clean(); return; }   // removed from the queue
+            try
+            {
+                if (restart) await _client.RestartPiecesAsync(id, _life.Token);
+                restart = false;
+                // With a local result the file is made already, and only the server had not heard of it.
+                if (t.LocalResult is null)
+                {
+                    var video = await receiver.TakeAsync(_life.Token);
+                    failures = 0;
+                    if (video is null)
+                    {
+                        await Task.Delay(PieceReceiver.Interval, _life.Token);
+                        continue;
+                    }
+                    if (await FinishHereAsync(id, t, video, receiver) is not { } local) return;
+                    lock (_lock) _tracked[id] = t = t with { LocalResult = local };
+                    Save();
+                    receiver.Clean();
+                }
+                ShowHome(id, t.LocalResult!);
+                await _client.CollectedAsync(id, _life.Token);
+                break;
+            }
+            catch (PiecesLostException ex)
+            {
+                Notice?.Invoke(L.T("{0}: {1} The server encodes it again from the start.", name, ex.Message), true);
+                restart = true;
+            }
+            catch (RemoteException ex) when (ex.Status == System.Net.HttpStatusCode.NotFound)
+            {
+                if (t.LocalResult is not null) break;
+                receiver.Clean();   // the job is gone from the server (removed there): SyncAsync says why
+                return;
+            }
+            catch (Exception ex) when (ex is RemoteException or IOException or HttpRequestException or UnauthorizedAccessException or InvalidDataException
+                                           or InvalidOperationException or JsonException && ex is not ObjectDisposedException)
+            {
+                // Said once: the pieces wait on the server, which holds the encode meanwhile.
+                if (++failures == 5) Notice?.Invoke(L.T("The video of {0} can't come back now ({1}): the server waits, KnA keeps trying.", name, ex.Message), true);
+                await Task.Delay(TimeSpan.FromSeconds(Math.Min(30, 2 * failures)), _life.Token);
+            }
+        }
+        lock (_lock) _tracked.Remove(id);
+        Save();
+        var done = L.T("{0} is done, made on this computer from the video the server encoded: {1}", name, t.LocalResult);
+        Notice?.Invoke(done, false);
+        Notify?.Invoke(L.T("The result is home"), done, false);
+    }
+
+    /// <summary>The job is a finished one of this computer from now on: the server is about to forget it.</summary>
+    private void ShowHome(Guid id, string result)
+    {
+        QueueJob? job;
+        lock (_lock)
+        {
+            if (!_home.Add(id)) return;
+            _finishing.Remove(id);
+            job = _jobs.FirstOrDefault(j => j.Id == id);
+        }
+        if (job is null) return;
+        job.OutputPath = result;
+        job.Stage = null;
+        job.Progress = null;
+        // A warning of the file made here (a missing glyph, metadata not added) stays in sight.
+        if (job.Status != JobStatus.Warning)
+        {
+            job.Status = JobStatus.Done;
+            job.Message = L.T("Made on this computer: {0}", result);
+        }
+        JobChanged?.Invoke(job);
+    }
+
+    /// <summary>
+    /// All the video is here: audio, subtitles, chapters, dynamic HDR and the container are made on this computer from
+    /// its own source. Null when it fails: said, with the pieces kept; Retry (or the next connection) tries again.
+    /// </summary>
+    private async Task<string?> FinishHereAsync(Guid id, Tracked t, ReceivedVideo video, PieceReceiver receiver)
+    {
+        await _finishGate.WaitAsync(_life.Token);
+        try
+        {
+            if (Jobs.FirstOrDefault(j => j.Id == id) is not { } job) return null;
+            lock (_lock) _finishing.Add(id);
+            var local = new QueueJob
+            {
+                SourcePath = t.LocalSource, Settings = job.Settings, Received = video,
+                Edit = await receiver.LocalEditAsync(job.Edit, job.SourcePath, t.LocalSource, t.OutputFolder, _life.Token),
+            };
+            Directory.CreateDirectory(t.OutputFolder);
+            await Finish!(local, l =>
+            {
+                job.Status = l.Status is JobStatus.Ready ? JobStatus.Running : l.Status;
+                job.Stage = L.T("On this computer: {0}", l.Stage ?? "");
+                job.Progress = l.Progress;
+                job.StagePercent = l.StagePercent;
+                job.Message = l.Message;
+                JobChanged?.Invoke(job);
+            }, _life.Token);
+            _finishLogs[id] = local.Log;
+            _life.Token.ThrowIfCancellationRequested();
+            if (local.Status is JobStatus.Done or JobStatus.Warning && local.OutputPath is { } path) return path;
+            job.Status = JobStatus.Error;
+            job.Stage = null;
+            job.Progress = null;
+            job.Message = L.T("The video is here, but the file could not be made: {0} — Retry makes it again, nothing is encoded twice.", local.Message);
+            JobChanged?.Invoke(job);
+            Notice?.Invoke(Path.GetFileName(t.LocalSource) + ": " + job.Message, true);
+            return null;
+        }
+        catch { lock (_lock) _finishing.Remove(id); throw; }
+        finally { _finishGate.Release(); }
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, string> _finishLogs = new();
+
     // ------------------------------------------------------------------ results back home
 
     private async Task CollectFinishedAsync()
     {
-        foreach (var j in Jobs.Where(j => j.Status is JobStatus.Done or JobStatus.Warning && j.OutputPath is not null && _tracked.ContainsKey(j.Id)))
+        foreach (var j in Jobs.Where(j => !_tracked.GetValueOrDefault(j.Id, NoPieces).Pieces && j.Status is JobStatus.Done or JobStatus.Warning && j.OutputPath is not null && _tracked.ContainsKey(j.Id)))
             await BringHomeAsync(j.Id, j.OutputPath!);
     }
+
+    private static readonly Tracked NoPieces = new("", "", "");
 
     private async Task BringHomeAsync(Guid id, string serverOutput)
     {
@@ -777,6 +965,11 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
             JobChanged?.Invoke(j);
         }
         if (local.Count > 0) { _ = Task.Run(UploadLoopAsync); _ = Task.Run(AlbumLoopAsync); }
+        // The video is all here and only the file has to be made again: nothing for the server to do.
+        List<Guid> here;
+        lock (_lock) { here = server.Where(_finishing.Contains).ToList(); foreach (var id in here) _finishing.Remove(id); }
+        foreach (var id in here) Receive(id);
+        server = [.. server.Except(here)];
         if (server.Count > 0) Fire(() => _client.ResetAsync(server));
     }
 
@@ -822,7 +1015,8 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
 
     /// <summary>The job's log: the server's, or this computer's note for an upload.</summary>
     public async Task<string> LogAsync(QueueJob job) =>
-        IsServerJob(job) ? await _client.LogAsync(job.Id) : job.Message ?? job.Stage ?? "";
+        _finishLogs.GetValueOrDefault(job.Id) is { } made ? (IsServerJob(job) ? await _client.LogAsync(job.Id) + "\n\n" : "") + made
+        : IsServerJob(job) ? await _client.LogAsync(job.Id) : job.Message ?? job.Stage ?? "";
 
     public async Task<string> CommandAsync(QueueJob job) =>
         IsServerJob(job) ? await _client.CommandAsync(job.Id) : L.T("The command is built by the server once the file is uploaded.");

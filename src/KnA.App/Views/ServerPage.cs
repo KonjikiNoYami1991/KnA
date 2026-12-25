@@ -82,7 +82,7 @@ public sealed class ServerPage : StackPanel
         {
             TransferMode.Upload => L.T("Always the whole file: the server needs room for it and its result; once it is sent, this computer may be switched off (a server without that room refuses it)."),
             TransferMode.Stream => L.T("Always streamed: the server reads the file from this computer while it encodes and keeps only the result — this computer must stay on and connected (KnA keeps it awake) until the encode is done."),
-            _ => L.T("KnA asks the server for its free space: the whole file when it fits with its result (this computer may then be switched off), streaming otherwise (the server reads it from here while it encodes, keeping only the result; this computer stays on and KnA keeps it awake). The connection is measured and the expected time said. Without room even for the result, KnA says so and the file stays here."),
+            _ => L.T("KnA asks the server for its free space: the whole file when it fits with its result (this computer may then be switched off), streaming otherwise (the server reads it from here while it encodes, keeping only the result; this computer stays on and KnA keeps it awake). The connection is measured and the expected time said. Without room even for the result, the video comes back while it is encoded and the file is made here; KnA says so when even that can't be done."),
         };
         var combo = Ui.Combo(new[]
         {

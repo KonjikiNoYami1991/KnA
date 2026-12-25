@@ -285,6 +285,7 @@ public class ToneMapTests
     }
 }
 
+[Collection("streamed sources")]   // the length of the pieces is one for the process
 public class ResumeTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
 {
     [Fact]
