@@ -503,8 +503,9 @@ should then know the new file.
   `build/check-macos-target.sh` stops a package when a program, library or Python wheel in it needs a newer macOS than
   the 14 Info.plist promises. Complete packages with libplacebo, no release: test runs 51780676608 (Intel)
   and 51780688539 (Apple Silicon); both start on macOS 15 and 26, with their tools and VapourSynth plugins. FFmpeg's
-  libplacebo filter without an explicit Vulkan device crashes on GitHub's Apple Silicon (15 and 26 alike): KnA always
-  passes the device (`Upscalers.VulkanDeviceArgs`).
+  libplacebo filter without an explicit Vulkan device crashed on GitHub's Apple Silicon (15 and 26 alike). KnA passes the
+  device except when VideoToolbox filters hold the only one, so `VK_EXT_host_image_copy` is now off in libplacebo too; the
+  packages of these two runs do not have this fix yet.
 - **Ten VapourSynth plugins need macOS 15** (found by that check, not new: the versions are fixed): BestSource, L-SMASH,
   MVTools, mvutensils, BM3D, znedi3, KNLMeansCL, subtext, vs-placebo and vszip are built for macOS 15+ (all but vszip by their PyPI
   wheel tag too). KnA's minimum stays macOS 14 and the README says it; the filter lists mark a filter whose plugin does

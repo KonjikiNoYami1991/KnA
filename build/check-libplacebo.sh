@@ -48,3 +48,9 @@ want="67 111 12 144 188 89 158 208 210 63 113 116 98 141 224 141 185 255 102 137
 worst=$(printf '%s\n%s\n' "$hdr" "$want" | awk 'NR == 1 { n = split($0, a, " ") } NR == 2 { m = split($0, b, " "); w = n == m ? 0 : 999; for (i = 1; i <= m; i++) { d = a[i] - b[i]; if (d < 0) d = -d; if (d > w) w = d }; print w }')
 [ "$worst" -le 6 ] || { echo "::error::libplacebo, HDR to SDR: wrong colours (off by $worst of 255): $hdr"; exit 1; }
 echo "libplacebo, HDR to SDR: OK (at most $worst of 255 from the reference)"
+# VideoToolbox's filters in the same chain hold FFmpeg's only filter device: libplacebo then opens the GPU by itself
+if [ "$(uname -s)" = Darwin ]; then
+  "$FF" -hide_banner -v error -f lavfi -i "$SDR" -vf "libplacebo=w=1280:h=720:format=yuv420p" -frames:v 3 -f null - > "$TMP/log" 2>&1 \
+    || { tail -20 "$TMP/log"; echo "::error::libplacebo, without a device from FFmpeg: failed"; exit 1; }
+  echo "libplacebo, without a device from FFmpeg: OK"
+fi
