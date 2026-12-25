@@ -54,6 +54,22 @@ public static class WorkFolders
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { return false; }
     }
 
+    /// <summary>
+    /// Free bytes where <paramref name="folder"/> is (or will be) written, -1 when unknown. On Linux and macOS the
+    /// folder itself is asked, not "/": it may be another disk (a Docker volume, a mounted NAS folder).
+    /// </summary>
+    public static long FreeSpace(string folder)
+    {
+        try
+        {
+            string? at = Path.GetFullPath(folder);
+            if (OperatingSystem.IsWindows()) at = Path.GetPathRoot(at);
+            else while (at is not null && !Directory.Exists(at)) at = Path.GetDirectoryName(at);
+            return at is not null && new DriveInfo(at) is { IsReady: true } d ? d.AvailableFreeSpace : -1;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException) { return -1; }
+    }
+
     /// <summary>Temporary files of one run of a job.</summary>
     public static string Temp(QueueJob job, SettingsStore store) =>
         NextToSource(job.SourcePath) is { } root ? Path.Combine(root, "tmp-" + job.Id.ToString("N")[..12]) : Path.Combine(store.TempDirectory, job.Id.ToString("N"));
@@ -65,6 +81,7 @@ public static class WorkFolders
     /// <summary>A job left the queue: its pieces and segments (kept for resuming) go, and ".kna-work" when empty.</summary>
     public static void Forget(QueueJob job, SettingsStore store)
     {
+        ResultPieces.Forget(job, store);
         try
         {
             var key = ChunkedEncoder.Key(job)[..16];

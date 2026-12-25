@@ -207,7 +207,7 @@ async function chooseStream(it) {
     it.note = t("The server has room only for the result ({0} free): it reads the file from this page while it encodes — keep the page open until it is done.", fmtSize(space.free));
     return true;
   }
-  throw new Error(t("the server has no room even for the result ({0} free, about {1} needed): free space on the server, or encode it on your computer with the desktop app",
+  throw new Error(t("the server has no room even for the result ({0} free, about {1} needed): free space on the server, or send it with the desktop app, which takes the video back while the server encodes it (a browser can't make the file)",
     fmtSize(space.free), fmtSize(result + margin(result))));
 }
 

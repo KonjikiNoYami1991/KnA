@@ -147,6 +147,29 @@ public sealed class StreamRelay : IDisposable
             if (!inUse(s.Placeholder) && DateTimeOffset.Now - s.Created > TimeSpan.FromMinutes(2)) Drop(s.Id);
     }
 
+    /// <summary>
+    /// Holds (or lets go) every read of a streamed source: the encoder waits, nothing fails. Used while the client is
+    /// behind in taking the encoded pieces back (<see cref="Queue.ResultPieces"/>). No effect on other files.
+    /// </summary>
+    public void Hold(string placeholder, bool on)
+    {
+        if (ByPlaceholder(placeholder) is { } st && _sources.TryGetValue(st.Id, out var s)) s.Hold(on);
+    }
+
+    /// <summary>
+    /// A read of this source failed after <paramref name="since"/> because the client went away: FFmpeg may take it for
+    /// the end of the file and finish without an error, so what it wrote is not complete. Null: nothing of the kind.
+    /// </summary>
+    public static string? StalledSince(string path, DateTimeOffset since) =>
+        Current is { } r && r.ByPlaceholder(path) is { } st && r._sources.TryGetValue(st.Id, out var s) && s.StalledAt >= since
+            ? StallMessage(r.StallTimeout) : null;
+
+    /// <summary>The client is back after its absence made a job fail: the job can go on.</summary>
+    public event Action<StreamInfo>? Returned;
+
+    private static string StallMessage(TimeSpan stall) =>
+        L.T("The computer that streams the source stopped sending it (switched off or disconnected for more than {0} minutes).", (int)stall.TotalMinutes);
+
     // ------------------------------------------------------------------ the client's side
 
     /// <summary>
@@ -157,6 +180,7 @@ public sealed class StreamRelay : IDisposable
     {
         if (!_sources.TryGetValue(id, out var s)) throw new KeyNotFoundException(id);
         s.ClientSeen = DateTimeOffset.Now;
+        if (s.TakeReturned()) Returned?.Invoke(s.Info);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, _life.Token);
         cts.CancelAfter(wait);
         try
@@ -192,6 +216,7 @@ public sealed class StreamRelay : IDisposable
     {
         if (!_sources.TryGetValue(id, out var s)) throw new IOException(L.T("The streamed source was closed."));
         if (offset >= s.Info.Size || count <= 0) return ReadOnlyMemory<byte>.Empty;
+        await s.GateAsync(StallTimeout, ct);
         long index = offset / s.Info.Block;
         var block = await s.BlockAsync(index, StallTimeout, ct);
         int start = (int)(offset - index * s.Info.Block);
@@ -204,6 +229,10 @@ public sealed class StreamRelay : IDisposable
         public SemaphoreSlim Signal { get; } = new(0);
         public DateTimeOffset? ClientSeen { get; set; }
         public double Throughput { get; private set; }
+        /// <summary>When a read last failed because the client was away.</summary>
+        public DateTimeOffset? StalledAt { get; private set; }
+        private bool _away;
+        private TaskCompletionSource? _held;
         private readonly object _lock = new();
         private readonly Dictionary<long, byte[]> _cache = [];
         private readonly LinkedList<long> _lru = new();
@@ -219,6 +248,55 @@ public sealed class StreamRelay : IDisposable
         private int CacheBlocks => Math.Max(4, CacheBytes / Info.Block);
         private int LengthOf(long index) => (int)Math.Min(Info.Block, Info.Size - index * Info.Block);
 
+        public void Hold(bool on)
+        {
+            TaskCompletionSource? release = null;
+            lock (_lock)
+            {
+                if (on == _held is not null) return;
+                if (on) _held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                else (release, _held) = (_held, null);
+            }
+            release?.TrySetResult();
+        }
+
+        /// <summary>Waits while the source is held, as long as the client is there.</summary>
+        public async Task GateAsync(TimeSpan stall, CancellationToken ct)
+        {
+            var from = DateTimeOffset.Now;
+            while (true)
+            {
+                Task held;
+                lock (_lock)
+                {
+                    if (_failed is not null) throw _failed;
+                    if (_held is null) return;
+                    held = _held.Task;
+                }
+                await Task.WhenAny(held, Task.Delay(stall < TimeSpan.FromSeconds(5) ? stall : TimeSpan.FromSeconds(5), ct));
+                ct.ThrowIfCancellationRequested();
+                var seen = ClientSeen > from ? ClientSeen.Value : from;
+                if (!held.IsCompleted && DateTimeOffset.Now - seen > stall) throw Stalled(stall);
+            }
+        }
+
+        private IOException Stalled(TimeSpan stall)
+        {
+            lock (_lock)
+            {
+                StalledAt = DateTimeOffset.Now;
+                _away = true;
+                _handed.Clear();   // what it had been asked for never came: asked again as soon as it is back
+            }
+            return new IOException(StallMessage(stall));
+        }
+
+        /// <summary>True once, when the client asks for blocks again after a read had failed for its absence.</summary>
+        public bool TakeReturned()
+        {
+            lock (_lock) { var was = _away; _away = false; return was; }
+        }
+
         public async Task<byte[]> BlockAsync(long index, TimeSpan stall, CancellationToken ct)
         {
             Task<byte[]> wait;
@@ -232,7 +310,7 @@ public sealed class StreamRelay : IDisposable
             try { return await wait.WaitAsync(stall, ct); }
             catch (TimeoutException)
             {
-                throw new IOException(L.T("The computer that streams the source stopped sending it (switched off or disconnected for more than {0} minutes).", (int)stall.TotalMinutes));
+                throw Stalled(stall);
             }
         }
 

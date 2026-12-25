@@ -281,6 +281,9 @@ function jobHtml(j) {
   if (j.stream && j.status !== "Done" && j.status !== "Warning")
     chips.push(`<span class="chip hw" title="${esc(t("The server has no room for this file: it reads it from the computer that sent it while it encodes, keeping only the result"))}">⇅ ${esc(j.stream.waiting
       ? t("waiting for the computer that streams it") : j.stream.bytesPerSecond > 0 ? t("streamed, {0}/s", fmtSize(j.stream.bytesPerSecond)) : t("streamed"))}</span>`);
+  // No room even for the result: the video leaves in pieces, the desktop app makes the file.
+  if (j.returnPieces)
+    chips.push(`<span class="chip hw" title="${esc(t("The server has no room even for the result: the encoded video goes back to the desktop app while it is written, and the app makes the file"))}">⇩ ${esc(t("goes back in pieces"))}</span>`);
   if (j.forClient && (j.status === "Done" || j.status === "Warning"))
     chips.push(`<span class="chip hw" title="${esc(t("Its desktop app takes it home at its next connection"))}">⇩ ${esc(j.outboxUntil
       ? t("for the desktop app, until {0}", new Date(j.outboxUntil).toLocaleDateString()) : t("for the desktop app"))}</span>`);
@@ -317,7 +320,7 @@ function jobHtml(j) {
         <button class="btn ghost icon sm" data-a="edit" title="${esc(t("Edit tracks, trim, filters, preview"))}" ${running ? "disabled" : ""}><svg><use href="#i-edit"/></svg></button>
         <button class="btn ghost icon sm" data-a="up" title="${esc(t("Move up"))}" ${running ? "disabled" : ""}><svg><use href="#i-up"/></svg></button>
         <button class="btn ghost icon sm" data-a="down" title="${esc(t("Move down"))}" ${running ? "disabled" : ""}><svg><use href="#i-down"/></svg></button>
-        ${(j.status === "Done" || j.status === "Warning") && j.outputPath ? `<a class="btn ghost icon sm" href="api/jobs/${j.id}/download" download title="${esc(t("Download the result"))}"><svg><use href="#i-download"/></svg></a>` : ""}
+        ${(j.status === "Done" || j.status === "Warning") && j.outputPath && !j.returnPieces ? `<a class="btn ghost icon sm" href="api/jobs/${j.id}/download" download title="${esc(t("Download the result"))}"><svg><use href="#i-download"/></svg></a>` : ""}
         <button class="btn ghost icon sm" data-a="cmd" title="${esc(t("FFmpeg command"))}"><svg><use href="#i-term"/></svg></button>
         <button class="btn ghost icon sm" data-a="log" title="${esc(t("Log"))}"><svg><use href="#i-log"/></svg></button>
         <button class="btn ghost icon sm" data-a="reset" title="${esc(t("Process again"))}" ${running || j.status === "Ready" ? "disabled" : ""}><svg><use href="#i-redo"/></svg></button>

@@ -127,6 +127,19 @@ var relay = new KnA.Core.Remote.StreamRelay(Path.Combine(store.DataDirectory, "s
 bool SourceInUse(string placeholder) => queue.Jobs.Any(j => string.Equals(j.SourcePath, placeholder, StringComparison.Ordinal));
 queue.JobRemoved += _ => relay.DropUnused(SourceInUse);
 relay.DropUnused(SourceInUse);
+// The client went away long enough to make its encode fail, and is back: the encode goes on from its last finished piece.
+relay.Returned += st => _ = Task.Run(() =>
+{
+    foreach (var j in queue.Jobs.Where(j => j.SourcePath == st.Placeholder))
+    {
+        for (int i = 0; i < 300 && j == queue.CurrentJob; i++) Thread.Sleep(200);   // it may still be closing down
+        if (j == queue.CurrentJob || j.Status != JobStatus.Error) continue;
+        log.LogInformation("{Name}: its client is back, the encode goes on", j.FileName);
+        queue.Reset([j.Id]);
+        try { queue.Start(x => x == j); }
+        catch (InvalidOperationException ex) { log.LogWarning("{Name}: {Message}", j.FileName, ex.Message); }
+    }
+});
 JobDto.Streams = j => relay.ByPlaceholder(j.SourcePath) is { } st
     ? new KnA.Core.Remote.StreamState(st.Id, relay.Throughput(st.Id), relay.ClientSeen(st.Id),
         j.Status == JobStatus.Running && relay.ClientSeen(st.Id) is { } seen && DateTimeOffset.Now - seen > TimeSpan.FromSeconds(45))
@@ -508,14 +521,7 @@ app.MapPost("/api/uploads/{id}/complete", async (string id, UploadComplete req, 
 // The desktop app asks for room first: the whole upload when the source and its result fit, streaming otherwise.
 app.MapGet("/api/space", () =>
 {
-    long free = -1;
-    try
-    {
-        var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(uploads.DefaultFolder))!);
-        if (drive.IsReady) free = drive.AvailableFreeSpace;
-    }
-    catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { }
-    return Results.Ok(new KnA.Core.Remote.ServerSpace(free, true, KnA.Core.Remote.StreamRelay.DefaultBlock));
+    return Results.Ok(new KnA.Core.Remote.ServerSpace(WorkFolders.FreeSpace(uploads.DefaultFolder), true, KnA.Core.Remote.StreamRelay.DefaultBlock, Pieces: true));
 });
 // Bandwidth test (and the largest request a reverse proxy lets through): the body is read and thrown away.
 app.MapPut("/api/speedtest", async (HttpContext ctx, CancellationToken ct) =>
@@ -533,10 +539,13 @@ app.MapPost("/api/streams", (StreamCreate req, HttpContext ctx) =>
     if (DenyAdvanced(ctx, req.Settings, paths: [req.Name]) is { } denied) return denied;
     if (!MediaExtensions.IsVideo(req.Name)) return Results.Problem(L.T("{0} is not a video KnA can read.", req.Name), statusCode: 400);
     var user = ctx.CurrentUser();
-    var st = relay.Create(req.Name, req.Size, uploads.DefaultFolder, user.OwnerId, req.Block ?? KnA.Core.Remote.StreamRelay.DefaultBlock);
     var settings = req.Preset is { Length: > 0 } pn && PresetOf(user, pn) is { } preset
         ? preset.Settings with { PresetName = preset.Name } : req.Settings ?? DefaultsFor(user);
-    var jobs = queue.AddPaths([st.Placeholder], settings, null, null, user.OwnerId, forClient: req.ForClient);
+    // Refused before anything is queued; what only the analysis can tell is said by the job when it starts.
+    if (req.Pieces && ResultPieces.Blocker(settings) is { } blocker)
+        return Results.Problem(L.T("the server has no room for the result, and this video can't be sent back in pieces: {0}", blocker), statusCode: 400);
+    var st = relay.Create(req.Name, req.Size, uploads.DefaultFolder, user.OwnerId, req.Block ?? KnA.Core.Remote.StreamRelay.DefaultBlock);
+    var jobs = queue.AddPaths([st.Placeholder], settings, null, null, user.OwnerId, forClient: req.ForClient, returnPieces: req.Pieces);
     if (jobs.Count == 0) { relay.Drop(st.Id); return Results.Problem(L.T("The server did not queue it."), statusCode: 400); }
     log.LogInformation("Streamed source {Name} ({Size} MB) from {User}", st.Name, st.Size >> 20, user.Name);
     return Results.Ok(new { id = st.Id, job = jobs[0].Id, block = st.Block, path = st.Placeholder });
@@ -1363,6 +1372,34 @@ app.MapPut("/api/jobs/{id:guid}/edit", async (Guid id, EditRequest req, bool? fu
     if (DenyAdvanced(ctx, req.Settings, req.Edit, jobs: [j], paths: files) is { } denied) return denied;
     var a = await queue.SetEditAsync(id, req.Edit, ct, req.Settings);
     return full == true ? Results.Ok(a) : Results.Ok(AnalysisDto.From(a, j.SourcePath));
+});
+
+// A server without room for the result: the encoded video goes back in pieces while it is written. The desktop app asks
+// for the list, downloads each finished piece, checks it and says so; only then the piece is deleted here.
+QueueJob? PiecesJob(HttpContext ctx, Guid id) => JobOf(ctx, id) is { ReturnPieces: true } j ? j : null;
+app.MapGet("/api/jobs/{id:guid}/pieces", (Guid id, HttpContext ctx) =>
+    PiecesJob(ctx, id) is { } j ? Results.Ok(ResultPieces.For(j, queue.Store).View) : Results.NotFound());
+app.MapGet("/api/jobs/{id:guid}/pieces/{index:int}", (Guid id, int index, HttpContext ctx) =>
+    PiecesJob(ctx, id) is { } j && ResultPieces.For(j, queue.Store).PathOf(index) is { } path
+        ? Results.File(path, "application/octet-stream", Path.GetFileName(path), enableRangeProcessing: true) : Results.NotFound());
+app.MapPost("/api/jobs/{id:guid}/pieces/{index:int}/collected", (Guid id, int index, PieceCollected req, HttpContext ctx) =>
+    PiecesJob(ctx, id) is not { } j ? Results.NotFound()
+    : ResultPieces.For(j, queue.Store).Collected(req.Session, index) ? Results.Ok()
+    : Results.Problem(L.T("Not a piece of this encode."), statusCode: 409));
+// The desktop app lost pieces it had taken: the encode starts over (the only way to have them again).
+app.MapPost("/api/jobs/{id:guid}/pieces/restart", async (Guid id, HttpContext ctx) =>
+{
+    if (PiecesJob(ctx, id) is not { } j) return Results.NotFound();
+    if (j == queue.CurrentJob)
+    {
+        queue.StopJobs(x => x == j);
+        for (int i = 0; i < 100 && j == queue.CurrentJob; i++) await Task.Delay(100);
+        if (j == queue.CurrentJob) return Results.Problem(L.T("The file is being processed."), statusCode: 409);
+    }
+    ResultPieces.For(j, queue.Store).Restart();
+    queue.Reset([id]);
+    queue.Start(x => x == j);
+    return Results.Ok();
 });
 
 // Desktop app in client mode: the result is home. The server forgets the job and deletes what it kept only for that

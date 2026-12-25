@@ -501,6 +501,11 @@ codificano i file; tornare a questo computer è un clic.
   letto (deve restare acceso e connesso; chiudere KnA fa aspettare la codifica, che riprende quando KnA torna).
   Impostazioni → Server KnA sceglie Automatico, Caricamento intero o Streaming; anche la pagina web può fare streaming
   dal browser.
+- **Un server senza spazio nemmeno per il risultato** *(3.3)*: anche questo lo sceglie da sola. Il server codifica solo il
+  video e lo rimanda in pezzi di circa un minuto, ognuno controllato qui prima di essere cancellato là; poi il portatile
+  crea il file (audio, sottotitoli, capitoli, Dolby Vision / HDR10+, contenitore) dalla propria sorgente. Se il portatile
+  resta indietro il codificatore aspetta, e dopo una connessione persa si riparte dall'ultimo pezzo finito. Serve l'app
+  desktop (un browser non può creare il file); non ancora con NVEncC / QSVEncC / VCEEncC o con più tagli uniti, e KnA lo dice.
 - Se il server non è raggiungibile, KnA dice perché e intanto codifica su questo computer.
 - HTTPS tramite reverse proxy funziona; un certificato autofirmato viene mostrato con la sua impronta e, una volta
   accettato, fissato. L'HTTP semplice fuori dalla rete locale viene segnalato.
