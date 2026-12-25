@@ -494,11 +494,19 @@ should then know the new file.
   gives. Speed and a whole film on a real Mac are not checked.
 - **Both Mac packages, Intel and Apple Silicon** (2026-12-22): the release workflow makes `KnA-macOS-Intel.zip` and
   `KnA-macOS-AppleSilicon.zip`, and stops when a tool is missing or built for the other processor. CI builds both on
-  `macos-15-intel` (GitHub's Apple Silicon runners were not assigned for hours) and starts the Intel one;
+  `macos-26-intel` (GitHub's Apple Silicon runners were not assigned for hours) and starts the Intel one;
   started by hand (Actions → CI → Run workflow) it starts the Apple Silicon one too (done in run 51067393894).
   Complete packages, without Homebrew: test runs 51093739766 (Intel) and 51093778327 (Apple Silicon).
-  GitHub retires the macOS 15 runners on 2027-11-29 (deprecated from 2027-08-02, actions/runner-images#15456): move to
-  `macos-26` / `macos-26-intel` before.
+- **macOS 26 runners** (2026-12-25): every workflow moved from `macos-15` / `macos-15-intel` to `macos-26` / `macos-26-intel`;
+  GitHub retires the macOS 15 ones on 2027-11-29 (deprecated from 2027-08-02, actions/runner-images#15456).
+  `build/check-macos-target.sh` stops a package when a program, library or Python wheel in it needs a newer macOS than
+  the 14 Info.plist promises. Complete packages, no release: test runs 51776597424 (Intel) and 51769462489
+  (Apple Silicon). The programs built with the newer SDK import the same system functions as before.
+- **Ten VapourSynth plugins need macOS 15** (found by that check, not new: the versions are fixed): BestSource, L-SMASH,
+  MVTools, mvutensils, BM3D, znedi3, KNLMeansCL, subtext, vs-placebo and vszip are built for macOS 15+ (all but vszip by their PyPI
+  wheel tag too). KnA's minimum stays macOS 14 and the README says it; the filter lists mark a filter whose plugin does
+  not load. The check lets `tools/vapoursynth` go up to 15.0. Whether they load on macOS 14
+  is not known (GitHub has no macOS 14 machine left).
 - **`ffmpeg-macos` checked on GitHub's runners** (2026-12-08, test runs 48157555812 Apple Silicon and 48161081955
   Intel): both build FFmpeg 9.1 statically, pass the otool check and package `KnA.app`. Fixed on the way: libvorbis'
   `-force_cpusubtype_ALL` (Xcode 16 ld), a second Xiph mirror, Homebrew's liblzma/libX11 picked up on Intel
