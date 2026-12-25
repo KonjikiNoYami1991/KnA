@@ -47,6 +47,9 @@
 **Hardware check**: `KnA --check-hardware` tries on your PC the GPU encoders, their filters, HDR10+ / Dolby Vision and the
 quality measure with clips it makes itself, and writes one report (no names or folders of yours in it).
 
+- **Fixed**: a CPU (x265) encode of a Dolby Vision source lost the Dolby Vision data without saying so; and a source with HDR10+
+  cut both at the start and at the end failed.
+
 **foobar2000: your own copy, found by itself** (desktop and web)
 - Settings → foobar2000 finds the foobar2000 on the machine (Windows registry and default folders, a portable copy
   you point to, `/Applications` on macOS, Wine's prefix on Linux) and shows its version, 32/64-bit build, profile, the
@@ -673,6 +676,9 @@ quality measure with clips it makes itself, and writes one report (no names or f
 
 **Controllo hardware**: `KnA --check-hardware` prova sul tuo PC gli encoder della GPU, i loro filtri, HDR10+ / Dolby Vision e la
 misura della qualità con clip che si crea da solo, e scrive un solo rapporto (senza nomi né cartelle tue).
+
+- **Corretto**: una codifica su CPU (x265) di un sorgente Dolby Vision perdeva i dati Dolby Vision senza dirlo; e un sorgente con
+  HDR10+ tagliato sia all'inizio sia alla fine andava in errore.
 
 **foobar2000: la tua copia, trovata da sola** (desktop e web)
 - Impostazioni → foobar2000 trova il foobar2000 sulla macchina (registro di Windows e cartelle predefinite, una copia
