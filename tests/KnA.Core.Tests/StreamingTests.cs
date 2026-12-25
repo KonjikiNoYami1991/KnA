@@ -7,6 +7,7 @@ using KnA.Core.Remote;
 namespace KnA.Core.Tests;
 
 /// <summary>Streaming mode (the server reads the source from the client) and the D-Bus pieces of the Linux keyring.</summary>
+[Collection("streamed sources")]   // one relay per process
 public sealed class StreamingTests
 {
     [Theory]

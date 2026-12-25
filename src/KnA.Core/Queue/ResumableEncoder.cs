@@ -26,7 +26,7 @@ public static class ResumableEncoder
     private sealed record State(string Key, double Start, double End, List<Piece> Pieces);
 
     public static bool CanUse(QueueJob job, CompiledJob final, Settings.AppSettings settings) =>
-        settings.ResumableEncoding
+        (settings.ResumableEncoding || job.ReturnPieces)
         && job.Settings.ProfileDefinition.EncodesVideo
         // Disc titles are read through playlists (no reliable seeking) and need a known duration.
         && !KnA.Core.Media.Discs.DiscSource.IsTitlePath(job.SourcePath)
@@ -81,6 +81,15 @@ public static class ResumableEncoder
             return new State(key, start, end, []);
         }
 
+        // The finished pieces go back to the client while the encode runs: their list is kept there, also of those the
+        // client already took away.
+        var back = job.ReturnPieces ? ResultPieces.For(job, ctx.Store) : null;
+        if (back is not null)
+        {
+            back.Begin(key, start, sequential: true);
+            state = new State(key, start, end, back.Pieces.Select(p => new Piece(p.Name, p.Seconds)).ToList());
+        }
+
         double done = state.Pieces.Sum(p => p.Seconds);
         double resumeAt = state.Start + done;
         if (done > 0)
@@ -88,8 +97,8 @@ public static class ResumableEncoder
         Save(statePath, state);
 
         // Audio, subtitles and chapters are made meanwhile (they read the source once more, but alongside the
-        // slower video encode instead of after it), and kept across resumes.
-        var restTask = ChunkedEncoder.BuildRestAsync(job, ctx, baseCtx, dir, workDir, ct);
+        // slower video encode instead of after it), and kept across resumes. With pieces the client makes them.
+        var restTask = back is not null ? Task.FromResult((0, false)) : ChunkedEncoder.BuildRestAsync(job, ctx, baseCtx, dir, workDir, ct);
         if (state.End - resumeAt > 0.05)
         {
             int run = Directory.GetFiles(dir, "pieces-*.csv").Length + 1;
@@ -112,6 +121,33 @@ public static class ResumableEncoder
             var parser = new ProgressParser(compiled.OutputDuration);
             var errors = new System.Text.StringBuilder();
             int exit = -1;
+            var runStart = DateTimeOffset.Now;
+            int first = state.Pieces.Count;
+            using var watching = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var watcher = back is null ? Task.CompletedTask : Task.Run(async () =>
+            {
+                while (!watching.IsCancellationRequested)
+                {
+                    try { await Task.Delay(1000, watching.Token); } catch (OperationCanceledException) { return; }
+                    try { await HandOverAsync(last: false); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { lock (job) job.AppendLog("Piece not handed over yet: " + ex.Message); }
+                }
+            });
+            // Pieces the encoder has finished with join those waiting for the client: a piece is certainly complete once
+            // the next one is being written, the last one when the encoder ended well (last).
+            async Task HandOverAsync(bool last)
+            {
+                foreach (var p in ReadList(list, dir))
+                {
+                    int n = state.Pieces.Count;
+                    if (!last && !File.Exists(Path.Combine(dir, $"piece_{n + 1:00000}.mkv"))) break;
+                    double seconds = n == first ? await ExactSecondsAsync(ctx.Tools.Ffprobe, p.File) ?? p.Seconds : p.Seconds;
+                    await back!.AddAsync(n, p.File, seconds, CancellationToken.None);
+                    state = state with { Pieces = [.. state.Pieces, p with { Seconds = seconds }] };
+                    Save(statePath, state);
+                }
+            }
+            string? stalled = null;
             try
             {
                 exit = await JobRunner.RunStreamingAsync(ctx.Tools.Ffmpeg, compiled.Plan.Arguments, workDir, ctx.Processes, ctx.Settings.Priority,
@@ -126,15 +162,28 @@ public static class ResumableEncoder
             }
             finally
             {
+                // The client went away: FFmpeg may have taken it for the end of the file, whatever its exit code says.
+                stalled = KnA.Core.Remote.StreamRelay.StalledSince(job.SourcePath, runStart);
+                if (stalled is not null) exit = exit == 0 ? -1 : exit;
+                await watching.CancelAsync();
+                await watcher;
                 // Stopped, crashed or finished: keep every piece the segment muxer reported as complete. After an
                 // interruption the next run starts where they end, so their length must be exact: the list's times
-                // are shifted by the encoder's B-frame delay, the packets are not.
-                var finished = ReadList(list, dir);
-                if (exit != 0)
-                    for (int i = 0; i < finished.Count; i++)
-                        if (await ExactSecondsAsync(ctx.Tools.Ffprobe, finished[i].File) is { } exact) finished[i] = finished[i] with { Seconds = exact };
-                Save(statePath, state = state with { Pieces = [.. state.Pieces, .. finished] });
+                // are shifted by the encoder's B-frame delay, the packets are not. Only the first piece's length has the
+                // shift in it: the others are differences of the same clock (measured one by one, their rounding to the
+                // millisecond would add up to a lost frame over a film).
+                if (back is not null) await HandOverAsync(last: exit == 0);
+                else
+                {
+                    var finished = ReadList(list, dir);
+                    // The piece being written when the source stopped coming ends early: encoded again.
+                    if (stalled is not null) finished = finished.Where((_, i) => File.Exists(Path.Combine(dir, $"piece_{first + i + 1:00000}.mkv"))).ToList();
+                    if (exit != 0 && finished.Count > 0 && await ExactSecondsAsync(ctx.Tools.Ffprobe, finished[0].File) is { } exact)
+                        finished[0] = finished[0] with { Seconds = exact };
+                    Save(statePath, state = state with { Pieces = [.. state.Pieces, .. finished] });
+                }
             }
+            if (stalled is not null) throw new InvalidOperationException(stalled);
             if (exit != 0)
             {
                 job.AppendLog(errors.ToString());
@@ -145,6 +194,12 @@ public static class ResumableEncoder
 
         var pieces = state.Pieces.Select(p => p.File).ToList();
         if (pieces.Count == 0) throw new InvalidOperationException(L.T("FFmpeg finished but the output file is empty."));
+        if (back is not null)
+        {
+            back.Finish();
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+            return 0;
+        }
         int code = await ChunkedEncoder.AssembleAsync(job, ctx, baseCtx, final, dir, pieces, state.Start, workDir, ct, restTask);
         if (code == 0)
         {

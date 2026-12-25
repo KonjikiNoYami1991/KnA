@@ -21,6 +21,13 @@ public sealed class QueueJob
     /// outbox on the server (kept for a set time / up to a quota, see the server's Outbox).
     /// </summary>
     public bool ForClient { get; set; }
+    /// <summary>
+    /// The server has no room even for the result: only the video is encoded here and its finished pieces go back to
+    /// the client while the encode runs (<see cref="ResultPieces"/>); the client makes the file from them.
+    /// </summary>
+    public bool ReturnPieces { get; set; }
+    /// <summary>On the client: the video was encoded by the server and is here in pieces; the rest of the file is made here.</summary>
+    public ReceivedVideo? Received { get; set; }
     public string FileName => Music is not null ? Path.GetFileName(SourcePath.TrimEnd(Path.DirectorySeparatorChar, '/'))
         : KnA.Core.Media.Discs.DiscSource.IsTitlePath(SourcePath)
         ? KnA.Core.Media.Discs.DiscSource.Label(SourcePath) : Path.GetFileName(SourcePath);

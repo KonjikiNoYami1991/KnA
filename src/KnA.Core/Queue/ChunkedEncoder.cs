@@ -64,12 +64,15 @@ public static class ChunkedEncoder
         var key = Key(job);
         var dir = Path.Combine(WorkFolders.Chunks(job, ctx.Store), key[..16]);
         Directory.CreateDirectory(dir);
+        // Segments go back to the client as they are finished: those it already took count as done.
+        var back = job.ReturnPieces ? ResultPieces.For(job, ctx.Store) : null;
         var manifestPath = Path.Combine(dir, "manifest.json");
         Manifest manifest;
         if (File.Exists(manifestPath) && JsonSerializer.Deserialize<Manifest>(File.ReadAllText(manifestPath)) is { } m && m.Key == key
             && m.Bounds.Count == m.Done.Count + 1)
         {
-            manifest = m with { Done = m.Done.Select((d, i) => d && File.Exists(ChunkPath(dir, i))).ToList() };
+            back?.Begin(key, m.Bounds[0], sequential: false);
+            manifest = m with { Done = m.Done.Select((d, i) => back?.Has(i) ?? d && File.Exists(ChunkPath(dir, i))).ToList() };
             job.AppendLog($"Chunks: resuming, {manifest.Done.Count(d => d)}/{manifest.Done.Count} segments already encoded.");
         }
         else
@@ -81,6 +84,8 @@ public static class ChunkedEncoder
             var keyframes = await KeyframesNearAsync(ctx, videoTrack.File, video.Index,
                 SplitTimes(start - delay, end - delay, target, workers).ToList(), ct);
             var bounds = BoundsFromKeyframes(keyframes.Select(k => k + delay).ToList(), start, end, target, workers);
+            back?.Restart();   // other split points: earlier segments would not fit
+            back?.Begin(key, bounds[0], sequential: false);
             manifest = new Manifest(key, bounds, Enumerable.Repeat(false, bounds.Count - 1).ToList());
             job.AppendLog($"Chunks: {manifest.Done.Count} segments ({(keyframes.Count > 1 ? "keyframe aligned" : "fixed length")}), {workers} worker(s).");
         }
@@ -100,10 +105,11 @@ public static class ChunkedEncoder
             lastNotify = DateTime.UtcNow;
             double pos;
             long size;
+            var pieceSizes = back?.Pieces.ToDictionary(p => p.Index, p => p.Bytes) ?? [];
             lock (lockObj)
             {
                 pos = doneSeconds + running.Values.Sum(p => p.Position.TotalSeconds);
-                size = Enumerable.Range(0, count).Where(i => manifest.Done[i]).Sum(i => FileSize(ChunkPath(dir, i))) + running.Values.Sum(p => p.SizeBytes);
+                size = Enumerable.Range(0, count).Where(i => manifest.Done[i]).Sum(i => pieceSizes.GetValueOrDefault(i, FileSize(ChunkPath(dir, i)))) + running.Values.Sum(p => p.SizeBytes);
             }
             job.Progress = new EncodeProgress(TimeSpan.FromSeconds(pos), TimeSpan.FromSeconds(total),
                 running.Values.Sum(p => p.Fps), running.Values.Sum(p => p.Speed), size, 0, false);
@@ -142,6 +148,7 @@ public static class ChunkedEncoder
                     if (idx == manifest.Done.IndexOf(false)) job.AppendLog("Segment command: " + compiled.Plan.CommandLine(ctx.Tools.Ffmpeg));
                     var parser = new ProgressParser(compiled.OutputDuration);
                     var errors = new System.Text.StringBuilder();
+                    var segmentStart = DateTimeOffset.Now;
                     int exit = await JobRunner.RunStreamingAsync(ctx.Tools.Ffmpeg, compiled.Plan.Arguments, workDir, ctx.Processes, ctx.Settings.Priority,
                         compiled.Pipe, ctx.Tools.VsPipe,
                         line => { if (parser.Feed(line) is { } pr) { running[idx] = pr; Report(); } },
@@ -153,7 +160,10 @@ public static class ChunkedEncoder
                         job.AppendLog($"Segment {idx + 1} failed:\n{errors}");
                         throw new InvalidOperationException(L.T("Segment {0} failed: {1}", idx + 1, JobRunner.LastError(errors.ToString()) ?? $"exit {exit}"));
                     }
-                    File.Move(tmp, target, overwrite: true);
+                    // The client went away: FFmpeg may have taken it for the end of the file and written a short segment.
+                    if (Remote.StreamRelay.StalledSince(job.SourcePath, segmentStart) is { } stalled) throw new InvalidOperationException(stalled);
+                    if (back is not null) await back.AddAsync(idx, tmp, manifest.Bounds[idx + 1] - manifest.Bounds[idx], failCts.Token);
+                    else File.Move(tmp, target, overwrite: true);
                     lock (lockObj)
                     {
                         manifest.Done[idx] = true;
@@ -186,6 +196,13 @@ public static class ChunkedEncoder
             throw new InvalidOperationException(failure);
         }
         ct.ThrowIfCancellationRequested();
+
+        if (back is not null)
+        {
+            back.Finish();
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+            return 0;
+        }
 
         // ------------------------------------------------------------ assemble
         int code = await AssembleAsync(job, ctx, baseCtx, final, dir, Enumerable.Range(0, count).Select(i => ChunkPath(dir, i)).ToList(),

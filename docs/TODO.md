@@ -81,6 +81,14 @@ Point 8 — *arr integration (questions answered by the user on 2026-12-24, see 
   kept, a whole album to Opus, an image with its CUE sheet split into the right release, no loops. Found on the way: folders
   named "… [FLAC]" were taken for KnA's own output and skipped.
 
+Point 2 — the result sent back while it is written (the user gave the go-ahead on 2026-12-25; design in point 2):
+
+- [x] **2.R1 Engine, FFmpeg encoders** — `ResultPieces`, `PieceReceiver`, the file made on the client; chosen by itself.
+- [ ] **2.R2 NVEncC / QSVEncC / VCEEncC and joined cuts** — now refused plainly. A streamed source already reaches these
+  encoders through FFmpeg's y4m pipe (`ChunkRequest.Y4m`), so each segment of `ChunkedEncoder` can be one run of that
+  chain; HEVC gets Dolby Vision / HDR10+ injected on the client, AV1 can't (refuse it). Joined cuts: each kept part
+  encoded as pieces, the rest and the chapters remapped on the client. To be tried on the RTX (point 5).
+
 ## 1. Web server: separate user accounts
 
 Done (see "Done" below): accounts, roles and permissions, security, migration from `KNA_PASSWORD`; each user's own
@@ -95,10 +103,16 @@ streaming mode for servers with little space (chosen by KnA, bandwidth measured,
 and notifications over D-Bus. What is left to check on real machines is in point 5 (Windows Credential Manager, macOS
 Keychain, the Windows / macOS notifications, the keep-awake on each system, a locked Linux keyring's prompt).
 
-Still open (only for a server without room even for the result, which KnA now refuses plainly): the result sent back
-**as it is written** — elementary streams or finished segments returned and deleted on the server, the final mux /
-index / metadata done on the client — so the server keeps nothing at all. Ask the user before starting it. Asked on 2026-12-01: "later" —
-leave it until the user brings it up again.
+A server without room even for the result (2.R1, 2026-12-25): the result goes back **as it is written**.
+`QueueJob.ReturnPieces` (set by `POST /api/streams` with `pieces`): only the video is encoded, by `ResumableEncoder` or
+`ChunkedEncoder`, and each finished piece goes to `ResultPieces` (`/api/jobs/{id}/pieces`), deleted when the client has
+confirmed its SHA-256. With two waiting, or little disk, `StreamRelay.Hold` holds the reads of the source, so the encoder
+waits. On the desktop `PieceReceiver` takes them next to the result and `QueueJob.Received` makes `JobRunner` do everything
+but the encode, with the local source (a job of its own, `QueueService.FinishReceivedAsync`). `StreamRelay.StalledSince`
+keeps FFmpeg from taking an absent client for the end of the file; `Returned` starts the job again. The browser can't make
+the file: the web page says to use the desktop app. Checked against a real server on an 800 MB disk (`SmallServerTests`:
+KnA closed halfway and opened again, a subtitle added on the server, every frame there, at most 12 MB used on the server).
+Dolby Vision / HDR10+ on this path only by the planner, not on a real file (point 5). Still open: 2.R2.
 
 The original request, for reference:
 
@@ -198,6 +212,7 @@ shifted RPU is seen). Not covered: real films (drop them), TVs and players, tele
   Linux logind's inhibitor lock — no system bus in the container), a locked GNOME Keyring / KWallet / KeePassXC prompt,
   rigaya's encoders fed by the FFmpeg pipe from a streamed source, streaming over Wi-Fi and through a reverse proxy
   with a small body limit (blocks shrinking by themselves).
+- The result sent back in pieces (2.R1) with a real HEVC HDR10+ / Dolby Vision film: the metadata injected on the client.
 - The quality check with VMAF: whether the packaged FFmpeg builds (BtbN gpl, Homebrew) have the libvmaf filter, and the
   JSON log read (`pooled_metrics.vmaf.mean`, per-frame `metrics.vmaf`) on a real run.
 - KNLMeansCL (OpenCL) and placebo.Deband (Vulkan) in the portable VapourSynth with a GPU driver present.
