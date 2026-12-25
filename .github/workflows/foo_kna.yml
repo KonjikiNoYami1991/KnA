@@ -256,7 +256,7 @@ jobs:
   # and loaded there and on an Apple Silicon one.
   build-mac:
     if: ${{ !inputs.skip_mac }}
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -281,7 +281,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        os: [macos-26, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     continue-on-error: true

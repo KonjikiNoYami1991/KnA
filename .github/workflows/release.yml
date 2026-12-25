@@ -110,15 +110,15 @@ jobs:
 
   # ---------------------------------------------------------------- FFmpeg for macOS (static, built here)
   # Homebrew's ffmpeg lacks libass, libsoxr, libvorbis, zimg… and Homebrew builds no bottles for Intel Macs nor macOS 14
-  # any more: KnA.app gets its own static FFmpeg (build/build-ffmpeg-macos.sh), cached until the script changes.
+  # any more: KnA.app gets its own static FFmpeg (build/build-ffmpeg-macos.sh), cached until the script or the runner's system changes.
   ffmpeg-macos:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.test_package == '' || startsWith(inputs.test_package, 'macOS') }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15, rid: osx-arm64, pkg: macOS-AppleSilicon }
-          - { os: macos-15-intel, rid: osx-x64, pkg: macOS-Intel }
+          - { os: macos-26, rid: osx-arm64, pkg: macOS-AppleSilicon }
+          - { os: macos-26-intel, rid: osx-x64, pkg: macOS-Intel }
     # (a test run does not wait for the Mac of the package it does not build)
     runs-on: ${{ (github.event_name != 'workflow_dispatch' || inputs.test_package == '' || inputs.test_package == matrix.pkg) && matrix.os || 'ubuntu-24.04' }}
     timeout-minutes: 240
@@ -133,7 +133,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: out
-          key: ffmpeg-${{ matrix.rid }}-${{ hashFiles('build/build-ffmpeg-macos.sh') }}
+          key: ffmpeg-${{ matrix.os }}-${{ matrix.rid }}-${{ hashFiles('build/build-ffmpeg-macos.sh') }}
       - name: Build tools
         if: env.WANTED == 'true' && steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -158,8 +158,9 @@ jobs:
   # ---------------------------------------------------------------- which packages
   # name = package suffix; server = also the server edition (Windows on Arm and Macs: desktop only, a Mac or Arm PC
   # used as a server runs the Docker image or the Linux package in a VM). fdk: fdkaac build (Windows on Arm: x64,
-  # emulated). macos-15 (macos-14 was retired by GitHub): FFmpeg and Tesseract are built for
-  # macOS 14+ (MACOSX_DEPLOYMENT_TARGET); macos-15-intel: x86_64 builds.
+  # emulated). macos-26 (GitHub retires macos-15 on 2027-11-29, actions/runner-images#15456): everything in the app still
+  # runs on macOS 14+ (MACOSX_DEPLOYMENT_TARGET; build/check-macos-target.sh stops the package otherwise);
+  # macos-26-intel: x86_64 builds.
   # A test run (input test_package) builds that one package only and leaves it as a workflow artifact.
   plan:
     runs-on: ubuntu-24.04
@@ -175,8 +176,8 @@ jobs:
           all='[
             {"os":"windows-latest","rid":"win-x64","fdk":"win-x64","name":"Windows-x64","server":true},
             {"os":"windows-latest","rid":"win-arm64","fdk":"win-x64","name":"Windows-ARM64","server":false},
-            {"os":"macos-15","rid":"osx-arm64","fdk":"osx","name":"macOS-AppleSilicon","server":false},
-            {"os":"macos-15-intel","rid":"osx-x64","fdk":"osx","name":"macOS-Intel","server":false},
+            {"os":"macos-26","rid":"osx-arm64","fdk":"osx","name":"macOS-AppleSilicon","server":false},
+            {"os":"macos-26-intel","rid":"osx-x64","fdk":"osx","name":"macOS-Intel","server":false},
             {"os":"ubuntu-24.04","rid":"linux-x64","fdk":"linux-x64","name":"Linux-x64","server":true},
             {"os":"ubuntu-24.04-arm","rid":"linux-arm64","fdk":"linux-arm64","name":"Linux-ARM64","server":true}]'
           if [ -n "$TEST" ]; then m=$(echo "$all" | jq -c --arg n "$TEST" 'map(select(.name == $n))'); else m=$(echo "$all" | jq -c .); fi
@@ -188,7 +189,7 @@ jobs:
             {"os":"ubuntu-24.04","target":"linux-x64"},
             {"os":"ubuntu-24.04","target":"win-x64"},
             {"os":"ubuntu-24.04-arm","target":"linux-arm64"},
-            {"os":"macos-15-intel","target":"osx"}]'
+            {"os":"macos-26-intel","target":"osx"}]'
           echo "helpers=$(echo "$helpers" | jq -c --argjson m "$m" 'map(select(.target as $t | any($m[]; .fdk == $t)))')" >> "$GITHUB_OUTPUT"
           # check-windows: each Windows package on its own processor
           echo "windows=$(echo "$m" | jq -c '[.[] | select(.rid | startswith("win-")) | {rid, name, os: (if .rid == "win-arm64" then "windows-11-arm" else "windows-latest" end)}]')" >> "$GITHUB_OUTPUT"
@@ -247,7 +248,7 @@ jobs:
           fi
           if [ -d fdk/out ]; then
             # "if", not "&&": a package without the server would end the loop on a false test and fail the step (bash -e)
-            for d in out/desktop out/server; do if [ -d "$d" ]; then mkdir -p "$d/tools" && cp fdk/out/* "$d/tools/"; fi; done
+            for d in out/desktop out/server; do if [ -d "$d" ]; then mkdir -p "$d/tools" && cp fdk/out/* "$d/tools/" && chmod 755 "$d/tools/"fdkaac*; fi; done
           else
             echo "::warning::fdkaac not available for ${{ matrix.rid }}: AAC falls back to FFmpeg's encoder"
           fi
@@ -291,7 +292,7 @@ jobs:
         run: |
           b=bundle
           mkdir -p "$b/data" && touch "$b/portable.txt"
-          if [ -d fdk/out ]; then mkdir -p "$b/tools/fdkaac" && cp fdk/out/* "$b/tools/fdkaac/"; fi
+          if [ -d fdk/out ]; then mkdir -p "$b/tools/fdkaac" && cp fdk/out/* "$b/tools/fdkaac/" && chmod 755 "$b/tools/fdkaac/"fdkaac*; fi   # (artifacts lose the executable bit)
           if [ -d sacd ]; then mkdir -p "$b/tools/sacd_extract" && cp sacd/* "$b/tools/sacd_extract/" && chmod 755 "$b/tools/sacd_extract/"sacd_extract*
           elif [ -z "${{ inputs.test_package }}" ]; then echo "::error::sacd_extract (${{ matrix.fdk }}) missing: a release package must contain it."; exit 1
           else echo "::warning::sacd_extract not available for ${{ matrix.rid }}: SACD ISO images cannot be read"; fi
@@ -476,11 +477,17 @@ jobs:
           for t in ffmpeg ffprobe fdkaac sacd_extract tesseract mkvmerge fpcalc dovi_tool hdr10plus_tool vspipe foo_kna.fb2k-component; do
             [ -n "$(find "$app/Contents/MacOS/tools" -name "$t" \( -type f -o -type l \) | head -1)" ] || { echo "::error::$t missing from KnA-${{ matrix.name }}"; bad=1; }
           done
+          for t in ffmpeg ffprobe fdkaac sacd_extract tesseract mkvmerge fpcalc dovi_tool hdr10plus_tool; do
+            [ -z "$(find "$app/Contents/MacOS/tools" -name "$t" -type f ! -perm -u+x)" ] || { echo "::error::$t cannot be started (no executable bit)"; bad=1; }
+          done
           while IFS= read -r -d '' f; do
             archs=$(lipo -archs "$f" 2>/dev/null) || continue   # not a program: a script, a data file
             case " $archs " in *" $want "*) ;; *) echo "::error::${f#"$app"/} is $archs, not $want"; bad=1 ;; esac
           done < <(find "$app/Contents/MacOS" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0)
           [ "$bad" = 0 ]
+          # ... and on the oldest macOS Info.plist promises, not only on the runner's. Known exception: ten VapourSynth
+          # plugins (BestSource, L-SMASH, MVTools, BM3D, znedi3, subtext…) are built by their authors for macOS 15+
+          bash build/check-macos-target.sh "$app/Contents/MacOS" "$want" "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" tools/vapoursynth=15.0
           # ad-hoc signature for every program and library (some load paths were rewritten; Apple Silicon refuses unsigned code)
           find "$app/Contents/MacOS" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0 \
             | xargs -0 -n 50 codesign --force --sign - 2>/dev/null || true
