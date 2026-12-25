@@ -491,7 +491,8 @@ should then know the new file.
   its own: the hardware test runs the filter and says when it does not work.
   Run on GitHub's Macs (test run 51777744258: Apple Silicon with macOS 26, Intel with macOS 15; virtual GPUs, Intel's without
   Metal argument buffers): EWA Lanczos, Anime4K A, FSRCNNX, HDR to SDR and Dolby Vision profile 5 give the pictures Linux
-  gives. Speed and a whole film on a real Mac are not checked.
+  gives. The packages' complete FFmpeg passes the check on macOS 26 too (runs 51780688539 Apple Silicon, 51780676608 Intel).
+  Speed and a whole film on a real Mac are not checked.
 - **Both Mac packages, Intel and Apple Silicon** (2026-12-22): the release workflow makes `KnA-macOS-Intel.zip` and
   `KnA-macOS-AppleSilicon.zip`, and stops when a tool is missing or built for the other processor. CI builds both on
   `macos-26-intel` (GitHub's Apple Silicon runners were not assigned for hours) and starts the Intel one;
