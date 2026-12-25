@@ -467,7 +467,7 @@ jobs:
           done < <(find "$app/Contents/MacOS" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0)
           [ "$bad" = 0 ]
           # ... and on the oldest macOS Info.plist promises, not only on the runner's
-          bash build/check-macos-target.sh "$app/Contents/MacOS" "$want" "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")"
+          bash build/check-macos-target.sh "$app/Contents/MacOS" "$want" "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" tools/vapoursynth=15.0
           # ad-hoc signature for every program and library (some load paths were rewritten; Apple Silicon refuses unsigned code)
           find "$app/Contents/MacOS" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0 \
             | xargs -0 -n 50 codesign --force --sign - 2>/dev/null || true
