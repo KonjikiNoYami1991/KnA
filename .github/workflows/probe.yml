@@ -1,0 +1,17 @@
+name: probe
+on: { push: { branches: ["claude/**"] } }
+jobs:
+  p:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          a=$(gh release view latest -R BtbN/FFmpeg-Builds --json assets -q '.assets[].name' | grep -E '^ffmpeg-n[0-9.]+-latest-linux64-gpl-[0-9.]+\.tar\.xz$' | sort -V | tail -1)
+          gh release download latest -R BtbN/FFmpeg-Builds -p "$a"; tar xf "$a"; export PATH=$PWD/$(basename $a .tar.xz)/bin:$PATH
+          ffmpeg -version | head -1
+          ffmpeg -v error -y -f lavfi -i sine=frequency=440:sample_rate=48000:duration=8 -copyts -c:a ac3 -ac 6 -b:a 448k new.mkv
+          for F in t/film.mkv new.mkv; do i=$(ffprobe -v error -select_streams a:0 -show_entries stream=index -of csv=p=0 $F)
+          ffmpeg -v error -y -i $F -map 0:$i -c copy a.ac3
+          for f in $F a.ac3; do echo "== $f"; ffmpeg -v error -i $f -map 0:a:0 -c copy -f streamhash -hash md5 -; ffmpeg -v error -y -i $f -map 0:a:0 -c copy -f data out.bin; ls -l out.bin; md5sum out.bin
+          ffprobe -v error -select_streams a:0 -show_entries packet=pts_time,size,flags -of csv $f > p.txt; wc -l p.txt; head -3 p.txt; tail -2 p.txt; done; ls -l a.ac3; md5sum a.ac3; done
