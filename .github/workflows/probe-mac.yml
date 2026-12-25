@@ -1,0 +1,29 @@
+name: probe
+on: { push: { branches: [claude/project-thread-3l8rfk], paths: [.github/workflows/probe-mac.yml] } }
+permissions: { actions: read, contents: read }
+jobs:
+  placebo:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, rid: osx-arm64, run: 51780688539 }
+          - { os: macos-26, rid: osx-arm64, run: 51780688539 }
+          - { os: macos-15-intel, rid: osx-x64, run: 51780676608 }
+          - { os: macos-26-intel, rid: osx-x64, run: 51780676608 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: "kna-${{ matrix.rid }}", path: new, run-id: "${{ matrix.run }}", github-token: "${{ github.token }}" }
+      - run: |
+          sw_vers -productVersion; (cd new && ditto -x -k KnA-*.zip .)
+          F=$(find new/KnA.app -type f -name ffmpeg)
+          KNA_REQUIRE_VULKAN=1 bash build/check-libplacebo.sh "$F" && echo "PACKAGE CHECK OK" || echo "PACKAGE CHECK FAILED"
+          export MVK_CONFIG_LOG_LEVEL=1; case "${{ matrix.os }}" in *intel) export MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=0 ;; esac
+          t() { n=$1; shift; if "$@" > l.txt 2>&1; then echo "RESULT ok $n"; else echo "RESULT FAILED ($?) $n"; tail -4 l.txt; fi; }
+          V="libplacebo=w=640:h=360:upscaler=ewa_lanczos"
+          t "no device, as my first test" "$F" -y -f lavfi -i testsrc2=s=320x180:d=0.2 -vf "$V,format=yuv420p" -f null -
+          t "KnA's device, same filter" "$F" -y -init_hw_device vulkan=vk -filter_hw_device vk -f lavfi -i testsrc2=s=320x180:d=0.2 -vf "$V,format=yuv420p" -f null -
+          t "KnA's device, explicit format" "$F" -y -init_hw_device vulkan=vk -filter_hw_device vk -f lavfi -i testsrc2=s=320x180:d=0.2 -vf "$V:format=yuv420p" -f null -
