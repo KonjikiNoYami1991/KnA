@@ -44,6 +44,9 @@
 - MusicBrainz's rules are followed by themselves: one request a second, a User-Agent that says who KnA is. No account
   or key needed.
 
+**Hardware check**: `KnA --check-hardware` tries on your PC the GPU encoders, their filters, HDR10+ / Dolby Vision and the
+quality measure with clips it makes itself, and writes one report (no names or folders of yours in it).
+
 **foobar2000: your own copy, found by itself** (desktop and web)
 - Settings → foobar2000 finds the foobar2000 on the machine (Windows registry and default folders, a portable copy
   you point to, `/Applications` on macOS, Wine's prefix on Linux) and shows its version, 32/64-bit build, profile, the
@@ -667,6 +670,9 @@
   nulla e il job lo dice.
 - Le regole di MusicBrainz vengono rispettate da sole: una richiesta al secondo, uno User-Agent che dice chi è KnA.
   Nessun account né chiave.
+
+**Controllo hardware**: `KnA --check-hardware` prova sul tuo PC gli encoder della GPU, i loro filtri, HDR10+ / Dolby Vision e la
+misura della qualità con clip che si crea da solo, e scrive un solo rapporto (senza nomi né cartelle tue).
 
 **foobar2000: la tua copia, trovata da sola** (desktop e web)
 - Impostazioni → foobar2000 trova il foobar2000 sulla macchina (registro di Windows e cartelle predefinite, una copia

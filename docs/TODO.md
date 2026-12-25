@@ -169,6 +169,19 @@ one day match StaxRip (which doesn't exist for Linux/macOS; there the reference 
 Not verifiable in the development container; do them when a test release (workflow input `test_package`) or the
 user's machines are available.
 
+**How (2026-12-25)**: `--check-hardware` (`HardwareCheck`, in KnA and KnA-server) makes its own clips, encodes them with
+every GPU encoder found (NVIDIA, Intel, AMD, VideoToolbox; the CPU when there is none), opens every output again and
+writes one report without the user's names or paths. Test packages for Windows have `check-hardware.cmd`: double click,
+or drop films on it. It covers, of the list below: "Automatic" picking rigaya's encoder, the GPU reader against the FFmpeg
+pipe, `--vpp-*` presets one by one, trim + burned subtitles, the before/after frame, the mini benchmark, VMAF, KNLMeansCL
+and placebo.Deband, HDR10 / HDR10+ / Dolby Vision 8.1 with a trim and a crop (every shot and frame has its own values, so a
+shifted RPU is seen). Not covered: real films (drop them), TVs and players, telecine, the keep-awake, driver updates.
+- [ ] **NVIDIA** (the user's RTX 5070 Ti): report to be sent back.
+- [ ] **Intel** (QSVEncC): the same Windows x64 package on a PC with Intel graphics; nobody with one yet. GitHub's runners have
+  no Intel GPU.
+- **Windows on Arm**: the release workflow's `check-windows` job starts the package on GitHub's `windows-11-arm` (window,
+  programs, the check on the CPU). Not covered: a Snapdragon's GPU, which KnA has no encoder for.
+
 - The release workflow on the macOS (arm64 / Intel), Windows (x64 / ARM64) and Linux ARM runners: the VapourSynth
   component (portable Python + wheels, plugin check), signing inside KnA.app, package sizes.
 - Point "autoencoder review" on real machines: GPU-first "Automatic" picking NVEncC/QSVEncC/VCEEncC, the hardware

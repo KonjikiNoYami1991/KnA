@@ -187,6 +187,8 @@ jobs:
   # foo_kna, KnA's companion component for the user's own foobar2000 (Windows and macOS packages; foobar2000 itself never ships)
   foo-kna:
     uses: ./.github/workflows/foo_kna.yml
+    with:
+      skip_mac: ${{ github.event_name == 'workflow_dispatch' && inputs.test_package != '' && !startsWith(inputs.test_package, 'macOS') }}
 
   build:
     needs: [plan, fdkaac, sacd-extract, tesseract, ffmpeg-macos, foo-kna]
