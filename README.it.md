@@ -314,8 +314,8 @@ Un pacchetto completo per sistema: scarica quello del tuo computer, non serve al
 | Linux su Arm (Raspberry Pi 5…) | `KnA-Linux-ARM64.tar.gz` | `KnA-Server-Linux-ARM64.tar.gz` | come sopra |
 
 Ogni pacchetto è completo: scarichi, estrai, usi. FFmpeg, fdkaac, sacd_extract, Tesseract con i modelli italiano e inglese, il motore
-archivi, shader e modelli di upscaling sono dentro (su macOS dentro `KnA.app`, che richiede macOS 14 o successivo; niente
-Homebrew; alcuni filtri VapourSynth sono compilati dai loro autori per macOS 15 o successivo). Solo due parti facoltative pesano gigabyte e dipendono dalla GPU: **PyTorch** per l'upscaler AI e
+archivi, shader e modelli di upscaling sono dentro (su macOS dentro `KnA.app`, che richiede macOS 15 o successivo; niente
+Homebrew). Solo due parti facoltative pesano gigabyte e dipendono dalla GPU: **PyTorch** per l'upscaler AI e
 **PaddleOCR**; KnA te li offre con un clic quando scegli una funzione che li usa. Per i server la via più comoda sono
 Docker o gli installer Linux / Proxmox qui sotto, che scaricano da soli il pacchetto giusto.
 

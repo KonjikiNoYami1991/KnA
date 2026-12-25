@@ -15,7 +15,7 @@ PNG_REF="${PNG_REF:-v1.6.59}"
 JOBS="$( (nproc || sysctl -n hw.ncpu) 2>/dev/null || echo 4)"
 link=(); mac=()
 if [ "$(uname -s)" = Darwin ]; then
-  export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
+  export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
   mac=(-DCMAKE_IGNORE_PREFIX_PATH="/usr/local;/opt/homebrew" -DCMAKE_FIND_FRAMEWORK=LAST)   # never Homebrew's libraries
 else
   link=("-DCMAKE_EXE_LINKER_FLAGS=-static-libgcc -static-libstdc++")
