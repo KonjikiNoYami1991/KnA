@@ -4,7 +4,7 @@ using KnA.Core.Localization;
 namespace KnA.Core.Queue;
 
 /// <summary>What a check proves, to group the results for a person. Technical ones are only for the developers.</summary>
-public enum CheckTopic { Technical, Programs, Hardware, Convert, Speed, Hdr, Filters }
+public enum CheckTopic { Technical, Programs, Hardware, Convert, Speed, Hdr, Filters, Flows }
 
 public enum CheckAnswer { Yes, Partly, No }
 
@@ -62,6 +62,8 @@ public sealed record CheckVerdict(CheckAnswer Answer, string Title, IReadOnlyLis
         }
         Group(CheckTopic.Hdr, L.T("HDR, HDR10+ and Dolby Vision"), L.T("Kept in the converted video, frame by frame."));
         Group(CheckTopic.Filters, L.T("Filters and subtitles"), L.T("Resizing, noise removal, trimming, burned subtitles, deinterlacing and the quality measure work."));
+        Group(CheckTopic.Flows, L.T("Whole jobs, from start to finish"),
+            L.T("A small film with two languages, subtitles, a font and chapters: made ready to send and for the TV, copied, split into its tracks, subtitles burned in, an encode stopped and started again. Every result was opened and compared with the film."));
         var programs = Of(CheckTopic.Programs).Where(r => r.State == CheckState.Failed).Select(r => r.Name).ToList();
         points.Add(new CheckPoint(programs.Count == 0 ? CheckState.Ok : CheckState.Failed, L.T("Programs KnA uses"),
             programs.Count == 0 ? L.T("All there, and they start.") : L.T("Missing, or not starting: {0}.", string.Join(", ", programs))));

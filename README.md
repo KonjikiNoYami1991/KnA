@@ -213,6 +213,7 @@ duplicates, unsupported files and huge folders are shown before anything happens
 
 - **Resumable encodes**: every video encode is written in 60 s pieces by a single FFmpeg; after a stop, a crash or a restart
   *Start* continues it after the last finished piece, frame-exact (Settings → Processing).
+  Not yet with NVEncC, QSVEncC and VCEEncC: there a stopped encode starts again from the beginning.
 - **Hardware decoding** (NVDEC, D3D11VA, VA-API, VideoToolbox) with GPU encoders, so the CPU no longer limits a GPU encode.
 - **Segmented encoding** (av1an-style): the video is split at keyframes, segments are encoded in parallel,
   and a stopped job **resumes from the last finished segment**. Ideal for slow CPU encoders (x265, SVT-AV1); with a GPU encoder
@@ -295,7 +296,10 @@ profile is only imported: its choices become visible values in the fields, which
 
 Press **Does KnA suit this computer? Test it** (empty queue, Hardware panel or Settings → General; on the web server the same
 button for administrators). KnA makes a few short videos, converts them, opens the results again and answers in plain words:
-what works, what doesn't, whether the graphics card helps, how long a two-hour film takes in Full HD and 4K. Your files and
+what works, what doesn't, whether the graphics card helps, how long a two-hour film takes in Full HD and 4K. It also does
+**whole jobs** with a small film of its own (two languages, subtitles, a font, chapters): ready to send and for the TV, copied to
+MKV and MP4, split into its tracks, subtitles burned in or read with OCR, VapourSynth filters, an encode stopped and continued;
+each result is compared with the film. Your files and
 settings are not touched. **Nothing is sent**: the report is a text file without your name or folders, yours to share.
 
 From a terminal: `KnA --check-hardware --quick` (or `kna-server`); without `--quick` it also tries every GPU filter and

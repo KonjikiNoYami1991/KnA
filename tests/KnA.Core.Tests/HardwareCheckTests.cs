@@ -51,6 +51,18 @@ public class HardwareCheckTests
         Assert.Contains("voodoo", w.ToString());
     }
 
+    [Fact]
+    public void Burned_text_in_the_films_own_font_is_a_solid_bar()
+    {
+        var band = new byte[40 * 10];
+        for (int y = 2; y < 6; y++) for (int x = 5; x < 25; x++) band[y * 40 + x] = 235;
+        Assert.Equal((80, 1), HardwareCheck.White(band, 40));
+        // Another font: the same rectangle, mostly empty.
+        for (int y = 2; y < 6; y++) for (int x = 6; x < 24; x++) if (x % 3 != 0) band[y * 40 + x] = 40;
+        Assert.InRange(HardwareCheck.White(band, 40).Fill, 0.2, 0.6);
+        Assert.Equal((0, 0), HardwareCheck.White(new byte[400], 40));
+    }
+
     private static CheckResult Result(CheckTopic topic, CheckState state = CheckState.Ok, EncoderBackend? b = null, VideoCodec? codec = null, double? fps = null, string name = "x") =>
         new("area", name, state, "", 1) { Topic = topic, Backend = b, Codec = codec, Fps = fps };
 
@@ -61,7 +73,7 @@ public class HardwareCheckTests
             Result(CheckTopic.Programs), Result(CheckTopic.Hardware),
             Result(CheckTopic.Convert, b: EncoderBackend.Nvenc, codec: VideoCodec.HEVC), Result(CheckTopic.Convert, CheckState.Skipped, EncoderBackend.Nvenc, VideoCodec.AV1),
             Result(CheckTopic.Speed, b: EncoderBackend.Software, fps: 24), Result(CheckTopic.Speed, b: EncoderBackend.Nvenc, fps: 480),
-            Result(CheckTopic.Hdr), Result(CheckTopic.Filters),
+            Result(CheckTopic.Hdr), Result(CheckTopic.Filters), Result(CheckTopic.Flows),
             // A detail for the developers is in the report, it does not change the answer.
             Result(CheckTopic.Technical, CheckState.Failed)]);
         Assert.Equal(CheckAnswer.Yes, v.Answer);
@@ -82,6 +94,15 @@ public class HardwareCheckTests
             Result(CheckTopic.Speed, b: EncoderBackend.Software, fps: fps), Result(CheckTopic.Hdr, hdr, name: "HEVC HDR")]);
         Assert.Equal(expected, v.Answer);
         Assert.Equal(hdr == CheckState.Failed, v.Describe().Contains("HEVC HDR"));
+    }
+
+    [Fact]
+    public void A_whole_job_that_loses_something_is_named_in_the_answer()
+    {
+        var v = CheckVerdict.From([Result(CheckTopic.Convert, b: EncoderBackend.Software, codec: VideoCodec.HEVC), Result(CheckTopic.Speed, b: EncoderBackend.Software, fps: 100),
+            Result(CheckTopic.Flows), Result(CheckTopic.Flows, CheckState.Failed, name: "Remux to MKV")]);
+        Assert.Equal(CheckAnswer.Partly, v.Answer);
+        Assert.Contains("Remux to MKV", v.Points.Single(p => p.State == CheckState.Failed).Text);
     }
 
     [Theory]
@@ -143,5 +164,25 @@ public class HardwareCheckTests
 
         var (busy, _) = Host("exit 0\n", () => true);
         Assert.Throws<InvalidOperationException>(() => busy.Start(true));
+    }
+}
+
+/// <summary>The whole jobs of the hardware check, with this machine's programs, on the processor (stop and continue: ResumeTests).</summary>
+public class HardwareCheckFlowTests(Xunit.Abstractions.ITestOutputHelper output)
+{
+    [Fact]
+    public async Task Whole_jobs_give_back_what_the_film_had()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-flows-").FullName;
+        try
+        {
+            using var check = new HardwareCheck(new KnA.Core.Settings.SettingsStore(Path.Combine(dir, "data")), dir, TextWriter.Null, null);
+            if (!check.HasFfmpeg) return;
+            await check.RunFlowsAsync("whatsapp");
+            output.WriteLine(File.ReadAllText(check.ReportPath));
+            Assert.InRange(check.Results.Count, 8, 9);   // VapourSynth only where it is installed
+            Assert.All(check.Results, r => Assert.True(r.State == CheckState.Ok, $"{r.Name}: {r.Detail}\n{r.Log}"));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }

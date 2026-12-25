@@ -14,6 +14,8 @@
   <ItemGroup>
     <!-- Quick mode's destinations and their size limits (refreshed from the repository, see QuickMode). -->
     <EmbeddedResource Include="Settings/quick-destinations.json" LogicalName="KnA.Core.Settings.quick-destinations.json" />
+    <!-- The hardware check's font and picture subtitles (build/make-check-assets.py). -->
+    <EmbeddedResource Include="Queue/Check/*" LogicalName="KnA.Core.Check.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="KnA.Core.Tests" />

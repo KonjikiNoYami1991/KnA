@@ -216,6 +216,7 @@ duplicati, file non supportati e cartelle enormi vengono mostrati prima di proce
 
 - **Codifiche riprendibili**: ogni codifica video viene scritta in pezzi da 60 s da un solo FFmpeg; dopo uno stop, un crash o un
   riavvio *Avvia* la continua dopo l'ultimo pezzo completato, al fotogramma esatto (Impostazioni → Elaborazione).
+  Non ancora con NVEncC, QSVEncC e VCEEncC: lì una codifica fermata ricomincia dall'inizio.
 - **Decodifica hardware** (NVDEC, D3D11VA, VA-API, VideoToolbox) con gli encoder GPU: la CPU non limita più una codifica GPU.
 - **Codifica a segmenti** (stile av1an): il video viene diviso sui keyframe, i segmenti vengono codificati in parallelo
   e un lavoro fermato **riparte dall'ultimo segmento completato**. Ideale per gli encoder lenti su CPU (x265, SVT-AV1); con un encoder
@@ -300,7 +301,10 @@ profilo si può solo importare: le sue scelte diventano valori visibili nei camp
 
 Premi **KnA va bene per questo computer? Provalo** (coda vuota, riquadro Hardware o Impostazioni → Generale; sul server web lo
 stesso pulsante per gli amministratori). KnA crea alcuni brevi video, li converte, riapre i risultati e risponde con parole semplici:
-cosa funziona, cosa no, se la scheda grafica aiuta, quanto ci vuole per un film di due ore in Full HD e in 4K. I tuoi file e le
+cosa funziona, cosa no, se la scheda grafica aiuta, quanto ci vuole per un film di due ore in Full HD e in 4K. Fa anche dei
+**lavori completi** con un piccolo film suo (due lingue, sottotitoli, un font, capitoli): pronto da inviare e per la TV, copiato in
+MKV e MP4, diviso nelle sue tracce, sottotitoli impressi o letti con l'OCR, filtri VapourSynth, una conversione fermata e ripresa;
+ogni risultato è confrontato con il film. I tuoi file e le
 impostazioni non vengono toccati. **Non viene inviato nulla**: il rapporto è un file di testo senza il tuo nome né le tue cartelle.
 
 Da terminale: `KnA --check-hardware --quick` (o `kna-server`); senza `--quick` prova anche ogni filtro GPU e ogni comando,

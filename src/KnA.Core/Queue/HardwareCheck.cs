@@ -28,8 +28,8 @@ public sealed record CheckResult(string Area, string Name, CheckState State, str
 
 /// <summary>
 /// Proves on the real machine what no test server can (docs/TODO.md, point 5): the GPU encoders, their filters, HDR10+ and
-/// Dolby Vision, the quality measure. One command, no file needed: the clips are made here, encoded by the same queue as
-/// the app's, and every output is opened again and checked. The result is one text file to send back, without names or
+/// Dolby Vision, the quality measure, and whole jobs from the source to the checked result (HardwareCheckFlows.cs). One command,
+/// no file needed: the clips are made here, encoded by the same queue as the app's, and every output is opened again and checked. The result is one text file to send back, without names or
 /// paths of the user; it starts with a plain answer for whoever wonders whether KnA suits the device (<see cref="CheckVerdict"/>).
 /// Works in a data folder of its own: settings, presets and queue of the app are not touched.
 /// </summary>
@@ -52,6 +52,7 @@ public sealed partial class HardwareCheck : IDisposable
     private bool _finished;
 
     public IReadOnlyList<CheckResult> Results => _results;
+    internal bool HasFfmpeg => _queue.Tools is not null;
     public string ReportPath => _reportPath;
 
     public HardwareCheck(SettingsStore user, string reportFolder, TextWriter output, Action<CheckEvent>? events = null)
@@ -80,6 +81,13 @@ public sealed partial class HardwareCheck : IDisposable
             Language = mine.Language, FfmpegPath = tools?.Ffmpeg, ToolPaths = paths, CustomFfmpegBuilds = mine.CustomFfmpegBuilds,
             VaapiDevice = mine.VaapiDevice, Priority = ProcessPriority.Normal,
         });
+        // Tesseract is looked for in the data folder, which here is the check's: the person's own copy is named (own process).
+        var ocr = Ocr.SubtitleOcr.Folder(user.DataDirectory);
+        if (Directory.Exists(ocr) && Ocr.SubtitleOcr.LocateTesseract(user.DataDirectory) is { } tesseract)
+        {
+            Environment.SetEnvironmentVariable("KNA_TESSERACT", tesseract);
+            if (AppEnv.Get("TESSDATA_PREFIX") is null) Environment.SetEnvironmentVariable("KNA_TESSDATA_PREFIX", Ocr.SubtitleOcr.ModelFolder(user.DataDirectory));
+        }
         _queue = new QueueService(store, restoreQueue: false);
     }
 
@@ -139,6 +147,7 @@ public sealed partial class HardwareCheck : IDisposable
             if (full && RigayaEncoders.ToolId(b) is not null && sdr is not null) await RigayaChecksAsync(tools, b, sdr, interlaced!, ct);
             foreach (var film in films) await FilmChecksAsync(b, caps, film, ct);
         }
+        await FlowChecksAsync(tools, backends[0], only, caps, sdr, full, ct);
         // What the processor alone does, next to the graphics card.
         if (only is null && sdr is not null && !backends.Contains(EncoderBackend.Software)) await SpeedAsync(tools, EncoderBackend.Software, caps, sdr, ct);
         if (!full) return;
@@ -170,7 +179,7 @@ public sealed partial class HardwareCheck : IDisposable
         (string Name, string? Path, string Arg, bool Expected)[] list =
         [
             ("dovi_tool", t.DoviTool, "--version", true), ("hdr10plus_tool", t.Hdr10PlusTool, "--version", true), ("mkvmerge", t.Mkvmerge, "--version", true),
-            ("vspipe", t.VsPipe, "--version", true), ("fdkaac", t.Fdkaac, "--help", false),
+            ("vspipe", t.VsPipe, "--version", true), ("tesseract", Ocr.SubtitleOcr.LocateTesseract(_queue.Store.DataDirectory), "--version", true), ("fdkaac", t.Fdkaac, "--help", false),
             ("NVEncC", t.NvencC, "--version", x64 && !OperatingSystem.IsMacOS()), ("QSVEncC", t.QsvencC, "--version", x64 && !OperatingSystem.IsMacOS()),
             ("VCEEncC", t.VceencC, "--version", x64 && !OperatingSystem.IsMacOS()),
         ];
@@ -187,8 +196,9 @@ public sealed partial class HardwareCheck : IDisposable
                 var r = ProcessRunner.RunAsync(path, [arg], timeout: TimeSpan.FromMinutes(1)).GetAwaiter().GetResult();
                 var text = (r.StdOut + "\n" + r.StdErr).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
                 // Some print their help with an exit code of their own: what counts is that they start and answer.
-                bool ok = text.Length > 0 && r.StdErr != "Timed out.";
-                Add(new CheckResult(L.T("Programs"), name, ok ? CheckState.Ok : CheckState.Failed, ok ? text : $"exit {r.ExitCode}", sw.Elapsed.TotalSeconds) { Topic = CheckTopic.Programs });
+                // vspipe answers also when its Python does not load, but then no script would run.
+                bool ok = text.Length > 0 && r.StdErr != "Timed out." && (name != "vspipe" || r.ExitCode == 0);
+                Add(new CheckResult(L.T("Programs"), name, ok ? CheckState.Ok : CheckState.Failed, ok ? text : $"exit {r.ExitCode} {text}", sw.Elapsed.TotalSeconds) { Topic = CheckTopic.Programs });
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
             {
@@ -313,27 +323,45 @@ public sealed partial class HardwareCheck : IDisposable
         Encoder = new EncoderOverrides { Program = program }, VideoFilters = new VideoFilterSettings { AutoCrop = false },
     };
 
-    private async Task<QueueJob> EncodeAsync(string source, JobSettings s, JobEdit edit, string name, CancellationToken ct)
+    /// <summary>The job in the queue, already analysed: as when a person presses Start.</summary>
+    private async Task<QueueJob> AddAsync(string source, JobSettings s, JobEdit edit, CancellationToken ct, string name = "out")
     {
         var folder = Path.Combine(_dir, "out", name);
         Directory.CreateDirectory(folder);
         var job = _queue.AddPaths([source], s, null, edit with { OutputFolder = folder }).Single();
-        var done = new TaskCompletionSource();
+        for (int i = 0; i < 1200 && job.Media is null && job.ProbeError is null; i++) await Task.Delay(50, ct);
+        // Quick mode checks the length against the destination right after the analysis; asked again, it answers the same.
+        _queue.ApplyQuickFit(job);
+        return job;
+    }
+
+    /// <summary>Completes when the queue has finished with the job, whatever its end; to be called before the queue starts.</summary>
+    private async Task JobEndAsync(QueueJob job, CancellationToken ct)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Changed() { if (!_queue.IsRunning && job.Status is not (JobStatus.Ready or JobStatus.Running)) done.TrySetResult(); }
         _queue.QueueChanged += Changed;
         try
         {
-            _queue.Start();
-            using var reg = ct.Register(() => done.TrySetCanceled(ct));
             // A clip of a few seconds: ten minutes mean that a driver or an encoder hangs.
             await done.Task.WaitAsync(TimeSpan.FromMinutes(10), ct);
         }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
         {
             await _queue.StopAsync();
+            // The next Start would continue it, and hang again.
+            _queue.Remove([job.Id]);
             throw;
         }
         finally { _queue.QueueChanged -= Changed; }
+    }
+
+    private async Task<QueueJob> EncodeAsync(string source, JobSettings s, JobEdit edit, string name, CancellationToken ct)
+    {
+        var job = await AddAsync(source, s, edit, ct, name);
+        var end = JobEndAsync(job, ct);
+        _queue.Start();
+        await end;
         return job;
     }
 
@@ -372,7 +400,9 @@ public sealed partial class HardwareCheck : IDisposable
         if (Math.Abs(n - frames) > 1) wrong.Add($"{frames} frames");
         // Decoded from start to end without an error: a file that only looks right is not enough.
         var d = await ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-i", file, "-map", "0:v:0", "-f", "null", "-"], timeout: TimeSpan.FromMinutes(5), ct: ct);
-        if (d.ExitCode != 0 || d.StdErr.Trim().Length > 0) wrong.Add(L.T("a clean decode") + " (" + d.StdErr.Trim().Split('\n')[0] + ")");
+        // FFmpeg says this of every MP4 with chapters it wrote itself; the chapters are read all the same.
+        var errors = d.StdErr.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.Contains("QT chapter track not found", StringComparison.Ordinal)).ToList();
+        if (d.ExitCode != 0 || errors.Count > 0) wrong.Add(L.T("a clean decode") + " (" + errors.FirstOrDefault() + ")");
         var got = $"{v.CodecName}, {v.BitDepth} bit, {v.Width}x{v.Height}, {n} frames";
         return wrong.Count == 0 ? (CheckState.Ok, got) : (CheckState.Failed, L.T("{0}; expected: {1}", got, string.Join(", ", wrong)));
     }
