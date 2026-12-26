@@ -1,17 +1,27 @@
 name: probe
 on: { push: { branches: ["claude/**"] } }
+permissions: { contents: read, actions: read }
 jobs:
-  p:
-    runs-on: ubuntu-24.04
+  mac:
+    strategy: { fail-fast: false, matrix: { gpu: [software, auto] } }
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with: { dotnet-version: 10.0.x }
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          a=$(gh release view latest -R BtbN/FFmpeg-Builds --json assets -q '.assets[].name' | grep -E '^ffmpeg-n[0-9.]+-latest-linux64-gpl-[0-9.]+\.tar\.xz$' | sort -V | tail -1)
-          gh release download latest -R BtbN/FFmpeg-Builds -p "$a"; tar xf "$a"; export PATH=$PWD/$(basename $a .tar.xz)/bin:$PATH
-          ffmpeg -version | head -1
-          sudo apt-get update -qq; sudo apt-get install -y -qq tesseract-ocr mkvtoolnix
-          mkdir -p $PWD/tess/tessdata; cp /usr/bin/tesseract tess/; cp /usr/share/tesseract-ocr/5/tessdata/eng.traineddata tess/tessdata/
-          KNA_TESSERACT=$PWD/tess/tesseract dotnet test tests/KnA.Core.Tests --filter "FullyQualifiedName~HardwareCheckFlow|FullyQualifiedName~OcrTests" --logger "console;verbosity=detailed"; dotnet run --project src/KnA.Server -- --check-hardware --quick --gpu software --report rep | grep "Whole\|passed"
+          gh run download 51873487039 -R "$GITHUB_REPOSITORY" -n kna-osx-arm64 -D dl
+          ls -l dl; mkdir pkg; ditto -x -k dl/KnA-macOS-AppleSilicon.zip pkg
+          codesign --verify --deep pkg/KnA.app && echo "signature ok"
+          sw_vers; system_profiler SPHardwareDataType | grep -E "Chip|Memory"
+      - name: The app opens and stays open
+        if: matrix.gpu == 'software'
+        run: |
+          open -n pkg/KnA.app; sleep 20
+          pgrep -fl KnA.app/Contents/MacOS/KnA && echo "app running"
+          pkill -f KnA.app/Contents/MacOS/KnA; sleep 2
+      - name: Whole check
+        run: |
+          args=(); [ "${{ matrix.gpu }}" = auto ] || args=(--gpu software)
+          mkdir report; code=0
+          pkg/KnA.app/Contents/MacOS/KnA --check-hardware "${args[@]}" --report report || code=$?
+          echo "exit $code"; cat report/*.txt; exit $code
