@@ -4,7 +4,7 @@ name: Installers
 
 on:
   push:
-    paths: ['deploy/install-app.*', 'deploy/install-windows-server.ps1', '.github/workflows/installers.yml']
+    paths: ['deploy/install-*.*', '.github/workflows/installers.yml']
   release:
     types: [published]
   workflow_dispatch:
@@ -40,11 +40,11 @@ jobs:
             (xvfb-run -a ~/.local/bin/kna >kna.log 2>&1 &)
           fi
           sleep 20
-          pgrep -x KnA || { cat kna.log 2>/dev/null; echo "::error::KnA did not stay open"; exit 1; }
+          pgrep -x 'KnA|kna' || { cat kna.log 2>/dev/null; echo "::error::KnA did not stay open"; exit 1; }
       - name: Refuses while KnA is open, then up to date, then uninstall
         run: |
           if bash -s -- --force < deploy/install-app.sh; then echo "::error::replaced an open app"; exit 1; fi
-          pkill -x KnA; sleep 3
+          pkill -x 'KnA|kna'; sleep 3
           bash < deploy/install-app.sh | tee again.log; grep -q "up to date" again.log
           bash -s -- --uninstall --yes < deploy/install-app.sh
           [ ! -e ~/.local/opt/kna ] && [ ! -e ~/.local/bin/kna ] && [ ! -e /Applications/KnA.app ]
@@ -69,7 +69,7 @@ jobs:
             ${{ matrix.prepare }}
             useradd -m tester; echo "tester ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/tester
             su tester -c "cd; bash < /deploy/install-app.sh"
-            su tester -c "cd; (xvfb-run -a .local/bin/kna > kna.log 2>&1 &); sleep 15; pgrep -x KnA || { cat kna.log; exit 1; }"'
+            su tester -c "cd; (xvfb-run -a .local/bin/kna > kna.log 2>&1 &); sleep 15; pgrep -ix kna || { cat kna.log; exit 1; }"'
 
   windows:
     strategy:
@@ -101,7 +101,7 @@ jobs:
           Write-Host "Window: $($p.MainWindowTitle)"
           $refused = $false; try { & $s -Force } catch { $refused = $true; Write-Host "$_" }
           if (-not $refused) { throw 'replaced an open app' }
-          Stop-Process $p -Force; $p.WaitForExit()
+          taskkill /PID $p.Id /T /F | Out-Null; Start-Sleep 3
           & $s
           & $s -Uninstall -Yes
           if ((Test-Path $exe) -or (Test-Path $lnk)) { throw 'not removed' }
@@ -114,10 +114,16 @@ jobs:
         shell: powershell
     steps:
       - uses: actions/checkout@v7
-      - name: Install the service and open the page
+      - name: Install the service and open the page (from 3.3; an older release is refused at once)
         run: |
           New-Item -ItemType Directory C:\videos | Out-Null
           $s = [scriptblock]::Create([IO.File]::ReadAllText("$PWD\deploy\install-windows-server.ps1"))
+          $tag = "$(& curl.exe -fsSL -o NUL -w '%{url_effective}' https://github.com/$env:GITHUB_REPOSITORY/releases/latest)".Split('/')[-1]
+          if ([version]$tag.TrimStart('v') -lt [version]'3.3') {
+            $refused = $false; try { & $s -MediaRoots C:\videos -Unattended } catch { $refused = $true; Write-Host "$_" }
+            if (-not $refused -or (Get-Service KnA -ErrorAction SilentlyContinue)) { throw "$tag was installed" }
+            return
+          }
           & $s -MediaRoots C:\videos -Password 'ci-test-only' -Unattended
           foreach ($i in 1..60) {
             $code = & curl.exe -s -o NUL -w '%{http_code}' http://127.0.0.1:8585/
@@ -126,3 +132,23 @@ jobs:
           Write-Host "HTTP $code"; if ($code -notin '200', '401') { throw 'the page does not answer' }
           & $s -Uninstall
           if (Get-Service KnA -ErrorAction SilentlyContinue) { throw 'the service is still there' }
+
+  linux-server:
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [install-linux.sh, install-docker.sh]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install and open the page
+        run: |
+          mkdir -p /tmp/videos
+          sudo KNA_MEDIA=/tmp/videos KNA_MEDIA_ROOTS=/tmp/videos KNA_PASSWORD=ci-test-only bash deploy/${{ matrix.script }} --unattended
+          for i in $(seq 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8585/ || true)
+            case $code in 200|401) break ;; esac; sleep 1
+          done
+          echo "HTTP $code"; case $code in 200|401) ;; *) exit 1 ;; esac
+          sudo bash deploy/${{ matrix.script }} --uninstall

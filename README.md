@@ -11,6 +11,103 @@ burns subtitles with libass and encodes on the **CPU or the GPU** (NVENC, Quick 
 H.264, HEVC, AV1, VP9, VVC, MPEG-2 and the professional **ProRes, DNxHR, CineForm, FFV1, Ut Video, FFVHuff, JPEG 2000, v210**,
 with **HDR10 / HDR10+ / Dolby Vision**, resumable segmented encoding, **GPU and neural upscaling**, and a local **LLM assistant**.
 
+## Install with one command
+
+Copy, paste, done: the command downloads the latest **published** release and installs it. **The same command updates it**;
+settings, presets and queue stay.
+
+<details>
+<summary><b>App on Windows 10 / 11</b></summary>
+
+In **PowerShell**, not as administrator:
+
+```powershell
+irm https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-app.ps1 | iex
+```
+
+</details>
+
+<details>
+<summary><b>App on macOS</b></summary>
+
+In **Terminal**:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-app.sh | bash
+```
+
+</details>
+
+<details>
+<summary><b>App on Linux</b></summary>
+
+In a terminal, as your own user (without `sudo`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-app.sh | bash
+```
+
+</details>
+
+<details>
+<summary><b>Server with Docker</b></summary>
+
+On a Linux host with Docker; a wizard asks for folders, password and network ([details](#docker-headless-server)):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-docker.sh | sudo bash
+```
+
+</details>
+
+<details>
+<summary><b>Server on Linux without Docker</b></summary>
+
+Debian, Ubuntu, Fedora, Arch, also in an LXC container; with a wizard ([details](#linux-server-lxc-or-vm-native-no-docker)):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-linux.sh | sudo bash
+```
+
+</details>
+
+<details>
+<summary><b>Server on Proxmox VE</b></summary>
+
+On the Proxmox host: it creates the container too ([details](#proxmox-ve-one-command-on-the-host)):
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/proxmox/kna-lxc.sh)"
+```
+
+</details>
+
+<details>
+<summary><b>Server on Windows</b></summary>
+
+In an **administrator** PowerShell; a guided procedure installs the service. **Needs KnA 3.3, not released yet**: until then it says so and changes nothing ([details](#windows-server-service)):
+
+```powershell
+irm https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-windows-server.ps1 | iex
+```
+
+</details>
+
+The app goes to `%LOCALAPPDATA%\Programs\KnA` (Windows), Applications (macOS) or `~/.local/opt/kna` (Linux), with its entry in
+the menu. The scripts check the package's SHA-256, speak Italian or English like your system, and install what the system
+lacks: on a minimal Linux a few libraries and a font, on a Mac with a release up to 3.2.1 FFmpeg through Homebrew (from 3.3 it is inside the app).
+
+To remove the app (settings and presets stay), or to see first what the command would do, use `--uninstall` / `--dry-run`
+(`-Uninstall` / `-DryRun` on Windows):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-app.sh | bash -s -- --uninstall
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-app.ps1))) -Uninstall
+```
+
 ### Coming in 3.3 — not released yet
 
 These are on the `master` branch only: the current release packages don't have them yet.

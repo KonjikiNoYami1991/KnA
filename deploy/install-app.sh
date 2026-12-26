@@ -110,7 +110,8 @@ check_dest() {
 
 check_closed() {
   [ "$DRY" = 1 ] && return 0
-  if pgrep -u "$(id -u)" -x KnA >/dev/null 2>&1; then
+  # Linux names a process after the file it was started with: "kna" through the link in ~/.local/bin.
+  if pgrep -u "$(id -u)" -x 'KnA|kna' >/dev/null 2>&1; then
     die "KnA is open: close it (its encodes resume at the next start) and run the command again." \
         "KnA è aperta: chiudila (le codifiche riprendono al prossimo avvio) e rilancia il comando."
   fi
@@ -260,18 +261,20 @@ linux_libraries() {
   for lib in libicuuc libssl libfontconfig libX11 libICE libSM libXext libXi libXrandr libXcursor; do
     case "$known" in *"$lib.so"*) ;; *) missing="$missing $lib" ;; esac
   done
+  # Without any font the window cannot open.
+  if command -v fc-list >/dev/null 2>&1 && [ -z "$(fc-list 2>/dev/null)" ]; then missing="$missing fonts"; fi
   [ -n "$missing" ] || return 0
-  log "Missing system libraries:$missing" "Mancano librerie di sistema:$missing"
+  log "Missing from the system:$missing" "Mancano al sistema:$missing"
   if command -v apt-get >/dev/null 2>&1; then
     as_root apt-get update -qq
     icu=$(apt-cache pkgnames libicu | grep -E '^libicu[0-9]+$' | sort -V | tail -1 || true)
     ssl=""; for p in libssl3t64 libssl3; do if apt-cache show "$p" >/dev/null 2>&1; then ssl=$p; break; fi; done
     # shellcheck disable=SC2086  # empty when the system has no such package
-    as_root apt-get install -y $icu $ssl libfontconfig1 libx11-6 libice6 libsm6 libxext6 libxi6 libxrandr2 libxcursor1 </dev/null
+    as_root apt-get install -y $icu $ssl fonts-dejavu-core libfontconfig1 libx11-6 libice6 libsm6 libxext6 libxi6 libxrandr2 libxcursor1 </dev/null
   elif command -v dnf >/dev/null 2>&1; then
-    as_root dnf install -y libicu openssl-libs fontconfig libX11 libICE libSM libXext libXi libXrandr libXcursor </dev/null
+    as_root dnf install -y libicu openssl-libs dejavu-sans-fonts fontconfig libX11 libICE libSM libXext libXi libXrandr libXcursor </dev/null
   elif command -v pacman >/dev/null 2>&1; then
-    as_root pacman -S --needed --noconfirm icu openssl fontconfig libx11 libice libsm libxext libxi libxrandr libxcursor </dev/null
+    as_root pacman -S --needed --noconfirm icu openssl ttf-dejavu fontconfig libx11 libice libsm libxext libxi libxrandr libxcursor </dev/null
   else
     warn "Unknown package manager: install them yourself, KnA may not start without." "Gestore di pacchetti sconosciuto: installale tu, senza KnA potrebbe non partire."
     return 0
