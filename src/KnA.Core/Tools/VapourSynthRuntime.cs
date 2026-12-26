@@ -96,6 +96,9 @@ public static class VapourSynthRuntime
         var home = Path.Combine(dataDirectory, "vapoursynth-config");
         var file = Path.Combine(home, "vapoursynth", "vapoursynth.toml");
         var text = Toml(vsscript, python, libpython);
+        // VapourSynth looks itself up by the path the system loaded it from, which may have the links resolved (KnA.app's
+        // tools folder is one, /tmp on macOS too): both spellings are listed, it reads the line that fits.
+        if (RealPath(vsscript) is var real && real != vsscript) text += Toml(real, python, libpython);
         try
         {
             if (!File.Exists(file) || File.ReadAllText(file) != text)
@@ -106,6 +109,21 @@ public static class VapourSynthRuntime
             return home;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>The path with every link on the way resolved, folders included.</summary>
+    internal static string RealPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var current = Path.GetPathRoot(full)!;
+        foreach (var part in full[current.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, part);
+            FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
+            // the target may itself be reached through a link
+            if (info.LinkTarget is not null && info.ResolveLinkTarget(true) is { } target) current = RealPath(target.FullName);
+        }
+        return current;
     }
 
     /// <summary>

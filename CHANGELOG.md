@@ -58,6 +58,8 @@ quality measure with clips it makes itself, and writes one report (no names or f
   cut both at the start and at the end failed.
 - **Fixed**: subtitle OCR read nothing with the Tesseract inside KnA's packages (and with downloaded languages), and a picture
   subtitle without text stopped the whole job.
+- **Fixed**: the signature of `KnA.app` was not valid (macOS can call such an app "damaged" once downloaded); every Mac package is
+  now checked after extracting it.
 - **Fixed**: with the current NVEncC, QSVEncC and VCEEncC the editor did not offer the presets of their GPU filters.
 
 **foobar2000: your own copy, found by itself** (desktop and web)
@@ -714,6 +716,8 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   HDR10+ tagliato sia all'inizio sia alla fine andava in errore.
 - **Corretto**: l'OCR dei sottotitoli non leggeva nulla con il Tesseract dei pacchetti di KnA (e con le lingue scaricate), e un
   sottotitolo a immagini senza testo fermava tutto il lavoro.
+- **Corretto**: la firma di `KnA.app` non era valida (macOS può definire "danneggiata" un'app così, una volta scaricata); ora ogni
+  pacchetto Mac viene controllato dopo averlo estratto.
 - **Corretto**: con le versioni attuali di NVEncC, QSVEncC e VCEEncC l'editor non proponeva i preset dei loro filtri GPU.
 
 **foobar2000: la tua copia, trovata da sola** (desktop e web)

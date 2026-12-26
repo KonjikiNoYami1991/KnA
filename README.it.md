@@ -216,7 +216,7 @@ duplicati, file non supportati e cartelle enormi vengono mostrati prima di proce
 
 - **Codifiche riprendibili**: ogni codifica video viene scritta in pezzi da 60 s da un solo FFmpeg; dopo uno stop, un crash o un
   riavvio *Avvia* la continua dopo l'ultimo pezzo completato, al fotogramma esatto (Impostazioni → Elaborazione).
-  Non ancora con NVEncC, QSVEncC e VCEEncC: lì una codifica fermata ricomincia dall'inizio.
+  Non ancora con NVEncC, QSVEncC, VCEEncC e Apple VideoToolbox: lì una codifica fermata ricomincia dall'inizio.
 - **Decodifica hardware** (NVDEC, D3D11VA, VA-API, VideoToolbox) con gli encoder GPU: la CPU non limita più una codifica GPU.
 - **Codifica a segmenti** (stile av1an): il video viene diviso sui keyframe, i segmenti vengono codificati in parallelo
   e un lavoro fermato **riparte dall'ultimo segmento completato**. Ideale per gli encoder lenti su CPU (x265, SVT-AV1); con un encoder
@@ -332,6 +332,9 @@ archivi, shader e modelli di upscaling sono dentro (su macOS dentro `KnA.app`, c
 Homebrew). Solo due parti facoltative pesano gigabyte e dipendono dalla GPU: **PyTorch** per l'upscaler AI e
 **PaddleOCR**; KnA te li offre con un clic quando scegli una funzione che li usa. Per i server la via più comoda sono
 Docker o gli installer Linux / Proxmox qui sotto, che scaricano da soli il pacchetto giusto.
+
+Su Mac il primo avvio di KnA scaricato viene fermato da macOS, perché l'app non è registrata presso Apple: apri Impostazioni di
+Sistema → Privacy e sicurezza e scegli **Apri comunque** ([istruzioni di Apple](https://support.apple.com/it-it/102445)). Una volta sola.
 
 I pacchetti portable non richiedono installazioni (.NET e **FFmpeg** sono inclusi) e tengono tutto nella cartella del programma,
 ogni cosa nella sua sottocartella:

@@ -213,7 +213,7 @@ duplicates, unsupported files and huge folders are shown before anything happens
 
 - **Resumable encodes**: every video encode is written in 60 s pieces by a single FFmpeg; after a stop, a crash or a restart
   *Start* continues it after the last finished piece, frame-exact (Settings → Processing).
-  Not yet with NVEncC, QSVEncC and VCEEncC: there a stopped encode starts again from the beginning.
+  Not yet with NVEncC, QSVEncC, VCEEncC and Apple VideoToolbox: there a stopped encode starts again from the beginning.
 - **Hardware decoding** (NVDEC, D3D11VA, VA-API, VideoToolbox) with GPU encoders, so the CPU no longer limits a GPU encode.
 - **Segmented encoding** (av1an-style): the video is split at keyframes, segments are encoded in parallel,
   and a stopped job **resumes from the last finished segment**. Ideal for slow CPU encoders (x265, SVT-AV1); with a GPU encoder
@@ -327,6 +327,9 @@ archive engine, shaders and upscale models are inside (on macOS inside `KnA.app`
 Homebrew). Only two optional parts weigh gigabytes and depend on your GPU: **PyTorch** for the AI upscaler and
 **PaddleOCR**; KnA offers them with one click when you choose a feature that needs them. Servers are easiest with
 Docker or the Linux / Proxmox installers below, which download the right package by themselves.
+
+On a Mac the first launch of a downloaded KnA is stopped by macOS, because the app is not registered with Apple: open System
+Settings → Privacy & Security and choose **Open Anyway** ([Apple's instructions](https://support.apple.com/en-us/102445)). Once only.
 
 Portable packages need nothing installed (.NET and **FFmpeg** are included) and keep everything in the program folder,
 each kind of thing in its own subfolder:
