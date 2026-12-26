@@ -102,8 +102,10 @@ public sealed partial class OcrEngine(string dataDirectory, string? tesseract)
         {
             var list = Path.Combine(dir, $"list-{chunk.Start}.txt");
             await File.WriteAllLinesAsync(list, files.Skip(chunk.Start).Take(chunk.Count), token);
-            // --psm 6: one block of text (a subtitle); --oem 1: LSTM; tsv: words with their confidence, page = picture
-            var r = await ProcessRunner.RunAsync(exe, [list, "stdout", "-l", lang, "--psm", "6", "--oem", "1", "--tessdata-dir", models!, "tsv"],
+            // --psm 6: one block of text (a subtitle); --oem 1: LSTM; TSV: words with their confidence, page = picture. Asked
+            // with its variable: the usual "tsv" is a file of tessdata/configs, which KnA's packages and downloaded models do
+            // not have, and without it Tesseract writes plain text and no error.
+            var r = await ProcessRunner.RunAsync(exe, [list, "stdout", "-l", lang, "--psm", "6", "--oem", "1", "--tessdata-dir", models!, "-c", "tessedit_create_tsv=1"],
                 timeout: TimeSpan.FromHours(2), ct: token);
             if (r.ExitCode != 0 && string.IsNullOrWhiteSpace(r.StdOut))
                 throw new InvalidOperationException("Tesseract: " + (r.StdErr.Trim() is { Length: > 0 } e ? e : $"exit {r.ExitCode}"));

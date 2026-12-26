@@ -108,6 +108,10 @@ results and for people who want to know whether KnA is for them on their devices
 - [ ] **5.C2b Stop and continue with NVEncC / QSVEncC / VCEEncC** — found while doing 5.C2: `JobRunner` sends these encodes
   to `RigayaRunner`, which keeps no pieces, so a stopped one starts again from the beginning (said in the README
   since 5.C2). The test says it as a warning in the details. Same pieces as 2.R2: to be done together.
+- [ ] **5.C2c Small things seen by the whole jobs** — on one Linux run with FFmpeg 9.1 the encode stopped and continued had
+  385 frames instead of 384 (384 on Windows and here): find whether the join or the looped test clip adds it.
+  `FilterPresetUiTests.A_gpu_filter_parameter_is_set_with_a_control` failed once in the full suite on a busy machine and
+  passes alone.
 - [ ] **5.C3 Music and folder flows** — an album with a CUE that names the wrong file to FLAC / Opus / AAC with tags and gain,
   a watched folder, the desktop app encoding on a KnA server started on the same machine.
 - [ ] **5.C4 Every platform** — the release workflow runs the check on each package (Mac Apple Silicon / Intel, Linux x64 /

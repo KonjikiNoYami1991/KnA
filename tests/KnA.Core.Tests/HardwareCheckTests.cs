@@ -63,6 +63,16 @@ public class HardwareCheckTests
         Assert.Equal((0, 0), HardwareCheck.White(new byte[400], 40));
     }
 
+    [Fact]
+    public void Copied_data_is_compared_without_what_belongs_to_the_container()
+    {
+        const string hash = "aee521b5e04a9a48432e3a93172e167c";
+        // FFmpeg 6.1, then 9.1 on the film and on its MP4 copy.
+        Assert.Equal(hash, HardwareCheck.DataHashes("0,a,MD5=" + hash + "\n"));
+        Assert.Equal(hash, HardwareCheck.DataHashes("#version: 2\r\n#tb 0: 1/1000\r\n0,      448000, " + hash + "\r\n"));
+        Assert.Equal(hash, HardwareCheck.DataHashes("#tb 0: 1/90000\n0,      448000, " + hash + ", S=1,        4, f1d3ff8443297732862df21dc4e57262\n"));
+    }
+
     private static CheckResult Result(CheckTopic topic, CheckState state = CheckState.Ok, EncoderBackend? b = null, VideoCodec? codec = null, double? fps = null, string name = "x") =>
         new("area", name, state, "", 1) { Topic = topic, Backend = b, Codec = codec, Fps = fps };
 

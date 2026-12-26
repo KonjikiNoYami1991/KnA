@@ -42,6 +42,9 @@ public class OcrTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         var data = Path.Combine(fx.Dir, "data-ocr");
         var tesseract = SubtitleOcr.LocateTesseract(data);
         if (tesseract is null || SubtitleOcr.FindModel(data, tesseract, "eng") is null) return;   // no OCR engine on this machine
+        // As in KnA's packages: the model alone, without the "configs" folder of a system's Tesseract.
+        Directory.CreateDirectory(SubtitleOcr.ModelFolder(data));
+        File.Copy(Path.Combine(SubtitleOcr.FindModel(data, tesseract, "eng")!, "eng.traineddata"), Path.Combine(SubtitleOcr.ModelFolder(data), "eng.traineddata"), true);
         var sup = Path.Combine(fx.Dir, "subs.sup");
         File.WriteAllBytes(sup, PgsWriter.Write([await TextPicture("Hello there, General", 1, 3), await TextPicture("I have the high ground", 4, 6.5)]));
         var mkv = Path.Combine(fx.Dir, "pgs.mkv");
@@ -95,6 +98,29 @@ public class OcrTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         var text = await ProcessRunner.RunAsync(fx.Tools.Ffmpeg, ["-hide_banner", "-v", "error", "-i", job.OutputPath!, "-map", "0:s:0", "-f", "srt", "-"]);
         Assert.Contains("jungle", text.StdOut);
         Assert.Contains("OCR:", job.Log);
+    }
+
+    [Fact]
+    public async Task Pictures_without_text_are_left_out_and_the_job_goes_on()
+    {
+        if (fx.Tools is null) return;
+        var store = new KnA.Core.Settings.SettingsStore(Path.Combine(fx.Dir, "data-ocr-empty"));
+        var tesseract = SubtitleOcr.LocateTesseract(store.DataDirectory);
+        if (tesseract is null || SubtitleOcr.FindModel(store.DataDirectory, tesseract, "eng") is null) return;
+        var sup = Path.Combine(fx.Dir, "empty.sup");
+        File.WriteAllBytes(sup, PgsWriter.Write([new PgsWriter.Picture(1, 3, 900, 80, new byte[900 * 80])]));
+        var mkv = Path.Combine(fx.Dir, "pgs-empty.mkv");
+        var r = await ProcessRunner.RunAsync(fx.Tools.Ffmpeg, ["-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:d=5:r=25",
+            "-i", sup, "-copyts", "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-preset", "ultrafast", "-c:s", "copy", "-metadata:s:s:0", "language=eng", mkv]);
+        Assert.True(r.ExitCode == 0, r.StdErr);
+        using var q = new KnA.Core.Queue.QueueService(store, restoreQueue: false);
+        var job = Assert.Single(q.AddPaths([mkv], new KnA.Core.Encoding.JobSettings { Profile = KnA.Core.Encoding.ProfileKind.RemuxMp4 }));
+        var done = new TaskCompletionSource();
+        q.QueueChanged += () => { if (!q.IsRunning) done.TrySetResult(); };
+        q.Start();
+        await done.Task.WaitAsync(TimeSpan.FromMinutes(3));
+        Assert.True(job.Status is KnA.Core.Queue.JobStatus.Done or KnA.Core.Queue.JobStatus.Warning, job.Message + "\n" + job.Log);
+        Assert.Empty((await new MediaProber(fx.Tools.Ffprobe).ProbeAsync(job.OutputPath!)).Subtitles);
     }
 
     private static SubtitleImage ToImage(PgsWriter.Picture p)

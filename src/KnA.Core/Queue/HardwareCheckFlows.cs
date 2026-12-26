@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using KnA.Core.Encoding;
 using KnA.Core.Localization;
 using KnA.Core.Media;
@@ -145,7 +146,16 @@ public sealed partial class HardwareCheck
 
     /// <summary>One fingerprint per stream of the given kinds, of its data as it is stored (nothing decoded).</summary>
     private async Task<string> CopiedDataAsync(FfmpegTools t, string file, string map, CancellationToken ct) =>
-        (await OutputAsync(t, ["-i", file, "-map", map, "-c", "copy", "-f", "streamhash", "-hash", "md5", "-"], ct)).Trim();
+        DataHashes(await OutputAsync(t, ["-i", file, "-map", map, "-c", "copy", "-f", "streamhash", "-hash", "md5", "-"], ct));
+
+    /// <summary>
+    /// The first hash of each line: newer FFmpegs add a header with the time base and the hash of the side data (a bitrate
+    /// note of the MP4), which belong to the container and not to the data.
+    /// </summary>
+    internal static string DataHashes(string streamhash) => string.Join('\n', streamhash.Split('\n').Where(l => !l.StartsWith('#'))
+        .Select(l => Md5().Match(l).Value).Where(h => h.Length > 0));
+
+    [GeneratedRegex("[0-9a-f]{32}")] private static partial Regex Md5();
 
     private async Task<string> OutputAsync(FfmpegTools t, IReadOnlyList<string> args, CancellationToken ct)
     {
