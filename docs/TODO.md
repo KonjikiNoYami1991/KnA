@@ -544,6 +544,7 @@ should then know the new file.
 - **Minimum macOS 15** (decided by the user, 2026-12-25; it was 14): ten VapourSynth plugins (BestSource, L-SMASH, MVTools,
   mvutensils, BM3D, znedi3, KNLMeansCL, subtext, vs-placebo, vszip) are built for macOS 15+ only. Info.plist, FFmpeg and
   Tesseract (`MACOSX_DEPLOYMENT_TARGET`), the README and `build/check-macos-target.sh` all say 15, with no exceptions.
+  Test packages: runs 51855267736 (Intel) and 51855281018 (Apple Silicon).
 - **`ffmpeg-macos` checked on GitHub's runners** (2026-12-08, test runs 48157555812 Apple Silicon and 48161081955
   Intel): both build FFmpeg 9.1 statically, pass the otool check and package `KnA.app`. Fixed on the way: libvorbis'
   `-force_cpusubtype_ALL` (Xcode 16 ld), a second Xiph mirror, Homebrew's liblzma/libX11 picked up on Intel
