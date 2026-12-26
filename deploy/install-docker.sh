@@ -98,6 +98,12 @@ else die "$(t "Docker Compose is missing: install the docker-compose-plugin pack
               "Manca Docker Compose: installa il pacchetto docker-compose-plugin (https://docs.docker.com/compose/install/linux/).")"; fi
 dc() { "${DC[@]}" -f "$COMPOSE" --project-directory "$KNA_DIR" "$@"; }
 
+# Before any question: is there an image to install? The ready-made one is published from KnA 3.3 on.
+if [[ $MODE != uninstall ]] && ! docker image inspect "$KNA_IMAGE" >/dev/null 2>&1 && ! docker manifest inspect "$KNA_IMAGE" >/dev/null 2>&1; then
+  die "$(t "The image $KNA_IMAGE cannot be downloaded: KnA's ready-made image comes with KnA 3.3 (if that is already out, check the connection). Nothing was changed. Until then: install-linux.sh, without Docker." \
+           "L'immagine $KNA_IMAGE non si scarica: quella già pronta di KnA arriva con KnA 3.3 (se è già uscita, controlla la connessione). Non è cambiato nulla. Fino ad allora: install-linux.sh, senza Docker.")"
+fi
+
 # ---------------------------------------------------------------- update / uninstall
 if [[ $MODE == update ]]; then
   [[ -f $COMPOSE ]] || die "$(t "No KnA Docker install in $KNA_DIR." "Nessuna installazione Docker di KnA in $KNA_DIR.")"

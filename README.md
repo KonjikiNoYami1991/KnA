@@ -52,7 +52,7 @@ curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy
 <details>
 <summary><b>Server with Docker</b></summary>
 
-On a Linux host with Docker; a wizard asks for folders, password and network ([details](#docker-headless-server)):
+On a Linux host with Docker; a wizard asks for folders, password and network. **Needs KnA 3.3, not released yet**: until then it says so and changes nothing ([details](#docker-headless-server)):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-docker.sh | sudo bash
@@ -95,7 +95,7 @@ irm https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/instal
 
 The app goes to `%LOCALAPPDATA%\Programs\KnA` (Windows), Applications (macOS) or `~/.local/opt/kna` (Linux), with its entry in
 the menu. The scripts check the package's SHA-256, speak Italian or English like your system, and install what the system
-lacks: on a minimal Linux a few libraries and a font, on a Mac with a release up to 3.2.1 FFmpeg through Homebrew (from 3.3 it is inside the app).
+lacks: on a minimal Linux a few libraries and a font, on a Mac with a release up to 3.2.1 FFmpeg through Homebrew (on an Intel Mac that can take an hour or more; from 3.3 it is inside the app).
 
 To remove the app (settings and presets stay), or to see first what the command would do, use `--uninstall` / `--dry-run`
 (`-Uninstall` / `-DryRun` on Windows):

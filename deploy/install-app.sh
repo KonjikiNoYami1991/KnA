@@ -229,6 +229,9 @@ mac_ffmpeg() { # $1 = the app
     /bin/bash "$TMP/homebrew.sh" </dev/tty || true
     find_brew || die "Homebrew was not installed: the reason is above." "Homebrew non è stato installato: il motivo è qui sopra."
   fi
+  if [ "$(uname -m)" = x86_64 ]; then
+    log "On an Intel Mac Homebrew may have to compile it: that can take an hour or more." "Su un Mac Intel Homebrew può doverlo compilare: può volerci un'ora o più."
+  fi
   "$BREW" install ffmpeg </dev/null || die "FFmpeg was not installed: the reason is above." "FFmpeg non è stato installato: il motivo è qui sopra."
 }
 
