@@ -268,6 +268,10 @@ quality measure with clips it makes itself, and writes one report (no names or f
   deinterlacing and HDR handling, original size): **VMAF** when the FFmpeg build has libvmaf, **SSIM** otherwise, with
   a plain verdict, the worst sample and the bitrate — a number to compare presets, quality levels, sizes and filters.
   Jobs of NVEncC / QSVEncC / VCEEncC are measured with FFmpeg's encoder of the same GPU, and the result says so.
+- **The app with one command** on Windows, macOS and Linux (`deploy/install-app.ps1`, `deploy/install-app.sh`): downloads the
+  latest release, checks its SHA-256, installs it for the user with its menu entry; run again it updates, and
+  `--uninstall` / `-Uninstall` removes it keeping the settings. The Windows server installer says before
+  any question that a release up to 3.2.1 cannot run as a service.
 - **Guided Docker install** (`deploy/install-docker.sh`): a wizard asks for the video folder (and an optional
   read-only one), KnA's folder, port, password and network, finds the GPUs (Intel / AMD render nodes, NVIDIA's driver),
   installs NVIDIA's Container Toolkit when Docker cannot use the GPU yet (NVIDIA's documented steps), shows a summary,
@@ -945,6 +949,10 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   libvmaf, altrimenti **SSIM**, con un giudizio a parole, il campione peggiore e il bitrate — un numero per
   confrontare preset, livelli di qualità, dimensioni e filtri. I job di NVEncC / QSVEncC / VCEEncC vengono misurati con
   l'encoder di FFmpeg della stessa GPU, e il risultato lo dice.
+- **L'app con un comando** su Windows, macOS e Linux (`deploy/install-app.ps1`, `deploy/install-app.sh`): scarica l'ultima
+  release, ne controlla lo SHA-256 e la installa per l'utente con la voce nel menu; rilanciato la aggiorna, e
+  `--uninstall` / `-Uninstall` la toglie lasciando le impostazioni. L'installer del server Windows dice
+  prima di ogni domanda che una release fino alla 3.2.1 non può girare come servizio.
 - **Installazione Docker guidata** (`deploy/install-docker.sh`): una procedura chiede la cartella dei video (e una
   facoltativa in sola lettura), la cartella di KnA, porta, password e rete, trova le GPU (render node Intel / AMD, driver
   NVIDIA), installa il Container Toolkit di NVIDIA se Docker non può ancora usare la GPU (i passi documentati da

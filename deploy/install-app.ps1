@@ -48,7 +48,8 @@ param(
     }
     function Assert-Closed {
         if ($DryRun) { return }
-        if (Get-Process -Name KnA -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) {
+        # KnA, or a program of its package still at work (an FFmpeg): Windows does not replace files in use.
+        if (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dest\*" }) {
             throw (T 'KnA is open: close it (its encodes resume at the next start) and run the command again.' `
                      'KnA è aperta: chiudila (le codifiche riprendono al prossimo avvio) e rilancia il comando.')
         }
@@ -62,7 +63,11 @@ param(
         if (-not $Yes -and (Read-Host (T "Remove KnA from $dest? [y/N]" "Tolgo KnA da $dest? [s/N]")) -notmatch '^\s*(y|yes|s|si|sì)\s*$') {
             Log 'Nothing was changed.' 'Non è cambiato nulla.'; return
         }
-        Remove-Item -LiteralPath $dest -Recurse -Force
+        # Renamed first: with a file in use that fails at once, instead of leaving half an app.
+        $gone = "$dest.removed"
+        if (Test-Path -LiteralPath $gone) { Remove-Item -LiteralPath $gone -Recurse -Force }
+        Move-Item -LiteralPath $dest -Destination $gone
+        Remove-Item -LiteralPath $gone -Recurse -Force
         if (Test-Path -LiteralPath $shortcut) { Remove-Item -LiteralPath $shortcut -Force }
         Log "KnA removed. Settings, presets and logs are still in $data" "KnA rimossa. Impostazioni, preset e log sono rimasti in $data"
         return
