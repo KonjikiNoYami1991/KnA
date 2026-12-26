@@ -26,6 +26,10 @@ jobs:
         run: |
           bash -s -- --dry-run --lang it < deploy/install-app.sh
           [ ! -e ~/.local/opt/kna ] && [ ! -e /Applications/KnA.app ]
+      # Up to 3.2.1 the Mac app takes Homebrew's FFmpeg, which on Intel is compiled for the best part of an hour: a stand-in
+      # here (macos-15 installs the real one).
+      - if: matrix.os == 'macos-26-intel'
+        run: command -v ffmpeg || { printf '#!/bin/sh\nexit 1\n' | sudo tee /usr/local/bin/ffmpeg; sudo chmod 755 /usr/local/bin/ffmpeg; }
       - name: Install
         run: bash < deploy/install-app.sh
       - name: The app opens
@@ -145,6 +149,11 @@ jobs:
       - name: Install and open the page
         run: |
           mkdir -p /tmp/videos
+          if [ ${{ matrix.script }} = install-docker.sh ] && ! docker manifest inspect ghcr.io/konjikinoyami1991/kna:latest >/dev/null 2>&1; then
+            echo "::warning::no public image yet (it comes with 3.3): the script must refuse"
+            if sudo KNA_MEDIA=/tmp/videos bash deploy/install-docker.sh --unattended; then exit 1; fi
+            [ ! -e /opt/kna-docker ]; exit
+          fi
           sudo KNA_MEDIA=/tmp/videos KNA_MEDIA_ROOTS=/tmp/videos KNA_PASSWORD=ci-test-only bash deploy/${{ matrix.script }} --unattended
           for i in $(seq 60); do
             code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8585/ || true)
