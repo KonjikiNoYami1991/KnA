@@ -39,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: ShellCheck (installers)
-        run: shellcheck -S warning deploy/install-linux.sh deploy/install-docker.sh deploy/proxmox/kna-lxc.sh build/*.sh foo_kna/build-mac.sh
+        run: shellcheck -S warning deploy/install-app.sh deploy/install-linux.sh deploy/install-docker.sh deploy/proxmox/kna-lxc.sh build/*.sh foo_kna/build-mac.sh
 
   docker:
     runs-on: ubuntu-24.04

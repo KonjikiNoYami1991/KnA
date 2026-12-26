@@ -104,6 +104,8 @@ public static class ShellIntegration
     private static string IconPath => File.Exists(Path.Combine(AppContext.BaseDirectory, "kna.png")) ? Path.Combine(AppContext.BaseDirectory, "kna.png") : "video-x-generic";
 
     private static string DesktopFile => Path.Combine(DataHome, "applications", "kna.desktop");
+    /// <summary>The menu entry of deploy/install-app.sh: when it is there, ours is for "Open with" only (one KnA in the menu).</summary>
+    private static string InstallerDesktopFile => Path.Combine(DataHome, "applications", "io.github.konjikinoyami1991.kna.desktop");
     private static string DolphinFile => Path.Combine(DataHome, "kio", "servicemenus", "kna.desktop");
     private static string NautilusDir => Path.Combine(DataHome, "nautilus", "scripts");
 
@@ -119,6 +121,7 @@ public static class ShellIntegration
         sb.AppendLine("[Desktop Entry]").AppendLine("Type=Application").AppendLine("Name=KnA - Konjiki no Autoencoder")
           .AppendLine("Comment=" + L.T("Add to the KnA queue")).AppendLine("Exec=" + Exec(exe, "")).AppendLine("Icon=" + IconPath)
           .AppendLine("Terminal=false").AppendLine("Categories=AudioVideo;Video;").AppendLine("MimeType=" + Mime);
+        if (File.Exists(InstallerDesktopFile)) sb.AppendLine("NoDisplay=true");
         if (actions.Count > 0) sb.AppendLine("Actions=" + string.Join(";", actions.Select(a => a.Id)) + ";");
         foreach (var (id, e) in actions)
             sb.AppendLine().AppendLine($"[Desktop Action {id}]").AppendLine("Name=" + e.Name).AppendLine("Exec=" + Exec(exe, e.Arguments));
