@@ -12,6 +12,8 @@ jobs:
           a=$(gh release view latest -R BtbN/FFmpeg-Builds --json assets -q '.assets[].name' | grep -E '^ffmpeg-n[0-9.]+-latest-linux64-gpl-[0-9.]+\.tar\.xz$' | sort -V | tail -1)
           gh release download latest -R BtbN/FFmpeg-Builds -p "$a"; tar xf "$a"; export PATH=$PWD/$(basename $a .tar.xz)/bin:$PATH
           ffmpeg -version | head -1
-          sudo apt-get update -qq; sudo apt-get install -y -qq tesseract-ocr mkvtoolnix
-          mkdir -p $PWD/tess/tessdata; cp /usr/bin/tesseract tess/; cp /usr/share/tesseract-ocr/5/tessdata/eng.traineddata tess/tessdata/
-          KNA_TESSERACT=$PWD/tess/tesseract dotnet test tests/KnA.Core.Tests --filter "FullyQualifiedName~HardwareCheckFlow|FullyQualifiedName~OcrTests" --logger "console;verbosity=detailed"
+          F=t/film.mkv
+          ffmpeg -v error -y -i $F -map 0:v -map 0:a -c copy -avoid_negative_ts make_zero a.mp4
+          for n in 0 1; do for f in $F a.mp4; do echo "== $f a:$n"; ffmpeg -v error -i $f -map 0:a:$n -c copy -f streamhash -hash md5 - | grep -v '#'
+          ffprobe -v error -select_streams a:$n -show_entries packet=pts_time,size,flags -show_data_hash md5 -of csv $f > $(basename $f).$n.txt; wc -l $(basename $f).$n.txt; head -3 $(basename $f).$n.txt; tail -2 $(basename $f).$n.txt; done; done
+          for n in 0 1; do echo "== hashes a:$n"; diff <(ffmpeg -v error -i $F -map 0:a:$n -c copy -f framemd5 - | grep -v '#' | awk -F, '{print $5,$6}') <(ffmpeg -v error -i a.mp4 -map 0:a:$n -c copy -f framemd5 - | grep -v '#' | awk -F, '{print $5,$6}') | head -8; done
