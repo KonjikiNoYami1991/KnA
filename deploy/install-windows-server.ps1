@@ -221,7 +221,11 @@ if ($guided) {
 # ---------------------------------------------------------------- download
 $api = if ($Version -eq 'latest') { "https://api.github.com/repos/$Repo/releases/latest" } else { "https://api.github.com/repos/$Repo/releases/tags/v$($Version.TrimStart('v'))" }
 $release = Invoke-RestMethod -Uri $api -Headers @{ 'User-Agent' = 'KnA-installer' }
-$asset = $release.assets | Where-Object name -eq 'KnA-Server-Windows-x64.zip' | Select-Object -First 1
+# From 3.3 one complete package per system; up to 3.2.1 the same content had another name.
+$asset = $null
+foreach ($n in 'KnA-Server-Windows-x64.zip', 'KnA-server-portable-win-x64.zip') {
+    if (-not $asset) { $asset = $release.assets | Where-Object name -eq $n | Select-Object -First 1 }
+}
 if (-not $asset) { throw (T "Release $($release.tag_name) has no Windows server package." "La release $($release.tag_name) non ha il pacchetto server per Windows.") }
 $tmp = Join-Path $env:TEMP ("kna-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $tmp | Out-Null

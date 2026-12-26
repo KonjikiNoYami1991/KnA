@@ -1,0 +1,128 @@
+# The one-line install commands of the README, run for real against the latest published release: install, open the app,
+# run again (already up to date), uninstall.
+name: Installers
+
+on:
+  push:
+    paths: ['deploy/install-app.*', 'deploy/install-windows-server.ps1', '.github/workflows/installers.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dry run changes nothing
+        run: |
+          bash -s -- --dry-run --lang it < deploy/install-app.sh
+          [ ! -e ~/.local/opt/kna ] && [ ! -e /Applications/KnA.app ]
+      - name: Install
+        run: bash < deploy/install-app.sh
+      - name: The app opens
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            app=/Applications/KnA.app
+            codesign --verify --deep --strict --verbose=2 $app
+            if xattr -lr $app | grep com.apple.quarantine; then echo "::error::quarantined"; exit 1; fi
+            open $app
+          else
+            sudo apt-get install -y xvfb >/dev/null
+            (xvfb-run -a ~/.local/bin/kna >kna.log 2>&1 &)
+          fi
+          sleep 20
+          pgrep -x KnA || { cat kna.log 2>/dev/null; echo "::error::KnA did not stay open"; exit 1; }
+      - name: Refuses while KnA is open, then up to date, then uninstall
+        run: |
+          if bash -s -- --force < deploy/install-app.sh; then echo "::error::replaced an open app"; exit 1; fi
+          pkill -x KnA; sleep 3
+          bash < deploy/install-app.sh | tee again.log; grep -q "up to date" again.log
+          bash -s -- --uninstall --yes < deploy/install-app.sh
+          [ ! -e ~/.local/opt/kna ] && [ ! -e ~/.local/bin/kna ] && [ ! -e /Applications/KnA.app ]
+
+  # Minimal systems: the libraries KnA needs are missing and the script installs them.
+  linux-minimal:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'debian:13', prepare: 'apt-get update -qq && apt-get install -y -qq sudo curl procps xvfb xauth >/dev/null' }
+          - { image: 'fedora:latest', prepare: 'dnf install -y -q sudo curl procps-ng tar gzip xorg-x11-server-Xvfb xorg-x11-xauth >/dev/null' }
+          - { image: 'archlinux:latest', prepare: 'pacman -Syu --noconfirm --needed sudo curl procps-ng xorg-server-xvfb xorg-xauth >/dev/null' }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install and open in ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD/deploy:/deploy:ro" ${{ matrix.image }} bash -c '
+            set -e
+            ${{ matrix.prepare }}
+            useradd -m tester; echo "tester ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/tester
+            su tester -c "cd; bash < /deploy/install-app.sh"
+            su tester -c "cd; (xvfb-run -a .local/bin/kna > kna.log 2>&1 &); sleep 15; pgrep -x KnA || { cat kna.log; exit 1; }"'
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: powershell   # Windows PowerShell 5.1, the one every Windows has
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dry run changes nothing
+        run: |
+          $s = [IO.File]::ReadAllText("$PWD\deploy\install-app.ps1")   # as "irm" gives it
+          & ([scriptblock]::Create($s)) -DryRun -Lang it
+          if (Test-Path "$env:LOCALAPPDATA\Programs\KnA") { throw 'something was installed' }
+      - name: Install
+        run: '[IO.File]::ReadAllText("$PWD\deploy\install-app.ps1") | iex'
+      - name: The app opens; refuses while open; up to date; uninstall
+        run: |
+          $s = [scriptblock]::Create([IO.File]::ReadAllText("$PWD\deploy\install-app.ps1"))
+          $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'KnA.lnk'
+          $exe = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
+          $p = Start-Process $exe -PassThru
+          foreach ($i in 1..60) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited -or $p.MainWindowHandle -ne 0) { break } }
+          if ($p.HasExited -or $p.MainWindowHandle -eq 0) { throw 'KnA opened no window' }
+          Write-Host "Window: $($p.MainWindowTitle)"
+          $refused = $false; try { & $s -Force } catch { $refused = $true; Write-Host "$_" }
+          if (-not $refused) { throw 'replaced an open app' }
+          Stop-Process $p -Force; $p.WaitForExit()
+          & $s
+          & $s -Uninstall -Yes
+          if ((Test-Path $exe) -or (Test-Path $lnk)) { throw 'not removed' }
+
+  windows-server:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the service and open the page
+        run: |
+          New-Item -ItemType Directory C:\videos | Out-Null
+          $s = [scriptblock]::Create([IO.File]::ReadAllText("$PWD\deploy\install-windows-server.ps1"))
+          & $s -MediaRoots C:\videos -Password 'ci-test-only' -Unattended
+          foreach ($i in 1..60) {
+            $code = & curl.exe -s -o NUL -w '%{http_code}' http://127.0.0.1:8585/
+            if ($code -in '200', '401') { break }; Start-Sleep 1
+          }
+          Write-Host "HTTP $code"; if ($code -notin '200', '401') { throw 'the page does not answer' }
+          & $s -Uninstall
+          if (Get-Service KnA -ErrorAction SilentlyContinue) { throw 'the service is still there' }
