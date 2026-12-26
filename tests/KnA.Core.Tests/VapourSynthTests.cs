@@ -29,6 +29,15 @@ public class VapourSynthTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         var toml = File.ReadAllText(Path.Combine(data, "vapoursynth-config", "vapoursynth", "vapoursynth.toml"));
         Assert.StartsWith($"\"{package}/libvsscript.", toml);
         Assert.Contains($"\"{root}/bin/python3.13\"", toml);
+        // Reached through a link (KnA.app/Contents/MacOS/tools): listed under both paths, VapourSynth knows itself by one of them.
+        var link = Path.Combine(Directory.CreateTempSubdirectory("kna-vslink-").FullName, "tools");
+        Directory.CreateSymbolicLink(link, root);
+        var linked = Path.Combine(link, "lib", "python3.13", "site-packages", "vapoursynth");
+        VapourSynthRuntime.WriteConfig(Path.Combine(linked, "vspipe"), link, data);
+        var lines = File.ReadAllLines(Path.Combine(data, "vapoursynth-config", "vapoursynth", "vapoursynth.toml"));
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith($"\"{linked}/libvsscript.", lines[0]);
+        Assert.StartsWith($"\"{VapourSynthRuntime.RealPath(package)}/libvsscript.", lines[1]);
         // The programs that load VapourSynth get it, the others don't.
         var psi = new System.Diagnostics.ProcessStartInfo();
         VapourSynthRuntime.Apply(psi, Path.Combine(package, "vspipe"), ["-c", "y4m", "a.vpy", "-"], home, root);

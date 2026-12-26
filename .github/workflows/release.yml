@@ -452,8 +452,12 @@ jobs:
           cp -R out/desktop/. "$app/Contents/MacOS/"
           # the complete tool set inside the app (read-only resources; settings and downloads go to the user's folder)
           rm -rf "$app/Contents/MacOS/tools"
-          cp -R bundle/tools "$app/Contents/MacOS/tools"
-          if [ -d bundle/ai ]; then cp -R bundle/ai "$app/Contents/MacOS/ai"; fi
+          # in Resources, with links where KnA looks: in MacOS codesign takes every folder with a dot in its name (Python's
+          # lib/thread3.0.7) for a bundle and cannot sign the app
+          cp -R bundle/tools "$app/Contents/Resources/tools"; ln -s ../Resources/tools "$app/Contents/MacOS/tools"
+          rm -rf "$app/Contents/MacOS/ai"
+          if [ -d bundle/ai ]; then cp -R bundle/ai "$app/Contents/Resources/ai"; ln -s ../Resources/ai "$app/Contents/MacOS/ai"; fi
+          rm -f "$app/Contents/MacOS/kna.png"   # Linux only (notifications, menu entries); not a program, so not in MacOS
           cp branding/kna.icns "$app/Contents/Resources/kna.icns"
           cat > "$app/Contents/Info.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
@@ -475,23 +479,26 @@ jobs:
           # complete, and every program and library runs on this Mac's processor
           want=${{ matrix.rid == 'osx-x64' && 'x86_64' || 'arm64' }}; bad=0
           for t in ffmpeg ffprobe fdkaac sacd_extract tesseract mkvmerge fpcalc dovi_tool hdr10plus_tool vspipe foo_kna.fb2k-component; do
-            [ -n "$(find "$app/Contents/MacOS/tools" -name "$t" \( -type f -o -type l \) | head -1)" ] || { echo "::error::$t missing from KnA-${{ matrix.name }}"; bad=1; }
+            [ -n "$(find "$app/Contents/Resources/tools" -name "$t" \( -type f -o -type l \) | head -1)" ] || { echo "::error::$t missing from KnA-${{ matrix.name }}"; bad=1; }
           done
           for t in ffmpeg ffprobe fdkaac sacd_extract tesseract mkvmerge fpcalc dovi_tool hdr10plus_tool; do
-            [ -z "$(find "$app/Contents/MacOS/tools" -name "$t" -type f ! -perm -u+x)" ] || { echo "::error::$t cannot be started (no executable bit)"; bad=1; }
+            [ -z "$(find "$app/Contents/Resources/tools" -name "$t" -type f ! -perm -u+x)" ] || { echo "::error::$t cannot be started (no executable bit)"; bad=1; }
           done
           while IFS= read -r -d '' f; do
             archs=$(lipo -archs "$f" 2>/dev/null) || continue   # not a program: a script, a data file
             case " $archs " in *" $want "*) ;; *) echo "::error::${f#"$app"/} is $archs, not $want"; bad=1 ;; esac
-          done < <(find "$app/Contents/MacOS" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0)
+          done < <(find "$app/Contents" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0)
           [ "$bad" = 0 ]
           # ... and on the oldest macOS Info.plist promises, not only on the runner's
-          bash build/check-macos-target.sh "$app/Contents/MacOS" "$want" "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")"
+          bash build/check-macos-target.sh "$app/Contents" "$want" "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")"
           # ad-hoc signature for every program and library (some load paths were rewritten; Apple Silicon refuses unsigned code)
-          find "$app/Contents/MacOS" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0 \
+          find "$app/Contents" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -print0 \
             | xargs -0 -n 50 codesign --force --sign - 2>/dev/null || true
-          codesign --force --deep --sign - "$app" || true
+          codesign --force --sign - "$app"
           ditto -c -k --keepParent "$app" "KnA-${{ matrix.name }}.zip"
+          # what a person extracts: with a broken seal macOS calls a downloaded app damaged and offers no way to open it
+          mkdir check; ditto -x -k "KnA-${{ matrix.name }}.zip" check
+          codesign --verify --deep --strict --verbose=2 "check/$app"; rm -rf check
       - uses: actions/upload-artifact@v7
         with:
           name: kna-${{ matrix.rid }}
