@@ -2,23 +2,16 @@ name: probe
 on: { push: { branches: ["claude/**"] } }
 permissions: { contents: read, actions: read }
 jobs:
-  sign:
+  mac:
     runs-on: macos-26
     timeout-minutes: 40
     steps:
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           set +e
-          gh run download 51873487039 -R "$GITHUB_REPOSITORY" -n kna-osx-arm64 -D dl
-          mkdir pkg; ditto -x -k dl/KnA-macOS-AppleSilicon.zip pkg; app=pkg/KnA.app
-          echo "== as delivered"; codesign --verify --deep --strict -vv $app 2>&1 | head -5; spctl -a -vv $app 2>&1 | head -5
-          ls -la $app/Contents/MacOS
-          echo "== fixed"
-          for d in tools ai; do mv $app/Contents/MacOS/$d $app/Contents/Resources/$d; ln -s ../Resources/$d $app/Contents/MacOS/$d; done
-          codesign --force --sign - $app; echo "sign: $?"
-          mkdir pkg2; ditto -c -k --keepParent $app new.zip; ditto -x -k new.zip pkg2; app=$PWD/pkg2/KnA.app
-          codesign --verify --deep --strict -vv $app 2>&1 | head -5; spctl -a -vv $app 2>&1 | head -5
-          ls -la $app/Contents/MacOS
+          gh run download 51887262230 -R "$GITHUB_REPOSITORY" -n kna-osx-arm64 -D dl
+          mkdir pkg; ditto -x -k dl/KnA-macOS-AppleSilicon.zip pkg; app=$PWD/pkg/KnA.app
+          echo "== signature"; codesign --verify --deep --strict -vv $app 2>&1 | head -5; spctl -a -vv $app 2>&1 | head -5
           open -n $app; sleep 20; pgrep -fl KnA.app/Contents/MacOS/KnA && echo "app running"; pkill -f KnA.app/Contents/MacOS/KnA; sleep 2
-          mkdir report; $app/Contents/MacOS/KnA --check-hardware --quick --report report > /dev/null; echo "exit $?"; cat report/*.txt | sed -n 1,75p
+          mkdir report; $app/Contents/MacOS/KnA --check-hardware --report report > /dev/null; echo "exit $?"; cat report/*.txt | sed -n 1,75p
           echo "== after use"; codesign --verify --deep --strict -vv $app 2>&1 | head -5
