@@ -2,26 +2,16 @@ name: probe
 on: { push: { branches: ["claude/**"] } }
 permissions: { contents: read, actions: read }
 jobs:
-  mac:
-    strategy: { fail-fast: false, matrix: { gpu: [software, auto] } }
+  sign:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
+          set +e
           gh run download 51873487039 -R "$GITHUB_REPOSITORY" -n kna-osx-arm64 -D dl
-          ls -l dl; mkdir pkg; ditto -x -k dl/KnA-macOS-AppleSilicon.zip pkg
-          codesign --verify --deep pkg/KnA.app && echo "signature ok"
-          sw_vers; system_profiler SPHardwareDataType | grep -E "Chip|Memory"
-      - name: The app opens and stays open
-        if: matrix.gpu == 'software'
-        run: |
-          open -n pkg/KnA.app; sleep 20
-          pgrep -fl KnA.app/Contents/MacOS/KnA && echo "app running"
-          pkill -f KnA.app/Contents/MacOS/KnA; sleep 2
-      - name: Whole check
-        run: |
-          args=(); [ "${{ matrix.gpu }}" = auto ] || args=(--gpu software)
-          mkdir report; code=0
-          pkg/KnA.app/Contents/MacOS/KnA --check-hardware "${args[@]}" --report report || code=$?
-          echo "exit $code"; cat report/*.txt; exit $code
+          mkdir pkg; ditto -x -k dl/KnA-macOS-AppleSilicon.zip pkg; app=pkg/KnA.app
+          echo "== as delivered"; codesign --verify --deep --strict -vv $app 2>&1 | head; spctl -a -vv $app 2>&1 | head
+          xattr -w com.apple.quarantine "0083;00000000;Safari;" $app; syspolicy_check distribution $app 2>&1 | head -20
+          echo "== why the bundle is not signed"; codesign --force --sign - $app 2>&1 | head; codesign --force --deep --sign - $app 2>&1 | head
+          echo "== layout"; ls -la $app $app/Contents $app/Contents/MacOS | head -60; find $app/Contents/MacOS -maxdepth 4 -type d -name "*.*" | head -40; find $app/Contents/MacOS -type l | wc -l
