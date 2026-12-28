@@ -206,7 +206,7 @@ public static class VideoEncoders
                 break;
             }
             case "cfhd":
-                a.AddRange(["-quality", Pick(q, "film3+", "film2+", "film1++", "film1", "high+", "medium+", "medium", "low")]);
+                a.AddRange(["-quality", Pick(q, "film3+", "film2+", "film1+", "film1", "high+", "medium+", "medium", "low")]);
                 pixFmt = r.Pro.Chroma == ChromaFormat.Yuv444 ? "gbrp12le" : "yuv422p10le";
                 break;
             case "ffv1":
@@ -418,7 +418,8 @@ public static class VideoEncoders
         {
             if (enc == "libx265") X265("rc-lookahead=" + la.ToString(CultureInfo.InvariantCulture));
             else if (enc is "libx264" || enc.EndsWith("_nvenc", StringComparison.Ordinal)) Set("-rc-lookahead", la.ToString(CultureInfo.InvariantCulture));
-            else if (enc.EndsWith("_qsv", StringComparison.Ordinal)) Set("-look_ahead_depth", la.ToString(CultureInfo.InvariantCulture));
+            // Quick Sync's VP9 and MPEG-2 encoders have no lookahead: with the option FFmpeg would refuse the whole command.
+            else if (enc is "h264_qsv" or "hevc_qsv" or "av1_qsv") Set("-look_ahead_depth", la.ToString(CultureInfo.InvariantCulture));
         }
         if (!string.IsNullOrWhiteSpace(o.Extra))
             foreach (var (opt, value) in ParseExtra(o.Extra))

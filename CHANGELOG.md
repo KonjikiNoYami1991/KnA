@@ -462,6 +462,18 @@ quality measure with clips it makes itself, and writes one report (no names or f
   results again after the server restarted (before, they were left on the server and never came home).
 
 **Fixes**
+- **Two graphics cards, Linux**: the VA-API encoder was looked for on the first render node only (`/dev/dri/renderD128`), so a
+  machine with an integrated and a dedicated card, or a container given only the second card, had "no VA-API" until the
+  path was typed in Settings. The hardware test now tries every node and keeps the one that encodes.
+- With two cards the first in KnA's order could be taken in 8 bit while the other makes the 10 bit that were asked: the
+  depth now comes first.
+- "Does KnA suit your device?" on Linux said that an AMD card's encoder did not answer on machines with no AMD card at all
+  (Mesa's driver file was read as a card), and never said it for Intel and AMD cards; the makers are now read from the cards
+  themselves, on Windows and Linux, and VA-API counts for Intel and AMD on Linux. It also tries VA-API next to another
+  maker's card, and holds the commands of **every** maker's FFmpeg encoders (NVIDIA, Intel, AMD, Apple, VA-API, Vulkan, the
+  CPU ones) against each encoder's own options, also where the card is missing.
+- Found by that check: CineForm at "Above normal" quality asked for a quality name that does not exist and the encode
+  failed; a lookahead set by hand made Quick Sync's VP9 and MPEG-2 encodes fail.
 - NVEncC / QSVEncC / VCEEncC with FFmpeg decoding: the size shown (and the final size estimated from it) was the raw
   frames sent to the encoder (~600 Mb/s at 1080p: a "394 GB" film); it is now the encoded file.
 - HDR → SDR keeps 10 bits when the codec has them (AV1/HEVC "10-bit" presets no longer came out 8-bit), fewer bands.
@@ -1159,6 +1171,18 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   ritrova i suoi risultati anche dopo che il server è stato riavviato (prima restavano sul server e non tornavano mai).
 
 **Correzioni**
+- **Due schede grafiche, Linux**: l'encoder VA-API veniva cercato solo sul primo nodo (`/dev/dri/renderD128`), quindi una
+  macchina con scheda integrata e dedicata, o un container a cui è stata passata solo la seconda, risultava "senza VA-API"
+  finché non si scriveva il percorso nelle Impostazioni. Ora il test hardware prova ogni nodo e tiene quello che codifica.
+- Con due schede la prima nell'ordine di KnA poteva essere usata a 8 bit mentre l'altra fa i 10 bit richiesti: ora la
+  profondità viene prima.
+- "KnA va bene per il tuo dispositivo?" su Linux diceva che l'encoder di una scheda AMD non rispondeva anche su macchine
+  senza alcuna scheda AMD (il file del driver di Mesa veniva letto come una scheda), e non lo diceva mai per le schede Intel
+  e AMD; ora i produttori si leggono dalle schede stesse, su Windows e Linux, e su Linux VA-API vale per Intel e AMD. Prova
+  anche VA-API accanto alla scheda di un altro produttore e confronta i comandi degli encoder FFmpeg di **ogni** produttore
+  (NVIDIA, Intel, AMD, Apple, VA-API, Vulkan, quelli su CPU) con le opzioni dell'encoder stesso, anche dove la scheda manca.
+- Trovati da quel controllo: CineForm con qualità "Sopra la norma" chiedeva un nome di qualità inesistente e la codifica
+  falliva; un lookahead impostato a mano faceva fallire le codifiche VP9 e MPEG-2 di Quick Sync.
 - NVEncC / QSVEncC / VCEEncC con decodifica FFmpeg: la dimensione mostrata (e quella finale stimata) era dei fotogrammi
   non compressi inviati all'encoder (~600 Mb/s a 1080p: un film da "394 GB"); ora è quella del file codificato.
 - HDR → SDR mantiene i 10 bit quando il codec li ha (i preset AV1/HEVC "10 bit" non escono più a 8 bit), meno banding.

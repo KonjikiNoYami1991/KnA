@@ -121,10 +121,11 @@ public sealed partial class HardwareCheck : IDisposable
             return Detected();
         }, ct, new CheckTag(CheckTopic.Hardware));
         if (_queue.Settings.Capabilities is not { } caps) return;
-        var backends = only is { } one ? [one]
+        List<EncoderBackend> backends = only is { } one ? [one]
             : new[] { EncoderBackend.Nvenc, EncoderBackend.Qsv, EncoderBackend.Amf, EncoderBackend.VideoToolbox }.Where(b => caps.IsUsable(VideoCodec.H264, b, false)).ToList();
-        // Linux without the makers' own runtimes (AMD above all): VA-API is what KnA encodes with there.
-        if (backends.Count == 0 && caps.IsUsable(VideoCodec.H264, EncoderBackend.Vaapi, false)) backends = [EncoderBackend.Vaapi];
+        // Linux without the makers' own runtimes (AMD above all): VA-API is what KnA encodes with there, also next to another
+        // maker's card (integrated + dedicated). Not next to Quick Sync: that would be the same Intel card twice.
+        if (only is null && !backends.Contains(EncoderBackend.Qsv) && caps.IsUsable(VideoCodec.H264, EncoderBackend.Vaapi, false)) backends.Add(EncoderBackend.Vaapi);
         if (backends.Count == 0) backends = [EncoderBackend.Software];
 
         string? sdr = null, interlaced = null, hdr = null;
@@ -153,6 +154,7 @@ public sealed partial class HardwareCheck : IDisposable
         if (!full) return;
         foreach (var b in RigayaEncoders.Installed.Except(backends))
             if (sdr is not null) await SyntaxCheckAsync(tools, b, sdr, ct);
+        foreach (var b in VideoEncoders.AllBackends) await FfmpegSyntaxCheckAsync(tools, b, ct);
         if (sdr is not null) await GpuPluginChecksAsync(caps, sdr, ct);
     }
 
@@ -213,18 +215,32 @@ public sealed partial class HardwareCheck : IDisposable
         if (caps is null) return (CheckState.Failed, "");
         var found = caps.Encoders.Where(e => e.Usable && e.Backend != EncoderBackend.Software).Select(e => e.Encoder + (e.Works10Bit ? " (10 bit)" : "")).ToList();
         // A card of that maker is there but none of its encoders work: a driver problem, or ours.
-        var gpus = string.Join('\n', MachineFingerprint.Gpus());
-        var broken = new List<string>();
-        foreach (var (b, names) in new[] { (EncoderBackend.Nvenc, NvidiaName()), (EncoderBackend.Qsv, IntelName()), (EncoderBackend.Amf, AmdName()) })
-            if (names.IsMatch(gpus) && !caps.Encoders.Any(e => e.Backend == b && e.Usable))
-                broken.Add($"{b.Display()}: {caps.Encoders.FirstOrDefault(e => e.Backend == b && e.Error is not null)?.Error}");
+        var broken = Broken(MachineFingerprint.Makers(), caps, OperatingSystem.IsLinux());
         var text = found.Count > 0 ? string.Join(", ", found) : L.T("no GPU encoder works here: the CPU is checked");
         return broken.Count > 0 ? (CheckState.Warning, text + " — " + string.Join("; ", broken)) : (CheckState.Ok, text);
     }
 
-    [GeneratedRegex("NVIDIA", RegexOptions.IgnoreCase)] private static partial Regex NvidiaName();
-    [GeneratedRegex(@"Intel.*Graphics|Intel.*Arc", RegexOptions.IgnoreCase)] private static partial Regex IntelName();
-    [GeneratedRegex(@"AMD.*Radeon|Radeon", RegexOptions.IgnoreCase)] private static partial Regex AmdName();
+    /// <summary>The encoders that serve a maker's cards: on Linux Intel and AMD also encode through VA-API, which is enough.</summary>
+    internal static IReadOnlyList<EncoderBackend> BackendsOf(GpuMaker maker, bool linux) => maker switch
+    {
+        GpuMaker.Nvidia => [EncoderBackend.Nvenc],
+        GpuMaker.Intel => linux ? [EncoderBackend.Qsv, EncoderBackend.Vaapi] : [EncoderBackend.Qsv],
+        _ => linux ? [EncoderBackend.Amf, EncoderBackend.Vaapi] : [EncoderBackend.Amf],
+    };
+
+    /// <summary>The makers whose card is in the machine while none of its encoders passed the test, with the first reason.</summary>
+    internal static List<string> Broken(IEnumerable<GpuMaker> makers, FfmpegCapabilities caps, bool linux)
+    {
+        var broken = new List<string>();
+        foreach (var maker in makers.Order())
+        {
+            var backends = BackendsOf(maker, linux);
+            if (caps.Encoders.Any(e => backends.Contains(e.Backend) && e.Usable)) continue;
+            var why = caps.Encoders.Where(e => backends.Contains(e.Backend) && e.Error is not null).OrderByDescending(e => e.Compiled).FirstOrDefault();
+            broken.Add($"{(why?.Backend ?? backends[0]).Display()}: {why?.Error}");
+        }
+        return broken;
+    }
 
     // ---------------------------------------------------------------- the clips
 
@@ -697,6 +713,39 @@ public sealed partial class HardwareCheck : IDisposable
             }
             _lastLog = log.ToString();
             return refused.Count == 0 ? (CheckState.Ok, L.T("{0} commands", tries.Count)) : (CheckState.Failed, string.Join("; ", refused));
+        }, ct);
+
+    /// <summary>
+    /// FFmpeg's encoders of every maker, with or without its card here: FFmpeg prints each one's options, ranges, named
+    /// values and pixel formats without the card, and every command KnA writes is held against them
+    /// (<see cref="EncoderCommandCheck"/>). So Intel, AMD, NVIDIA, Apple, VA-API, Vulkan and CPU commands are read on every
+    /// machine; the encodes above prove the rest only for the cards that are there.
+    /// </summary>
+    private Task FfmpegSyntaxCheckAsync(FfmpegTools t, EncoderBackend b, CancellationToken ct) =>
+        StepAsync(b.Display() + " (FFmpeg)", L.T("Commands held against the encoder's own options"), async () =>
+        {
+            var compiled = (await HardwareDetector.DescribeAsync(t.Ffmpeg, false, null, ct)).Encoders;
+            int commands = 0;
+            var encoders = new List<string>();
+            var refused = new List<string>();
+            foreach (var codec in Enum.GetValues<VideoCodec>())
+                foreach (var encoder in VideoEncoders.Candidates(codec, b).Where(compiled.Contains))
+                {
+                    var options = await ToolHelp.FfmpegEncoderAsync(t.Ffmpeg, encoder, 'V', ct);
+                    var formats = await ToolHelp.FfmpegEncoderPixelFormatsAsync(t.Ffmpeg, encoder, ct);
+                    encoders.Add(encoder);
+                    foreach (var (name, args) in EncoderCommandCheck.Commands(codec, b, encoder))
+                    {
+                        commands++;
+                        foreach (var problem in EncoderCommandCheck.Problems(args, options, formats)) refused.Add($"{encoder} ({name}): {problem}");
+                    }
+                }
+            if (encoders.Count == 0) return (CheckState.Skipped, L.T("not in this FFmpeg build"));
+            _lastLog = string.Join('\n', refused);
+            if (refused.Count == 0) return (CheckState.Ok, L.T("{0} commands", commands) + " — " + string.Join(", ", encoders));
+            // A tune is only ever set by hand, and an older FFmpeg has fewer of them: to look at, while KnA's own commands are fine.
+            bool onlyTunes = refused.All(r => r.Contains(": -tune ", StringComparison.Ordinal));
+            return (onlyTunes ? CheckState.Warning : CheckState.Failed, string.Join("; ", refused.Take(4)) + (refused.Count > 4 ? $" (+{refused.Count - 4})" : ""));
         }, ct);
 
     /// <summary>rigaya's answer to an option it does not take: "Error: Invalid value "none" for "--vpp-knn radius="" (coloured).</summary>

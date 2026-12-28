@@ -3180,6 +3180,7 @@ public static partial class L
         ["Speed at 1080p"] = "Velocità a 1080p",
         ["Test clips"] = "Clip di prova",
         ["Commands accepted (its GPU is not here)"] = "Comandi accettati (la sua GPU qui non c'è)",
+        ["Commands held against the encoder's own options"] = "Comandi confrontati con le opzioni dell'encoder",
         ["a wrong option is not told apart from the missing GPU"] = "un'opzione sbagliata non si distingue dalla GPU mancante",
         ["{0} commands"] = "{0} comandi",
         ["Your film"] = "Il tuo film",

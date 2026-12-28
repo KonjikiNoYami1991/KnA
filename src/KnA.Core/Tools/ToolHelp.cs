@@ -39,6 +39,10 @@ public static partial class ToolHelp
         return Cache[key] = list;
     }
 
+    /// <summary>The pixel formats an FFmpeg encoder takes ("Supported pixel formats:" of its help); empty when it names none.</summary>
+    public static async Task<IReadOnlyList<string>> FfmpegEncoderPixelFormatsAsync(string ffmpeg, string encoder, CancellationToken ct = default) =>
+        Encoding.EncoderCommandCheck.PixelFormats(await RunAsync(ffmpeg, ["-hide_banner", "-h", "encoder=" + encoder], ct));
+
     /// <summary>Options of a muxer (container), e.g. "matroska", "mp4".</summary>
     public static async Task<IReadOnlyList<ToolOption>> FfmpegMuxerAsync(string ffmpeg, string muxer, CancellationToken ct = default)
     {

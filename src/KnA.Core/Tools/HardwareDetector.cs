@@ -30,11 +30,16 @@ public sealed record FfmpegCapabilities(string Version, IReadOnlyList<EncoderCap
     bool HasLibass, DateTimeOffset DetectedAt)
 {
     /// <summary>Format of this record; older detections are redone automatically.</summary>
-    public const int CurrentSchema = 3;
+    public const int CurrentSchema = 4;
     public int Schema { get; init; }
     public bool HasZscale { get; init; } = true;
     public bool HasLibplacebo { get; init; }
     public bool HasLibwebp { get; init; } = true;
+    /// <summary>
+    /// The VA-API render node the test found working, when Settings name none: a machine with two graphics cards, or a
+    /// container given only the second one, has its encoder on another node than <see cref="VideoEncoders.DefaultVaapiDevice"/>.
+    /// </summary>
+    public string? VaapiDevice { get; init; }
     /// <summary>Main build first, then the custom ones.</summary>
     public IReadOnlyList<FfmpegBuild> Builds { get; init; } = [];
 
@@ -72,8 +77,13 @@ public static class HardwareDetector
         IProgress<string>? log = null, CancellationToken ct = default) =>
         DetectAsync(ffmpeg, [], vaapiDevice, log, ct);
 
-    public static async Task<FfmpegCapabilities> DetectAsync(string ffmpeg, IReadOnlyList<string> customBuilds, string? vaapiDevice,
-        IProgress<string>? log = null, CancellationToken ct = default)
+    public static Task<FfmpegCapabilities> DetectAsync(string ffmpeg, IReadOnlyList<string> customBuilds, string? vaapiDevice,
+        IProgress<string>? log = null, CancellationToken ct = default) =>
+        DetectAsync(ffmpeg, customBuilds, vaapiDevice, SystemRenderNodes(), log, ct);
+
+    /// <param name="renderNodes">The DRM render nodes of the machine ("/dev/dri/renderD128"…), in their order.</param>
+    internal static async Task<FfmpegCapabilities> DetectAsync(string ffmpeg, IReadOnlyList<string> customBuilds, string? vaapiDevice,
+        IReadOnlyList<string> renderNodes, IProgress<string>? log, CancellationToken ct)
     {
         var builds = new List<FfmpegBuild>();
         foreach (var custom in customBuilds.Where(File.Exists).Distinct())
@@ -86,6 +96,14 @@ public static class HardwareDetector
         builds.Insert(0, main);
         // Testing order: custom builds first (the user added them for a reason), then the main one.
         var testOrder = builds.Where(b => b.IsCustom).Append(main).ToList();
+
+        // No device named in Settings: every render node is tried, the first that encodes is the one (never a path to type).
+        string? foundVaapi = null;
+        if (vaapiDevice is null && (renderNodes.Count > 1 || renderNodes is [var single] && single != VideoEncoders.DefaultVaapiDevice))
+        {
+            foundVaapi = await FindVaapiDeviceAsync(testOrder, renderNodes, log, ct);
+            vaapiDevice = foundVaapi;
+        }
 
         var results = new List<EncoderCapability>();
         foreach (var codec in Enum.GetValues<VideoCodec>())
@@ -128,7 +146,39 @@ public static class HardwareDetector
             HasLibplacebo = main.HasLibplacebo,
             HasLibwebp = main.Has("libwebp"),
             Builds = builds,
+            VaapiDevice = foundVaapi,
         };
+    }
+
+    private static IReadOnlyList<string> SystemRenderNodes()
+    {
+        const string dri = "/dev/dri";
+        if (!OperatingSystem.IsLinux() || !Directory.Exists(dri)) return [];
+        try
+        {
+            return Directory.GetFiles(dri, "renderD*")
+                .OrderBy(f => int.TryParse(Path.GetFileName(f)["renderD".Length..], out var n) ? n : int.MaxValue).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    /// <summary>
+    /// The first render node a VA-API encoder really encodes on (H.264 first, then HEVC and AV1: newer cards dropped
+    /// H.264), or null when none does — then the default one is named in the error, as before.
+    /// </summary>
+    private static async Task<string?> FindVaapiDeviceAsync(IReadOnlyList<FfmpegBuild> builds, IReadOnlyList<string> nodes,
+        IProgress<string>? log, CancellationToken ct)
+    {
+        foreach (var node in nodes)
+            foreach (var codec in new[] { VideoCodec.H264, VideoCodec.HEVC, VideoCodec.AV1 })
+                foreach (var name in VideoEncoders.Candidates(codec, EncoderBackend.Vaapi))
+                    if (builds.FirstOrDefault(b => b.Has(name)) is { } build
+                        && (await TestAsync(build.Path, codec, EncoderBackend.Vaapi, name, false, node, ct)).Item1)
+                    {
+                        log?.Report($"VA-API: {node}");
+                        return node;
+                    }
+        return null;
     }
 
     /// <summary>Version, encoders, filters, demuxers and protocols of one FFmpeg executable.</summary>

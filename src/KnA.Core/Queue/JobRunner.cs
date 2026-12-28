@@ -464,7 +464,7 @@ public static class JobRunner
             {
                 OutputDirectory = settings.OutputDirectory,
                 NameTemplate = settings.OutputNameTemplate,
-                VaapiDevice = settings.VaapiDevice,
+                VaapiDevice = settings.VaapiDevice ?? caps?.VaapiDevice,
                 HardwareDecoding = settings.HardwareDecoding,
                 ExtraArguments = SplitArgs(settings.ExtraArguments),
                 AppVersion = AppInfo.Version,

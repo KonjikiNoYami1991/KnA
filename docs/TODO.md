@@ -87,7 +87,7 @@ Point 2 — the result sent back while it is written (the user gave the go-ahead
 - [ ] **2.R2 NVEncC / QSVEncC / VCEEncC and joined cuts** — now refused plainly. A streamed source already reaches these
   encoders through FFmpeg's y4m pipe (`ChunkRequest.Y4m`), so each segment of `ChunkedEncoder` can be one run of that
   chain; HEVC gets Dolby Vision / HDR10+ injected on the client, AV1 can't (refuse it). Joined cuts: each kept part
-  encoded as pieces, the rest and the chapters remapped on the client. To be tried on the RTX (point 5).
+  encoded as pieces, the rest and the chapters remapped on the client. To be tried on a real NVIDIA card (point 5).
 
 - [ ] **2.R1b Pieces sent back: the encode can stall after the client returns** — seen on 2026-12-25, once on GitHub's runner and
   once here with every core busy (4 more runs under load passed): `ResultPiecesTests.The_file_made_from_the_pieces…(segments:
@@ -113,11 +113,32 @@ results and for people who want to know whether KnA is for them on their devices
   385 frames instead of 384 (384 on Windows and here): find whether the join or the looped test clip adds it.
   `FilterPresetUiTests.A_gpu_filter_parameter_is_set_with_a_control` failed once in the full suite on a busy machine and
   passes alone.
+- [x] **5.G1 Every maker of graphics cards the same way** (asked by the user, 2026-12-28: not NVIDIA only, also Intel, AMD and
+  integrated cards) — `GpuMakersTests`: a whole command for each hardware encoder, the card taken with one card of any maker
+  and with two (integrated + dedicated), the CPU when the card does not answer, the makers read on Windows and Linux.
+  `EncoderCommandCheck` holds every command against the encoder's own table (`ffmpeg -h encoder=…`: names, ranges, named
+  values, pixel formats), in the suite with the FFmpeg installed (Ubuntu's: NVIDIA, Intel, VA-API) and in the hardware
+  check with the package's FFmpeg (AMD, Vulkan, Apple too). Found and fixed: the VA-API render node fixed to `renderD128`
+  (now every node is tried: `FfmpegCapabilities.VaapiDevice`), 10 bit lost with two cards, a false "AMD's encoder does not
+  answer" on every Linux with Mesa, Quick Sync VP9 / MPEG-2 with a lookahead, CineForm's "film1++". Without the cards it
+  proves that the commands are well formed and that KnA picks and falls back as written; that the cards then encode is
+  still point 5's "Intel" and "AMD" lines.
+- [ ] **5.G2 What 5.G1 left open** — NVENC's tune "uhq" is offered for every FFmpeg, but FFmpeg has it from 7.1 (and
+  maybe not for H.264: read the package's table in the check): offer the tunes the installed encoder lists, desktop and
+  web. A job or preset that names a card which does not answer here (a preset made on another machine, a watched folder
+  after a driver update) stops before starting with the reason (`CommandBuilder`): ask the user whether it should go on
+  with another card or the CPU and say so, as the autoencoder rule suggests. The order with two cards is fixed (NVIDIA,
+  Intel, AMD, Apple, VA-API, Vulkan), not measured: an Intel integrated card comes before a dedicated AMD one.
+- [ ] **5.T1 Tests that pass without running** — about 60 tests return at once when a program is missing (`if (tools is
+  null) return;`): in CI's `test` job only FFmpeg and fdkaac are installed, so the Dolby Vision mux, OCR, VapourSynth and
+  mkvmerge tests are green there without having run (2026-12-28: 698 "passed" here and in CI). Install mkvmerge,
+  Tesseract, dovi_tool, hdr10plus_tool and VapourSynth in that job and make a missing program a failure there
+  (an environment variable), a visible skip elsewhere.
 - [ ] **5.C3 Music and folder flows** — an album with a CUE that names the wrong file to FLAC / Opus / AAC with tags and gain,
   a watched folder, the desktop app encoding on a KnA server started on the same machine.
 - [ ] **5.C4 Every platform** — the release workflow runs the check on each package (Mac Apple Silicon / Intel, Linux x64 /
   ARM64, the Docker image), not only Windows; `check-hardware.cmd` dropped or kept as a shortcut; test packages for the
-  user's machines (RTX 5070 Ti, M4 Pro, AMD on Proxmox).
+  user's machines (an NVIDIA card, an Apple Silicon Mac, an AMD mini PC).
 
 ## 1. Web server: separate user accounts
 
@@ -226,7 +247,9 @@ or drop films on it. It covers, of the list below: "Automatic" picking rigaya's 
 pipe, `--vpp-*` presets one by one, trim + burned subtitles, the before/after frame, the mini benchmark, VMAF, KNLMeansCL
 and placebo.Deband, HDR10 / HDR10+ / Dolby Vision 8.1 with a trim and a crop (every shot and frame has its own values, so a
 shifted RPU is seen). Not covered: real films (drop them), TVs and players, telecine, the keep-awake, driver updates.
-- [ ] **NVIDIA** (the user's RTX 5070 Ti): report to be sent back.
+- [ ] **NVIDIA** (a recent desktop card): report to be sent back.
+- [ ] **AMD** (VCEEncC, AMF, VA-API on Linux): a card or an integrated one, Windows and Linux; no report yet. Checked without
+  the card: see 5.G1 and the Intel line.
 - [ ] **Intel** (QSVEncC): the same Windows x64 package on a PC with Intel graphics; nobody with one yet. GitHub's runners have
   no Intel GPU. Checked without the card (2026-12-25): QSVEncC 8.41, NVEncC 9.44 and VCEEncC 9.25 accept every speed profile and
   filter preset KnA writes (71 commands each); encoding, quality and HDR on the card remain.

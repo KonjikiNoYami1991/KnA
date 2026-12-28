@@ -236,11 +236,10 @@ public static class QuickMode
     public static (EncoderBackend Backend, bool TenBit) PickEncoder(VideoCodec codec, bool tenBit, FfmpegCapabilities? caps)
     {
         if (caps is null) return (EncoderBackend.Software, tenBit);
-        foreach (var b in GpuOrder)
-        {
-            if (tenBit && caps.IsUsable(codec, b, true)) return (b, true);
-            if (caps.IsUsable(codec, b, false)) return (b, false);
-        }
+        // With two cards (integrated + dedicated) the first in the order may make only 8 bit while the other makes 10:
+        // the depth that was asked for comes before the order of the makers.
+        if (tenBit && GpuOrder.Where(b => caps.IsUsable(codec, b, true)).Cast<EncoderBackend?>().FirstOrDefault() is { } ten) return (ten, true);
+        if (GpuOrder.Where(b => caps.IsUsable(codec, b, false)).Cast<EncoderBackend?>().FirstOrDefault() is { } eight) return (eight, false);
         return (EncoderBackend.Software, tenBit);
     }
 

@@ -1,6 +1,10 @@
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 
 namespace KnA.Core.Tools;
+
+/// <summary>Who made a graphics card: each has its own encoders (NVENC; Quick Sync; AMF; VA-API for the last two on Linux).</summary>
+public enum GpuMaker { Nvidia, Intel, Amd }
 
 /// <summary>
 /// A cheap description of what the hardware test depends on: the GPUs with their driver versions and the encoder
@@ -8,8 +12,33 @@ namespace KnA.Core.Tools;
 /// milliseconds; when it differs from the one stored with the last test (a new graphics card, a driver update, an
 /// updated FFmpeg), the test runs again by itself so the GPU encoders never stay "not detected" or wrong.
 /// </summary>
-public static class MachineFingerprint
+public static partial class MachineFingerprint
 {
+    /// <summary>The makers of the graphics cards in this machine, integrated ones included.</summary>
+    public static IReadOnlySet<GpuMaker> Makers() => Makers(Gpus());
+
+    public static IReadOnlySet<GpuMaker> Makers(IEnumerable<string> gpus) =>
+        gpus.Select(MakerOf).Where(m => m is not null).Select(m => m!.Value).ToHashSet();
+
+    /// <summary>
+    /// The maker in one line of <see cref="Gpus"/>: the PCI vendor (Linux "0x8086:…", Windows "…|PCI\VEN_10DE&amp;…"), else the
+    /// card's name. A driver file's line is no card: Mesa's "radeonsi" is installed on every Linux system.
+    /// </summary>
+    public static GpuMaker? MakerOf(string line)
+    {
+        if (line.StartsWith('/') || line.Length == 0) return null;
+        if (PciVendor().Match(line) is { Success: true } m)
+            return m.Groups[1].Value.ToLowerInvariant() switch { "10de" => GpuMaker.Nvidia, "8086" => GpuMaker.Intel, "1002" => GpuMaker.Amd, _ => null };
+        if (line.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)) return GpuMaker.Nvidia;
+        if (IntelName().IsMatch(line)) return GpuMaker.Intel;
+        if (AmdName().IsMatch(line)) return GpuMaker.Amd;
+        return null;
+    }
+
+    [GeneratedRegex(@"(?:^0x|VEN_)([0-9a-f]{4})", RegexOptions.IgnoreCase)] private static partial Regex PciVendor();
+    [GeneratedRegex(@"Intel.*(Graphics|Arc|Iris)", RegexOptions.IgnoreCase)] private static partial Regex IntelName();
+    [GeneratedRegex(@"Radeon|\bAMD\b", RegexOptions.IgnoreCase)] private static partial Regex AmdName();
+
     public static string Compute(FfmpegTools? tools, IEnumerable<string>? customBuilds = null)
     {
         var parts = new List<string>(Gpus());
