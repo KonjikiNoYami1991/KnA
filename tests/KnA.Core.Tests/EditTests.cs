@@ -337,6 +337,16 @@ public class ResumeTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
 public class EncoderAndPresetTests
 {
     [Fact]
+    public void X265_never_filters_the_picture_unless_asked()   // its slow presets do by themselves from 4.4 on (MCSTF)
+    {
+        var a = VideoEncoders.BuildArgs(new VideoEncodeRequest(VideoCodec.HEVC, EncoderBackend.Software, QualityLevel.VeryHigh, true, ProfileKind.UniversalMkv, 24, false));
+        int i = a.IndexOf("-x265-params");
+        Assert.Contains("mcstf=0", a[i + 1]);
+        VideoEncoders.ApplyOverrides(a, new EncoderOverrides { Extra = "-x265-params mcstf=1" }, 24);
+        Assert.True(a[i + 1].LastIndexOf("mcstf=1", StringComparison.Ordinal) > a[i + 1].IndexOf("mcstf=0", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Hand_set_parameters_replace_the_automatic_ones()
     {
         var x265 = new List<string> { "-c:v", "libx265", "-preset", "medium", "-crf", "23", "-x265-params", "aq-mode=3:log-level=error" };

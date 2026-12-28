@@ -16,18 +16,18 @@ namespace KnA.Core.Tools;
 public static class VapourSynthRuntime
 {
     /// <summary>VapourSynth release KnA installs (the "latest" shown in Settings → Components).</summary>
-    public const string Release = "R82";
+    public const string Release = "R83";
     public const int PythonMinor = 13;
 
     /// <summary>Installed together (one pip call): VapourSynth, vsjetpack and the catalogue's plugins, exact versions.</summary>
     public static IReadOnlyList<string> Required(string arch) =>
     [
-        "vapoursynth==82", "vsjetpack==3.0.0", "scipy==1.18.1", "numpy==2.5.5", "vsnoise==1.3",
+        "vapoursynth==83", "vsjetpack==3.0.0", "scipy==1.18.1", "numpy==2.5.5", "vsnoise==1.3",
         "vapoursynth-bestsource==23", "vapoursynth-lsmas==1310.0.0.0", "vapoursynth-bwdif==5.1", "vapoursynth-cas==3.0",
-        "vapoursynth-vivtc==2.0", "vapoursynth-znedi3==3.3", "vapoursynth-mvtools==29", "vapoursynth-mvutensils==10",
-        "vapoursynth-zsmooth==0.20.0", "vapoursynth-resize2==0.5.1", "vapoursynth-awarp==3.1", "vapoursynth-edgemasks==5.0",
+        "vapoursynth-vivtc==2.0", "vapoursynth-znedi3==3.3", "vapoursynth-mvtools==29", "vapoursynth-mvutensils==11",
+        "vapoursynth-zsmooth==0.20.1", "vapoursynth-resize2==0.5.1", "vapoursynth-awarp==3.1", "vapoursynth-edgemasks==5.0",
         "vapoursynth-subtext==7.0", "vapoursynth-knlmeanscl==1.3", "vapoursynth-vszip==24.0.0", "vapoursynth-akarin==1.5.0",
-        "vapoursynth-descale==12", "vapoursynth-deblock==9.0", "vapoursynth-bm3d==12.0",
+        "vapoursynth-descale==12", "vapoursynth-deblock==10.0", "vapoursynth-bm3d==12.0",
         // DFTTest: the hand-optimised x86 build, the portable C++ one on Arm (no x86 build there).
         arch == "x64" ? "dfttest2[cpu]==11.1.1" : "dfttest2[gcc]==11.1.1",
     ];

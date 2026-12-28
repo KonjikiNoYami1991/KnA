@@ -5,7 +5,7 @@
 # aom, rav1e, vvenc, OpenJPEG, Xvid and libbluray, and Homebrew no longer builds bottles for Intel Macs nor for
 # macOS 14 (docs.brew.sh/Support-Tiers), so the Mac packages build their own, like BtbN's builds for Windows / Linux.
 #
-# Versions and SHA-256 checksums are those of Homebrew's formulae (formulae.brew.sh, 2026-12-08); build options follow
+# Versions and SHA-256 checksums are those of Homebrew's formulae (formulae.brew.sh, 2026-12-28); build options follow
 # the same formulae (x265 8/10/12-bit in one library as in x265's build/linux/multilib.sh, libvpx's target, libass
 # with CoreText instead of fontconfig on macOS).
 #
@@ -83,7 +83,7 @@ command -v cargo-cinstall >/dev/null || { log cargo-c; cargo install -q --locked
 
 # ---------------------------------------------------------------- audio
 log "lame, ogg, vorbis, opus, soxr"
-fetch lame https://downloads.sourceforge.net/project/lame/lame/4.0/lame-4.0.tar.gz 3df5124d5ad3a98312ffd7ba6a9b36230e4f8a3e66d3ce0f425e336c32d216eb
+fetch lame https://downloads.sourceforge.net/project/lame/lame/4.1/lame-4.1.tar.gz 9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11
 ac "$S/lame" --disable-frontend --disable-decoder
 fetch ogg "https://ftp.osuosl.org/pub/xiph/releases/ogg/libogg-1.3.6.tar.gz https://downloads.xiph.org/releases/ogg/libogg-1.3.6.tar.gz" 83e6704730683d004d20e21b8f7f55dcb3383cdf84c0daedf30bde175f774638
 ac "$S/ogg"
@@ -115,7 +115,7 @@ git_at x264 https://code.videolan.org/videolan/x264.git stable b35605ace3ddf7c1a
 (cd "$S/x264" && ./configure --prefix="$PREFIX" --enable-static --enable-pic --disable-cli >/dev/null && make -j "$JOBS" >/dev/null && make install >/dev/null)
 
 log "x265 (8, 10 and 12-bit in one library)"
-fetch x265 https://github.com/Multicorewareinc/x265/releases/download/4.3/x265_4.3.tar.gz 83c53e4c8bbb8f1e33ed59e10a7d621d1d7801ca853910c3eb41f038b8ffb121
+fetch x265 https://github.com/Multicorewareinc/x265/releases/download/4.4/x265_4.4.tar.gz b33b181351b004994cc02a92b4d24f389c2d666caf5edb8a96a43422e0989aee
 x="$S/x265"
 hb=(-DHIGH_BIT_DEPTH=ON -DEXPORT_C_API=OFF -DENABLE_SHARED=OFF -DENABLE_CLI=OFF)
 [ "$OS" = Linux ] && [ "$ARCH" = aarch64 ] && hb+=(-DENABLE_SVE2=OFF)
@@ -242,8 +242,8 @@ cp "$PREFIX/bin/ffmpeg" "$PREFIX/bin/ffprobe" "$OUT/"
 strip "$OUT/ffmpeg" "$OUT/ffprobe" 2>/dev/null || true
 cp "$S/ffmpeg/COPYING.GPLv3" "$OUT/LICENSE-ffmpeg.txt"
 printf '%s\n' "FFmpeg $FF_VERSION (https://ffmpeg.org, GPL v3) built for KnA by build/build-ffmpeg-macos.sh, static, with:" \
-  "x264 r3222, x265 4.3 (8/10/12-bit), dav1d 1.5.5, SVT-AV1 4.3.0, aom 3.15.3, rav1e 0.8.1, libvpx 1.17.0, vvenc 1.14.0," \
-  "LAME 4.0, Opus 1.6.1, libogg 1.3.6, libvorbis 1.3.7, soxr 0.1.3, libass 0.17.5, FreeType 2.15.0, FriBidi 1.0.18," \
+  "x264 r3222, x265 4.4 (8/10/12-bit), dav1d 1.5.5, SVT-AV1 4.3.0, aom 3.15.3, rav1e 0.8.1, libvpx 1.17.0, vvenc 1.14.0," \
+  "LAME 4.1, Opus 1.6.1, libogg 1.3.6, libvorbis 1.3.7, soxr 0.1.3, libass 0.17.5, FreeType 2.15.0, FriBidi 1.0.18," \
   "HarfBuzz 15.2.0, zimg 3.0.6, libvmaf 3.2.1, libwebp 1.6.0, OpenJPEG 2.5.4, Xvid 1.3.7, libbluray 1.5.0," \
   "libplacebo 7.387.0 (LGPL v2.1+), shaderc 2026.5 (Apache 2.0), Little CMS 2.20 (MIT), MoltenVK 1.4.2 (Khronos' build, Apache 2.0)." \
   "One change to the sources of FFmpeg and libplacebo: VK_EXT_host_image_copy is not used (the script says why)." \

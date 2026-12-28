@@ -22,7 +22,7 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the foobar2000 SDK
         shell: pwsh
@@ -42,7 +42,7 @@ jobs:
           # every project (SDK, pfc, component client, foo_kna) with the static C runtime: the DLL needs nothing installed
           Copy-Item foo_kna/Directory.Build.targets sdk/
 
-      - uses: microsoft/setup-msbuild@v2
+      - uses: microsoft/setup-msbuild@v3
 
       - name: Build x86 and x64
         shell: pwsh
@@ -75,7 +75,7 @@ jobs:
           Move-Item foo_kna.zip foo_kna.fb2k-component
           Get-ChildItem -Recurse pkg | Format-Table FullName, Length
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: foo_kna
           path: foo_kna.fb2k-component
@@ -87,8 +87,8 @@ jobs:
     runs-on: windows-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: foo_kna
       - name: Install foobar2000 (x64) and foo_kna
@@ -259,7 +259,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download the foobar2000 SDK
         run: |
           curl -fsSL https://www.foobar2000.org/SDK -o sdk.html
@@ -271,7 +271,7 @@ jobs:
           ls sdk sdk/foobar2000 sdk/foobar2000/shared
       - name: Build foo_kna.component
         run: bash foo_kna/build-mac.sh sdk out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: foo_kna-mac
           path: out/foo_kna.fb2k-component
@@ -286,8 +286,8 @@ jobs:
     timeout-minutes: 15
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: foo_kna-mac
       - name: Install foobar2000 for Mac and foo_kna
@@ -326,7 +326,7 @@ jobs:
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null || true
           log show --last 3m --predicate 'process == "foobar2000"' --style compact 2>/dev/null | grep -iE "foo_kna|dlopen|component|library" | tail -30 || true
           screencapture -x screen.png || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: screen-${{ matrix.os }}

@@ -147,9 +147,12 @@ public static class VideoEncoders
                 break;
             }
             case "libx265":
+                // mcstf=0: from x265 4.4 the presets slow and slower turn on MCSTF, a temporal filter that alters the picture
+                // before encoding it (its release notes ask who relies on a preset to set such options). KnA never filters unasked;
+                // "-x265-params mcstf=1" in the extra options comes later and wins. An x265 without the option (before 3.6) only warns.
                 a.AddRange(["-preset", Pick(q, "slower", "slow", "medium", "medium", "fast", "faster", "veryfast", "ultrafast"),
                     "-crf", Num(Pick(q, 17, 20, 21.5, 23, 25, 28, 30, 39)),
-                    "-x265-params", "aq-mode=3:log-level=error"]);
+                    "-x265-params", "aq-mode=3:mcstf=0:log-level=error"]);
                 if (tenBit) a.AddRange(["-profile:v", "main10"]);
                 break;
             case "libsvtav1":

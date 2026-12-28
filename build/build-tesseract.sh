@@ -8,9 +8,9 @@
 set -euo pipefail
 mkdir -p "${1:?output dir}"
 OUT="$(cd "$1" && pwd)"
-TESS_REF="${TESS_REF:-5.5.4}"
+TESS_REF="${TESS_REF:-5.5.6}"
 LEPT_REF="${LEPT_REF:-1.87.0}"
-ZLIB_REF="${ZLIB_REF:-v1.3.2}"
+ZLIB_REF="${ZLIB_REF:-v1.4}"
 PNG_REF="${PNG_REF:-v1.6.59}"
 JOBS="$( (nproc || sysctl -n hw.ncpu) 2>/dev/null || echo 4)"
 link=(); mac=()

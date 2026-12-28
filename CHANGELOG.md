@@ -62,6 +62,10 @@ quality measure with clips it makes itself, and writes one report (no names or f
   now checked after extracting it.
 - **Fixed**: with the current NVEncC, QSVEncC and VCEEncC the editor did not offer the presets of their GPU filters.
 
+**Newer programs inside**: VapourSynth R83 with its plugins, Tesseract 5.5.6 (Mac and Linux), x265 4.4 and LAME 4.1 (Mac).
+- x265 4.4's slow presets filter the picture by themselves before encoding it (MCSTF): KnA keeps that off, whatever the
+  FFmpeg in use. Who wants it writes `-x265-params mcstf=1` in the extra options.
+
 **foobar2000: your own copy, found by itself** (desktop and web)
 - Settings → foobar2000 finds the foobar2000 on the machine (Windows registry and default folders, a portable copy
   you point to, `/Applications` on macOS, Wine's prefix on Linux) and shows its version, 32/64-bit build, profile, the
@@ -582,7 +586,7 @@ quality measure with clips it makes itself, and writes one report (no names or f
 - **Optional GPU mini benchmark**: a 10-second 1080p clip encoded with each profile gives this job's expected time
   with each one and the suggested profile (Video → Quality and speed). Desktop and web.
 - **VapourSynth in every package** (Windows x64/ARM64, Linux x64/ARM64, macOS, Docker): a portable Python 3.13 with
-  VapourSynth R82, vsjetpack and every plugin of the filter catalogue (official wheels, fixed versions, checked by
+  VapourSynth R83, vsjetpack and every plugin of the filter catalogue (official wheels, fixed versions, checked by
   loading them when installed), nothing installed on the system; on Linux/macOS KnA writes VapourSynth's
   configuration at run time, so the folder can be moved. The catalogue's QTGMC, SMDegrain, DFTTest, LSFmod →
   FineSharp, AWarpSharp2, DeHalo_alpha, f3kdb and grain now use vsjetpack (the old havsfunc functions are gone);
@@ -737,6 +741,10 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
 - **Corretto**: la firma di `KnA.app` non era valida (macOS può definire "danneggiata" un'app così, una volta scaricata); ora ogni
   pacchetto Mac viene controllato dopo averlo estratto.
 - **Corretto**: con le versioni attuali di NVEncC, QSVEncC e VCEEncC l'editor non proponeva i preset dei loro filtri GPU.
+
+**Programmi interni più nuovi**: VapourSynth R83 con i suoi plugin, Tesseract 5.5.6 (Mac e Linux), x265 4.4 e LAME 4.1 (Mac).
+- I preset lenti di x265 4.4 filtrano da soli l'immagine prima di codificarla (MCSTF): KnA lo tiene spento, con qualunque
+  FFmpeg. Chi lo vuole scrive `-x265-params mcstf=1` nelle opzioni aggiuntive.
 
 **foobar2000: la tua copia, trovata da sola** (desktop e web)
 - Impostazioni → foobar2000 trova il foobar2000 sulla macchina (registro di Windows e cartelle predefinite, una copia
@@ -1300,7 +1308,7 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
 - **Mini benchmark GPU facoltativo**: una clip 1080p di 10 secondi codificata con ogni profilo dà il tempo previsto
   di questo lavoro con ciascuno e il profilo consigliato (Video → Qualità e velocità). Desktop e web.
 - **VapourSynth in ogni pacchetto** (Windows x64/ARM64, Linux x64/ARM64, macOS, Docker): un Python 3.13 portable con
-  VapourSynth R82, vsjetpack e tutti i plugin del catalogo dei filtri (wheel ufficiali, versioni fisse, verificati
+  VapourSynth R83, vsjetpack e tutti i plugin del catalogo dei filtri (wheel ufficiali, versioni fisse, verificati
   caricandoli all'installazione), niente installato nel sistema; su Linux/macOS KnA scrive la configurazione di
   VapourSynth all'avvio, così la cartella si può spostare. QTGMC, SMDegrain, DFTTest, LSFmod → FineSharp,
   AWarpSharp2, DeHalo_alpha, f3kdb e la grana del catalogo usano ora vsjetpack (le vecchie funzioni di havsfunc non

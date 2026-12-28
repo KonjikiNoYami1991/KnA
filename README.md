@@ -438,7 +438,7 @@ KnA\
   tools\ffmpeg\      FFmpeg + FFprobe (BtbN GPL build) · tools\fdkaac\ · tools\sacd_extract\ · tools\dovi_tool\ · tools\hdr10plus_tool\ · tools\mkvtoolnix\ · tools\shaders\
   tools\nvencc\ tools\qsvencc\ tools\vceencc\   rigaya's GPU encoders (Windows / Linux x64)
   tools\qaac\       qaac (Windows; Apple's files are extracted on your PC: Components → qaac → Install)
-  tools\vapoursynth\ VapourSynth R82 + portable Python 3.13 + vsjetpack + the filter catalogue's plugins (every package)
+  tools\vapoursynth\ VapourSynth R83 + portable Python 3.13 + vsjetpack + the filter catalogue's plugins (every package)
   ai\                AI upscaler: script, Real-ESRGAN models (portable Python + PyTorch from Components)
   data\              settings, presets, queue, logs, temporary files
 ```

@@ -143,6 +143,23 @@ results and for people who want to know whether KnA is for them on their devices
   ARM64, the Docker image), not only Windows; `check-hardware.cmd` dropped or kept as a shortcut; test packages for the
   user's machines (an NVIDIA card, an Apple Silicon Mac, an AMD mini PC).
 
+Dependencies ("update the dependencies of everything", asked by the user on 2026-12-28). FFmpeg on Windows / Linux, NVEncC, QSVEncC,
+VCEEncC, dovi_tool, hdr10plus_tool, qaac, mkvmerge (Windows, Linux x64) and the portable Python are always the newest
+release when a package is built: nothing is pinned there.
+- [x] **D1 Everything but the interface toolkit** — NuGet packages, VapourSynth R83 and its plugins, LAME 4.1, x265 4.4,
+  Tesseract 5.5.6, zlib 1.4, the GitHub Actions still at v4. Checked and already the newest: the other libraries of
+  `build/build-ffmpeg-macos.sh` (Homebrew's formulae), MKVToolNix 104.0, fdkaac / FDK AAC, libxml2, libiconv, Leptonica,
+  libpng, Chromaprint. Left behind on purpose: **vapoursynth-vszip 25** renames `Deband` and `Bilateral` (`DebandF3K`,
+  `BilateralRecursive`), which vsjetpack 3.0.0, the newest, still calls: f3kdb would stop working. Take it with the
+  vsjetpack that knows the new names. **.NET stays on 10**, the long-term release (so WindowsServices 10.0.x, not 11).
+- [ ] **D2 Avalonia 12** — from 11.3 to 12.x (docs.avaloniaui.net/docs/avalonia12-breaking-changes: clipboard and drag & drop,
+  window decorations, bindings made in code, focus events, `Watermark`…) with what is tied to it: `Avalonia.Headless.XUnit` 12
+  needs xunit.v3 3.2.x (not 4), so both test projects move from xunit 2.9.3; `Tmds.DBus.Protocol` 0.21 → the version
+  Avalonia 12 uses (0.94.x; `LinuxDBus.cs`). Every window looked at again in both languages.
+- [ ] **D3 What D1 could not check** — GitHub's release pages did not answer that day: PaddleOCR-Standalone (v1.4.0 here), the
+  Windows Tesseract of Subtitle Edit (5.5.0 here), sacd-ripper's newest commit. And whether the Docker image moves from
+  Ubuntu 24.04 to 26.04 (Intel's drivers, rigaya's .deb files, mkvtoolnix and dotnet packages for both processors).
+
 ## 1. Web server: separate user accounts
 
 Done (see "Done" below): accounts, roles and permissions, security, migration from `KNA_PASSWORD`; each user's own
