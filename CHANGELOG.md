@@ -48,12 +48,18 @@
 what works, what doesn't, whether the graphics card helps, how long a two-hour film takes in Full HD and 4K. Nothing is
 sent: the report is a file you may share.
 - It also does **whole jobs**: a small film with two languages, subtitles, a font and chapters goes through quick mode, remux
-  to MKV and MP4, extraction of every track, burned and OCR'd subtitles, VapourSynth filters and an encode stopped and
-  continued; every result is opened again and compared with the film.
+  to MKV and MP4, extraction of every track, burned and OCR'd subtitles, VapourSynth filters, an encode stopped and
+  continued and a watched folder; an album in one file with its CUE sheet becomes FLAC, Opus and AAC tracks; every result is
+  opened again and compared with the original.
 
 **Hardware check**: `KnA --check-hardware` tries on your PC the GPU encoders, their filters, HDR10+ / Dolby Vision and the
 quality measure with clips it makes itself, and writes one report (no names or folders of yours in it).
 
+- **Fixed**: with file names of your own (without KnA's `[…]`) and the results next to the sources, a watched folder converted its
+  own results again, without end; one whose output folder was the folder itself converted nothing; and folders whose name only
+  began like the output folder's or like `_done` were ignored.
+- **Fixed**: the desktop app closed just as a KnA server finished receiving a file sent it again at the next start, and
+  the first result never came home.
 - **Fixed**: a CPU (x265) encode of a Dolby Vision source lost the Dolby Vision data without saying so; and a source with HDR10+
   cut both at the start and at the end failed.
 - **Fixed**: subtitle OCR read nothing with the Tesseract inside KnA's packages (and with downloaded languages), and a picture
@@ -728,12 +734,18 @@ quality measure with clips it makes itself, and writes one report (no names or f
 semplici: cosa funziona, cosa no, se la scheda grafica aiuta, quanto ci vuole per un film di due ore in Full HD e in 4K.
 Non viene inviato nulla: il rapporto è un file che puoi condividere tu.
 - Fa anche dei **lavori completi**: un piccolo film con due lingue, sottotitoli, un font e capitoli passa per la modalità rapida, il
-  remux in MKV e MP4, l'estrazione di ogni traccia, i sottotitoli impressi e letti con l'OCR, i filtri VapourSynth e una
-  conversione fermata e ripresa; ogni risultato viene riaperto e confrontato con il film.
+  remux in MKV e MP4, l'estrazione di ogni traccia, i sottotitoli impressi e letti con l'OCR, i filtri VapourSynth, una
+  conversione fermata e ripresa e una cartella controllata; un album in un solo file con il suo foglio CUE diventa tracce FLAC, Opus
+  e AAC; ogni risultato viene riaperto e confrontato con l'originale.
 
 **Controllo hardware**: `KnA --check-hardware` prova sul tuo PC gli encoder della GPU, i loro filtri, HDR10+ / Dolby Vision e la
 misura della qualità con clip che si crea da solo, e scrive un solo rapporto (senza nomi né cartelle tue).
 
+- **Corretto**: con nomi dei file scelti da te (senza le `[…]` di KnA) e i risultati accanto ai sorgenti, una cartella controllata
+  riconvertiva i propri risultati all'infinito; una con i risultati nella cartella stessa non convertiva nulla; e le cartelle il cui
+  nome cominciava soltanto come quella dei risultati o come `_done` venivano ignorate.
+- **Corretto**: l'app desktop chiusa proprio mentre un server KnA finiva di ricevere un file lo rimandava all'avvio dopo, e il
+  primo risultato non tornava mai.
 - **Corretto**: una codifica su CPU (x265) di un sorgente Dolby Vision perdeva i dati Dolby Vision senza dirlo; e un sorgente con
   HDR10+ tagliato sia all'inizio sia alla fine andava in errore.
 - **Corretto**: l'OCR dei sottotitoli non leggeva nulla con il Tesseract dei pacchetti di KnA (e con le lingue scaricate), e un

@@ -447,6 +447,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         Save();
         JobRemoved?.Invoke(placeholder.Id);
         QueueChanged?.Invoke();
+        if (id is not null) _ = Task.Run(CollectFinishedAsync);   // a short file, or one sent before KnA was closed, may be done already
     }
 
     // ------------------------------------------------------------------ music albums
@@ -586,6 +587,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
             Save();
             JobRemoved?.Invoke(job.Id);
             QueueChanged?.Invoke();
+            _ = Task.Run(CollectFinishedAsync);   // a short album may be done already
             if (ids.Count == 0) Notice?.Invoke(L.T("{0} was uploaded but the server did not queue it (no music it can read?).", Path.GetFileName(a.Root)), true);
             else if (ids.Any(id => Jobs.All(j => j.Id != id))) await SyncAsync(_life.Token);
         }

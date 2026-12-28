@@ -52,7 +52,6 @@ public sealed partial class HardwareCheck : IDisposable
     private bool _finished;
 
     public IReadOnlyList<CheckResult> Results => _results;
-    internal bool HasFfmpeg => _queue.Tools is not null;
     public string ReportPath => _reportPath;
 
     public HardwareCheck(SettingsStore user, string reportFolder, TextWriter output, Action<CheckEvent>? events = null)

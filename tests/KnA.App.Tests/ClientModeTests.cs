@@ -12,7 +12,7 @@ using KnA.Core.Settings;
 namespace KnA.App.Tests;
 
 /// <summary>The desktop app on a KnA server (client mode).</summary>
-public class ClientModeTests
+public class ClientModeTests(KnaServer server) : IClassFixture<KnaServer>
 {
     private static async Task Pump(Func<bool> until, int timeoutMs = 20000)
     {
@@ -58,18 +58,23 @@ public class ClientModeTests
         window.Close();
     }
 
-    /// <summary>Against a real server (KNA_TEST_SERVER=url|user|password): its queue in the main window, then back.</summary>
-    [AvaloniaFact]
+    /// <summary>Against a real server started here: its queue in the main window, then back.</summary>
+    [AvaloniaFfmpegFact]
     public async Task The_main_window_shows_the_servers_queue_and_switches_back()
     {
-        if (Environment.GetEnvironmentVariable("KNA_TEST_SERVER")?.Split('|') is not [var url, var user, var password]) return;
+        var film = Path.Combine(server.Media, "On the server.mkv");
+        var made = await KnA.Core.Processing.ProcessRunner.RunAsync(KnA.Core.Tools.FfmpegLocator.Locate(null, Path.GetTempPath())!.Ffmpeg,
+            ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=5", "-f", "lavfi", "-i", "sine=duration=5", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", film]);
+        Assert.True(made.ExitCode == 0, made.StdErr);
+        using var client = server.Client();
+        var ids = await client.AddServerPathsAsync([film], new KnA.Core.Encoding.JobSettings());
         var data = Directory.CreateTempSubdirectory("kna-client-").FullName;
         var queue = new QueueService(new SettingsStore(data), restoreQueue: false);
         var vm = new MainViewModel(queue);
         var window = new MainWindow { DataContext = vm, Width = 1300, Height = 800 };
         vm.Dialogs = window;
         window.Show();
-        await vm.ConnectAsync(new RemoteServerSettings { Url = url, User = user, Enabled = true }, password);
+        await vm.ConnectAsync(new RemoteServerSettings { Url = server.Url, User = server.User, Enabled = true }, server.Password);
         Assert.True(vm.IsRemote);
         await Pump(() => vm.Jobs.Count > 0, 5000);
         Assert.Contains("🌐", vm.EngineLabel);
@@ -92,6 +97,7 @@ public class ClientModeTests
         Assert.False(vm.IsRemote);
         Assert.Contains(queue.Settings.Remote.Enabled ? "x" : "🖥", vm.EngineLabel);
         window.Close();
+        await client.RemoveAsync(ids);
     }
 
     /// <summary>
@@ -164,11 +170,10 @@ public class ClientModeTests
         await vm.DisconnectAsync();
     }
 
-    /// <summary>Against a real server (KNA_TEST_SERVER): two tracks of a CUE album sent from foobar2000, their image uploaded with the sheet.</summary>
-    [AvaloniaFact]
+    /// <summary>Against a real server started here: two tracks of a CUE album sent from foobar2000, their image uploaded with the sheet.</summary>
+    [AvaloniaFfmpegFact]
     public async Task Picked_tracks_of_a_cue_album_are_converted_on_the_server()
     {
-        if (Environment.GetEnvironmentVariable("KNA_TEST_SERVER")?.Split('|') is not [var url, var user, var password]) return;
         var data = Directory.CreateTempSubdirectory("kna-client-").FullName;
         var album = Directory.CreateDirectory(Path.Combine(data, "Album")).FullName;
         const int seconds = 9, rate = 8000;
@@ -184,7 +189,7 @@ public class ClientModeTests
         var queue = new QueueService(new SettingsStore(data), restoreQueue: false);
         queue.Settings.OutputDirectory = output;
         var vm = new MainViewModel(queue);
-        await vm.ConnectAsync(new RemoteServerSettings { Url = url, User = user, Enabled = true }, password);
+        await vm.ConnectAsync(new RemoteServerSettings { Url = server.Url, User = server.User, Enabled = true }, server.Password);
         await vm.AddLaunchedAsync(KnA.App.Platform.LaunchArgs.Parse(["--music=car", cue, "--tracks=1,3"]));
         await Pump(() => vm.Remote!.Jobs.Any(vm.Remote.OnServer));
         await vm.Remote!.Client.StartAsync();

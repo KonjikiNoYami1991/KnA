@@ -12,6 +12,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/KnA.App/KnA.App.csproj" />
+    <!-- built with these tests, which start it as a program of its own (KnaServer.cs) -->
+    <ProjectReference Include="../../src/KnA.Server/KnA.Server.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

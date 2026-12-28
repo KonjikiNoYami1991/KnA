@@ -400,8 +400,9 @@ Premi **KnA va bene per questo computer? Provalo** (coda vuota, riquadro Hardwar
 stesso pulsante per gli amministratori). KnA crea alcuni brevi video, li converte, riapre i risultati e risponde con parole semplici:
 cosa funziona, cosa no, se la scheda grafica aiuta, quanto ci vuole per un film di due ore in Full HD e in 4K. Fa anche dei
 **lavori completi** con un piccolo film suo (due lingue, sottotitoli, un font, capitoli): pronto da inviare e per la TV, copiato in
-MKV e MP4, diviso nelle sue tracce, sottotitoli impressi o letti con l'OCR, filtri VapourSynth, una conversione fermata e ripresa;
-ogni risultato è confrontato con il film. I tuoi file e le
+MKV e MP4, diviso nelle sue tracce, sottotitoli impressi o letti con l'OCR, filtri VapourSynth, una conversione fermata e ripresa,
+un film preso da una cartella controllata, un album in un solo file con il suo foglio CUE diviso in tracce FLAC, Opus e AAC;
+ogni risultato è confrontato con l'originale. I tuoi file e le
 impostazioni non vengono toccati. **Non viene inviato nulla**: il rapporto è un file di testo senza il tuo nome né le tue cartelle.
 
 Da terminale: `KnA --check-hardware --quick` (o `kna-server`); senza `--quick` prova anche ogni filtro GPU e ogni comando,

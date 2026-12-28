@@ -477,7 +477,8 @@ app.MapPost("/api/uploads", (UploadCreate req, HttpContext ctx) =>
     var u = uploads.Create(req.Name, req.Size, folder);
     return Results.Ok(new { u.Id, u.Offset, u.Name, chunk = 16 << 20 });
 });
-app.MapGet("/api/uploads/{id}", (string id) => uploads.Get(id) is { } u ? Results.Ok(new { u.Id, u.Offset, u.Size }) : Results.NotFound());
+app.MapGet("/api/uploads/{id}", (string id, HttpContext ctx) => uploads.Get(id) is { } u ? Results.Ok(new { u.Id, u.Offset, u.Size })
+    : uploads.FinishedUpload(id) is { } f && OwnIds(ctx, f.Jobs).Count > 0 ? Results.Ok(new { id, offset = f.Size, size = f.Size }) : Results.NotFound());
 app.MapPut("/api/uploads/{id}", async (string id, long offset, HttpContext ctx, CancellationToken ct) =>
 {
     if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } f)
@@ -490,6 +491,9 @@ app.MapPost("/api/uploads/{id}/complete", async (string id, UploadComplete req, 
 {
     if (req.Enqueue && DenyAdvanced(ctx, req.Settings, paths: [uploads.Get(id)?.Name ?? ""]) is { } denied) return denied;
     var user = ctx.CurrentUser();
+    // asked again by an app that never got the answer
+    if (req is { Enqueue: true, ForClient: true } && uploads.FinishedUpload(id) is { } before && OwnIds(ctx, before.Jobs) is { Count: > 0 } known)
+        return Results.Ok(new { path = before.Path, added = known.Count, jobs = known });
     var path = uploads.Complete(id);
     int added = 0;
     var target = req.AttachTo is { } jid ? JobOf(ctx, jid)
@@ -507,6 +511,7 @@ app.MapPost("/api/uploads/{id}/complete", async (string id, UploadComplete req, 
     {
         // a SACD image is music: queued with the user's music settings
         var jobs = queue.AddMusic([path], MusicFor(user), user.OwnerId, req.ForClient);
+        if (req.ForClient) uploads.Remember(id, new(path, new FileInfo(path).Length, jobs.Select(j => j.Id).ToList()));
         return Results.Ok(new { path, added = jobs.Count, jobs = jobs.Select(j => j.Id) });
     }
     else if (req.Enqueue && (MediaExtensions.IsVideo(path) || path.EndsWith(".iso", StringComparison.OrdinalIgnoreCase)))
@@ -514,6 +519,7 @@ app.MapPost("/api/uploads/{id}/complete", async (string id, UploadComplete req, 
         var settings = req.Preset is { Length: > 0 } pn && PresetOf(user, pn) is { } preset
             ? preset.Settings with { PresetName = preset.Name } : req.Settings ?? DefaultsFor(user);
         var jobs = queue.AddPaths([path], settings, null, null, user.OwnerId, req.ForClient);
+        if (req.ForClient) uploads.Remember(id, new(path, new FileInfo(path).Length, jobs.Select(j => j.Id).ToList()));
         return Results.Ok(new { path, added = jobs.Count, jobs = jobs.Select(j => j.Id) });
     }
     return Results.Ok(new { path, added });

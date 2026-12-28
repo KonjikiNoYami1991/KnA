@@ -180,17 +180,16 @@ public class HardwareCheckTests
 /// <summary>The whole jobs of the hardware check, with this machine's programs, on the processor (stop and continue: ResumeTests).</summary>
 public class HardwareCheckFlowTests(Xunit.Abstractions.ITestOutputHelper output)
 {
-    [Fact]
+    [FfmpegFact]
     public async Task Whole_jobs_give_back_what_the_film_had()
     {
         var dir = Directory.CreateTempSubdirectory("kna-flows-").FullName;
         try
         {
             using var check = new HardwareCheck(new KnA.Core.Settings.SettingsStore(Path.Combine(dir, "data")), dir, TextWriter.Null, null);
-            if (!check.HasFfmpeg) return;
             await check.RunFlowsAsync("whatsapp");
             output.WriteLine(File.ReadAllText(check.ReportPath));
-            Assert.InRange(check.Results.Count, 8, 9);   // VapourSynth only where it is installed
+            Assert.InRange(check.Results.Count, 13, 14);   // VapourSynth only where it is installed
             Assert.All(check.Results, r => Assert.True(r.State == CheckState.Ok, $"{r.Name}: {r.Detail}\n{r.Log}"));
         }
         finally { Directory.Delete(dir, true); }

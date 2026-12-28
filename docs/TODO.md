@@ -93,6 +93,8 @@ Point 2 — the result sent back while it is written (the user gave the go-ahead
   once here with every core busy (4 more runs under load passed): `ResultPiecesTests.The_file_made_from_the_pieces…(segments:
   True)`, the second run does nothing until the test's client gives up after 3 minutes. Cause not found; suspects: a block
   handed to a client that dropped it is offered again only after 90 s (`StreamRelay.Source.Take`), the hold with two workers.
+  On 2026-12-28, in the full suite on a busy machine, the same test failed at once instead (a segment's error out of
+  `ChunkedEncoder.RunAsync`); three runs of it alone passed.
 
 Point 5 — a test anybody can run (asked by the user, 2026-12-25: "a test for every platform, automatic, to give you the
 results and for people who want to know whether KnA is for them on their devices", then "compatibility and also flows").
@@ -137,8 +139,19 @@ results and for people who want to know whether KnA is for them on their devices
   mkvmerge tests are green there without having run (2026-12-28: 698 "passed" here and in CI). Install mkvmerge,
   Tesseract, dovi_tool, hdr10plus_tool and VapourSynth in that job and make a missing program a failure there
   (an environment variable), a visible skip elsewhere.
-- [ ] **5.C3 Music and folder flows** — an album with a CUE that names the wrong file to FLAC / Opus / AAC with tags and gain,
-  a watched folder, the desktop app encoding on a KnA server started on the same machine.
+- [x] **5.C3 Music and folder flows** — in the check (`HardwareCheckMusicFlows.cs`): an album whose CUE names the wrong file to
+  FLAC (sample by sample) / Opus / AAC with tags, cover and gains held against FFmpeg's own loudness; a film copied slowly into a
+  watched folder. In the suite, against a real kna-server started there (`KnaServer`, `ServerFlowTests`): the desktop app
+  sends a film and an album, uses a shared folder in place, is closed and finds its result later; the server's watched
+  folder. Two `ClientModeTests` that wanted `KNA_TEST_SERVER` now always run. New tests without FFmpeg are skipped, not
+  passed (`FfmpegFact`, `AvaloniaFfmpegFact`: 5.T1 can use them). Found and fixed: a watched folder converting its own results
+  without end (names of the user's own), or converting nothing (output folder = the folder), or ignoring folders with a similar
+  name; an upload whose answer was lost sent and queued twice, its first result never home.
+- [ ] **5.C3b What 5.C3 left open** (read in the code, not seen failing) — a watched folder's jobs are remembered by the running
+  service only (`WatchFolderService._jobOrigin`): after a restart in the middle, "move / delete the source" is not done, and
+  the restored jobs wait for a Start or for the next new file. A file read in place (`AddServerPathsAsync`) or an album
+  whose answer is lost can still be queued twice. The server flow is not in the check itself: the desktop packages have no
+  server; the server packages could start a second copy of themselves (5.C4).
 - [ ] **5.C4 Every platform** — the release workflow runs the check on each package (Mac Apple Silicon / Intel, Linux x64 /
   ARM64, the Docker image), not only Windows; `check-hardware.cmd` dropped or kept as a shortcut; test packages for the
   user's machines (an NVIDIA card, an Apple Silicon Mac, an AMD mini PC).

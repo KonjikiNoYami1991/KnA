@@ -50,6 +50,7 @@ public sealed partial class HardwareCheck
     private async Task FlowChecksAsync(FfmpegTools t, EncoderBackend b, EncoderBackend? only, FfmpegCapabilities caps, string? sdr, bool full, CancellationToken ct)
     {
         var area = L.T("Whole jobs");
+        await MusicChecksAsync(t, area, ct);
         MediaInfo? film = null;
         await StepAsync(L.T("Test clips"), L.T("A film with tracks, subtitles, a font and chapters"), async () =>
         {
@@ -69,6 +70,7 @@ public sealed partial class HardwareCheck
         await DemuxCheckAsync(t, area, film, ct);
         await SubtitleChecksAsync(t, area, b, film, ct);
         await VapourSynthCheckAsync(t, area, b, film, ct);
+        await WatchCheckAsync(t, area, b, film, ct);
         if (sdr is not null) await ContinueCheckAsync(t, area, b, caps, sdr, ct);
     }
 

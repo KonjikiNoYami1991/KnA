@@ -119,7 +119,8 @@ public sealed class WatchFolderService : IDisposable
             var now = DateTime.UtcNow;
             foreach (var file in Candidates(f))
             {
-                if (_seen.Contains(Key(file))) continue;
+                var key = Key(file);
+                lock (_lock) if (_seen.Contains(key)) continue;
                 var (size, time) = Snapshot(file);
                 lock (_lock)
                 {
@@ -186,12 +187,15 @@ public sealed class WatchFolderService : IDisposable
         var exts = _queue.Settings.FolderExtensions.Select(e => e.ToLowerInvariant()).ToHashSet();
         var opt = new EnumerationOptions { RecurseSubdirectories = f.Recursive, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
         var doneDir = System.IO.Path.Combine(f.Path, DoneFolderName);
+        // The results may be kept in the watched folder itself: then only the files KnA wrote are left out, not the folder.
+        var results = f.OutputFolder is { Length: > 0 } of && !Within(of, f.Path) ? of : null;
+        var own = _queue.Jobs.Where(j => IsOwnResult(f, j)).Select(j => j.OutputPath!).ToList();
         foreach (var file in Directory.EnumerateFiles(f.Path, "*", opt))
         {
             var name = System.IO.Path.GetFileName(file);
             if (name.StartsWith('.') || name.Contains(".kna-upload", StringComparison.Ordinal)) continue;
-            if (file.StartsWith(doneDir, StringComparison.Ordinal) || DiscSource.IsInsideDiscStructure(file)) continue;
-            if (f.OutputFolder is { Length: > 0 } of && file.StartsWith(of, StringComparison.Ordinal)) continue;
+            if (Within(doneDir, file) || DiscSource.IsInsideDiscStructure(file)) continue;
+            if (results is not null && Within(results, file) || own.Any(o => Within(o, file))) continue;
             if (!exts.Contains(System.IO.Path.GetExtension(file).ToLowerInvariant()) || QueueService.IsOwnOutput(file)) continue;
             if (Music.SacdImage.IsSacd(file)) continue;   // a SACD image is music, not a video for the folder's preset
             yield return file;
@@ -201,6 +205,36 @@ public sealed class WatchFolderService : IDisposable
     }
 
     public const string DoneFolderName = "_done";
+
+    /// <summary><paramref name="path"/> is <paramref name="folder"/> or inside it ("out takes" is not inside "out").</summary>
+    private static bool Within(string folder, string path)
+    {
+        var rel = System.IO.Path.GetRelativePath(folder, path);
+        return rel != ".." && !rel.StartsWith(".." + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal) && !System.IO.Path.IsPathRooted(rel);
+    }
+
+    /// <summary>
+    /// The job's result lands in the folder its source came from: taken as a new file it would be converted again, and its
+    /// result after it, without end. A name of the user's own does not say that KnA wrote it, the job does.
+    /// </summary>
+    private static bool IsOwnResult(WatchFolder f, QueueJob j) =>
+        j.OutputPath is { Length: > 0 } o && f.Path.Length > 0 && Within(f.Path, o) && Within(f.Path, SourceOf(j));
+
+    private static string SourceOf(QueueJob j) => DiscSource.ParseTitlePath(j.SourcePath)?.Disc.Root ?? j.SourcePath;
+
+    /// <summary>A finished result is remembered: its job may leave the list, or KnA be started again.</summary>
+    private void RememberResult(QueueJob job)
+    {
+        if (!Folders.Any(f => IsOwnResult(f, job))) return;
+        try
+        {
+            if (Directory.Exists(job.OutputPath))
+                foreach (var file in Directory.EnumerateFiles(job.OutputPath, "*", SearchOption.AllDirectories)) MarkSeen(file);
+            else if (File.Exists(job.OutputPath)) MarkSeen(job.OutputPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+        SaveSeen();
+    }
 
     private static (long, DateTime) Snapshot(string path)
     {
@@ -228,11 +262,13 @@ public sealed class WatchFolderService : IDisposable
 
     private void OnJobChanged(QueueJob job)
     {
-        if (job.Status is not (JobStatus.Done or JobStatus.Warning) || !_jobOrigin.TryRemove(job.Id, out var id)) return;
+        if (job.Status is not (JobStatus.Done or JobStatus.Warning)) return;
+        RememberResult(job);
+        if (!_jobOrigin.TryRemove(job.Id, out var id)) return;
         if (Folders.FirstOrDefault(f => f.Id == id) is not { } f || f.AfterSuccess == WatchAfterSuccess.Keep) return;
-        var source = DiscSource.ParseTitlePath(job.SourcePath)?.Disc.Root ?? job.SourcePath;
+        var source = SourceOf(job);
         // Several titles of one disc: act only when none of them is still waiting.
-        if (_jobOrigin.Keys.Select(_queue.Find).Any(j => j is not null && (DiscSource.ParseTitlePath(j.SourcePath)?.Disc.Root ?? j.SourcePath) == source)) return;
+        if (_jobOrigin.Keys.Select(_queue.Find).Any(j => j is not null && SourceOf(j) == source)) return;
         try
         {
             if (f.AfterSuccess == WatchAfterSuccess.Delete)

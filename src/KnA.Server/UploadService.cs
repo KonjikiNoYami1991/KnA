@@ -34,6 +34,9 @@ public sealed class UploadService
         Directory.CreateDirectory(_stateDir);
         DefaultFolder = AppEnv.Get("UPLOAD_DIR") ?? Path.Combine(store.DataDirectory, "uploads");
         Directory.CreateDirectory(DefaultFolder);
+        foreach (var f in Directory.EnumerateFiles(_stateDir, "*.done"))
+            try { if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromDays(7)) File.Delete(f); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         foreach (var f in Directory.EnumerateFiles(_stateDir, "*.json"))
         {
             try
@@ -144,6 +147,28 @@ public sealed class UploadService
             var p = Path.Combine(dir, $"{stem} ({i}){ext}");
             if (!File.Exists(p) && !Directory.Exists(p)) return p;
         }
+    }
+
+    /// <summary>An upload that ended: the file it became and the jobs it was queued as.</summary>
+    public sealed record Finished(string Path, long Size, List<Guid> Jobs);
+
+    private string FinishedPath(string id) => Path.Combine(_stateDir, id + ".done");
+
+    /// <summary>
+    /// Remembers what a desktop app's upload became. Its connection may break (or the app be closed) after the file was
+    /// queued and before the answer arrives: asking again, it gets the same jobs instead of sending the file a second time.
+    /// </summary>
+    public void Remember(string id, Finished done)
+    {
+        try { File.WriteAllText(FinishedPath(id), JsonSerializer.Serialize(done)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    public Finished? FinishedUpload(string id)
+    {
+        // the id comes from the address: only one of ours may become a file name
+        if (id.Length != 16 || !id.All(char.IsAsciiHexDigit)) return null;
+        try { return File.Exists(FinishedPath(id)) ? JsonSerializer.Deserialize<Finished>(File.ReadAllText(FinishedPath(id))) : null; }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
 
     private void Forget(string id)
