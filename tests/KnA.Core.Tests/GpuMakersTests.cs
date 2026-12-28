@@ -86,7 +86,7 @@ public class GpuMakersTests
                         refused.AddRange(EncoderCommandCheck.Problems(args, options, formats).Select(p => $"{encoder} ({name}): {p}"));
                     }
                 }
-            // NVENC's "uhq" tune came with FFmpeg 7.1 (docs/TODO.md 5.G2): an older FFmpeg, like Ubuntu 24.04's 6.1, has not got it.
+            // NVENC's "uhq" tune (HEVC, AV1) came with FFmpeg 7.1 (docs/TODO.md 5.G2): an older FFmpeg, like Ubuntu 24.04's 6.1, has not got it.
             var version = System.Text.RegularExpressions.Regex.Match((await KnA.Core.Processing.ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-version"])).StdOut, @"version n?(\d+)\.(\d+)");
             if (version.Success && (int.Parse(version.Groups[1].Value), int.Parse(version.Groups[2].Value)).CompareTo((7, 1)) < 0)
                 refused.RemoveAll(r => r.Contains("_nvenc (tune uhq)"));
@@ -133,6 +133,29 @@ public class GpuMakersTests
         Assert.Equal(["-pix_fmt yuv420p: the encoder takes nv12 p010le"], Problems("-pix_fmt", "yuv420p"));
         Assert.Equal(["-flags +mv4+aic: no flag \"aic\""], Problems("-flags", "+mv4+aic"));
         Assert.Equal(["-aud maybe: not a yes / no value"], Problems("-aud", "maybe"));
+    }
+
+    /// <summary>What the package's FFmpeg 9.1 refused when the check first read its tables (2026-12-28), kept from coming back.</summary>
+    [Fact]
+    public void What_the_real_tables_refused_stays_fixed()
+    {
+        List<string> Bitrate(VideoCodec codec, EncoderBackend backend)
+        {
+            var args = VideoEncoders.BuildArgs(new VideoEncodeRequest(codec, backend, QualityLevel.Normal, false, ProfileKind.UniversalMkv, 24, false));
+            VideoEncoders.ApplyOverrides(args, new EncoderOverrides { RateControl = RateControl.Bitrate, BitrateKbps = 5000 }, 24);
+            return args;
+        }
+        // The Vulkan encoders name their modes in small letters, VA-API in capitals.
+        Assert.Equal("vbr", Bitrate(VideoCodec.HEVC, EncoderBackend.Vulkan)[Bitrate(VideoCodec.HEVC, EncoderBackend.Vulkan).IndexOf("-rc_mode") + 1]);
+        Assert.Equal("VBR", Bitrate(VideoCodec.HEVC, EncoderBackend.Vaapi)[Bitrate(VideoCodec.HEVC, EncoderBackend.Vaapi).IndexOf("-rc_mode") + 1]);
+        Assert.Equal(63, VideoEncoders.QualityOption("libvvenc")!.Value.Max);
+        Assert.DoesNotContain("uhq", VideoEncoders.TuneValues("h264_nvenc"));
+        Assert.Contains("uhq", VideoEncoders.TuneValues("hevc_nvenc"));
+        // Quick Sync's VP9 and MPEG-2 have no lookahead; CineForm's third quality is "film1+".
+        var lookahead = VideoEncoders.BuildArgs(new VideoEncodeRequest(VideoCodec.VP9, EncoderBackend.Qsv, QualityLevel.Normal, false, ProfileKind.UniversalMkv, 24, false));
+        VideoEncoders.ApplyOverrides(lookahead, new EncoderOverrides { Lookahead = 20 }, 24);
+        Assert.DoesNotContain("-look_ahead_depth", lookahead);
+        Assert.Contains("film1+", VideoEncoders.BuildArgs(new VideoEncodeRequest(VideoCodec.CineForm, EncoderBackend.Software, QualityLevel.AboveNormal, false, ProfileKind.Professional, 24, false)));
     }
 
     // ---------------------------------------------------------------- which card is taken

@@ -473,7 +473,9 @@ quality measure with clips it makes itself, and writes one report (no names or f
   maker's card, and holds the commands of **every** maker's FFmpeg encoders (NVIDIA, Intel, AMD, Apple, VA-API, Vulkan, the
   CPU ones) against each encoder's own options, also where the card is missing.
 - Found by that check: CineForm at "Above normal" quality asked for a quality name that does not exist and the encode
-  failed; a lookahead set by hand made Quick Sync's VP9 and MPEG-2 encodes fail.
+  failed; a lookahead set by hand made Quick Sync's VP9 and MPEG-2 encodes fail; a bitrate set by hand made the Vulkan
+  encoders fail; VVC's quality could be set past what the encoder takes (63); NVENC's "uhq" tune was offered for H.264, which
+  has not got it.
 - NVEncC / QSVEncC / VCEEncC with FFmpeg decoding: the size shown (and the final size estimated from it) was the raw
   frames sent to the encoder (~600 Mb/s at 1080p: a "394 GB" film); it is now the encoded file.
 - HDR → SDR keeps 10 bits when the codec has them (AV1/HEVC "10-bit" presets no longer came out 8-bit), fewer bands.
@@ -1182,7 +1184,9 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   anche VA-API accanto alla scheda di un altro produttore e confronta i comandi degli encoder FFmpeg di **ogni** produttore
   (NVIDIA, Intel, AMD, Apple, VA-API, Vulkan, quelli su CPU) con le opzioni dell'encoder stesso, anche dove la scheda manca.
 - Trovati da quel controllo: CineForm con qualità "Sopra la norma" chiedeva un nome di qualità inesistente e la codifica
-  falliva; un lookahead impostato a mano faceva fallire le codifiche VP9 e MPEG-2 di Quick Sync.
+  falliva; un lookahead impostato a mano faceva fallire le codifiche VP9 e MPEG-2 di Quick Sync; un bitrate impostato a mano
+  faceva fallire gli encoder Vulkan; la qualità di VVC si poteva impostare oltre il massimo dell'encoder (63); il tune "uhq"
+  di NVENC veniva proposto per H.264, che non ce l'ha.
 - NVEncC / QSVEncC / VCEEncC con decodifica FFmpeg: la dimensione mostrata (e quella finale stimata) era dei fotogrammi
   non compressi inviati all'encoder (~600 Mb/s a 1080p: un film da "394 GB"); ora è quella del file codificato.
 - HDR → SDR mantiene i 10 bit quando il codec li ha (i preset AV1/HEVC "10 bit" non escono più a 8 bit), meno banding.

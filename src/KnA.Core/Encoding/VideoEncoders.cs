@@ -318,7 +318,8 @@ public static class VideoEncoders
         "av1_vaapi" or "vp9_vaapi" => ("-global_quality", 1, 255, "QP"),
         "h264_vulkan" or "hevc_vulkan" or "av1_vulkan" => ("-qp", 0, 255, "QP"),
         "h264_videotoolbox" or "hevc_videotoolbox" => ("-q:v", 1, 100, "Q (100 = best)"),
-        "libvvenc" or "librav1e" => ("-qp", 0, 255, "QP"),
+        "libvvenc" => ("-qp", 0, 63, "QP"),
+        "librav1e" => ("-qp", 0, 255, "QP"),
         "libxvid" or "mpeg4" or "mpeg2video" => ("-q:v", 1, 31, "Q"),
         _ => null,
     };
@@ -369,7 +370,9 @@ public static class VideoEncoders
     {
         "libx264" => ["film", "animation", "grain", "stillimage", "fastdecode", "zerolatency"],
         "libx265" => ["grain", "animation", "psnr", "ssim", "fastdecode", "zerolatency"],
-        "h264_nvenc" or "hevc_nvenc" or "av1_nvenc" => ["hq", "uhq", "ll", "ull", "lossless"],
+        // "uhq" is HEVC's and AV1's (FFmpeg 7.1+): H.264 has not got it, as FFmpeg 9.1's own table says.
+        "h264_nvenc" => ["hq", "ll", "ull", "lossless"],
+        "hevc_nvenc" or "av1_nvenc" => ["hq", "uhq", "ll", "ull", "lossless"],
         _ => [],
     };
 
@@ -405,7 +408,9 @@ public static class VideoEncoders
             Remove("-b:v");
             if (enc.EndsWith("_nvenc", StringComparison.Ordinal)) Set("-rc", "vbr");
             else if (enc.EndsWith("_amf", StringComparison.Ordinal)) Set("-rc", o.MaxBitrateKbps is > 0 ? "vbr_peak" : "vbr_latency");
-            else if (enc.EndsWith("_vaapi", StringComparison.Ordinal) || enc.EndsWith("_vulkan", StringComparison.Ordinal)) Set("-rc_mode", "VBR");
+            else if (enc.EndsWith("_vaapi", StringComparison.Ordinal)) Set("-rc_mode", "VBR");
+            // The same mode is written in small letters by the Vulkan encoders, and FFmpeg tells the two apart.
+            else if (enc.EndsWith("_vulkan", StringComparison.Ordinal)) Set("-rc_mode", "vbr");
             a.AddRange(["-b:v", kb + "k"]);
             if (o.MaxBitrateKbps is > 0 and var mx)
                 a.AddRange(["-maxrate", Math.Max(mx, kb) + "k", "-bufsize", (Math.Max(mx, kb) * 2) + "k"]);

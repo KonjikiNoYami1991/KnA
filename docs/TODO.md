@@ -120,12 +120,15 @@ results and for people who want to know whether KnA is for them on their devices
   values, pixel formats), in the suite with the FFmpeg installed (Ubuntu's: NVIDIA, Intel, VA-API) and in the hardware
   check with the package's FFmpeg (AMD, Vulkan, Apple too). Found and fixed: the VA-API render node fixed to `renderD128`
   (now every node is tried: `FfmpegCapabilities.VaapiDevice`), 10 bit lost with two cards, a false "AMD's encoder does not
-  answer" on every Linux with Mesa, Quick Sync VP9 / MPEG-2 with a lookahead, CineForm's "film1++". Without the cards it
+  answer" on every Linux with Mesa, Quick Sync VP9 / MPEG-2 with a lookahead, CineForm's "film1++"; and, read from the
+  tables of the Windows package's FFmpeg 9.1 on GitHub's runner: a bitrate with the Vulkan encoders (`-rc_mode VBR`, theirs is
+  `vbr`), VVC's quality range (63, not 255), "uhq" offered for H.264 on NVENC. AMD AMF's 64 commands, Quick Sync's 124 and
+  VA-API's 89 are accepted there. Without the cards it
   proves that the commands are well formed and that KnA picks and falls back as written; that the cards then encode is
   still point 5's "Intel" and "AMD" lines.
-- [ ] **5.G2 What 5.G1 left open** — NVENC's tune "uhq" is offered for every FFmpeg, but FFmpeg has it from 7.1 (and
-  maybe not for H.264: read the package's table in the check): offer the tunes the installed encoder lists, desktop and
-  web. A job or preset that names a card which does not answer here (a preset made on another machine, a watched folder
+- [ ] **5.G2 What 5.G1 left open** — NVENC's tune "uhq" (HEVC, AV1) is offered for every FFmpeg, but FFmpeg has it from 7.1:
+  with an older FFmpeg of the user's own the check warns; offer the tunes the installed encoder lists, desktop and web.
+  A job or preset that names a card which does not answer here (a preset made on another machine, a watched folder
   after a driver update) stops before starting with the reason (`CommandBuilder`): ask the user whether it should go on
   with another card or the CPU and say so, as the autoencoder rule suggests. The order with two cards is fixed (NVIDIA,
   Intel, AMD, Apple, VA-API, Vulkan), not measured: an Intel integrated card comes before a dedicated AMD one.
