@@ -121,8 +121,8 @@ results and for people who want to know whether KnA is for them on their devices
   check with the package's FFmpeg (AMD, Vulkan, Apple too). Found and fixed: the VA-API render node fixed to `renderD128`
   (now every node is tried: `FfmpegCapabilities.VaapiDevice`), 10 bit lost with two cards, a false "AMD's encoder does not
   answer" on every Linux with Mesa, Quick Sync VP9 / MPEG-2 with a lookahead, CineForm's "film1++"; and, read from the
-  tables of the Windows package's FFmpeg 9.1 on GitHub's runner: a bitrate with the Vulkan encoders (`-rc_mode VBR`, theirs is
-  `vbr`), VVC's quality range (63, not 255), "uhq" offered for H.264 on NVENC. AMD AMF's 64 commands, Quick Sync's 124 and
+  tables of the Windows package's FFmpeg 9.1 on GitHub's runner: a bitrate with the Vulkan encoders (`-rc_mode VBR`; theirs is
+  `vbr`, FFV1's alone `VBR`), VVC's quality range (63, not 255), "uhq" offered for H.264 on NVENC. AMD AMF's 64 commands, Quick Sync's 124 and
   VA-API's 89 are accepted there. Without the cards it
   proves that the commands are well formed and that KnA picks and falls back as written; that the cards then encode is
   still point 5's "Intel" and "AMD" lines.

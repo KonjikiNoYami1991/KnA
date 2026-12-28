@@ -412,8 +412,9 @@ public static class VideoEncoders
             if (enc.EndsWith("_nvenc", StringComparison.Ordinal)) Set("-rc", "vbr");
             else if (enc.EndsWith("_amf", StringComparison.Ordinal)) Set("-rc", o.MaxBitrateKbps is > 0 ? "vbr_peak" : "vbr_latency");
             else if (enc.EndsWith("_vaapi", StringComparison.Ordinal)) Set("-rc_mode", "VBR");
-            // The same mode is written in small letters by the Vulkan encoders, and FFmpeg tells the two apart.
-            else if (enc.EndsWith("_vulkan", StringComparison.Ordinal)) Set("-rc_mode", "vbr");
+            // The same mode is written in small letters by Vulkan's H.264, HEVC and AV1 encoders (in capitals by its FFV1),
+            // and FFmpeg tells the two apart.
+            else if (enc.EndsWith("_vulkan", StringComparison.Ordinal)) Set("-rc_mode", enc == "ffv1_vulkan" ? "VBR" : "vbr");
             a.AddRange(["-b:v", kb + "k"]);
             if (o.MaxBitrateKbps is > 0 and var mx)
                 a.AddRange(["-maxrate", Math.Max(mx, kb) + "k", "-bufsize", (Math.Max(mx, kb) * 2) + "k"]);

@@ -145,9 +145,10 @@ public class GpuMakersTests
             VideoEncoders.ApplyOverrides(args, new EncoderOverrides { RateControl = RateControl.Bitrate, BitrateKbps = 5000 }, 24);
             return args;
         }
-        // The Vulkan encoders name their modes in small letters, VA-API in capitals.
+        // Vulkan's H.264 / HEVC / AV1 encoders name their modes in small letters, its FFV1 and VA-API in capitals.
         Assert.Equal("vbr", Bitrate(VideoCodec.HEVC, EncoderBackend.Vulkan)[Bitrate(VideoCodec.HEVC, EncoderBackend.Vulkan).IndexOf("-rc_mode") + 1]);
         Assert.Equal("VBR", Bitrate(VideoCodec.HEVC, EncoderBackend.Vaapi)[Bitrate(VideoCodec.HEVC, EncoderBackend.Vaapi).IndexOf("-rc_mode") + 1]);
+        Assert.Equal("VBR", Bitrate(VideoCodec.FFV1, EncoderBackend.Vulkan)[Bitrate(VideoCodec.FFV1, EncoderBackend.Vulkan).IndexOf("-rc_mode") + 1]);
         Assert.Equal(63, VideoEncoders.QualityOption("libvvenc")!.Value.Max);
         Assert.DoesNotContain("uhq", VideoEncoders.TuneValues("h264_nvenc"));
         Assert.Contains("uhq", VideoEncoders.TuneValues("hevc_nvenc"));
