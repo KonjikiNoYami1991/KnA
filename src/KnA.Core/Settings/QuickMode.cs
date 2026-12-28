@@ -229,8 +229,7 @@ public static class QuickMode
     public static double ToMiB(double mb) => mb * 1_000_000 / (1024.0 * 1024.0);
 
     /// <summary>GPUs in the order KnA tries them; the CPU when none makes the codec.</summary>
-    private static readonly EncoderBackend[] GpuOrder =
-        [EncoderBackend.Nvenc, EncoderBackend.Qsv, EncoderBackend.Amf, EncoderBackend.VideoToolbox, EncoderBackend.Vaapi, EncoderBackend.Vulkan];
+    private static IReadOnlyList<EncoderBackend> GpuOrder => VideoEncoders.GpuOrder;
 
     /// <summary>The GPU that makes <paramref name="codec"/> here (10-bit when wanted and possible), or the CPU.</summary>
     public static (EncoderBackend Backend, bool TenBit) PickEncoder(VideoCodec codec, bool tenBit, FfmpegCapabilities? caps)

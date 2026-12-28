@@ -156,6 +156,13 @@ public static class CommandBuilder
     {
         if (ctx.Settings.ProfileDefinition is { IsKeyframes: true } or { IsDemux: true }) throw new InvalidOperationException("Use the dedicated builder for this profile.");
         var issues = new List<ValidationIssue>();
+        // A card that does not answer here: the job goes on with another card or the processor, and says so.
+        if (ctx.Preview is null && ctx.Concat is null && !ctx.RestOnly && !(ctx.Edit.Tracks?.Any(t => t.Include && t.Kind == "video" && t.CopyVideo) ?? false)
+            && EncoderFallback.Apply(ctx.Settings, ctx.Options.Capabilities) is { Said: { } said } fallback)
+        {
+            issues.Add(said);
+            ctx = ctx with { Settings = fallback.Settings };
+        }
         // Target file size → average video bitrate (no-op when the job doesn't use it or it is already resolved).
         if (ctx.Preview is null) ctx = SizePlanner.Resolve(ctx, issues);
         var s = ctx.Settings;

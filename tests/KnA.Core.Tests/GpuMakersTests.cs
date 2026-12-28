@@ -197,28 +197,80 @@ public class GpuMakersTests
         Assert.Equal(backend, plan.Settings.Backend);
     }
 
+    private static readonly KnA.Core.Media.MediaInfo Film = new()
+    {
+        Path = "/m/film.mkv", Duration = TimeSpan.FromMinutes(90),
+        Video = [new KnA.Core.Media.VideoStream { Index = 0, Kind = "video", CodecName = "h264", Width = 1920, Height = 1080, FrameRate = 24 }],
+    };
+
+    private static CompiledJob Compile(JobSettings settings, FfmpegCapabilities caps) => CommandBuilder.Compile(new CompileContext
+    {
+        Source = Film, Media = new Dictionary<string, KnA.Core.Media.MediaInfo> { [Film.Path] = Film }, Settings = settings, Edit = new(),
+        Options = new BuildOptions { Capabilities = caps },
+    });
+
+    private static string Encoder(CompiledJob job) => job.Plan.Arguments[job.Plan.Arguments.ToList().IndexOf("-c:v") + 1];
+
+    /// <summary>Asked by the user (2026-12-28): no job left standing because its card does not answer.</summary>
     [Theory]
     [InlineData(EncoderBackend.Qsv)]
     [InlineData(EncoderBackend.Amf)]
     [InlineData(EncoderBackend.Vaapi)]
     [InlineData(EncoderBackend.Nvenc)]
-    public void A_card_that_does_not_answer_stops_the_job_before_it_starts_with_the_reason(EncoderBackend backend)
+    public void A_job_whose_card_does_not_answer_goes_on_with_the_processor_and_says_so(EncoderBackend backend)
     {
-        var media = new KnA.Core.Media.MediaInfo
+        var settings = new JobSettings { Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.HEVC, Backend = backend, TenBit = true, Subtitles = SubtitleMode.None };
+        var job = Compile(settings, Caps(Dead(VideoCodec.HEVC, backend, "driver too old"), Works(VideoCodec.HEVC, EncoderBackend.Software)));
+        Assert.DoesNotContain(job.Issues, i => i.IsError);
+        var said = Assert.Single(job.Issues, i => i.Message.Contains("driver too old"));
+        Assert.Contains(backend.Display(), said.Message);
+        Assert.Contains("much longer", said.Message);
+        Assert.Equal("libx265", Encoder(job));
+        Assert.Contains("yuv420p10le", job.Plan.Arguments);   // the depth that was asked is kept
+
+        // The card answers: nothing is said, nothing changes.
+        var fine = Compile(settings, Caps(Works(VideoCodec.HEVC, backend), Works(VideoCodec.HEVC, EncoderBackend.Software)));
+        Assert.Empty(fine.Issues);
+        Assert.Equal(VideoEncoders.EncoderName(VideoCodec.HEVC, backend), Encoder(fine));
+
+        // Nothing here makes the codec: the job stops with the reason, as before.
+        var nothing = Compile(settings, Caps(Dead(VideoCodec.HEVC, backend, "driver too old")));
+        Assert.Contains(nothing.Issues, i => i.IsError && i.Message.Contains("driver too old"));
+    }
+
+    [Fact]
+    public void Another_card_is_taken_before_the_processor_at_the_same_depth_without_the_first_cards_own_parameters()
+    {
+        var settings = new JobSettings
         {
-            Path = "/m/film.mkv", Duration = TimeSpan.FromMinutes(90),
-            Video = [new KnA.Core.Media.VideoStream { Index = 0, Kind = "video", CodecName = "h264", Width = 1920, Height = 1080, FrameRate = 24 }],
+            Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.HEVC, Backend = EncoderBackend.Nvenc, TenBit = true, Subtitles = SubtitleMode.None,
+            Encoder = new EncoderOverrides { Program = EncoderProgram.FFmpeg, Speed = "p7", Tune = "uhq", Lookahead = 32, Extra = "-spatial-aq 1", KeyframeSeconds = 2 },
         };
-        var settings = new JobSettings { Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.HEVC, Backend = backend, Subtitles = SubtitleMode.None };
-        CompileContext Ctx(FfmpegCapabilities caps) => new()
-        {
-            Source = media, Media = new Dictionary<string, KnA.Core.Media.MediaInfo> { [media.Path] = media }, Settings = settings, Edit = new(),
-            Options = new BuildOptions { Capabilities = caps },
-        };
-        var broken = CommandBuilder.Compile(Ctx(Caps(Dead(VideoCodec.HEVC, backend, "driver too old"))));
-        Assert.Contains(broken.Issues, i => i.IsError && i.Message.Contains("driver too old"));
-        var fine = CommandBuilder.Compile(Ctx(Caps(Works(VideoCodec.HEVC, backend))));
-        Assert.DoesNotContain(fine.Issues, i => i.IsError);
+        // NVIDIA does not answer, Intel makes 10 bit, AMD only 8: Intel.
+        var caps = Caps(Dead(VideoCodec.HEVC, EncoderBackend.Nvenc), Works(VideoCodec.HEVC, EncoderBackend.Amf, ten: false),
+            Works(VideoCodec.HEVC, EncoderBackend.Qsv), Works(VideoCodec.HEVC, EncoderBackend.Software));
+        var (went, said) = EncoderFallback.Apply(settings, caps);
+        Assert.Equal(EncoderBackend.Qsv, went.Backend);
+        Assert.Equal(new EncoderOverrides { KeyframeSeconds = 2 }, went.Encoder);
+        Assert.Contains("left out", said!.Message);
+        Assert.DoesNotContain("much longer", said.Message);
+        var job = Compile(settings, caps);
+        Assert.Equal("hevc_qsv", Encoder(job));
+        Assert.DoesNotContain("p7", job.Plan.Arguments);
+        Assert.DoesNotContain("-spatial-aq", job.Plan.Arguments);
+        Assert.Equal("48", job.Plan.Arguments[job.Plan.Arguments.ToList().IndexOf("-g") + 1]);
+
+        // A bitrate means the same for every encoder: it is kept. A quality number does not: the level takes its place.
+        var bitrate = EncoderFallback.Apply(settings with { Encoder = new EncoderOverrides { RateControl = RateControl.Bitrate, BitrateKbps = 4000, MaxBitrateKbps = 6000 } }, caps);
+        Assert.Equal((RateControl.Bitrate, 4000, 6000), (bitrate.Settings.Encoder.RateControl, bitrate.Settings.Encoder.BitrateKbps, bitrate.Settings.Encoder.MaxBitrateKbps));
+        Assert.DoesNotContain("left out", bitrate.Said!.Message);
+        var quality = EncoderFallback.Apply(settings with { Encoder = new EncoderOverrides { RateControl = RateControl.Quality, QualityValue = 19 } }, caps);
+        Assert.Equal(new EncoderOverrides(), quality.Settings.Encoder);
+
+        // The processor's choice, a remux, and a machine never tested: left alone.
+        Assert.Null(EncoderFallback.Apply(settings with { Backend = EncoderBackend.Software }, caps).Said);
+        Assert.Null(EncoderFallback.Apply(settings with { Profile = ProfileKind.RemuxMkv }, caps).Said);
+        Assert.Null(EncoderFallback.Apply(settings, null).Said);
     }
 
     // ---------------------------------------------------------------- whose card it is

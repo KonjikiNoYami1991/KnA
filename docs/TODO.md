@@ -130,9 +130,9 @@ results and for people who want to know whether KnA is for them on their devices
   still point 5's "Intel" and "AMD" lines.
 - [ ] **5.G2 What 5.G1 left open** — NVENC's tune "uhq" (HEVC, AV1) is offered for every FFmpeg, but FFmpeg has it from 7.1:
   with an older FFmpeg of the user's own the check warns; offer the tunes the installed encoder lists, desktop and web.
-  A job or preset that names a card which does not answer here (a preset made on another machine, a watched folder
-  after a driver update) stops before starting with the reason (`CommandBuilder`): ask the user whether it should go on
-  with another card or the CPU and say so, as the autoencoder rule suggests. The order with two cards is fixed (NVIDIA,
+  Done (2026-12-28, the user: "fallo proseguire"): a job or preset that names a card which does not answer here goes on
+  with another card at the same bit depth, else the processor, and says so (`EncoderFallback`); it stops only when
+  nothing makes the codec. The order with two cards is fixed (NVIDIA,
   Intel, AMD, Apple, VA-API, Vulkan), not measured: an Intel integrated card comes before a dedicated AMD one.
 - [ ] **5.T1 Tests that pass without running** — about 60 tests return at once when a program is missing (`if (tools is
   null) return;`): in CI's `test` job only FFmpeg and fdkaac are installed, so the Dolby Vision mux, OCR, VapourSynth and

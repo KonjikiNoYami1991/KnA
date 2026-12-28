@@ -527,6 +527,7 @@ public static class JobRunner
     internal static RunnerContext WithBestBuild(RunnerContext ctx, JobSettings s, QueueJob job)
     {
         if (ctx.Settings.Capabilities is not { IsCurrent: true } caps || caps.Builds.Count < 2) return ctx;
+        s = EncoderFallback.Apply(s, caps).Settings;   // the encoder the job really runs with
         var p = s.ProfileDefinition;
         IEnumerable<FfmpegBuild> candidates = caps.Builds;
         if (p.EncodesVideo)

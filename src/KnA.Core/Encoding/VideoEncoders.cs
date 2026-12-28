@@ -43,6 +43,10 @@ public static class VideoEncoders
 {
     public static IReadOnlyList<EncoderBackend> AllBackends { get; } = Enum.GetValues<EncoderBackend>();
 
+    /// <summary>The graphics cards' encoders in the order KnA tries them (the processor comes after all of them).</summary>
+    public static IReadOnlyList<EncoderBackend> GpuOrder { get; } =
+        [EncoderBackend.Nvenc, EncoderBackend.Qsv, EncoderBackend.Amf, EncoderBackend.VideoToolbox, EncoderBackend.Vaapi, EncoderBackend.Vulkan];
+
     /// <summary>FFmpeg encoders for a codec on a backend, best first; empty when the combination doesn't exist.</summary>
     public static IReadOnlyList<string> Candidates(VideoCodec codec, EncoderBackend backend) => (codec, backend) switch
     {

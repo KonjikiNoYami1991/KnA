@@ -472,6 +472,11 @@ quality measure with clips it makes itself, and writes one report (no names or f
   results again after the server restarted (before, they were left on the server and never came home).
 
 **Fixes**
+- **A graphics card that does not answer no longer stops the job**: a preset made on another computer, a watched folder
+  after a driver update or a card taken out used to end with "pick another encoder". The job now goes on with another
+  card that makes the same codec at the same bit depth, else with the processor (which can take much longer), and says
+  so; a bitrate or size to keep stays, the parameters written for that card's encoder are left out. It stops only when
+  nothing on the machine makes the codec.
 - **Two graphics cards, Linux**: the VA-API encoder was looked for on the first render node only (`/dev/dri/renderD128`), so a
   machine with an integrated and a dedicated card, or a container given only the second card, had "no VA-API" until the
   path was typed in Settings. The hardware test now tries every node and keeps the one that encodes.
@@ -1193,6 +1198,11 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   ritrova i suoi risultati anche dopo che il server è stato riavviato (prima restavano sul server e non tornavano mai).
 
 **Correzioni**
+- **Una scheda grafica che non risponde non ferma più il lavoro**: un preset fatto su un altro computer, una cartella
+  controllata dopo un aggiornamento dei driver o una scheda tolta finivano con "scegli un altro encoder". Ora il lavoro
+  prosegue con un'altra scheda che fa lo stesso codec alla stessa profondità di bit, altrimenti con il processore (che
+  può richiedere molto più tempo), e lo dice; un bitrate o una dimensione da rispettare restano, i parametri scritti per
+  l'encoder di quella scheda vengono tralasciati. Si ferma solo se sulla macchina niente fa quel codec.
 - **Due schede grafiche, Linux**: l'encoder VA-API veniva cercato solo sul primo nodo (`/dev/dri/renderD128`), quindi una
   macchina con scheda integrata e dedicata, o un container a cui è stata passata solo la seconda, risultava "senza VA-API"
   finché non si scriveva il percorso nelle Impostazioni. Ora il test hardware prova ogni nodo e tiene quello che codifica.
