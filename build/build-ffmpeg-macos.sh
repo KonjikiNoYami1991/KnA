@@ -42,9 +42,9 @@ sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -
 fetch() {
   local name=$1 url=$2 sum=$3 file="$WORK/src/$1.archive"
   [ -d "$WORK/src/$name" ] && return
-  # a host can be briefly unreachable (a DNS failure on a runner killed a build): try each mirror in turn
+  # a host can be briefly unreachable (a DNS failure on a runner killed two builds): about four minutes of tries, then the next mirror
   local u ok=
-  for u in $url; do curl -fsSL --retry 4 --retry-all-errors -o "$file" "$u" && { ok=1; break; }; done
+  for u in $url; do curl -fsSL --retry 8 --retry-all-errors -o "$file" "$u" && { ok=1; break; }; done
   [ -n "$ok" ] || { echo "Download failed for $name ($url)" >&2; exit 1; }
   [ "$(sha256 "$file")" = "$sum" ] || { echo "Checksum mismatch for $name ($url)" >&2; exit 1; }
   mkdir -p "$WORK/src/$name"
