@@ -103,8 +103,9 @@ public sealed class ServerFlowTests(KnaServer server) : IClassFixture<KnaServer>
         var vm = await server.DesktopAsync(Path.Combine(_dir, "app"), home);
         vm.FormSettings = Light;
         vm.AddPaths([film]);
-        await Pump(() => vm.Remote!.Jobs.Any(vm.Remote.OnServer), "not queued");
-        Assert.Equal(film, vm.Remote!.Jobs.Single(vm.Remote.OnServer).SourcePath);   // the "being sent" line may still be there
+        // the "being sent" line leaves the list a moment after the server's job is in it
+        await Pump(() => vm.Remote!.Jobs is [var only] && vm.Remote.OnServer(only), "not queued, or queued twice");
+        Assert.Equal(film, Assert.Single(vm.Remote!.Jobs).SourcePath);
         Assert.Empty(Files(server.Uploads));
         await vm.StartStopCommand.ExecuteAsync(null);
         await Pump(() => Files(home).Length > 0 && !vm.Remote.Jobs.Any(vm.Remote.OnServer), "not home");
