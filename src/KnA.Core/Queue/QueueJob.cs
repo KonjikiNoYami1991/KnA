@@ -65,6 +65,8 @@ public sealed class QueueJob
     public JobStatus Status { get; internal set; } = JobStatus.Ready;
     public string? Message { get; internal set; }
     public string? Stage { get; internal set; }
+    /// <summary>The finished result lacks something of the source (<see cref="Message"/> says what): a watch folder keeps the original.</summary>
+    public bool LostSomething { get; internal set; }
     public MediaInfo? Media { get; internal set; }
     /// <summary>A KnA server's job (desktop app in client mode): the server's one-line description of the media.</summary>
     public string? RemoteSummary { get; internal set; }
@@ -107,6 +109,7 @@ public sealed class QueueJob
     internal void ResetForRun()
     {
         Status = JobStatus.Ready;
+        LostSomething = false;
         Message = null;
         Stage = null;
         Progress = null;

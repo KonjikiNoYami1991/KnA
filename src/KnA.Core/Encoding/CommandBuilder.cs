@@ -345,7 +345,7 @@ public static class CommandBuilder
         if (concat is not null) burnTrack = null; // already burned into the segments
         if (burnTrack is not null && copyVideo)
         {
-            issues.Add(Containers.Warning("Subtitles cannot be burned while the video is copied: ignored."));
+            issues.Add(Containers.Loss("Subtitles cannot be burned while the video is copied: ignored."));
             burnTrack = null;
         }
 
@@ -487,7 +487,7 @@ public static class CommandBuilder
             {
                 if (TrackPlanner.Lookup(t, media) is not AudioStream ast)
                 {
-                    issues.Add(Containers.Warning("Audio track {0} of {1} not found: skipped.", t.Stream, Path.GetFileName(t.File)));
+                    issues.Add(Containers.Loss("Audio track {0} of {1} not found: skipped.", t.Stream, Path.GetFileName(t.File)));
                     continue;
                 }
                 var aplan = AudioPlanner.PlanTrack(t, ast, s, container, ctx.Options.AudioEncoders);   // the final container decides, also for the intermediate file
@@ -531,7 +531,7 @@ public static class CommandBuilder
                 }
                 if (codec is null)
                 {
-                    issues.Add(Containers.Warning("Subtitle track \"{0}\" ({1}) cannot be stored in {2}: skipped.",
+                    issues.Add(Containers.Loss("Subtitle track \"{0}\" ({1}) cannot be stored in {2}: skipped.",
                         t.Title ?? t.Language ?? t.Stream.ToString(CultureInfo.InvariantCulture), t.Codec, container.ToUpperInvariant()));
                     continue;
                 }
@@ -656,7 +656,7 @@ public static class CommandBuilder
                 duration = TimeSpan.FromSeconds(parts.Sum(x => x.End - x.Start));
                 for (int i = 1; i < parts.Count; i++)
                     if (parts[i].Start < parts[i - 1].End - 0.0005) { issues.Add(Containers.Error("The cut segments overlap.")); break; }
-                if (copyVideo && concat is null) issues.Add(Containers.Warning("Copied video can only be cut cleanly on keyframes: the first frames may look broken."));
+                if (copyVideo && concat is null) issues.Add(Containers.Loss("Copied video can only be cut cleanly on keyframes: the first frames may look broken."));
                 if (s.Chunks.Enabled && p.EncodesVideo) issues.Add(Containers.Warning("With several cut segments the chunked encoding is not used."));
             }
         }
@@ -664,7 +664,7 @@ public static class CommandBuilder
         {
             a2.AddRange(trim.Args);
             duration = trim.Duration;
-            if (copyVideo && concat is null) issues.Add(Containers.Warning("Copied video can only be cut cleanly on keyframes: the first frames may look broken."));
+            if (copyVideo && concat is null) issues.Add(Containers.Loss("Copied video can only be cut cleanly on keyframes: the first frames may look broken."));
         }
 
         if (restOnly)

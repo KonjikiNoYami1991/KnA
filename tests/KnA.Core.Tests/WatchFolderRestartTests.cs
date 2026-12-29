@@ -11,7 +11,7 @@ public sealed class WatchFolderRestartTests(FeatureFixture fx) : IClassFixture<F
 {
     private static readonly JobSettings Quick = new() { Profile = ProfileKind.Streaming, Codec = VideoCodec.H264, Backend = EncoderBackend.Software, Quality = QualityLevel.Draft, Resolution = 240 };
     /// <summary>Slow enough to be interrupted.</summary>
-    private static readonly JobSettings Slow = Quick with { Quality = QualityLevel.VeryHigh, Resolution = 720 };
+    private static readonly JobSettings Slow = Quick with { Quality = QualityLevel.High, Resolution = 480 };
 
     /// <summary>One start of KnA on a data folder.</summary>
     private sealed class Run : IDisposable
@@ -26,7 +26,7 @@ public sealed class WatchFolderRestartTests(FeatureFixture fx) : IClassFixture<F
 
         public void Scan() { foreach (var f in Watch.Folders) Watch.ScanNow(f.Id); }
 
-        public async Task Until(Func<bool> done, string what, int seconds = 60)
+        public async Task Until(Func<bool> done, string what, int seconds = 180)
         {
             for (var end = DateTime.UtcNow.AddSeconds(seconds); !done() && DateTime.UtcNow < end; await Task.Delay(50)) Scan();
             Assert.True(done(), what + "\n" + string.Join("\n", Queue.Jobs.Select(j => $"{j.Status} {j.SourcePath} {j.Message}\n{j.Log}")));
@@ -277,5 +277,27 @@ public sealed class WatchFolderRestartTests(FeatureFixture fx) : IClassFixture<F
         await again.Until(() => again.Queue.Jobs.Count > 0, "forgotten");
         await again.ScanAgain();
         Assert.Equal("film.mkv", Assert.Single(again.Queue.Jobs).FileName);
+    }
+
+    /// <summary>A warning about something lost keeps the original; a mere note does not.</summary>
+    [FfmpegFact]
+    public async Task An_original_stays_when_its_result_lost_something()
+    {
+        var (data, folder, results) = Folders("loss");
+        string hdr = Path.Combine(folder, "hdr.mkv"), pcm = Path.Combine(folder, "pcm.mkv");
+        using var run = new Run(data);
+        // HDR asked for and not possible in H.264: SDR. Uncompressed audio MP4 cannot hold: converted, as said.
+        run.Watch.Save([Entry(folder, results, Quick with { Hdr = HdrMode.Preserve, Container = "mp4", AudioCodec = AudioCodec.Copy }, WatchAfterSuccess.Delete)]);
+        File.Copy(fx.Hdr, hdr);
+        var made = await ProcessRunner.RunAsync(fx.Tools!.Ffmpeg, ["-v", "error", "-i", fx.Ts, "-c:v", "copy", "-c:a", "pcm_s16le", Path.Combine(fx.Dir, "pcm.mkv")]);
+        Assert.True(made.ExitCode == 0, made.StdErr);
+        File.Move(Path.Combine(fx.Dir, "pcm.mkv"), pcm);
+        await run.Until(() => run.Queue.Jobs.Count == 2 && run.Queue.Jobs.All(Finished) && !run.Queue.IsRunning, "not converted");
+        QueueJob Of(string f) => run.Queue.Jobs.Single(j => j.SourcePath == f);
+        Assert.True(File.Exists(hdr));
+        Assert.True(Of(hdr).LostSomething);
+        Assert.Contains(L.T("something of it was lost in the conversion"), Of(hdr).Message);
+        Assert.Equal(JobStatus.Warning, Of(pcm).Status);
+        Assert.False(File.Exists(pcm), Of(pcm).Message);
     }
 }

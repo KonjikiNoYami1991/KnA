@@ -153,16 +153,16 @@ public static class HdrPlanner
         if (hdr.IsDolbyVision)
         {
             bool p5 = hdr.DolbyVisionWithoutFallback;
-            if (!env.HasDoviTool) issues.Add(Containers.Warning("dovi_tool is missing: the Dolby Vision layer is dropped, the HDR10 base is kept."));
+            if (!env.HasDoviTool) issues.Add(Containers.Loss("dovi_tool is missing: the Dolby Vision layer is dropped, the HDR10 base is kept."));
             else if (route.FrameCountChanged)
-                issues.Add(Containers.Warning("Dolby Vision is dropped because {0} (its metadata no longer matches frame by frame): static HDR is kept.", why));
+                issues.Add(Containers.Loss("Dolby Vision is dropped because {0} (its metadata no longer matches frame by frame): static HDR is kept.", why));
             else if (rigayaOne) dv = HdrCarry.Encoder;
             // x265 too: its dolby-vision-rpu is an option of its own command line only, FFmpeg's libx265 answers "Unknown
             // option" and encodes without the RPU (trac.ffmpeg.org/ticket/9131, seen with the packaged build 2026-12-25).
             else if (codec == VideoCodec.HEVC && (!p5 || x265Single) && !route.VariableFrameRate && env.HasMkvmerge) dv = HdrCarry.Inject;
             else if (codec == VideoCodec.HEVC && (!p5 || x265Single) && !env.HasMkvmerge)
-                issues.Add(Containers.Warning("mkvmerge is missing: Dolby Vision can't be added to {0} after encoding, static HDR is kept.", encoderName));
-            else issues.Add(Containers.Warning("Dolby Vision can't be added to {0} after encoding (dovi_tool works on HEVC): static HDR is kept.",
+                issues.Add(Containers.Loss("mkvmerge is missing: Dolby Vision can't be added to {0} after encoding, static HDR is kept.", encoderName));
+            else issues.Add(Containers.Loss("Dolby Vision can't be added to {0} after encoding (dovi_tool works on HEVC): static HDR is kept.",
                 codec == VideoCodec.HEVC ? encoderName : codec.Display()));
             if (dv != HdrCarry.None)
                 dvProfile = codec == VideoCodec.AV1
@@ -170,7 +170,7 @@ public static class HdrPlanner
                     : (p5 ? "5.0" : hlg ? "8.4" : "8.1");
             if (p5 && dv == HdrCarry.None)
             {
-                issues.Add(Containers.Warning("Dolby Vision profile 5 has no HDR10 fallback: it is converted to SDR."));
+                issues.Add(Containers.Loss("Dolby Vision profile 5 has no HDR10 fallback: it is converted to SDR."));
                 return ToneMap(v, s, env, issues, route.FromScript);
             }
         }
@@ -180,21 +180,21 @@ public static class HdrPlanner
         if (hdr.HasHdr10Plus)
         {
             if (route.FrameCountChanged)
-                issues.Add(Containers.Warning("HDR10+ is dropped because {0} (its metadata no longer matches frame by frame): static HDR10 is kept.", why));
+                issues.Add(Containers.Loss("HDR10+ is dropped because {0} (its metadata no longer matches frame by frame): static HDR10 is kept.", why));
             else if (rigaya && codec == VideoCodec.AV1)
             {
                 // The encoders read a JSON file only through rigaya's extra hdr10plus_gen module: copy it while they read the source.
                 if (route.Trimmed || route.FromScript || route.MultiSegment || route.InPieces)
-                    issues.Add(Containers.Warning("HDR10+ in AV1 is copied by {0} only from the untrimmed source file: static HDR10 is kept.", encoderName));
+                    issues.Add(Containers.Loss("HDR10+ in AV1 is copied by {0} only from the untrimmed source file: static HDR10 is kept.", encoderName));
                 else h10 = HdrCarry.Copy;
             }
-            else if (!env.HasHdr10PlusTool) issues.Add(Containers.Warning("hdr10plus_tool is missing: HDR10+ dynamic metadata is dropped, static HDR10 is kept."));
+            else if (!env.HasHdr10PlusTool) issues.Add(Containers.Loss("hdr10plus_tool is missing: HDR10+ dynamic metadata is dropped, static HDR10 is kept."));
             else if (codec == VideoCodec.HEVC && !route.VariableFrameRate && env.HasMkvmerge) h10 = HdrCarry.Inject;
             // Without mkvmerge or with a variable frame rate: x265 reads the JSON itself, if it was built with HDR10+.
             else if (x265Single) h10 = HdrCarry.Encoder;
             else if (codec == VideoCodec.HEVC && !env.HasMkvmerge)
-                issues.Add(Containers.Warning("mkvmerge is missing: HDR10+ can't be added to {0} after encoding, static HDR10 is kept.", encoderName));
-            else issues.Add(Containers.Warning("HDR10+ can only be added to HEVC (hdr10plus_tool): {0} keeps static HDR10.", encoderName));
+                issues.Add(Containers.Loss("mkvmerge is missing: HDR10+ can't be added to {0} after encoding, static HDR10 is kept.", encoderName));
+            else issues.Add(Containers.Loss("HDR10+ can only be added to HEVC (hdr10plus_tool): {0} keeps static HDR10.", encoderName));
         }
 
         bool p5Out = dvProfile is "5.0" or "10.0";
@@ -255,7 +255,7 @@ public static class HdrPlanner
 
     private static bool Fallback(List<ValidationIssue> issues)
     {
-        issues.Add(Containers.Warning("HDR can only be kept in 10-bit HEVC or AV1: the video is converted to SDR."));
+        issues.Add(Containers.Loss("HDR can only be kept in 10-bit HEVC or AV1: the video is converted to SDR."));
         return false;
     }
 
@@ -287,7 +287,7 @@ public static class HdrPlanner
     {
         var hdr = v.Hdr;
         if (fromScript && hdr.DolbyVisionWithoutFallback)
-            issues.Add(Containers.Warning("Dolby Vision profile 5 read through a script loses its reshaping: colours will be wrong. Remove the script filters to convert it correctly."));
+            issues.Add(Containers.Loss("Dolby Vision profile 5 read through a script loses its reshaping: colours will be wrong. Remove the script filters to convert it correctly."));
         // 10-bit SDR when the encoder takes it (HEVC/AV1/VP9…): tone mapping makes smooth gradients that 8 bits band.
         string fmt = s.EffectiveTenBit ? "yuv420p10le" : "yuv420p";
         string filter;
@@ -303,7 +303,7 @@ public static class HdrPlanner
         else
         {
             if (hdr.DolbyVisionWithoutFallback)
-                issues.Add(Containers.Warning(
+                issues.Add(Containers.Loss(
                     "Dolby Vision profile 5 needs libplacebo (Vulkan) for correct colours; without it the result will have a green/purple tint."));
             if (!env.HasZscale)
             {

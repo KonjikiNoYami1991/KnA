@@ -274,7 +274,7 @@ public static class AudioPlanner
             _ => ch,
         };
         if (s.AudioCodec == AudioCodec.HeAac && ch > 2)
-            issue ??= Containers.Warning("HE-AAC is limited to stereo here: the audio is downmixed.");
+            issue ??= Containers.Loss("HE-AAC is limited to stereo here: the audio is downmixed.");
         int? kbps = s.AudioCodec switch
         {
             AudioCodec.Aac => s.AudioBitrate is > 0 ? scaled(s.AudioBitrate.Value, channels) : Pick(q, 192, 160, 144, 128, 96, 64, 48, 32) * Math.Max(2, channels) / 2,

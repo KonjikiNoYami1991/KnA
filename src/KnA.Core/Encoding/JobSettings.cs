@@ -560,4 +560,5 @@ public sealed record JobEdit
     [JsonIgnore] public JobEdit Untrimmed => this with { TrimStart = null, TrimEnd = null, Segments = null };
 }
 
-public sealed record ValidationIssue(bool IsError, string Message);
+/// <param name="Loss">The result will lack something of the source that the settings meant to keep (not a mere note): its original is not thrown away.</param>
+public sealed record ValidationIssue(bool IsError, string Message, bool Loss = false);

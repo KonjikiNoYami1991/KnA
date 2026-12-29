@@ -211,5 +211,7 @@ public static class Containers
     }
 
     public static ValidationIssue Error(string english, params object?[] args) => new(true, L.T(english, args));
+    /// <summary>A warning about something of the source that does not reach the result (see <see cref="ValidationIssue.Loss"/>).</summary>
+    public static ValidationIssue Loss(string english, params object?[] args) => new(false, L.T(english, args), Loss: true);
     public static ValidationIssue Warning(string english, params object?[] args) => new(false, L.T(english, args));
 }

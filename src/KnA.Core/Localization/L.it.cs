@@ -713,6 +713,7 @@ public static partial class L
         ["Waiting"] = "In attesa",
         ["The original stays in the watch folder: {0}"] = "L'originale resta nella cartella monitorata: {0}",
         ["it changed after it was converted"] = "è cambiato dopo la conversione",
+        ["something of it was lost in the conversion"] = "nella conversione se n'è persa una parte",
         ["its result is missing or empty"] = "il suo risultato manca o è vuoto",
         ["its result is shorter than the original"] = "il suo risultato è più corto dell'originale",
         ["its result could not be checked"] = "non è stato possibile controllare il suo risultato",

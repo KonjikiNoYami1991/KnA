@@ -66,8 +66,8 @@ quality measure with clips it makes itself, and writes one report (no names or f
   stopped or paused the queue) and then moved or deleted as the folder says; before, it waited for a Start and stayed there. A
   share that is not mounted yet when KnA starts loses nothing.
 - **Fixed**: a film of a watched folder cut into parts was moved or deleted after its first part, and the other parts failed. An
-  original now goes only when everything made from it is finished and the results are there and as long as it is;
-  otherwise it stays, and the job says why.
+  original now goes only when everything made from it is finished and the results are there, as long as it is
+  and with nothing lost on the way (Dolby Vision, HDR, a track that did not fit…); otherwise it stays, and the job says why.
 - **Fixed**: with a KnA server, a file in a shared folder or an album could be queued twice when the connection broke at the wrong
   moment and you pressed Retry.
 - **Fixed**: the desktop app closed just as a KnA server finished receiving a file sent it again at the next start, and
@@ -773,8 +773,8 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   che tu non avessi fermato o messo in pausa la coda) e poi spostato o eliminato come dice la cartella; prima aspettava un
   Avvia e restava lì. Una condivisione non ancora montata all'avvio di KnA non perde nulla.
 - **Corretto**: un film di una cartella monitorata diviso in parti veniva spostato o eliminato dopo la prima parte, e le altre
-  fallivano. Ora un originale se ne va solo quando tutto ciò che ne deriva è finito e i risultati ci sono e durano quanto
-  lui; altrimenti resta, e il lavoro dice perché.
+  fallivano. Ora un originale se ne va solo quando tutto ciò che ne deriva è finito e i risultati ci sono, durano quanto
+  lui e non hanno perso nulla per strada (Dolby Vision, HDR, una traccia che non ci stava…); altrimenti resta, e il lavoro dice perché.
 - **Corretto**: con un server KnA, un file in una cartella condivisa o un album poteva finire in coda due volte se la connessione
   cadeva nel momento sbagliato e premevi Riprova.
 - **Corretto**: l'app desktop chiusa proprio mentre un server KnA finiva di ricevere un file lo rimandava all'avvio dopo, e il

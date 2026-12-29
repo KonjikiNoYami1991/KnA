@@ -165,8 +165,8 @@ results and for people who want to know whether KnA is for them on their devices
   is lost is not queued twice (`UploadService.Once`).
 - [ ] **5.C3c Small things seen by 5.C3b** — with "restore the queue" off, files a watched folder had queued and not finished
   are forgotten at a restart (they are remembered as seen). An album waiting to be sent is not kept when the app is closed:
-  dropped again, it is a new request and may be queued twice. A result finished with a warning (Dolby Vision lost, say)
-  still lets the source be deleted: decide which warnings keep it.
+  dropped again, it is a new request and may be queued twice. Done: a result that lost something (`ValidationIssue.Loss`: Dolby Vision, HDR10+, HDR, a
+  subtitle or audio track, channels, glyphs) keeps its original in the watched folder; mere notes do not.
 - [ ] **5.C4 Every platform** — the release workflow runs the check on each package (Mac Apple Silicon / Intel, Linux x64 /
   ARM64, the Docker image), not only Windows; `check-hardware.cmd` dropped or kept as a shortcut; test packages for the
   user's machines (an NVIDIA card, an Apple Silicon Mac, an AMD mini PC).

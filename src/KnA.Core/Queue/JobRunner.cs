@@ -220,6 +220,7 @@ public static class JobRunner
             if (job.Log.Contains("Glyph 0x", StringComparison.Ordinal)) warnings.Add(L.T("Some glyphs were missing from the fonts."));
             warnings.AddRange(compiled.Issues.Where(i => !i.IsError).Select(i => i.Message));
             warnings.AddRange(hdrWarnings);
+            job.LostSomething = hdrWarnings.Count > 0 || compiled.Issues.Any(i => i.Loss) || job.Log.Contains("Glyph 0x", StringComparison.Ordinal);
             Complete(job, warnings.Count == 0 ? JobStatus.Done : JobStatus.Warning, warnings.Count == 0 ? null : string.Join(" ", warnings.Distinct()), ctx);
         }
         catch (OperationCanceledException)

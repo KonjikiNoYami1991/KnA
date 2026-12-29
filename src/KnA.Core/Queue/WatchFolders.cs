@@ -364,13 +364,14 @@ public sealed class WatchFolderService : IDisposable
         return "source moved to " + target;
     }
 
-    /// <summary>Why the original must stay, or null: it is no longer the file that was converted, or a result is missing, empty or too short.</summary>
+    /// <summary>Why the original must stay, or null: it is no longer the file that was converted, or a result is missing, empty, too short or without something of it.</summary>
     private string? Doubt(WatchedSource w, List<QueueJob> jobs)
     {
         var (size, time) = Snapshot(w.Path);
         if (size != w.Size || time.Ticks != w.Ticks) return L.T("it changed after it was converted");
         foreach (var j in jobs)
         {
+            if (j.LostSomething) return L.T("something of it was lost in the conversion");
             if (j.OutputPath is not { Length: > 0 } made || Within(w.Path, made) || !HasContent(made)) return L.T("its result is missing or empty");
             var p = j.Settings.ProfileDefinition;
             if (p.IsImages || p.IsDemux || p.IsKeyframes) continue;
