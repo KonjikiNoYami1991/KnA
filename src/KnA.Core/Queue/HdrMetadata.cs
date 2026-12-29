@@ -63,6 +63,16 @@ public static partial class HdrMetadata
         return new HdrSideFiles(rpu, json, rpuUncut);
     }
 
+    /// <summary>The RPU without its first <paramref name="frames"/> frames: the encode goes on after them.</summary>
+    public static async Task<string> SkipRpuAsync(RunnerContext ctx, string rpu, long frames, string workDir, CancellationToken ct)
+    {
+        var dovi = ctx.Tools.DoviTool ?? throw new InvalidOperationException(L.T("{0} failed: {1}", "dovi_tool", "?"));
+        var rest = Path.Combine(workDir, "RPU.rest.bin");
+        var edits = WriteEdits(workDir, "rpu-rest.json", [$"0-{(frames - 1).ToString(CultureInfo.InvariantCulture)}"], null);
+        await EditAsync(ctx, dovi, ["editor", "-i", rpu, "-j", edits, "-o", rest], ct);
+        return rest;
+    }
+
     /// <summary>
     /// Frame ranges to remove ("a-b", inclusive) so that only the frames inside <paramref name="kept"/> (seconds of the
     /// video's own timeline) remain, of <paramref name="total"/> frames at <paramref name="fps"/>. Empty = keep all.

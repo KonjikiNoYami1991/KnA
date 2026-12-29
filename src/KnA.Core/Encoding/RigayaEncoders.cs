@@ -275,6 +275,25 @@ public static class RigayaEncoders
     public static List<string> PipeArgs(IReadOnlyList<string> encoderArgs, string output) =>
         ["--y4m", "-i", "-", .. encoderArgs, "-o", output];
 
+    /// <summary>
+    /// The native command without the first <paramref name="frames"/> frames of its output, encoded by an earlier run:
+    /// --trim counts the frames read, one for one with those written (<see cref="Queue.RigayaRunner"/> checks it).
+    /// </summary>
+    public static List<string> SkipFrames(IReadOnlyList<string> nativeArgs, long frames)
+    {
+        var a = nativeArgs.ToList();
+        if (frames <= 0) return a;
+        int i = a.IndexOf("--trim");
+        if (i < 0)
+        {
+            a.InsertRange(a.Count - 2, ["--trim", frames.ToString(CultureInfo.InvariantCulture) + ":0"]);   // before "-o file"; ":0" = to the end
+            return a;
+        }
+        var range = a[i + 1].Split(':');
+        a[i + 1] = (long.Parse(range[0], CultureInfo.InvariantCulture) + frames).ToString(CultureInfo.InvariantCulture) + ":" + range[1];
+        return a;
+    }
+
     /// <summary>Source formats the GPU decoders of --avhw read (NVEncC table; QSV/VCE read the same set or less).</summary>
     public static bool HwDecodable(string? codecName) =>
         codecName is "mpeg1video" or "mpeg2video" or "h264" or "hevc" or "vp9" or "av1" or "vc1";

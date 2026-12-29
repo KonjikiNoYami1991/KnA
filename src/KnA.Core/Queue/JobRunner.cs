@@ -272,8 +272,12 @@ public static class JobRunner
     /// </summary>
     private static string? PiecesBlocker(QueueJob job, CompileContext cc, CompiledJob check)
     {
-        if (ResultPieces.Blocker(job.Settings, job.Edit, cc.Options.RigayaEncoders.Keys.ToList(), cc.Options.Capabilities) is { } why) return why;
+        if (ResultPieces.Blocker(job.Settings, job.Edit) is { } why) return why;
         if (check.HasErrors) return null;   // the job's own error is the one to say
+        // The frames reach these encoders on a pipe without their times, a constant rate: each piece would round it, and
+        // over a film the sound would drift.
+        if (check.Rigaya is { } plan && job.Media?.PrimaryVideo?.VariableFrameRate == true)
+            return L.T("its frame rate is variable (choose FFmpeg as the encoder program instead of {0})", RigayaEncoders.DisplayName(plan.Backend));
         var whole = CommandBuilder.Compile(cc with { InPieces = false }).Hdr;
         return whole.DolbyVision != HdrCarry.None && check.Hdr.DolbyVision == HdrCarry.None ? L.T("its Dolby Vision would be lost")
             : whole.Hdr10Plus != HdrCarry.None && check.Hdr.Hdr10Plus == HdrCarry.None ? L.T("its HDR10+ would be lost") : null;
@@ -457,7 +461,7 @@ public static class JobRunner
         {
             Source = job.Media!,
             Media = media,
-            Settings = received ? job.Settings with { Upscale = new() } : job.Settings,
+            Settings = received ? job.Settings with { Upscale = new(), Encoder = job.Settings.Encoder with { Program = EncoderProgram.FFmpeg } } : job.Settings,
             Edit = edit,
             InPieces = job.ReturnPieces || received,
             Options = new BuildOptions

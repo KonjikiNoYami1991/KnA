@@ -33,6 +33,7 @@ public static class ResumableEncoder
         && job.Media is { Duration.TotalSeconds: > 2 }
         && !job.Settings.Chunks.Enabled
         && !job.Edit.IsMultiSegment
+        && final.Rigaya is null   // NVEncC / QSVEncC / VCEEncC: RigayaRunner continues them by itself
         && !final.Hdr.EncoderReadsSideFiles
         && final.Tracks.FirstOrDefault(t => t.Include && t.Kind == "video") is { CopyVideo: false }
         && CommandBuilder.ResumableEncoder(CommandBuilder.ResolvedEncoder(final.Plan.Arguments));

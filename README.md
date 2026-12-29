@@ -310,7 +310,9 @@ duplicates, unsupported files and huge folders are shown before anything happens
 
 - **Resumable encodes**: every video encode is written in 60 s pieces by a single FFmpeg; after a stop, a crash or a restart
   *Start* continues it after the last finished piece, frame-exact (Settings → Processing).
-  Not yet with NVEncC, QSVEncC, VCEEncC and Apple VideoToolbox: there a stopped encode starts again from the beginning.
+  NVEncC, QSVEncC and VCEEncC write one file at full speed: after a stop KnA keeps everything up to its last complete group of
+  frames (usually all but the last ten seconds) and goes on from there. They start again from the beginning only with a variable
+  frame rate, a disc, inverse telecine or HDR10+ copied into AV1, and the log says so. Apple VideoToolbox goes on by segments, from two minutes up.
 - **Hardware decoding** (NVDEC, D3D11VA, VA-API, VideoToolbox) with GPU encoders, so the CPU no longer limits a GPU encode.
 - **Segmented encoding** (av1an-style): the video is split at keyframes, segments are encoded in parallel,
   and a stopped job **resumes from the last finished segment**. Ideal for slow CPU encoders (x265, SVT-AV1); with a GPU encoder
@@ -607,7 +609,8 @@ this computer is one click.
   sends it back in pieces of about a minute, each checked here before it is deleted there; the laptop then makes the
   file (audio, subtitles, chapters, Dolby Vision / HDR10+, container) from its own source. If the laptop falls behind the
   encoder waits, and after a lost connection it goes on from the last finished piece. It needs the desktop app (a
-  browser can't make the file); not yet with NVEncC / QSVEncC / VCEEncC or several joined cuts, which KnA says.
+  browser can't make the file); not yet with several joined cuts, nor with a
+  variable frame rate on NVEncC / QSVEncC / VCEEncC, which KnA says.
 - If the server can't be reached, KnA says why and encodes on this computer meanwhile.
 - HTTPS through a reverse proxy works; a self-signed certificate is shown with its fingerprint and pinned once trusted.
   Plain HTTP outside the local network is flagged.

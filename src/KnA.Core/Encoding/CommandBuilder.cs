@@ -588,8 +588,9 @@ public static class CommandBuilder
             // Same fast-seek + original timestamps technique as previews: the filters and burned subtitles
             // see exactly the timeline of a single-pass encode, and trim= keeps the segment's frames.
             // The input seek is exact (frames before it never reach the filters, -copyts keeps the timeline):
-            // only temporal filters need a little history to look the same across segment borders.
-            double preroll = s.VideoFilters.Denoise != FilterStrength.Off || FilterBuilder.Deinterlacing(video, s.VideoFilters) != DeinterlaceMode.Off ? 1 : 0;
+            // only temporal filters need a little history to look the same across segment borders, and a new frame rate the
+            // source frame that is on screen when the segment starts.
+            double preroll = s.VideoFilters.Fps is > 0 || s.VideoFilters.Denoise != FilterStrength.Off || FilterBuilder.Deinterlacing(video, s.VideoFilters) != DeinterlaceMode.Off ? 1 : 0;
             a2.AddRange(inputs.ToArgs(delay => Math.Max(0, chunk.Start - delay - preroll)));
             a2.Add("-copyts");
             a2.AddRange(body);
@@ -755,7 +756,7 @@ public static class CommandBuilder
         }
         return new HdrRoute
         {
-            Trimmed = trimmed, MultiSegment = ctx.Edit.IsMultiSegment, Chunked = chunked || ctx.InPieces, Rigaya = rigaya,
+            Trimmed = trimmed, MultiSegment = ctx.Edit.IsMultiSegment, Chunked = chunked || ctx.InPieces, InPieces = ctx.InPieces, Rigaya = rigaya,
             FrameCountChanged = frameReason is not null, FrameCountReason = frameReason, Cropped = cropped,
             FromScript = scriptSource is not null, KeptSeconds = kept, VariableFrameRate = vfr.VariableFrameRate,
         };

@@ -84,17 +84,21 @@ Point 8 — *arr integration (questions answered by the user on 2026-12-24, see 
 Point 2 — the result sent back while it is written (the user gave the go-ahead on 2026-12-25; design in point 2):
 
 - [x] **2.R1 Engine, FFmpeg encoders** — `ResultPieces`, `PieceReceiver`, the file made on the client; chosen by itself.
-- [ ] **2.R2 NVEncC / QSVEncC / VCEEncC and joined cuts** — now refused plainly. A streamed source already reaches these
-  encoders through FFmpeg's y4m pipe (`ChunkRequest.Y4m`), so each segment of `ChunkedEncoder` can be one run of that
-  chain; HEVC gets Dolby Vision / HDR10+ injected on the client, AV1 can't (refuse it). Joined cuts: each kept part
-  encoded as pieces, the rest and the chapters remapped on the client. To be tried on a real NVIDIA card (point 5).
+- [x] **2.R2 NVEncC / QSVEncC / VCEEncC** — each segment of `ChunkedEncoder` is one run of FFmpeg's y4m pipe into the encoder
+  (`RigayaRunner.EncodePipeAsync`); HEVC gets Dolby Vision / HDR10+ on the client, AV1 with them is refused, and so is a variable
+  frame rate (y4m has no times: each piece would round, the sound would drift). Checked with a stand-in encoder, client gone and
+  back included; never on a real card (point 5).
+- [ ] **2.R2b Joined cuts sent back in pieces** — still refused plainly. Each kept part encoded as pieces, the rest and the
+  chapters remapped on the client.
 
 - [ ] **2.R1b Pieces sent back: the encode can stall after the client returns** — seen on 2026-12-25, once on GitHub's runner and
   once here with every core busy (4 more runs under load passed): `ResultPiecesTests.The_file_made_from_the_pieces…(segments:
   True)`, the second run does nothing until the test's client gives up after 3 minutes. Cause not found; suspects: a block
   handed to a client that dropped it is offered again only after 90 s (`StreamRelay.Source.Take`), the hold with two workers.
   On 2026-12-28, in the full suite on a busy machine, the same test failed at once instead (a segment's error out of
-  `ChunkedEncoder.RunAsync`); three runs of it alone passed.
+  `ChunkedEncoder.RunAsync`); three runs of it alone passed. This second one is explained and fixed (2026-12-29): FFmpeg failing
+  to open the source while the client was away was reported as the segment's own error; the absence is now looked at first.
+  Segments also start in order now (the workers raced for the first one). The stall itself was not seen again and is still open.
 
 Point 5 — a test anybody can run (asked by the user, 2026-12-25: "a test for every platform, automatic, to give you the
 results and for people who want to know whether KnA is for them on their devices", then "compatibility and also flows").
@@ -107,10 +111,14 @@ results and for people who want to know whether KnA is for them on their devices
   made by `build/make-check-assets.py`) through quick mode (size limit kept; every destination in the full test, one per
   group in the short one), remux to MKV / MP4 (PGS read by OCR), demux, a trimmed encode keeping everything, burned text
   and picture subtitles, a VapourSynth chain, an encode stopped and continued.
-- [ ] **5.C2b Stop and continue with NVEncC / QSVEncC / VCEEncC** — found while doing 5.C2: `JobRunner` sends these encodes
-  to `RigayaRunner`, which keeps no pieces, so a stopped one starts again from the beginning (said in the README
-  since 5.C2). The test says it as a warning in the details. Apple VideoToolbox too, seen on a Mac on 2026-12-26: FFmpeg
-  runs it, but `CommandBuilder.ResumableEncoder` does not list it (does it honour forced IDR frames? to check). Same pieces as 2.R2: to be done together.
+- [x] **5.C2b Stop and continue with NVEncC / QSVEncC / VCEEncC** — one file at full speed as before; after a stop or a crash
+  `RigayaRunner.ContinueAsync` keeps what is before its last closed keyframe and the encoder goes on with `--trim` (its own
+  reader) or FFmpeg seeks (pipe). `--trim` decodes from the start of the file: some minutes on a long 4K film; `--seek` is quicker
+  but not exact (rigaya's documentation). Starts again, and says why, with VFR, discs, a changed frame count and HDR10+ copied into AV1.
+  Checked frame by frame with a stand-in encoder, stopped twice, with and without a trim; **not on a real card**, nor `--trim`
+  together with `--dolby-vision-rpu` after a stop. VideoToolbox: FFmpeg asks it for forced keyframes, and for closed GOPs only with
+  `-flags +cgop` (videotoolboxenc.c); not in `CommandBuilder.ResumableEncoder` until seen on a Mac. Meanwhile it goes on by
+  segments (`CanResumeOneByOne`, over two minutes: the test's clip is shorter, hence its warning).
 - [ ] **5.C2c Small things seen by the whole jobs** — on one Linux run with FFmpeg 9.1 the encode stopped and continued had
   385 frames instead of 384 (384 on Windows and here): find whether the join or the looped test clip adds it.
   `FilterPresetUiTests.A_gpu_filter_parameter_is_set_with_a_control` failed once in the full suite on a busy machine and
@@ -196,7 +204,7 @@ but the encode, with the local source (a job of its own, `QueueService.FinishRec
 keeps FFmpeg from taking an absent client for the end of the file; `Returned` starts the job again. The browser can't make
 the file: the web page says to use the desktop app. Checked against a real server on an 800 MB disk (`SmallServerTests`:
 KnA closed halfway and opened again, a subtitle added on the server, every frame there, at most 12 MB used on the server).
-Dolby Vision / HDR10+ on this path only by the planner, not on a real file (point 5). Still open: 2.R2.
+Dolby Vision / HDR10+ on this path only by the planner, not on a real file (point 5). Still open: 2.R2b.
 
 The original request, for reference:
 

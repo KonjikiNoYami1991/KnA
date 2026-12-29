@@ -130,38 +130,41 @@ public static class ChunkedEncoder
         {
             if (manifest.Done[i]) continue;
             int idx = i;
+            var turn = gate.WaitAsync(failCts.Token);   // queued here, so the segments start in order (a streamed source is read forwards)
             tasks.Add(Task.Run(async () =>
             {
-                await gate.WaitAsync(failCts.Token);
+                await turn;
                 try
                 {
                     int order = Interlocked.Increment(ref started) - 1;
                     if (order > 0 && order < workers && StaggerSeconds > 0) await Task.Delay(TimeSpan.FromSeconds(order * StaggerSeconds), failCts.Token);
                     var target = ChunkPath(dir, idx);
                     var tmp = target + ".part.mkv";
-                    var compiled = CommandBuilder.Compile(baseCtx with
-                    {
-                        Chunk = new ChunkRequest(manifest.Bounds[idx], manifest.Bounds[idx + 1]),
-                        ForcedOutputPath = tmp,
-                    });
+                    var chunk = new ChunkRequest(manifest.Bounds[idx], manifest.Bounds[idx + 1]) { Y4m = final.Rigaya is not null };
+                    var compiled = CommandBuilder.Compile(baseCtx with { Chunk = chunk, ForcedOutputPath = tmp });
                     if (compiled.HasErrors) throw new InvalidOperationException(compiled.Issues.First(x => x.IsError).Message);
                     if (idx == manifest.Done.IndexOf(false)) job.AppendLog("Segment command: " + compiled.Plan.CommandLine(ctx.Tools.Ffmpeg));
                     var parser = new ProgressParser(compiled.OutputDuration);
                     var errors = new System.Text.StringBuilder();
                     var segmentStart = DateTimeOffset.Now;
-                    int exit = await JobRunner.RunStreamingAsync(ctx.Tools.Ffmpeg, compiled.Plan.Arguments, workDir, ctx.Processes, ctx.Settings.Priority,
+                    int exit = final.Rigaya is { } rigaya
+                        ? await RigayaRunner.EncodePipeAsync(job, ctx, baseCtx, rigaya, rigaya.EncoderArgs, chunk, tmp, workDir,
+                            pr => { running[idx] = pr; Report(); },
+                            line => { lock (errors) { if (errors.Length < 20000) errors.AppendLine(line); } }, failCts.Token)
+                        : await JobRunner.RunStreamingAsync(ctx.Tools.Ffmpeg, compiled.Plan.Arguments, workDir, ctx.Processes, ctx.Settings.Priority,
                         compiled.Pipe, ctx.Tools.VsPipe,
                         line => { if (parser.Feed(line) is { } pr) { running[idx] = pr; Report(); } },
                         line => { lock (errors) { if (errors.Length < 20000) errors.AppendLine(line); } }, failCts.Token);
                     running.TryRemove(idx, out _);
+                    // The client went away: FFmpeg may have taken it for the end of the file and written a short segment, or
+                    // failed to open the source. Either way the absence is the reason to say (it starts the job again later).
+                    if (Remote.StreamRelay.StalledSince(job.SourcePath, segmentStart) is { } stalled) throw new InvalidOperationException(stalled);
                     if (exit != 0)
                     {
                         TryDelete(tmp);
                         job.AppendLog($"Segment {idx + 1} failed:\n{errors}");
                         throw new InvalidOperationException(L.T("Segment {0} failed: {1}", idx + 1, JobRunner.LastError(errors.ToString()) ?? $"exit {exit}"));
                     }
-                    // The client went away: FFmpeg may have taken it for the end of the file and written a short segment.
-                    if (Remote.StreamRelay.StalledSince(job.SourcePath, segmentStart) is { } stalled) throw new InvalidOperationException(stalled);
                     if (back is not null) await back.AddAsync(idx, tmp, manifest.Bounds[idx + 1] - manifest.Bounds[idx], failCts.Token);
                     else File.Move(tmp, target, overwrite: true);
                     lock (lockObj)
@@ -241,13 +244,17 @@ public static class ChunkedEncoder
     }
 
     internal static async Task<int> AssembleAsync(QueueJob job, RunnerContext ctx, CompileContext baseCtx, CompiledJob final, string dir,
-        IReadOnlyList<string> segments, double firstBound, string workDir, CancellationToken ct, Task<(int Exit, bool HasRest)>? restTask = null)
+        IReadOnlyList<string> segments, double firstBound, string workDir, CancellationToken ct, Task<(int Exit, bool HasRest)>? restTask = null,
+        IReadOnlyList<double?>? seconds = null)
     {
         var s = job.Settings;
         job.BeginStage(L.T("Joining segments"));
         ctx.Changed(job);
         var list = Path.Combine(dir, "concat.txt");
-        File.WriteAllLines(list, segments.Select(f => "file '" + f.Replace("'", "'\\''") + "'"));
+        // "duration": where the next file starts, when it is known better than from the file itself (times in whole milliseconds).
+        File.WriteAllLines(list, segments.SelectMany((f, i) => seconds?.ElementAtOrDefault(i) is { } d
+            ? new[] { "file '" + f.Replace("'", "'\\''") + "'", "duration " + d.ToString("0.######", CultureInfo.InvariantCulture) }
+            : ["file '" + f.Replace("'", "'\\''") + "'"]));
         var rest = Path.Combine(dir, "rest.mkv");
         var (rc, hasRest) = await (restTask ?? BuildRestAsync(job, ctx, baseCtx, dir, workDir, ct));
         if (rc != 0) return rc;

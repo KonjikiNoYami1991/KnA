@@ -35,11 +35,11 @@ public sealed class ResultPiecesTests : IDisposable
     [Fact]
     public void What_cannot_go_back_in_pieces_is_said()
     {
-        Assert.Null(ResultPieces.Blocker(new JobSettings { Profile = ProfileKind.UniversalMkv }, rigaya: []));
-        Assert.NotNull(ResultPieces.Blocker(new JobSettings { Profile = ProfileKind.RemuxMkv }, rigaya: []));
-        Assert.NotNull(ResultPieces.Blocker(new JobSettings { Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.HEVC, Backend = EncoderBackend.Nvenc }, rigaya: [EncoderBackend.Nvenc]));
+        Assert.Null(ResultPieces.Blocker(new JobSettings { Profile = ProfileKind.UniversalMkv }));
+        Assert.NotNull(ResultPieces.Blocker(new JobSettings { Profile = ProfileKind.RemuxMkv }));
+        Assert.Null(ResultPieces.Blocker(new JobSettings { Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.HEVC, Backend = EncoderBackend.Nvenc }));
         Assert.NotNull(ResultPieces.Blocker(new JobSettings { Profile = ProfileKind.UniversalMkv },
-            new JobEdit { Segments = [new TrimSegment(0, 1), new TrimSegment(2, 3)] }, rigaya: []));
+            new JobEdit { Segments = [new TrimSegment(0, 1), new TrimSegment(2, 3)] }));
     }
 
     [Fact]
@@ -122,11 +122,13 @@ public sealed class ResultPiecesTests : IDisposable
     /// client goes away long enough to make the encode fail and comes back; the file made here has every frame.
     /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task The_file_made_from_the_pieces_has_every_frame_also_after_the_client_went_away(bool segments)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task The_file_made_from_the_pieces_has_every_frame_also_after_the_client_went_away(bool segments, bool nvencc)
     {
-        if (FfmpegLocator.Locate(null, _dir) is not { } tools) return;
+        if (FfmpegLocator.Locate(null, _dir) is not { } tools || nvencc && !OperatingSystem.IsLinux()) return;
+        if (nvencc) RigayaRunTests.WriteFakeEncoder(Path.Combine(_dir, "server"), tools.Ffmpeg, failNative: true);
         const int frames = 1200;
         var src = Path.Combine(_dir, "film.mkv");
         var srt = Path.Combine(_dir, "s.srt");
@@ -140,6 +142,7 @@ public sealed class ResultPiecesTests : IDisposable
 
         using var relay = new StreamRelay(null) { StallTimeout = TimeSpan.FromSeconds(3) };
         using var server = new QueueService(new SettingsStore(Path.Combine(_dir, "server")), restoreQueue: false);
+        server.Settings.HardwareDecoding = HardwareDecoding.Off;
         var st = relay.Create("film.mkv", data.Length, Path.Combine(_dir, "uploads"), null);
         bool away = false;
         using var life = new CancellationTokenSource(TimeSpan.FromMinutes(3));
@@ -163,6 +166,12 @@ public sealed class ResultPiecesTests : IDisposable
         {
             var settings = new JobSettings { Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.H264, Quality = QualityLevel.Normal, Resolution = 0, Subtitles = SubtitleMode.Softsub };
             if (segments) settings = settings with { Chunks = new ChunkSettings { Enabled = true, Workers = 2, TargetSeconds = 5 } };
+            if (nvencc)
+                settings = settings with
+                {
+                    Backend = EncoderBackend.Nvenc, TenBit = false, Encoder = new EncoderOverrides { Program = EncoderProgram.Rigaya },
+                    Chunks = new ChunkSettings { TargetSeconds = 5 },
+                };
             var job = Assert.Single(server.AddPaths([st.Placeholder], settings, null, null, null, forClient: true, returnPieces: true));
             var pieces = ResultPieces.For(job, server.Store);
             var here = Directory.CreateDirectory(Path.Combine(_dir, "here")).FullName;
@@ -199,6 +208,7 @@ public sealed class ResultPiecesTests : IDisposable
             Assert.True(job.Status == JobStatus.Done, job.Message + "\n" + job.Log);
             var view = pieces.View;
             Assert.True(view.Complete);
+            Assert.Equal(nvencc, job.Log.Contains("Command (NVEncC, FFmpeg pipe)"));
             Assert.True(view.Pieces.Count > kept);
             Assert.Empty(Directory.GetFiles(pieces.Folder, "piece_*"));   // nothing of the result left on the server
             Assert.Empty(Directory.EnumerateFiles(Path.Combine(_dir, "uploads"), "*.mkv", SearchOption.AllDirectories).Where(f => f != st.Placeholder));

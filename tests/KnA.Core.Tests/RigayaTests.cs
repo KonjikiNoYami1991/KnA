@@ -161,11 +161,14 @@ public class RigayaArgsTests
 public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
 {
     /// <summary>A stand-in for NVEncC (no NVIDIA GPU here): FFmpeg encodes what the real encoder would read.</summary>
-    internal static void WriteFakeEncoder(string data, string ffmpeg, bool failNative)
+    internal static void WriteFakeEncoder(string data, string ffmpeg, bool failNative, double times = 0)
     {
         var dir = Path.Combine(AppPaths.Tools(data), "nvencc");
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "nvencc");
+        // times: slowed down to that many times real time, so it can be stopped halfway; what is ready is written at once.
+        var pace = times > 0 ? FormattableString.Invariant($"-readrate {times}") : "";
+        const string enc = "-c:v libx264 -preset ultrafast -bf 3 -g 48 -cluster_time_limit 1000 -flush_packets 1";
         File.WriteAllText(path, $$"""
             #!/bin/sh
             out=""; in=""; y4m=0; prev=""; trim=""
@@ -175,14 +178,14 @@ public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
               prev="$a"
             done
             echo "[50.0%] 100 frames: 250.00 fps, 1000 kb/s, remain 0:00:01" >&2
-            if [ $y4m = 1 ]; then exec "{{ffmpeg}}" -v error -y -f yuv4mpegpipe -i - -c:v libx264 -preset ultrafast "$out"; fi
+            if [ $y4m = 1 ]; then exec "{{ffmpeg}}" -v error -y {{pace}} -f yuv4mpegpipe -i - {{enc}} "$out"; fi
             {{(failNative ? "echo 'avhw: unsupported' >&2; exit 3" : "")}}
             vf="null"
             if [ -n "$trim" ]; then
               first="${trim%%:*}"; last="${trim##*:}"
               if [ "$last" = "0" ]; then vf="select=gte(n\\,$first),setpts=N/FRAME_RATE/TB"; else vf="select=between(n\\,$first\\,$last),setpts=N/FRAME_RATE/TB"; fi
             fi
-            exec "{{ffmpeg}}" -v error -y -i "$in" -map 0:v:0 -vf "$vf" -c:v libx264 -preset ultrafast "$out"
+            exec "{{ffmpeg}}" -v error -y {{pace}} -i "$in" -map 0:v:0 -vf "$vf" {{enc}} "$out"
             """.Replace("\r", ""));
         File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
@@ -227,6 +230,106 @@ public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         var frames = await ProcessRunner.RunAsync(fx.Tools.Ffprobe, ["-v", "error", "-count_frames", "-select_streams", "v:0",
             "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", job.OutputPath!]);
         Assert.Equal(trim ? 100 : 250, int.Parse(frames.StdOut.Trim().TrimEnd(','), System.Globalization.CultureInfo.InvariantCulture));
+    }
+}
+
+/// <summary>An encode of NVEncC / QSVEncC / VCEEncC stopped halfway goes on after its last whole GOP.</summary>
+public class RigayaResumeTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
+{
+    [Fact]
+    public void Only_what_is_whole_is_kept_of_an_interrupted_encode()
+    {
+        static List<(double, bool)> P(params (int Frame, bool Key)[] x) => [.. x.Select(f => (Math.Round(f.Frame / 24.0, 3), f.Key))];
+        // File order I P B B | I P B: the second GOP is not whole.
+        Assert.Equal(4, RigayaRunner.WholeFrames(P((0, true), (3, false), (1, false), (2, false), (4, true), (6, false), (5, false)), 24));
+        // An open GOP: frame 3 is written after the keyframe and shown before it, so the encode goes back one keyframe more.
+        Assert.Equal(2, RigayaRunner.WholeFrames(P((0, true), (1, false), (2, true), (4, true), (3, false), (5, false)), 24));
+        Assert.Equal(0, RigayaRunner.WholeFrames(P((0, true), (1, false), (2, false)), 24));    // one GOP, unfinished
+        Assert.Equal(0, RigayaRunner.WholeFrames([], 24));
+        // Half the frames (inverse telecine, a filter of the user): the count says nothing about the source.
+        Assert.Equal(0, RigayaRunner.WholeFrames(P((0, true), (2, false), (4, true), (6, false)), 24));
+        // Two hours of 23.976, times in whole milliseconds.
+        double rate = 24000 / 1001.0;
+        var film = Enumerable.Range(0, 172_700).Select(i => (Math.Round(i / rate, 3), i % 240 == 0)).ToList();
+        Assert.Equal(172_560, RigayaRunner.WholeFrames(film, rate));
+    }
+
+    [Fact]
+    public void The_encoder_skips_the_frames_already_encoded()
+    {
+        Assert.Equal(["--avhw", "-i", "a", "--trim", "500:0", "-o", "v"], RigayaEncoders.SkipFrames(["--avhw", "-i", "a", "-o", "v"], 500));
+        Assert.Equal(["--trim", "740:999", "-o", "v"], RigayaEncoders.SkipFrames(["--trim", "240:999", "-o", "v"], 500));
+        Assert.Equal(["--trim", "740:0", "-o", "v"], RigayaEncoders.SkipFrames(["--trim", "240:0", "-o", "v"], 500));
+        Assert.Equal(["-i", "a", "-o", "v"], RigayaEncoders.SkipFrames(["-i", "a", "-o", "v"], 0));
+    }
+
+    /// <summary>Every frame of the source has a grey of its own among its neighbours: one lost, doubled or moved is seen.</summary>
+    [Theory]
+    [InlineData(false, false, ".mkv")]
+    [InlineData(false, true, ".mp4")]
+    [InlineData(true, false, ".mp4")]
+    [InlineData(true, true, ".mkv")]
+    public async Task A_stopped_encode_goes_on_with_every_frame_in_its_place(bool pipe, bool trim, string ext)
+    {
+        if (fx.Tools is null || !OperatingSystem.IsLinux()) return;
+        var dir = Directory.CreateDirectory(Path.Combine(fx.Dir, $"rigaya-stop-{pipe}-{trim}")).FullName;
+        var src = Path.Combine(dir, "film" + ext);
+        var g = await ProcessRunner.RunAsync(fx.Tools.Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "color=size=64x64:rate=24000/1001,geq=lum='20+mod(N*37,200)':cb=128:cr=128",
+            "-f", "lavfi", "-i", "sine", "-frames:v", "1440", "-t", "60.06", "-c:v", "libx264", "-preset", "ultrafast", "-g", "100", "-c:a", "aac", src]);
+        Assert.True(g.ExitCode == 0, g.StdErr);
+        RigayaRunTests.WriteFakeEncoder(dir, fx.Tools.Ffmpeg, failNative: pipe, times: 10);
+        using var q = new QueueService(new SettingsStore(dir), restoreQueue: false);
+        q.Settings.HardwareDecoding = HardwareDecoding.Off;
+        q.Settings.OutputDirectory = Path.Combine(dir, "out");
+        q.SaveSettings();
+        var job = Assert.Single(q.AddPaths([src], new JobSettings
+        {
+            Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.H264, Backend = EncoderBackend.Nvenc, TenBit = false, Resolution = 0,
+            Subtitles = SubtitleMode.None, Encoder = new EncoderOverrides { Program = EncoderProgram.Rigaya },
+        }));
+        const double fps = 24000 / 1001.0;
+        const int cutFirst = 101, cutEnd = 1301;
+        if (trim) await q.SetEditAsync(job.Id, new JobEdit { TrimStart = cutFirst / fps, TrimEnd = cutEnd / fps });
+        // Stopped twice: the second run leaves a part of its own.
+        for (int stop = 0; stop < 2; stop++)
+        {
+            q.Start();
+            await Task.Delay(300);
+            string Run() => Directory.Exists(dir) ? Directory.EnumerateFiles(dir, $"run_{stop:00000}.mkv", SearchOption.AllDirectories).FirstOrDefault() ?? "" : "";
+            for (int i = 0; i < 300 && (!File.Exists(Run()) || new FileInfo(Run()).Length < 2000); i++) await Task.Delay(50);
+            Assert.True(q.IsRunning && File.Exists(Run()), job.Message + "\n" + job.Log);
+            await Task.Delay(1800);
+            await q.StopAsync();
+            Assert.Equal(JobStatus.Stopped, job.Status);
+        }
+        var done = new TaskCompletionSource();
+        q.QueueChanged += () => { if (!q.IsRunning) done.TrySetResult(); };
+        q.Start();
+        await done.Task.WaitAsync(TimeSpan.FromMinutes(2));
+        Assert.True(job.Status is JobStatus.Done or JobStatus.Warning, job.Message + "\n" + job.Log);
+        Assert.Contains("in 2 part(s)", job.Log);
+        Assert.Contains(pipe ? "FFmpeg pipe" : "GPU reader", job.Log);
+
+        async Task<byte[]> Greys(string f)
+        {
+            var raw = Path.Combine(dir, "greys.raw");
+            var r = await ProcessRunner.RunAsync(fx.Tools.Ffmpeg, ["-v", "error", "-y", "-i", f, "-map", "0:v:0", "-fps_mode", "passthrough", "-vf", "scale=1:1:flags=area", "-pix_fmt", "gray", "-f", "rawvideo", raw]);
+            Assert.True(r.ExitCode == 0, r.StdErr);
+            return await File.ReadAllBytesAsync(raw);
+        }
+        var want = await Greys(src);
+        Assert.Equal(1440, want.Length);
+        if (trim) want = want[cutFirst..cutEnd];
+        var got = await Greys(job.OutputPath!);
+        Assert.True(want.Length == got.Length, $"{want.Length} / {got.Length}\n{job.Log}");
+        for (int i = 0; i < want.Length; i++) Assert.True(Math.Abs(want[i] - got[i]) <= 6, $"frame {i}: {want[i]} / {got[i]}\n{job.Log}");
+        // … and at its time: the joins neither stretch nor shorten the film.
+        var times = (await ProcessRunner.RunAsync(fx.Tools.Ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", job.OutputPath!]))
+            .StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => double.Parse(l.Trim().TrimEnd(','), System.Globalization.CultureInfo.InvariantCulture)).Order().ToList();
+        for (int i = 0; i < times.Count; i++) Assert.True(Math.Abs(times[i] - times[0] - i / fps) < 0.003, $"frame {i} at {times[i]}\n{job.Log}");
+        var m = await new MediaProber(fx.Tools.Ffprobe).ProbeAsync(job.OutputPath!);
+        Assert.Single(m.Audio);
+        Assert.Empty(Directory.EnumerateFiles(dir, "part_*.mkv", SearchOption.AllDirectories));
     }
 }
 

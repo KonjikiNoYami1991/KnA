@@ -72,12 +72,10 @@ public sealed class ResultPieces
     /// Why a job's video can't be sent back in pieces, or null when it can: said before anything starts, never an
     /// encode that ends with something missing.
     /// </summary>
-    public static string? Blocker(JobSettings s, JobEdit? edit = null, IReadOnlyCollection<EncoderBackend>? rigaya = null, Tools.FfmpegCapabilities? caps = null)
+    public static string? Blocker(JobSettings s, JobEdit? edit = null)
     {
         var p = s.ProfileDefinition;
         if (!p.EncodesVideo || p.IsImages) return L.T("the profile \"{0}\" does not encode a video", p.Name);
-        if (RigayaEncoders.Wanted(s, rigaya, caps))
-            return L.T("{0} writes the video in one file (choose FFmpeg as the encoder program to send it back in pieces)", RigayaEncoders.DisplayName(s.Backend));
         if (edit?.IsMultiSegment == true) return L.T("several cut segments are joined into one file");
         if (edit?.Tracks?.Any(t => t is { Include: true, Kind: "video", CopyVideo: true }) == true) return L.T("the video is copied, not encoded");
         return null;

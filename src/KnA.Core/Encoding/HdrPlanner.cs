@@ -75,6 +75,8 @@ public sealed record HdrRoute
     public bool MultiSegment { get; init; }
     /// <summary>Chunked encoding (segments encoded separately).</summary>
     public bool Chunked { get; init; }
+    /// <summary>The video goes back to the client in pieces: what is one file per encode is added to the finished file there.</summary>
+    public bool InPieces { get; init; }
     /// <summary>NVEncC / QSVEncC / VCEEncC encode the video.</summary>
     public bool Rigaya { get; init; }
     /// <summary>Frames are added or removed (frame-rate change, a script that changes the count…).</summary>
@@ -140,7 +142,7 @@ public static class HdrPlanner
         bool hlg = hdr.IsHlg;
         bool rigaya = route.Rigaya;
         bool x265Single = codec == VideoCodec.HEVC && backend == EncoderBackend.Software && !rigaya && !route.Chunked && !route.MultiSegment;
-        bool rigayaOne = rigaya && codec is VideoCodec.HEVC or VideoCodec.AV1 && !route.MultiSegment;
+        bool rigayaOne = rigaya && codec is VideoCodec.HEVC or VideoCodec.AV1 && !route.MultiSegment && !route.InPieces;
         var details = new List<string>();
         string encoderName = (rigaya ? RigayaEncoders.DisplayName(s.Backend) : VideoEncoders.EncoderName(codec, backend)) ?? codec.Display();
         string why = route.FrameCountReason ?? L.T("the frame count changes");
@@ -182,7 +184,7 @@ public static class HdrPlanner
             else if (rigaya && codec == VideoCodec.AV1)
             {
                 // The encoders read a JSON file only through rigaya's extra hdr10plus_gen module: copy it while they read the source.
-                if (route.Trimmed || route.FromScript || route.MultiSegment)
+                if (route.Trimmed || route.FromScript || route.MultiSegment || route.InPieces)
                     issues.Add(Containers.Warning("HDR10+ in AV1 is copied by {0} only from the untrimmed source file: static HDR10 is kept.", encoderName));
                 else h10 = HdrCarry.Copy;
             }

@@ -150,6 +150,13 @@ public class HdrPathTests
         // HDR10+ with rigaya's HEVC: injected (a JSON file would need its extra hdr10plus_gen module).
         var rig = HdrPlanner.Plan(Source(Hdr10Plus), X265 with { Backend = EncoderBackend.Nvenc }, false, new HdrRoute { Rigaya = true }, Tools);
         Assert.Equal(HdrCarry.Inject, rig.Hdr10Plus);
+        // Sent back to the client in pieces: added there to the finished HEVC; to AV1 nothing can add it.
+        var back = new HdrRoute { Rigaya = true, Chunked = true, InPieces = true };
+        var both = Source(Dv81 with { HasHdr10Plus = true });
+        var pieces = HdrPlanner.Plan(both, X265 with { Backend = EncoderBackend.Nvenc }, false, back, Tools);
+        Assert.Equal((HdrCarry.Inject, HdrCarry.Inject), (pieces.DolbyVision, pieces.Hdr10Plus));
+        var av1 = HdrPlanner.Plan(both, X265 with { Codec = VideoCodec.AV1, Backend = EncoderBackend.Nvenc }, false, back, Tools);
+        Assert.Equal((HdrCarry.None, HdrCarry.None), (av1.DolbyVision, av1.Hdr10Plus));
         // AV1 outside rigaya's encoders: dovi_tool can't add it afterwards → static only, said.
         var svt = HdrPlanner.Plan(Source(Dv81), X265 with { Codec = VideoCodec.AV1 }, false, new HdrRoute(), Tools);
         Assert.Equal(HdrCarry.None, svt.DolbyVision);

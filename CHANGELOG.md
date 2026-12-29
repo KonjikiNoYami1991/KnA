@@ -44,6 +44,10 @@
 - MusicBrainz's rules are followed by themselves: one request a second, a User-Agent that says who KnA is. No account
   or key needed.
 
+**Stop and continue with NVEncC / QSVEncC / VCEEncC**
+- A stopped or crashed encode goes on from its last complete group of frames instead of starting over, at no cost in speed.
+- A server without room for the result can use these encoders too: the video comes back in pieces while it is written.
+
 **Does KnA suit your device?** (desktop and web): one button tries KnA on your computer or server and answers in plain words —
 what works, what doesn't, whether the graphics card helps, how long a two-hour film takes in Full HD and 4K. Nothing is
 sent: the report is a file you may share.
@@ -734,6 +738,10 @@ quality measure with clips it makes itself, and writes one report (no names or f
   nulla e il job lo dice.
 - Le regole di MusicBrainz vengono rispettate da sole: una richiesta al secondo, uno User-Agent che dice chi è KnA.
   Nessun account né chiave.
+
+**Ferma e riprendi con NVEncC / QSVEncC / VCEEncC**
+- Una codifica fermata o interrotta da un crash continua dall'ultimo gruppo completo di fotogrammi invece di ripartire da capo, senza perdere velocità.
+- Anche un server senza spazio per il risultato può usare questi encoder: il video torna a pezzi mentre viene scritto.
 
 **KnA va bene per il tuo dispositivo?** (desktop e web): un pulsante prova KnA sul tuo computer o server e risponde con parole
 semplici: cosa funziona, cosa no, se la scheda grafica aiuta, quanto ci vuole per un film di due ore in Full HD e in 4K.
