@@ -155,14 +155,23 @@ results and for people who want to know whether KnA is for them on their devices
   passed (`FfmpegFact`, `AvaloniaFfmpegFact`: 5.T1 can use them). Found and fixed: a watched folder converting its own results
   without end (names of the user's own), or converting nothing (output folder = the folder), or ignoring folders with a similar
   name; an upload whose answer was lost sent and queued twice, its first result never home.
-- [ ] **5.C3b What 5.C3 left open** (read in the code, not seen failing) — a watched folder's jobs are remembered by the running
-  service only (`WatchFolderService._jobOrigin`): after a restart in the middle, "move / delete the source" is not done, and
-  the restored jobs wait for a Start or for the next new file. A file read in place (`AddServerPathsAsync`) or an album
-  whose answer is lost can still be queued twice. The server flow is not in the check itself: the desktop packages have no
-  server; the server packages could start a second copy of themselves (5.C4).
+- [x] **5.C3b A watched folder across a restart** — reproduced first (`WatchFolderRestartTests`): closed or killed in the middle, the
+  film waited for a Start and its source was never put away. Now the folder a job came from is saved with it
+  (`QueueJob.Watched`), the queue goes on by itself unless the person had stopped or paused it, and what is still to be done
+  with a source is done at the next start. A source goes only when every job made from it has finished, it is still the same
+  file, and the results are there and as long as it (probed); otherwise it stays and the job says why. Found on the way and
+  fixed: a film cut into parts lost its source after the first part, so the others failed; a share not mounted at the start
+  lost what waited there, and what was done could be converted again. A shared file or an album whose answer from the server
+  is lost is not queued twice (`UploadService.Once`).
+- [ ] **5.C3c Small things seen by 5.C3b** — with "restore the queue" off, files a watched folder had queued and not finished
+  are forgotten at a restart (they are remembered as seen). An album waiting to be sent is not kept when the app is closed:
+  dropped again, it is a new request and may be queued twice. A result finished with a warning (Dolby Vision lost, say)
+  still lets the source be deleted: decide which warnings keep it.
 - [ ] **5.C4 Every platform** — the release workflow runs the check on each package (Mac Apple Silicon / Intel, Linux x64 /
   ARM64, the Docker image), not only Windows; `check-hardware.cmd` dropped or kept as a shortcut; test packages for the
   user's machines (an NVIDIA card, an Apple Silicon Mac, an AMD mini PC).
+  The server flow is not in the check itself (from 5.C3b): the desktop packages have no server; the server packages could
+  start a second copy of themselves.
 
 Dependencies ("update the dependencies of everything", asked by the user on 2026-12-28). FFmpeg on Windows / Linux, NVEncC, QSVEncC,
 VCEEncC, dovi_tool, hdr10plus_tool, qaac, mkvmerge (Windows, Linux x64) and the portable Python are always the newest

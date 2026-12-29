@@ -219,18 +219,19 @@ public sealed class KnaClient : IDisposable
     /// <summary>
     /// Queues files the server can reach itself (its own folders); returns the new jobs. <paramref name="forClient"/>:
     /// this app collects the results (a file of this computer found in a shared folder), so they wait in the outbox.
+    /// <paramref name="request"/>: the same when asking again after a lost answer, which then queues nothing twice.
     /// </summary>
-    public async Task<IReadOnlyList<Guid>> AddServerPathsAsync(IEnumerable<string> paths, JobSettings settings, CancellationToken ct = default, bool forClient = false)
+    public async Task<IReadOnlyList<Guid>> AddServerPathsAsync(IEnumerable<string> paths, JobSettings settings, CancellationToken ct = default, bool forClient = false, Guid? request = null)
     {
-        var r = await PostAsync("api/jobs", new { paths = paths.ToList(), settings, forClient }, ct);
+        var r = await PostAsync("api/jobs", new { paths = paths.ToList(), settings, forClient, request }, ct);
         return Ids(r);
     }
 
-    /// <summary>Queues music the server reaches itself (one job per album); returns the new jobs.</summary>
+    /// <summary>Queues music the server reaches itself (one job per album); returns the new jobs. <paramref name="request"/>: see <see cref="AddServerPathsAsync"/>.</summary>
     public async Task<IReadOnlyList<Guid>> AddMusicAsync(IEnumerable<string> paths, Music.MusicSettings settings, CancellationToken ct = default, bool forClient = true,
-        IReadOnlyDictionary<string, List<int>>? picked = null)
+        IReadOnlyDictionary<string, List<int>>? picked = null, Guid? request = null)
     {
-        var r = await PostAsync("api/music", new { paths = paths.ToList(), settings, forClient, picked }, ct);
+        var r = await PostAsync("api/music", new { paths = paths.ToList(), settings, forClient, picked, request }, ct);
         return Ids(r);
     }
 

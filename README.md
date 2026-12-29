@@ -287,6 +287,7 @@ validated field by field and checked against the hardware detection; nothing cha
   videos are queued with the chosen preset, subtitles/audio/fonts join their video.
 - **Watch folders**: each folder has its **preset**, output folder, subfolders, auto start and an after-success action
   (keep, move to `_done`, delete). Scanning works on NAS shares and bind mounts; a file is taken once it stops growing.
+  A restart in the middle loses nothing, and an original is moved or deleted only after its results have been checked.
 - **Radarr, Sonarr, Lidarr**: what they import is converted by rules you decide and put in place of the original, which the app
   is told; also from the desktop app ([guide](docs/ARR.md)).
 - Every job's result downloads from the ⬇ button in the queue.

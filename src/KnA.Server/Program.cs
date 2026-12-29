@@ -687,8 +687,9 @@ app.MapPost("/api/jobs", (AddJobsRequest req, HttpContext ctx) =>
     var denied = req.Paths.Where(p => !B(ctx).IsAllowed(p)).ToList();
     if (denied.Count > 0) return Results.Problem(L.T("Outside the allowed media roots: {0}", denied[0]), statusCode: 403);
     if (DenyAdvanced(ctx, req.Settings, paths: req.Paths) is { } noAdvanced) return noAdvanced;
-    var added = queue.AddPaths(req.Paths, req.Settings ?? new JobSettings(), req.Extensions, null, ctx.CurrentUser().OwnerId, req.ForClient);
-    return Results.Ok(new { added = added.Count, jobs = added.Select(j => j.Id) });
+    var jobs = uploads.Once(req.Request, ids => OwnIds(ctx, ids),
+        () => queue.AddPaths(req.Paths, req.Settings ?? new JobSettings(), req.Extensions, null, ctx.CurrentUser().OwnerId, req.ForClient).Select(j => j.Id));
+    return Results.Ok(new { added = jobs.Count, jobs });
 });
 // ---------------------------------------------------------------- music (the audio converter)
 app.MapPost("/api/music", (AddMusicRequest req, HttpContext ctx) =>
@@ -698,8 +699,9 @@ app.MapPost("/api/music", (AddMusicRequest req, HttpContext ctx) =>
     var settings = req.Settings ?? MusicFor(ctx.CurrentUser());
     if (settings.OutputFolder is { Length: > 0 } of && !B(ctx).IsWritable(of))
         return Results.Problem(L.T("Output folder outside the allowed media roots."), statusCode: 403);
-    var added = queue.AddMusic(req.Paths, settings, ctx.CurrentUser().OwnerId, req.ForClient, req.Picked);
-    return Results.Ok(new { added = added.Count, tracks = added.Sum(j => j.Music!.Tracks.Count), jobs = added.Select(j => j.Id) });
+    var jobs = uploads.Once(req.Request, ids => OwnIds(ctx, ids),
+        () => queue.AddMusic(req.Paths, settings, ctx.CurrentUser().OwnerId, req.ForClient, req.Picked).Select(j => j.Id));
+    return Results.Ok(new { added = jobs.Count, tracks = jobs.Sum(id => queue.Find(id)?.Music?.Tracks.Count ?? 0), jobs });
 });
 app.MapPost("/api/music/settings", (UpdateMusicRequest req, HttpContext ctx) =>
 {
@@ -1803,7 +1805,7 @@ app.Lifetime.ApplicationStarted.Register(async () =>
 app.Lifetime.ApplicationStopping.Register(() =>
 {
     check.Dispose();
-    queue.StopAsync().Wait(TimeSpan.FromSeconds(10));
+    queue.StopAsync(closing: true).Wait(TimeSpan.FromSeconds(10));
     queue.SaveQueue();
 });
 

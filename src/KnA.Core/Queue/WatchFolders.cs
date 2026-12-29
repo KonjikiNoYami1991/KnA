@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using KnA.Core.Encoding;
 using KnA.Core.Localization;
+using KnA.Core.Media;
 using KnA.Core.Media.Discs;
 using KnA.Core.Settings;
 
@@ -37,7 +38,9 @@ public sealed record WatchStatus(string Id, DateTimeOffset? LastScan, int Queued
 /// <summary>
 /// Polls the watch folders (polling works on NAS shares and Docker bind mounts, where change notifications
 /// often never arrive). A file is queued once its size and date have been stable for the settle time; the files
-/// already seen are remembered in watch-state.json so a restart doesn't queue them again.
+/// already seen are remembered in watch-state.json so a restart doesn't queue them again. What is still to be done with
+/// a source travels with its jobs in the saved queue (<see cref="QueueJob.Watched"/>): KnA may be closed or cut off at
+/// any moment, the next start goes on from there.
 /// </summary>
 public sealed class WatchFolderService : IDisposable
 {
@@ -45,7 +48,11 @@ public sealed class WatchFolderService : IDisposable
     private readonly Timer _timer;
     private readonly object _lock = new();
     private readonly Dictionary<string, (long Size, DateTime Time, DateTime FirstSeen)> _pending = [];
-    private readonly ConcurrentDictionary<Guid, string> _jobOrigin = new();
+    /// <summary>Sources that could not be moved or deleted (in use, a file of that name there): tried again at the next start.</summary>
+    private readonly ConcurrentDictionary<WatchedSource, bool> _refused = new();
+    private readonly object _settling = new();
+    /// <summary>Files of the previous run may still be waiting: the queue goes on by itself, unless the person had stopped it.</summary>
+    private volatile bool _restored = true;
     private readonly Dictionary<string, WatchStatus> _status = [];
     private readonly Dictionary<string, DateTimeOffset> _nextScan = [];
     private HashSet<string> _seen;
@@ -60,6 +67,10 @@ public sealed class WatchFolderService : IDisposable
     {
         _queue = queue;
         _seen = LoadSeen();
+        // Their share was not there at this start and the queue let them go: new files again when it is back.
+        var lost = queue.Unreachable.OfType<WatchedSource>().ToList();
+        foreach (var w in lost) _seen.Remove(Key(w));
+        if (lost.Count > 0) SaveSeen();
         _queue.JobChanged += OnJobChanged;
         _timer = new Timer(_ => Tick(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
     }
@@ -112,18 +123,22 @@ public sealed class WatchFolderService : IDisposable
     {
         string? error = null;
         int waiting = 0;
-        var ready = new List<string>();
+        bool found = false;
+        var ready = new List<WatchedSource>();
         try
         {
             if (!Directory.Exists(f.Path)) throw new DirectoryNotFoundException(L.T("Folder not found: {0}", f.Path));
             var now = DateTime.UtcNow;
+            var queued = _queue.Jobs.Select(j => j.Watched).OfType<WatchedSource>().Select(Key).ToHashSet();
             foreach (var file in Candidates(f))
             {
-                var key = Key(file);
-                lock (_lock) if (_seen.Contains(key)) continue;
                 var (size, time) = Snapshot(file);
+                var source = new WatchedSource(f.Id, file, size, time.Ticks);
                 lock (_lock)
                 {
+                    if (_seen.Contains(Key(source))) continue;
+                    // KnA was cut off after queueing it and before remembering it.
+                    if (queued.Contains(Key(source))) { found = _seen.Add(Key(source)); continue; }
                     if (!_pending.TryGetValue(file, out var p) || p.Size != size || p.Time != time)
                     {
                         _pending[file] = (size, time, now);
@@ -137,7 +152,7 @@ public sealed class WatchFolderService : IDisposable
                     }
                     _pending.Remove(file);
                 }
-                ready.Add(file);
+                ready.Add(source);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { error = ex.Message; }
@@ -147,21 +162,32 @@ public sealed class WatchFolderService : IDisposable
         {
             var settings = ResolveSettings(f);
             var edit = f.OutputFolder is { Length: > 0 } of ? new JobEdit { OutputFolder = of } : null;
-            foreach (var file in ready)
+            foreach (var source in ready)
             {
-                MarkSeen(file);
-                var jobs = _queue.AddPaths([file], settings, null, edit);
-                foreach (var j in jobs) _jobOrigin[j.Id] = f.Id;
-                added.AddRange(jobs);
+                lock (_lock) _seen.Add(Key(source));
+                added.AddRange(_queue.AddPaths([source.Path], settings, null, edit, watched: source));
             }
-            SaveSeen();
-            if (added.Count > 0)
-            {
-                JobsQueued?.Invoke(added);
-                if (f.AutoStart && !_queue.IsRunning)
-                    try { _queue.Start(); } catch (InvalidOperationException ex) { error = ex.Message; }
-            }
+            // In this order: cut off in between, the file is in the queue and is recognized there; never seen and not queued.
+            _queue.SaveQueue();
+            found = true;
         }
+        if (found) SaveSeen();
+        if (added.Count > 0) JobsQueued?.Invoke(added);
+        if (_queue.IsRunning) _restored = false;
+        else if (f.AutoStart)
+            try
+            {
+                if (added.Count > 0) { _queue.Start(); _restored = false; }
+                // Left waiting by the previous run; what the person stopped stays stopped.
+                else if (_restored && !_queue.IsHeld && _queue.Jobs.Any(j => j.Status == JobStatus.Ready && j.Watched?.FolderId == f.Id))
+                {
+                    _queue.Start(_ => false);
+                    _restored = false;
+                }
+            }
+            catch (InvalidOperationException ex) { error = ex.Message; }
+        // Finished, but KnA was closed before the source was dealt with, or another job was reading it.
+        foreach (var w in _queue.Jobs.Select(j => j.Watched).OfType<WatchedSource>().Where(w => w.FolderId == f.Id).Distinct()) Settle(w);
 
         WatchStatus status;
         lock (_lock)
@@ -260,36 +286,124 @@ public sealed class WatchFolderService : IDisposable
         catch (UnauthorizedAccessException) { return false; }
     }
 
+    private static bool Finished(QueueJob j) => j.Status is JobStatus.Done or JobStatus.Warning;
+
     private void OnJobChanged(QueueJob job)
     {
-        if (job.Status is not (JobStatus.Done or JobStatus.Warning)) return;
-        RememberResult(job);
-        if (!_jobOrigin.TryRemove(job.Id, out var id)) return;
-        if (Folders.FirstOrDefault(f => f.Id == id) is not { } f || f.AfterSuccess == WatchAfterSuccess.Keep) return;
-        var source = SourceOf(job);
-        // Several titles of one disc: act only when none of them is still waiting.
-        if (_jobOrigin.Keys.Select(_queue.Find).Any(j => j is not null && SourceOf(j) == source)) return;
-        try
+        if (!Finished(job))
         {
-            if (f.AfterSuccess == WatchAfterSuccess.Delete)
-            {
-                if (Directory.Exists(source)) Directory.Delete(source, true); else File.Delete(source);
-                job.AppendLog("Watch folder: source deleted.");
-            }
-            else
-            {
-                var rel = System.IO.Path.GetRelativePath(f.Path, source);
-                var target = System.IO.Path.Combine(f.Path, DoneFolderName, rel);
-                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
-                if (Directory.Exists(source)) Directory.Move(source, target); else File.Move(source, target, overwrite: false);
-                job.AppendLog("Watch folder: source moved to " + target);
-            }
+            if (job.Watched is { } again) _refused.TryRemove(again, out _);   // converted anew: tried anew
+            return;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        RememberResult(job);
+        if (job.Watched is { } w) Settle(w);
+    }
+
+    /// <summary>
+    /// Moves or deletes a source, as its folder says, once every job made from it (titles of a disc, parts of a film) has
+    /// finished, nothing else in the queue needs it and the results have been checked. When in doubt the original stays,
+    /// and the job says why.
+    /// </summary>
+    private void Settle(WatchedSource w)
+    {
+        lock (_settling)
         {
-            job.AppendLog("Watch folder: " + ex.Message);
+            var all = _queue.Jobs;
+            var jobs = all.Where(j => j.Watched == w).ToList();
+            if (jobs.Count == 0 || !jobs.All(Finished) || _refused.ContainsKey(w)) return;
+            if (Folders.FirstOrDefault(x => x.Id == w.FolderId) is not { } f || f.AfterSuccess == WatchAfterSuccess.Keep)
+            {
+                Forget(jobs);
+                return;
+            }
+            var path = System.IO.Path.GetFullPath(w.Path);
+            if (all.Any(j => j.Watched != w && !Finished(j) && SourceOf(j) == path)) return;   // added by hand too: looked at again at the next scan
+            string? note = null, refused = null;
+            try
+            {
+                if (!File.Exists(w.Path) && !Directory.Exists(w.Path))
+                {
+                    if (Reachable(f)) Forget(jobs);   // gone already; on a share that is away it is looked for again
+                    return;
+                }
+                if (Doubt(w, jobs) is { } doubt) refused = doubt;
+                else
+                {
+                    _queue.SaveQueue();   // "finished" is on disk before the source goes
+                    note = PutAway(f, w.Path);
+                }
+                Forget(jobs);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _refused[w] = true;
+                refused = ex.Message;
+            }
+            foreach (var j in jobs)
+            {
+                j.AppendLog("Watch folder: " + (note ?? "source left where it is: " + refused));
+                if (refused is not null && L.T("The original stays in the watch folder: {0}", refused) is var text && j.Message?.Contains(text, StringComparison.Ordinal) != true)
+                    j.Message = j.Message is { Length: > 0 } m ? m + " " + text : text;
+                _queue.Changed(j);
+            }
         }
     }
+
+    private static void Forget(List<QueueJob> jobs) { foreach (var j in jobs) j.Watched = null; }
+
+    private static string PutAway(WatchFolder f, string source)
+    {
+        if (f.AfterSuccess == WatchAfterSuccess.Delete)
+        {
+            if (Directory.Exists(source)) Directory.Delete(source, true); else File.Delete(source);
+            return "source deleted.";
+        }
+        var target = System.IO.Path.Combine(f.Path, DoneFolderName, System.IO.Path.GetRelativePath(f.Path, source));
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
+        if (Directory.Exists(source)) Directory.Move(source, target); else File.Move(source, target, overwrite: false);
+        return "source moved to " + target;
+    }
+
+    /// <summary>Why the original must stay, or null: it is no longer the file that was converted, or a result is missing, empty or too short.</summary>
+    private string? Doubt(WatchedSource w, List<QueueJob> jobs)
+    {
+        var (size, time) = Snapshot(w.Path);
+        if (size != w.Size || time.Ticks != w.Ticks) return L.T("it changed after it was converted");
+        foreach (var j in jobs)
+        {
+            if (j.OutputPath is not { Length: > 0 } made || Within(w.Path, made) || !HasContent(made)) return L.T("its result is missing or empty");
+            var p = j.Settings.ProfileDefinition;
+            if (p.IsImages || p.IsDemux || p.IsKeyframes) continue;
+            // An unreadable stretch of a failing disk or share can end an encode early without an error.
+            if (_queue.Tools is not { } tools) return L.T("its result could not be checked");
+            try
+            {
+                var prober = MediaProber.For(tools);
+                double Seconds(string file) => Task.Run(() => prober.ProbeAsync(file)).GetAwaiter().GetResult().Duration.TotalSeconds;
+                double whole = j.Media?.Duration.TotalSeconds ?? Seconds(j.SourcePath);
+                var parts = j.Edit.KeptParts(whole);
+                double wanted = parts.Count > 0 ? parts.Sum(x => x.End - x.Start) : whole;
+                if (Seconds(made) < wanted - Math.Max(3, wanted * 0.01)) return L.T("its result is shorter than the original");
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or JsonException or OperationCanceledException or System.ComponentModel.Win32Exception)
+            {
+                return L.T("its result could not be checked");
+            }
+        }
+        return null;
+    }
+
+    private static bool HasContent(string path) =>
+        Directory.Exists(path) ? new DirectoryInfo(path).EnumerateFiles("*", SearchOption.AllDirectories).Any(x => x.Length > 0) : File.Exists(path) && new FileInfo(path).Length > 0;
+
+    /// <summary>A share that is not mounted leaves no folder, or an empty one.</summary>
+    private static bool Reachable(WatchFolder f)
+    {
+        try { return Directory.Exists(f.Path) && Directory.EnumerateFileSystemEntries(f.Path).Any(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static string Key(WatchedSource w) => $"{w.Path}|{w.Size}|{w.Ticks}";
 
     private static string Key(string path)
     {
@@ -312,14 +426,20 @@ public sealed class WatchFolderService : IDisposable
         return [];
     }
 
+    /// <summary>The path of a "path|size|date" key (a name may hold the separator too).</summary>
+    private static string PathOf(string key) =>
+        key.LastIndexOf('|') is > 0 and var b && key.LastIndexOf('|', b - 1) is > 0 and var a ? key[..a] : key;
+
     private void SaveSeen()
     {
         try
         {
             lock (_lock)
             {
-                // Forget files that no longer exist so the state does not grow forever.
-                _seen = _seen.Where(k => k.Split('|')[0] is var p && (File.Exists(p) || Directory.Exists(p))).ToHashSet();
+                // Forget files that no longer exist so the state does not grow forever; not those of a share that is away
+                // now, which would all be converted again when it is back.
+                var away = Folders.Where(f => f.Path.Length > 0 && !Reachable(f)).ToList();
+                _seen = _seen.Where(k => PathOf(k) is var p && (File.Exists(p) || Directory.Exists(p) || away.Any(f => Within(f.Path, p)))).ToHashSet();
                 // replaced only when complete: a file cut short by a crash would queue the whole folder again
                 File.WriteAllText(StatePath + ".tmp", JsonSerializer.Serialize(_seen));
                 File.Move(StatePath + ".tmp", StatePath, true);

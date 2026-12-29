@@ -163,10 +163,30 @@ public sealed class UploadService
         try { File.WriteAllText(FinishedPath(id), JsonSerializer.Serialize(done)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
+    private readonly object _once = new();
+
+    /// <summary>
+    /// Queues what a desktop app asks for without an upload (a file or an album in a folder both read, an album already
+    /// sent) once per <paramref name="request"/>: an app whose answer was lost asks again and gets the jobs of the first
+    /// time, as long as <paramref name="known"/> still finds them. One at a time: the first may still be at it.
+    /// </summary>
+    public List<Guid> Once(Guid? request, Func<List<Guid>, List<Guid>> known, Func<IEnumerable<Guid>> add)
+    {
+        if (request is not { } r) return add().ToList();
+        lock (_once)
+        {
+            var id = r.ToString("N");
+            if (FinishedUpload(id) is { } before && known(before.Jobs) is { Count: > 0 } there) return there;
+            var jobs = add().ToList();
+            if (jobs.Count > 0) Remember(id, new("", 0, jobs));
+            return jobs;
+        }
+    }
+
     public Finished? FinishedUpload(string id)
     {
         // the id comes from the address: only one of ours may become a file name
-        if (id.Length != 16 || !id.All(char.IsAsciiHexDigit)) return null;
+        if (id.Length is not (16 or 32) || !id.All(char.IsAsciiHexDigit)) return null;
         try { return File.Exists(FinishedPath(id)) ? JsonSerializer.Deserialize<Finished>(File.ReadAllText(FinishedPath(id))) : null; }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }

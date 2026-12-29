@@ -35,7 +35,7 @@ public partial class App : Application
                 vm.HardwareCheck.Dispose();
                 // On a server the jobs go on there; uploads resume at the next start.
                 if (vm.Remote is { } remote) remote.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
-                queue.StopAsync().Wait(TimeSpan.FromSeconds(10));
+                queue.StopAsync(closing: true).Wait(TimeSpan.FromSeconds(10));
                 queue.SaveQueue();
                 queue.Dispose();
             };

@@ -44,6 +44,10 @@ public sealed class QueueService : IDisposable, IQueueEngine
     private ProcessGroup? _processes;
     private Task? _runTask;
     private volatile bool _running;
+    private volatile bool _held;
+    /// <summary>The job KnA itself interrupted by closing: saved as waiting, not as stopped by the person.</summary>
+    private volatile QueueJob? _interrupted;
+    private readonly object _saveLock = new();
 
     public SettingsStore Store { get; }
     public AppSettings Settings { get; private set; }
@@ -65,6 +69,10 @@ public sealed class QueueService : IDisposable, IQueueEngine
 
     public bool IsRunning => _running;
     public bool IsPaused { get; private set; }
+    /// <summary>The person stopped the queue (or left it paused when KnA was closed): nothing starts it again by itself after a restart.</summary>
+    public bool IsHeld => _held;
+    /// <summary>Unfinished watch folder jobs of the saved queue whose source could not be reached at this start (a share not mounted yet).</summary>
+    internal IReadOnlyList<WatchedSource?> Unreachable { get; private set; } = [];
     public QueueJob? CurrentJob { get; private set; }
 
     /// <summary>A job was added, removed, or changed state/progress.</summary>
@@ -279,7 +287,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
     /// output folder); <paramref name="forClient"/>: a desktop app in client mode collects the results (see <see cref="QueueJob.ForClient"/>).
     /// </summary>
     public IReadOnlyList<QueueJob> AddPaths(IEnumerable<string> paths, JobSettings settings, IEnumerable<string>? folderExtensions, JobEdit? edit, Guid? owner = null,
-        bool forClient = false, bool returnPieces = false)
+        bool forClient = false, bool returnPieces = false, WatchedSource? watched = null)
     {
         var exts = (folderExtensions ?? Settings.FolderExtensions).Select(e => e.ToLowerInvariant()).ToHashSet();
         var files = new List<string>();
@@ -321,7 +329,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         {
             foreach (var f in files)
             {
-                var job = new QueueJob { SourcePath = Media.Discs.DiscSource.IsTitlePath(f) ? f : Path.GetFullPath(f), Settings = settings, Owner = owner, ForClient = forClient, ReturnPieces = returnPieces };
+                var job = new QueueJob { SourcePath = Media.Discs.DiscSource.IsTitlePath(f) ? f : Path.GetFullPath(f), Settings = settings, Owner = owner, ForClient = forClient, ReturnPieces = returnPieces, Watched = watched };
                 if (edit is not null) job.Edit = edit;
                 _jobs.Add(job);
                 added.Add(job);
@@ -519,7 +527,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                     result.Add(j);
                     continue;
                 }
-                var copy = new QueueJob { SourcePath = j.SourcePath, Settings = settings, Edit = edit, Media = j.Media, Owner = j.Owner, ForClient = j.ForClient, ReturnPieces = j.ReturnPieces };
+                var copy = new QueueJob { SourcePath = j.SourcePath, Settings = settings, Edit = edit, Media = j.Media, Owner = j.Owner, ForClient = j.ForClient, ReturnPieces = j.ReturnPieces, Watched = j.Watched };
                 copy.Message = fit.Message;
                 foreach (var (k, v) in j.ExternalMedia) copy.ExternalMedia[k] = v;
                 _jobs.Insert(at + i, copy);
@@ -538,6 +546,9 @@ public sealed class QueueService : IDisposable, IQueueEngine
         {
             removed = _jobs.Where(j => set.Contains(j.Id) && j != CurrentJob).ToList();
             foreach (var j in removed) _jobs.Remove(j);
+            // A part or title removed before it was converted: only the original has it, so the watch folder leaves it alone.
+            foreach (var w in removed.Where(j => j.Status is not (JobStatus.Done or JobStatus.Warning)).Select(j => j.Watched).OfType<WatchedSource>())
+                foreach (var j in _jobs.Where(j => j.Watched == w)) j.Watched = null;
         }
         foreach (var j in removed)
         {
@@ -648,7 +659,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                     result.Add(j);
                     continue;
                 }
-                var copy = new QueueJob { SourcePath = j.SourcePath, Settings = j.Settings, Edit = edit, Media = j.Media, Owner = j.Owner, ForClient = j.ForClient, ReturnPieces = j.ReturnPieces };
+                var copy = new QueueJob { SourcePath = j.SourcePath, Settings = j.Settings, Edit = edit, Media = j.Media, Owner = j.Owner, ForClient = j.ForClient, ReturnPieces = j.ReturnPieces, Watched = j.Watched };
                 foreach (var (k, v) in j.ExternalMedia) copy.ExternalMedia[k] = v;
                 _jobs.Insert(at + i, copy);
                 result.Add(copy);
@@ -772,6 +783,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         _runCts = new CancellationTokenSource();
         _processes = new ProcessGroup();
         IsPaused = false;
+        _held = false;
         _running = true;
         var ct = _runCts.Token;
         _runTask = Task.Run(() => RunLoopAsync(ct));
@@ -831,12 +843,23 @@ public sealed class QueueService : IDisposable, IQueueEngine
         }
     }
 
-    public async Task StopAsync()
+    /// <param name="closing">KnA is closing, the person did not ask to stop: the file at work is saved as waiting.</param>
+    public async Task StopAsync(bool closing = false)
     {
+        if (closing) Closing(); else if (IsRunning) _held = true;
         _runCts?.Cancel();
         _processes?.KillAll();
         if (_runTask is { } t) await t.ConfigureAwait(false);
     }
+
+    private void Closing()
+    {
+        if (IsPaused) _held = true;
+        if (!_held && CurrentJob is { Status: not JobStatus.Stopped } current) _interrupted ??= current;
+    }
+
+    /// <summary>A service changed the job (its message, its log): shown and saved.</summary>
+    internal void Changed(QueueJob job) => JobChanged?.Invoke(job);
 
     /// <summary>
     /// Stops only the matching jobs (a web user's own) while the queue goes on with the others: the running one, if it
@@ -904,10 +927,11 @@ public sealed class QueueService : IDisposable, IQueueEngine
 
     // ---------------------------------------------------------------- persistence
 
+    // Held: the person had stopped or paused the queue this job waited in.
     // Id, FinishedAt and ForClient: a desktop app in client mode finds its results again after a restart of the server.
     private sealed record SavedJob(string SourcePath, JobSettings Settings, JobEdit Edit, JobStatus Status, string? OutputPath, string? Message, Guid? Owner = null,
         Guid? Id = null, DateTimeOffset? FinishedAt = null, bool ForClient = false, Music.MusicJob? Music = null,
-        bool ReturnPieces = false);
+        bool ReturnPieces = false, WatchedSource? Watched = null, bool Held = false);
 
     private string QueuePath => Path.Combine(Store.DataDirectory, "queue.json");
 
@@ -917,12 +941,21 @@ public sealed class QueueService : IDisposable, IQueueEngine
     {
         try
         {
-            var data = Jobs.Select(j => new SavedJob(j.SourcePath, j.Settings, j.Edit,
-                j.Status is JobStatus.Running or JobStatus.Paused ? JobStatus.Ready : j.Status, j.OutputPath, j.Message, j.Owner,
-                j.Id, j.FinishedAt, j.ForClient, j.Music, j.ReturnPieces)).ToList();
-            var tmp = QueuePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(data, SettingsStore.Json));
-            File.Move(tmp, QueuePath, overwrite: true);
+            // One at a time: the timer's save and one asked for now would fight over the same file.
+            lock (_saveLock)
+            {
+                bool held = _held || IsPaused;
+                var data = Jobs.Select(j =>
+                {
+                    bool cut = j == _interrupted && j.Status == JobStatus.Stopped;
+                    return new SavedJob(j.SourcePath, j.Settings, j.Edit,
+                        cut || j.Status is JobStatus.Running or JobStatus.Paused ? JobStatus.Ready : j.Status, j.OutputPath, cut ? null : j.Message, j.Owner,
+                        j.Id, j.FinishedAt, j.ForClient, j.Music, j.ReturnPieces, j.Watched, held);
+                }).ToList();
+                var tmp = QueuePath + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(data, SettingsStore.Json));
+                File.Move(tmp, QueuePath, overwrite: true);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
@@ -933,14 +966,20 @@ public sealed class QueueService : IDisposable, IQueueEngine
         {
             if (!File.Exists(QueuePath)) return;
             var saved = JsonSerializer.Deserialize<List<SavedJob>>(File.ReadAllText(QueuePath), SettingsStore.Json) ?? [];
+            static bool Finished(SavedJob s) => s.Status is JobStatus.Done or JobStatus.Warning;
+            // A finished film whose source is still to be put away stays, reachable or not: its watch folder does it when it can.
+            var there = saved.ToLookup(s => s.Watched is not null && Finished(s)
+                || (s.Music is not null ? Directory.Exists(s.SourcePath) || File.Exists(s.SourcePath) : KnA.Core.Media.Discs.DiscSource.Exists(s.SourcePath)));
+            Unreachable = [.. there[false].Select(s => s.Watched).OfType<WatchedSource>().Distinct()];
+            _held = saved.Any(s => s.Held);
             lock (_lock)
             {
-                foreach (var s in saved.Where(s => s.Music is not null ? Directory.Exists(s.SourcePath) || File.Exists(s.SourcePath) : KnA.Core.Media.Discs.DiscSource.Exists(s.SourcePath)))
+                foreach (var s in there[true])
                 {
                     var j = new QueueJob
                     {
                         Id = s.Id is { } id && _jobs.All(o => o.Id != id) ? id : Guid.NewGuid(),
-                        SourcePath = s.SourcePath, Settings = s.Settings, Edit = s.Edit ?? new JobEdit(), Owner = s.Owner, ForClient = s.ForClient, Music = s.Music, ReturnPieces = s.ReturnPieces,
+                        SourcePath = s.SourcePath, Settings = s.Settings, Edit = s.Edit ?? new JobEdit(), Owner = s.Owner, ForClient = s.ForClient, Music = s.Music, ReturnPieces = s.ReturnPieces, Watched = Unreachable.Contains(s.Watched) ? null : s.Watched,   // queued again as a whole when it is back
                     };
                     j.Status = s.Status;
                     j.FinishedAt = s.FinishedAt;
@@ -959,6 +998,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
 
     public void Dispose()
     {
+        Closing();
         _runCts?.Cancel();
         _processes?.KillAll();
         _saveTimer.Dispose();

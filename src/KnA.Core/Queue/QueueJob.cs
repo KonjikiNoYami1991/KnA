@@ -7,6 +7,12 @@ namespace KnA.Core.Queue;
 
 public enum JobStatus { Ready, Running, Paused, Done, Warning, Error, Stopped }
 
+/// <summary>
+/// The watch folder a job came from and its source as it was then (file, image or disc folder): what is still to be done
+/// with that source once every job made from it has finished. Kept in the saved queue.
+/// </summary>
+public sealed record WatchedSource(string FolderId, string Path, long Size, long Ticks);
+
 public sealed class QueueJob
 {
     private readonly StringBuilder _log = new();
@@ -33,6 +39,9 @@ public sealed class QueueJob
         ? KnA.Core.Media.Discs.DiscSource.Label(SourcePath) : Path.GetFileName(SourcePath);
     public string Folder => Music is not null ? Path.GetDirectoryName(SourcePath.TrimEnd(Path.DirectorySeparatorChar, '/')) ?? ""
         : KnA.Core.Media.Discs.DiscSource.ContainingFolder(SourcePath) ?? "";
+
+    /// <summary>Queued by a watch folder, which has not dealt with the source yet; null: any other job, or already dealt with.</summary>
+    public WatchedSource? Watched { get; internal set; }
 
     public JobSettings Settings { get; set; } = new();
     /// <summary>A music job (an album converted track by track, see <see cref="KnA.Core.Music.MusicRunner"/>); null for video jobs.</summary>

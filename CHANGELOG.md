@@ -62,6 +62,14 @@ quality measure with clips it makes itself, and writes one report (no names or f
 - **Fixed**: with file names of your own (without KnA's `[…]`) and the results next to the sources, a watched folder converted its
   own results again, without end; one whose output folder was the folder itself converted nothing; and folders whose name only
   began like the output folder's or like `_done` were ignored.
+- **Fixed**: KnA closed or restarted while converting a file of a watched folder: the file is now finished by itself (unless you had
+  stopped or paused the queue) and then moved or deleted as the folder says; before, it waited for a Start and stayed there. A
+  share that is not mounted yet when KnA starts loses nothing.
+- **Fixed**: a film of a watched folder cut into parts was moved or deleted after its first part, and the other parts failed. An
+  original now goes only when everything made from it is finished and the results are there and as long as it is;
+  otherwise it stays, and the job says why.
+- **Fixed**: with a KnA server, a file in a shared folder or an album could be queued twice when the connection broke at the wrong
+  moment and you pressed Retry.
 - **Fixed**: the desktop app closed just as a KnA server finished receiving a file sent it again at the next start, and
   the first result never came home.
 - **Fixed**: a CPU (x265) encode of a Dolby Vision source lost the Dolby Vision data without saying so; and a source with HDR10+
@@ -757,6 +765,14 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
 - **Corretto**: con nomi dei file scelti da te (senza le `[…]` di KnA) e i risultati accanto ai sorgenti, una cartella controllata
   riconvertiva i propri risultati all'infinito; una con i risultati nella cartella stessa non convertiva nulla; e le cartelle il cui
   nome cominciava soltanto come quella dei risultati o come `_done` venivano ignorate.
+- **Corretto**: KnA chiuso o riavviato mentre convertiva un file di una cartella monitorata: ora il file viene finito da solo (a meno
+  che tu non avessi fermato o messo in pausa la coda) e poi spostato o eliminato come dice la cartella; prima aspettava un
+  Avvia e restava lì. Una condivisione non ancora montata all'avvio di KnA non perde nulla.
+- **Corretto**: un film di una cartella monitorata diviso in parti veniva spostato o eliminato dopo la prima parte, e le altre
+  fallivano. Ora un originale se ne va solo quando tutto ciò che ne deriva è finito e i risultati ci sono e durano quanto
+  lui; altrimenti resta, e il lavoro dice perché.
+- **Corretto**: con un server KnA, un file in una cartella condivisa o un album poteva finire in coda due volte se la connessione
+  cadeva nel momento sbagliato e premevi Riprova.
 - **Corretto**: l'app desktop chiusa proprio mentre un server KnA finiva di ricevere un file lo rimandava all'avvio dopo, e il
   primo risultato non tornava mai.
 - **Corretto**: una codifica su CPU (x265) di un sorgente Dolby Vision perdeva i dati Dolby Vision senza dirlo; e un sorgente con

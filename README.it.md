@@ -289,6 +289,7 @@ validato campo per campo e confrontato con il rilevamento hardware; non cambia n
   i video vanno in coda con il preset scelto, sottotitoli/audio/font si agganciano al loro video.
 - **Cartelle monitorate**: ogni cartella ha il suo **preset**, cartella di uscita, sottocartelle, avvio automatico della coda e cosa fare dopo
   (lasciare, spostare in `_done`, eliminare). La scansione funziona anche su NAS e bind mount; un file viene preso quando smette di crescere.
+  Un riavvio a metà lavoro non perde nulla, e un originale viene spostato o eliminato solo dopo aver controllato i risultati.
 - **Radarr, Sonarr, Lidarr**: ciò che importano viene convertito secondo regole decise da te e messo al posto dell'originale,
   e l'app viene avvisata; anche dall'app desktop ([guida](docs/ARR.it.md)).
 - Il risultato di ogni lavoro si scarica dal pulsante ⬇ della coda.

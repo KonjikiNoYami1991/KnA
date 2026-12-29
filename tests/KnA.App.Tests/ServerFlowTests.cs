@@ -159,6 +159,39 @@ public sealed class ServerFlowTests(KnaServer server) : IClassFixture<KnaServer>
         foreach (var f in Files(server.Uploads)) File.Delete(f);
     }
 
+    /// <summary>The same for a film and an album the server reads where they are; asked for anew, they are queued anew.</summary>
+    [AvaloniaFfmpegFact]
+    public async Task A_shared_file_or_album_whose_answer_was_lost_is_not_queued_twice()
+    {
+        string shared = Path.Combine(server.Media, "Lost answers"), film = await FilmAsync(shared), album = Directory.CreateDirectory(Path.Combine(shared, "Album")).FullName;
+        await Ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:a", "flac", Path.Combine(album, "01.flac"));
+        using var c = server.Client();
+        var asks = new Func<Guid, Task<IReadOnlyList<Guid>>>[]
+        {
+            r => c.AddServerPathsAsync([film], Light, forClient: true, request: r),
+            r => c.AddMusicAsync([Path.Combine(album, "01.flac")], new MusicSettings { Format = MusicFormat.Opus }, request: r),
+        };
+        foreach (var ask in asks)
+        {
+            var request = Guid.NewGuid();
+            var first = Assert.Single(await ask(request));
+            Assert.Equal(first, Assert.Single(await ask(request)));
+            Assert.Equal(first, Assert.Single((await c.StateAsync()).Jobs).Id);
+            await c.RemoveAsync([first]);
+            var second = Assert.Single(await ask(request));   // removed there meanwhile
+            Assert.NotEqual(first, second);
+            await c.RemoveAsync([second]);
+            // asked at the same moment (the first answer late, not lost)
+            request = Guid.NewGuid();
+            var both = await Task.WhenAll(ask(request), ask(request));
+            Assert.Equal(Assert.Single(both[0]), Assert.Single(both[1]));
+            await c.RemoveAsync(both[0]);
+            var other = Assert.Single(await ask(Guid.NewGuid()));
+            await c.RemoveAsync([other]);
+        }
+        Directory.Delete(shared, true);
+    }
+
     /// <summary>A ripped album whose sheet names a file that is not there: sent with its sheet and cover, home as tagged tracks.</summary>
     [AvaloniaFfmpegFact]
     public async Task An_album_with_a_wrong_cue_sheet_comes_home_as_tracks()

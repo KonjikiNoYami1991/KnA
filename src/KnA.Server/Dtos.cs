@@ -210,7 +210,8 @@ public sealed record AnalysisDto(IReadOnlyList<TrackPlan> Tracks, bool TracksAre
     };
 }
 
-public sealed record AddJobsRequest(List<string> Paths, JobSettings Settings, List<string>? Extensions, bool ForClient = false);
+/// <param name="Request">Made up by the desktop app, the same when it asks again: see <see cref="UploadService.Once"/>.</param>
+public sealed record AddJobsRequest(List<string> Paths, JobSettings Settings, List<string>? Extensions, bool ForClient = false, Guid? Request = null);
 public sealed record IdsRequest(List<Guid> Ids);
 public sealed record UpdateJobsRequest(List<Guid> Ids, JobSettings Settings);
 public sealed record ParameterOptionsRequest(string Tool, JobSettings Settings);
@@ -276,7 +277,7 @@ public sealed record PieceCollected(string Session);
 public sealed record UploadComplete(bool Enqueue, JobSettings? Settings, string? Preset, Guid? AttachTo, string? AttachToSource = null, bool ForClient = false);
 public sealed record DropRequest(List<string> Paths, Guid? TargetJob, JobSettings? Settings, KnA.Core.Music.MusicSettings? Music = null, bool ForClient = false);
 public sealed record AddMusicRequest(List<string> Paths, KnA.Core.Music.MusicSettings? Settings, bool ForClient = false,
-    Dictionary<string, List<int>>? Picked = null);
+    Dictionary<string, List<int>>? Picked = null, Guid? Request = null);
 public sealed record UpdateMusicRequest(List<Guid> Ids, KnA.Core.Music.MusicSettings Settings);
 public sealed record SubsonicSaveRequest(List<KnA.Core.Music.SubsonicAccount> Accounts);
 public sealed record SubsonicAllowedRequest(List<string> Hosts);

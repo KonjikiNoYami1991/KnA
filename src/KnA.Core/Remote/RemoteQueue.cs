@@ -400,7 +400,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                 JobChanged?.Invoke(job);
                 if (await Paths.LocateAsync(p.LocalSource, _life.Token) is { } serverPath)
                 {
-                    var ids = await _client.AddServerPathsAsync([serverPath], p.Settings, _life.Token, forClient: true);
+                    var ids = await _client.AddServerPathsAsync([serverPath], p.Settings, _life.Token, forClient: true, request: p.LocalId);
                     Sent(p, job, ids.FirstOrDefault() is var g && g != Guid.Empty ? g : null, inPlace: true);
                     if (ids.Count > 0 && Jobs.All(j => j.Id != ids[0])) await SyncAsync(_life.Token);
                     return;
@@ -576,7 +576,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                     JobChanged?.Invoke(job);
                 }
             }
-            var ids = await _client.AddMusicAsync(serverPaths, settings, _life.Token, picked: picked.Count > 0 ? picked : null);
+            var ids = await _client.AddMusicAsync(serverPaths, settings, _life.Token, picked: picked.Count > 0 ? picked : null, request: a.LocalId);
             lock (_lock)
             {
                 _albums.RemoveAll(x => x.LocalId == a.LocalId);
