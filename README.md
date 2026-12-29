@@ -638,7 +638,7 @@ Variables marked *3.3* exist from 3.3, not released yet; in 3.2.x `KNA_PASSWORD`
 | `KNA_DISCOVERY` · `KNA_DISCOVERY_PORT` · `KNA_PUBLIC_URL` *(3.3)* | desktop apps find the server on the local network (UDP 8585; `off` to switch it off; the address to announce) |
 | `KNA_SSO` · `KNA_SSO_ADMIN_GROUP` · `KNA_SSO_USER_GROUP` · `KNA_SSO_SECRET` · … *(3.3)* | single sign-on from the proxy: `authelia`, `authentik` or a header name ([guide](docs/REVERSE-PROXY.md#single-sign-on-authelia-authentik-oauth2-proxy)) |
 | `KNA_ALLOW_ADVANCED` | lets administrators edit FFmpeg paths, custom builds, extra arguments, Python from the browser |
-| `KNA_FFMPEG` · `KNA_FDKAAC` · `KNA_SACD_EXTRACT` · `KNA_VSPIPE` · `KNA_AI_SCRIPT` | program paths |
+| `KNA_FFMPEG` · `KNA_FDKAAC` · `KNA_SACD_EXTRACT` · `KNA_VSPIPE` · `KNA_AI_SCRIPT` · `KNA_SEVENZIP` *(3.3)* | program paths |
 | `KNA_VULKAN_DEVICE` | Vulkan GPU for libplacebo (index or name part; `llvmpipe` = CPU) |
 | `KNA_URLS` · `KNA_LANG` · `KNA_LOCK_COMPONENTS` · `KNA_ALLOW_POWER_ACTIONS` | as before |
 

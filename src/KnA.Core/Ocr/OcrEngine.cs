@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using KnA.Core.Localization;
 using KnA.Core.Processing;
@@ -187,19 +188,21 @@ public static class Italic
 }
 
 /// <summary>
-/// PaddleOCR (PP-OCRv5) through the standalone build Subtitle Edit uses (timminator/PaddleOCR-Standalone): the
-/// pictures are written to a folder, read in one run, and the "ppocr INFO" lines give each text box with its score.
+/// PaddleOCR 3.7 (PP-OCRv6; PP-OCRv5 for the scripts v6 does not read) through the standalone build Subtitle Edit uses
+/// (timminator/PaddleOCR-Standalone, whose version now follows PaddleOCR's): the pictures are written to a folder and
+/// read in one run, which leaves a "&lt;picture&gt;_res.json" with the text boxes and their scores (--save_path).
+/// The console output is not read: the engine writes it in the system's code page and drops what does not fit in it.
 /// </summary>
-public static partial class PaddleOcr
+public static class PaddleOcr
 {
-    public const string Version = "v1.4.0";
+    public const string Version = "v3.7.0";
     private const string Base = "https://github.com/timminator/PaddleOCR-Standalone/releases/download/" + Version + "/";
-    public static readonly string[] WindowsCpu = [Base + "PaddleOCR-CPU-v1.4.0.7z"];
-    public static readonly string[] WindowsGpu = [Base + "PaddleOCR-GPU-v1.4.0-CUDA-12.9.7z"];
-    public static readonly string[] LinuxCpu = [Base + "PaddleOCR-CPU-v1.4.0-Linux.7z"];
-    public static readonly string[] LinuxGpu = [Base + "PaddleOCR-GPU-v1.4.0-CUDA-12.9-Linux.7z.001", Base + "PaddleOCR-GPU-v1.4.0-CUDA-12.9-Linux.7z.002"];
-    public static readonly string[] Models = [Base + "PaddleOCR.PP-OCRv5.support.files.VideOCR.7z"];
-    private const string Orientation = "PP-LCNet_x1_0_textline_ori";
+    public static readonly string[] WindowsCpu = [Base + "PaddleOCR-CPU-" + Version + ".7z"];
+    public static readonly string[] WindowsGpu = [Base + "PaddleOCR-GPU-" + Version + "-CUDA-12.9.7z"];
+    public static readonly string[] LinuxCpu = [Base + "PaddleOCR-CPU-" + Version + "-Linux.7z"];
+    public static readonly string[] LinuxGpu = [Base + "PaddleOCR-GPU-" + Version + "-CUDA-12.9-Linux.7z.001", Base + "PaddleOCR-GPU-" + Version + "-CUDA-12.9-Linux.7z.002"];
+    public static readonly string[] Models = [Base + "PaddleOCR.PP-OCRv6.support.files.VideOCR.7z"];
+    private const string V6Det = "PP-OCRv6_medium_det", V6Rec = "PP-OCRv6_medium_rec";
 
     public static string Folder(string dataDirectory) => Path.Combine(Settings.AppPaths.Tools(dataDirectory), "paddleocr");
     public static string ModelFolder(string dataDirectory) => Path.Combine(Folder(dataDirectory), "models");
@@ -212,13 +215,30 @@ public static partial class PaddleOcr
             .FirstOrDefault(f => !f.Contains(Path.DirectorySeparatorChar + "models" + Path.DirectorySeparatorChar, StringComparison.Ordinal));
     }
 
+    /// <summary>The models of this version (those of PP-OCRv5 alone, from KnA before 3.3, are downloaded again).</summary>
     public static bool ModelsInstalled(string dataDirectory) =>
-        Directory.Exists(Path.Combine(ModelFolder(dataDirectory), "det")) && Directory.Exists(Path.Combine(ModelFolder(dataDirectory), "rec"));
+        Directory.Exists(Path.Combine(ModelFolder(dataDirectory), "det", V6Det)) && Directory.Exists(Path.Combine(ModelFolder(dataDirectory), "rec", V6Rec));
 
-    private static readonly string[] Latin = ["af", "az", "bs", "cs", "cy", "da", "de", "es", "et", "fr", "ga", "hr", "hu", "id", "is", "it", "ku", "la",
-        "lt", "lv", "mi", "ms", "mt", "nl", "no", "oc", "pi", "pl", "pt", "ro", "rs_latin", "sk", "sl", "sq", "sv", "sw", "tl", "tr", "uz", "vi", "french", "german"];
-    private static readonly string[] Arabic = ["ar", "fa", "ug", "ur"];
+    // The script groups of PaddleOCR 3.7 (paddleocr/_utils/langs.py).
+    private static readonly string[] Latin = ["af", "az", "bs", "ca", "cs", "cy", "da", "de", "es", "et", "eu", "fi", "fr", "ga", "gl", "hr", "hu", "id",
+        "is", "it", "ku", "la", "lb", "lt", "lv", "mi", "ms", "mt", "nl", "no", "oc", "pl", "pt", "qu", "rm", "ro", "rs_latin", "sk", "sl", "sq", "sv", "sw",
+        "tl", "tr", "uz", "vi", "french", "german"];
+    private static readonly string[] Arabic = ["ar", "bal", "fa", "ps", "sd", "ug", "ur"];
     private static readonly string[] Eslav = ["ru", "be", "uk"];
+    private static readonly string[] Cyrillic = ["rs_cyrillic", "bg", "mn", "ba", "cv", "kk", "ky", "mk", "mo", "tg", "tt", "udm"];
+    private static readonly string[] Devanagari = ["hi", "mr", "ne", "bh", "mai", "bho", "sa"];
+    private static readonly string[] OwnModel = ["el", "ta", "te", "th"];
+
+    /// <summary>Detection and recognition model of a language: one PP-OCRv6 pair for Chinese, Japanese, English and the Latin
+    /// alphabet, a PP-OCRv5 model per script for the others (v6 has none), PP-OCRv3 for Georgian.</summary>
+    public static (string Det, string Rec) ModelsFor(string lang)
+    {
+        if (lang is "ch" or "chinese_cht" or "en" or "japan" || Latin.Contains(lang)) return (V6Det, V6Rec);
+        if (lang == "ka") return ("PP-OCRv3_mobile_det", "ka_PP-OCRv3_mobile_rec");
+        var script = Arabic.Contains(lang) ? "arabic" : Eslav.Contains(lang) ? "eslav" : Cyrillic.Contains(lang) ? "cyrillic"
+            : Devanagari.Contains(lang) ? "devanagari" : lang == "korean" || OwnModel.Contains(lang) ? lang : null;
+        return script is null ? (V6Det, V6Rec) : ("PP-OCRv5_server_det", script + "_PP-OCRv5_mobile_rec");
+    }
 
     /// <summary>Track language → PaddleOCR language code.</summary>
     public static string Language(string? language) => SubtitleOcr.TesseractLanguage(language) switch
@@ -227,71 +247,61 @@ public static partial class PaddleOcr
         "ces" => "cs", "slk" => "sk", "hun" => "hu", "ron" => "ro", "tur" => "tr", "swe" => "sv", "dan" => "da", "nor" => "no", "fin" => "fi",
         "rus" => "ru", "ukr" => "uk", "jpn" => "japan", "chi_sim" => "ch", "kor" => "korean", "ara" => "ar", "fas" => "fa", "hrv" => "hr",
         "slv" => "sl", "vie" => "vi", "ind" => "id", "est" => "et", "lav" => "lv", "lit" => "lt",
+        "ell" => "el", "tha" => "th", "bul" => "bg", "srp" => "rs_cyrillic", "hin" => "hi", "cat" => "ca", "msa" => "ms", "isl" => "is", "gle" => "ga",
         _ => "en",
     };
-
-    private static string Pick(string root, string kind, params string[] names) =>
-        names.FirstOrDefault(n => Directory.Exists(Path.Combine(root, kind, n))) ?? names[^1];
 
     public static async Task RecognizeAsync(string dataDirectory, List<OcrLine> todo, string lang, string dir, IProgress<int>? progress, CancellationToken ct)
     {
         var exe = Locate(dataDirectory) ?? throw new InvalidOperationException(L.T("PaddleOCR is not installed: Settings → Components → PaddleOCR."));
         if (!ModelsInstalled(dataDirectory)) throw new InvalidOperationException(L.T("The PaddleOCR models are not installed: Settings → Components → PaddleOCR models."));
         var models = ModelFolder(dataDirectory);
-        bool v5 = lang is "ch" or "chinese_cht" or "en" or "japan";
-        string det = lang is "ch" or "chinese_cht" or "en" or "japan" or "korean" || Latin.Contains(lang) || Eslav.Contains(lang)
-            ? Pick(models, "det", "PP-OCRv5_server_det", "PP-OCRv5_mobile_det") : "PP-OCRv3_mobile_det";
-        string rec = v5 ? Pick(models, "rec", "PP-OCRv5_server_rec", "PP-OCRv5_mobile_rec")
-            : Arabic.Contains(lang) ? "arabic_PP-OCRv3_mobile_rec" : Eslav.Contains(lang) ? "eslav_PP-OCRv5_mobile_rec"
-            : lang == "korean" ? "korean_PP-OCRv5_mobile_rec" : "latin_PP-OCRv5_mobile_rec";
+        var (det, rec) = ModelsFor(lang);
         var input = Path.Combine(dir, "paddle");
-        Directory.CreateDirectory(input);
-        var byFile = new Dictionary<string, OcrLine>(StringComparer.OrdinalIgnoreCase);
+        var output = Path.Combine(dir, "paddle-out");
+        foreach (var d in new[] { input, output })
+        {
+            if (Directory.Exists(d)) Directory.Delete(d, true);   // nothing of an earlier reading
+            Directory.CreateDirectory(d);
+        }
         for (int i = 0; i < todo.Count; i++)
         {
             var file = Path.Combine(input, $"{i:D5}.png");
             var (w, h, gray) = Prepare(todo[i].Image);
             PngWriter.WriteGray(file, w, h, gray);
-            byFile[Path.GetFileName(file)] = todo[i];
         }
-        var results = new ConcurrentDictionary<OcrLine, List<(double X, double Y, double H, string Text, double Score)>>();
-        OcrLine? current = null;
-        int done = 0;
-        var psi = ProcessRunner.CreateStartInfo(exe, ["ocr", "-i", input, "--use_textline_orientation", "true", "--use_doc_orientation_classify", "false",
+        // Subtitles are never upside down: the text line orientation model stays off (it turned right lines over: Korean read as noise).
+        var psi = ProcessRunner.CreateStartInfo(exe, ["ocr", "-i", input, "--use_textline_orientation", "false", "--use_doc_orientation_classify", "false",
             "--use_doc_unwarping", "false", "--lang", lang,
             "--text_detection_model_dir", Path.Combine(models, "det", det), "--text_detection_model_name", det,
             "--text_recognition_model_dir", Path.Combine(models, "rec", rec), "--text_recognition_model_name", rec,
-            "--textline_orientation_model_dir", Path.Combine(models, "cls", Orientation), "--textline_orientation_model_name", Orientation], dir);
-        psi.StandardOutputEncoding = System.Text.Encoding.UTF8;
-        psi.Environment["PYTHONIOENCODING"] = "utf-8";
-        psi.Environment["PYTHONUTF8"] = "1";
+            "--save_path", output], dir);
+        psi.Environment["PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"] = "True";   // the models are here: no look at the network
+        // the annotated picture --save_path also writes needs a font, downloaded unless one is given (paddlex/utils/fonts.py)
+        if (AnyFont(exe) is { } font) psi.Environment["PADDLE_PDX_LOCAL_FONT_FILE_PATH"] = font;
         using var p = new System.Diagnostics.Process { StartInfo = psi };
         var err = new System.Text.StringBuilder();
-        void OnLine(string? line)
-        {
-            if (line is null || !line.Contains("ppocr INFO:", StringComparison.Ordinal)) return;
-            var hit = byFile.Keys.FirstOrDefault(f => line.Contains(f, StringComparison.OrdinalIgnoreCase));
-            if (hit is not null) { if (current is not null) progress?.Report(Interlocked.Increment(ref done)); current = byFile[hit]; return; }
-            if (current is not null && ParseBox(line) is { } box) results.GetOrAdd(current, _ => []).Add(box);
-        }
-        p.OutputDataReceived += (_, e) => OnLine(e.Data);
-        p.ErrorDataReceived += (_, e) => { OnLine(e.Data); if (e.Data is { } d && err.Length < 4000) err.AppendLine(d); };
+        p.OutputDataReceived += (_, _) => { };
+        p.ErrorDataReceived += (_, e) => { if (e.Data is { Length: > 0 } d) { if (err.Length > 8000) err.Remove(0, 4000); err.AppendLine(d); } };
         p.Start();
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
-        using (ct.Register(() => ProcessControl.KillTree(p))) await p.WaitForExitAsync(CancellationToken.None);
-        ct.ThrowIfCancellationRequested();
-        if (p.ExitCode != 0) throw new InvalidOperationException("PaddleOCR: " + err.ToString().Trim().Split('\n').LastOrDefault());
-        foreach (var l in todo)
+        using (ct.Register(() => ProcessControl.KillTree(p)))
         {
-            if (!results.TryGetValue(l, out var boxes) || boxes.Count == 0) { l.Text = ""; l.Confidence = 0; continue; }
-            // boxes → lines (by vertical position), words left to right
-            double hAvg = boxes.Average(b => b.H);
-            var lines = new List<List<(double X, double Y, double H, string Text, double Score)>>();
-            foreach (var b in boxes.OrderBy(b => b.Y))
-                if (lines.Count > 0 && Math.Abs(lines[^1][0].Y - b.Y) < hAvg * 0.6) lines[^1].Add(b); else lines.Add([b]);
-            l.Text = string.Join('\n', lines.Select(x => string.Join(' ', x.OrderBy(b => b.X).Select(b => b.Text))));
-            l.Confidence = boxes.Average(b => b.Score) * 100;
+            var exited = p.WaitForExitAsync(CancellationToken.None);
+            while (await Task.WhenAny(exited, Task.Delay(500, CancellationToken.None)) != exited)
+                progress?.Report(Directory.EnumerateFiles(output, "*_res.json").Count());
+            await exited;
+        }
+        ct.ThrowIfCancellationRequested();
+        string LastError() => err.ToString().Trim().Split('\n').LastOrDefault()?.Trim() is { Length: > 0 } l ? l : "exit " + p.ExitCode;
+        if (p.ExitCode != 0) throw new InvalidOperationException("PaddleOCR: " + LastError());
+        for (int i = 0; i < todo.Count; i++)
+        {
+            var file = Path.Combine(output, $"{i:D5}_res.json");
+            // a picture without text has its file too: a missing one was not read, and a silent empty line would hide it
+            if (!File.Exists(file)) throw new InvalidOperationException("PaddleOCR: " + L.T("{0} of {1} pictures were read.", i, todo.Count) + " " + LastError());
+            (todo[i].Text, todo[i].Confidence) = Layout(ParseResult(await File.ReadAllTextAsync(file, ct)), rightToLeft: Arabic.Contains(lang));
         }
         progress?.Report(todo.Count);
     }
@@ -312,16 +322,49 @@ public static partial class PaddleOcr
         return (w, h, gray);
     }
 
-    // [[[92.0, 56.0], [735.0, 60.0], [734.0, 118.0], [91.0, 113.0]], ('My mommy always said', 0.99)]
-    [GeneratedRegex(@"\[\[\[([\d.]+),\s*([\d.]+)\],\s*\[[\d.]+,\s*[\d.]+\],\s*\[[\d.]+,\s*([\d.]+)\],\s*\[[\d.]+,\s*[\d.]+\]\],\s*\(['""](.*)['""],\s*([\d.]+)\)\]")]
-    private static partial Regex Box();
-
-    public static (double X, double Y, double H, string Text, double Score)? ParseBox(string line)
+    /// <summary>A font for the engine's annotated picture (thrown away): one of its own, else one of the system.</summary>
+    private static string? AnyFont(string exe)
     {
-        var m = Box().Match(line);
-        if (!m.Success) return null;
-        double D(int g) => double.Parse(m.Groups[g].Value, CultureInfo.InvariantCulture);
-        double top = D(2), bottom = D(3);
-        return (D(1), (top + bottom) / 2, Math.Abs(bottom - top), m.Groups[4].Value.Replace("\\'", "'"), D(5));
+        try
+        {
+            var own = Path.Combine(Path.GetDirectoryName(exe)!, "cv2", "qt", "fonts", "DejaVuSans.ttf");
+            if (File.Exists(own)) return own;
+            var arial = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
+            if (File.Exists(arial)) return arial;
+            return Directory.EnumerateFiles(Path.GetDirectoryName(exe)!, "*.ttf", SearchOption.AllDirectories).FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public readonly record struct Box(double X, double Y, double Height, string Text, double Score);
+
+    /// <summary>The text boxes of a "_res.json" (rec_texts, rec_scores, rec_polys: four corners from the top left).</summary>
+    public static List<Box> ParseResult(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var boxes = new List<Box>();
+        if (!doc.RootElement.TryGetProperty("rec_texts", out var texts)) return boxes;
+        var scores = doc.RootElement.GetProperty("rec_scores");
+        var polys = doc.RootElement.GetProperty("rec_polys");
+        for (int i = 0; i < texts.GetArrayLength(); i++)
+        {
+            var text = texts[i].GetString()?.Trim();
+            if (string.IsNullOrEmpty(text)) continue;
+            var ys = polys[i].EnumerateArray().Select(c => c[1].GetDouble()).ToList();
+            boxes.Add(new Box(polys[i].EnumerateArray().Min(c => c[0].GetDouble()), (ys.Min() + ys.Max()) / 2, ys.Max() - ys.Min(), text, scores[i].GetDouble()));
+        }
+        return boxes;
+    }
+
+    /// <summary>Boxes → lines (by vertical position), words in reading order (from the right in Arabic script).</summary>
+    public static (string Text, double Confidence) Layout(IReadOnlyCollection<Box> boxes, bool rightToLeft)
+    {
+        if (boxes.Count == 0) return ("", 0);
+        double height = boxes.Average(b => b.Height);
+        var lines = new List<List<Box>>();
+        foreach (var b in boxes.OrderBy(b => b.Y))
+            if (lines.Count > 0 && Math.Abs(lines[^1][0].Y - b.Y) < height * 0.6) lines[^1].Add(b); else lines.Add([b]);
+        return (string.Join('\n', lines.Select(l => string.Join(' ', (rightToLeft ? l.OrderByDescending(b => b.X) : l.OrderBy(b => b.X)).Select(b => b.Text)))),
+            boxes.Average(b => b.Score) * 100);
     }
 }

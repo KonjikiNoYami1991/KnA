@@ -648,7 +648,7 @@ Le variabili segnate *3.3* esistono dalla 3.3, non ancora rilasciata; nella 3.2.
 | `KNA_DISCOVERY` · `KNA_DISCOVERY_PORT` · `KNA_PUBLIC_URL` *(3.3)* | le app desktop trovano il server nella rete locale (UDP 8585; `off` per spegnerla; l'indirizzo da annunciare) |
 | `KNA_SSO` · `KNA_SSO_ADMIN_GROUP` · `KNA_SSO_USER_GROUP` · `KNA_SSO_SECRET` · … *(3.3)* | single sign-on dal proxy: `authelia`, `authentik` o il nome di un'intestazione ([guida](docs/REVERSE-PROXY.it.md#single-sign-on-authelia-authentik-oauth2-proxy)) |
 | `KNA_ALLOW_ADVANCED` | consente di modificare dal browser FFmpeg, build personalizzate, argomenti extra, Python |
-| `KNA_FFMPEG` · `KNA_FDKAAC` · `KNA_SACD_EXTRACT` · `KNA_VSPIPE` · `KNA_AI_SCRIPT` | percorsi dei programmi |
+| `KNA_FFMPEG` · `KNA_FDKAAC` · `KNA_SACD_EXTRACT` · `KNA_VSPIPE` · `KNA_AI_SCRIPT` · `KNA_SEVENZIP` *(3.3)* | percorsi dei programmi |
 | `KNA_VULKAN_DEVICE` | GPU Vulkan per libplacebo (indice o parte del nome; `llvmpipe` = CPU) |
 | `KNA_URLS` · `KNA_LANG` · `KNA_LOCK_COMPONENTS` · `KNA_ALLOW_POWER_ACTIONS` | come prima |
 

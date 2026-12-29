@@ -8,7 +8,7 @@ namespace KnA.Core.Tools;
 
 /// <summary>
 /// Third-party encoders and frameservers:
-///  • rigaya's NVEncC (NVIDIA), QSVEncC (Intel), VCEEncC (AMD): Windows x64 (.7z, unpacked with 7-Zip's 7zr)
+///  • rigaya's NVEncC (NVIDIA), QSVEncC (Intel), VCEEncC (AMD): Windows x64 (.7z, unpacked with the archive engine)
 ///    and Linux x64 (.deb, unpacked without installing; their private libraries are found through LD_LIBRARY_PATH);
 ///  • qaac (Windows): Apple's AAC encoder; Apple's CoreAudioToolbox files are extracted on this computer from the
 ///    official iTunes x64 installer (the makeportable2 method), never redistributed;
@@ -158,25 +158,12 @@ public sealed partial class ComponentManager
         SaveState(id, rel.Tag);
     }
 
-    /// <summary>Unpacks a .7z: 7-Zip's standalone 7zr.exe on Windows (downloaded once into tools\7zip), 7z/7za/7zr elsewhere.</summary>
+    /// <summary>Unpacks a .7z with the archive engine, downloaded first when it is missing.</summary>
     private async Task Extract7zAsync(string archive, string destination, string temp, IProgress<double>? progress, IProgress<string>? log, CancellationToken ct)
     {
-        Directory.CreateDirectory(destination);
-        string? seven = null;
-        if (OperatingSystem.IsWindows())
-        {
-            seven = Path.Combine(AppPaths.Tools(dataDirectory), "7zip", "7zr.exe");
-            if (!File.Exists(seven))
-            {
-                log?.Report(L.T("Downloading {0}…", "7zr.exe (7-Zip)"));
-                Directory.CreateDirectory(Path.GetDirectoryName(seven)!);
-                await GitHubReleases.DownloadAsync("https://www.7-zip.org/a/7zr.exe", seven, null, ct);
-            }
-        }
-        else seven = FfmpegLocator.LocateTool(["7z", "7za", "7zr"], dataDirectory)
-                     ?? throw new InvalidOperationException(L.T("7-Zip is needed to unpack {0}: install p7zip / 7zip.", Path.GetFileName(archive)));
-        var r = await ProcessRunner.RunAsync(seven, ["x", "-y", "-o" + destination, archive], timeout: TimeSpan.FromMinutes(10), ct: ct);
-        if (r.ExitCode != 0) throw new InvalidOperationException("7-Zip: " + (r.StdErr + r.StdOut).Trim().Split('\n').LastOrDefault());
+        if (!ArchiveEngine.IsInstalled(dataDirectory))
+            SaveState("archive", await ArchiveEngine.InstallAsync(dataDirectory, Path.Combine(temp, "archive"), progress, log, ct));
+        await ArchiveEngine.ExtractAsync(dataDirectory, archive, destination, ct);
     }
 
     /// <summary>

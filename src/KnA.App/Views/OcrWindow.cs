@@ -85,7 +85,7 @@ public sealed class OcrWindow : Window
             catch (Exception ex) { _status.Text = ex.Message; }
             finally { _bar.IsVisible = false; paddleInstall.IsEnabled = true; PaddleCheck(); }
         };
-        var engine = Ui.Combo([("tesseract", "Tesseract 5"), ("paddleocr", "PaddleOCR (PP-OCRv5)")], _opt.Engine, v => { _opt = _opt with { Engine = v, Language = null }; PaddleCheck(); });
+        var engine = Ui.Combo([("tesseract", "Tesseract 5"), ("paddleocr", "PaddleOCR (PP-OCRv6)")], _opt.Engine, v => { _opt = _opt with { Engine = v, Language = null }; PaddleCheck(); });
         var lang = new TextBox { Text = _opt.Language ?? "", PlaceholderText = L.T("from the track ({0})", session.Language ?? "und"), Width = 150 };
         lang.LostFocus += (_, _) => _opt = _opt with { Language = string.IsNullOrWhiteSpace(lang.Text) ? null : lang.Text.Trim() };
         ToolTip.SetTip(lang, L.T("Tesseract: ita, eng, jpn… (several: ita+eng). PaddleOCR: it, en, japan…"));

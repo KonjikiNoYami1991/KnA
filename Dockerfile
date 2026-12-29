@@ -23,7 +23,7 @@
 #   RIGAYA=1              NVEncC / QSVEncC / VCEEncC (rigaya) in the image, amd64 (default 1)
 
 # ---------------------------------------------------------------- KnA (.NET)
-FROM ubuntu:24.04 AS build
+FROM ubuntu:26.04 AS build
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends dotnet-sdk-10.0 ca-certificates \
@@ -39,7 +39,7 @@ COPY ai/ ai/
 RUN dotnet publish src/KnA.Server/KnA.Server.csproj -c Release --no-restore -o /app
 
 # ---------------------------------------------------------------- fdkaac (Fraunhofer AAC, standalone program)
-FROM ubuntu:24.04 AS fdkaac
+FROM ubuntu:26.04 AS fdkaac
 ARG DEBIAN_FRONTEND=noninteractive
 ARG FDKAAC=1
 COPY build/build-fdkaac.sh /build-fdkaac.sh
@@ -51,7 +51,7 @@ RUN set -e; mkdir -p /out; \
     fi
 
 # ---------------------------------------------------------------- sacd_extract (SACD ISO reader, standalone program)
-FROM ubuntu:24.04 AS sacd
+FROM ubuntu:26.04 AS sacd
 ARG DEBIAN_FRONTEND=noninteractive
 COPY build/build-sacd-extract.sh /build-sacd-extract.sh
 RUN set -e; mkdir -p /out; \
@@ -60,7 +60,7 @@ RUN set -e; mkdir -p /out; \
     bash /build-sacd-extract.sh "$target" /out
 
 # ---------------------------------------------------------------- FFmpeg (newest static build by default)
-FROM ubuntu:24.04 AS ffmpeg
+FROM ubuntu:26.04 AS ffmpeg
 ARG DEBIAN_FRONTEND=noninteractive
 ARG FFMPEG=btbn-release
 ARG TARGETARCH
@@ -81,8 +81,8 @@ print(max(r)[1] if r else 'ffmpeg-master-latest-'+t+'-gpl.tar.xz')")"; \
     fi
 
 # ---------------------------------------------------------------- rigaya encoders (NVEncC / QSVEncC / VCEEncC), amd64
-# The newest Ubuntu 24.04 .deb of each; installed with apt in the runtime image so their dependencies come along.
-FROM ubuntu:24.04 AS rigaya
+# The newest .deb of each (one for every Ubuntu now; Ubuntu 26.04's when a release has one per version); installed with apt in the runtime image so their dependencies come along.
+FROM ubuntu:26.04 AS rigaya
 ARG DEBIAN_FRONTEND=noninteractive
 ARG TARGETARCH
 ARG RIGAYA=1
@@ -94,24 +94,25 @@ RUN set -e; mkdir -p /debs; \
         url="$( (curl -fsSL "https://api.github.com/repos/rigaya/$repo/releases/latest" || echo '{"assets":[]}') \
           | python3 -c "import json,re,sys; a=json.load(sys.stdin)['assets']; \
 d=[(float(m.group(1) or 0),x['browser_download_url']) for x in a for m in [re.match(r'$id'+r'_[\d.]+(?:_Ubuntu(\d+\.\d+))?_amd64\.deb$',x['name'],re.I)] if m]; \
-p=[u for v,u in d if v==24.04] or [u for v,u in sorted(d,reverse=True)]; print(p[0] if p else '')")"; \
+p=[u for v,u in d if v==26.04] or [u for v,u in sorted(d,reverse=True)]; print(p[0] if p else '')")"; \
         if [ -n "$url" ]; then echo "$id: $url"; curl -fsSL "$url" -o "/debs/$id.deb" || echo "$id: download failed"; \
         else echo "$id: no .deb found (skipped)"; fi; \
       done; \
     fi
 
 # ---------------------------------------------------------------- runtime
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 ARG DEBIAN_FRONTEND=noninteractive
 ARG TARGETARCH
 ARG FFMPEG=btbn-release
-# GPU user-space drivers (VA-API, QSV, Vulkan incl. the lavapipe fallback), fonts for libass, Python for the AI runtime.
+# GPU user-space drivers (VA-API, QSV, Vulkan incl. the lavapipe fallback), fonts for libass, Python for the AI runtime,
+# 7-Zip for PaddleOCR's archives (KnA's archive engine).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       aspnetcore-runtime-10.0 ca-certificates tzdata fontconfig fonts-dejavu-core fonts-noto-cjk \
       mesa-va-drivers vainfo libvulkan1 mesa-vulkan-drivers \
       python3 python3-venv python3-pip \
-      tesseract-ocr tesseract-ocr-ita mkvtoolnix \
+      tesseract-ocr tesseract-ocr-ita mkvtoolnix 7zip \
  && if [ "$FFMPEG" = "distro" ]; then apt-get install -y --no-install-recommends ffmpeg; fi \
  && if [ "$TARGETARCH" = "amd64" ] || [ -z "$TARGETARCH" ]; then \
       apt-get install -y --no-install-recommends intel-media-va-driver-non-free libvpl2 libmfx-gen1.2 ; \
@@ -129,9 +130,6 @@ RUN set -e; if ls /tmp/debs/*.deb >/dev/null 2>&1; then apt-get update; \
       for d in /tmp/debs/*.deb; do apt-get install -y --no-install-recommends "$d" || echo "skipped $d"; done; \
       rm -rf /var/lib/apt/lists/*; fi; rm -rf /tmp/debs
 
-# Archive engine (7-Zip packages, e.g. PaddleOCR): py7zr next to the program, used with the image's Python.
-RUN python3 -m pip install --no-cache-dir --break-system-packages --target /app/tools/archive/lib py7zr multivolumefile \
- || python3 -m pip install --no-cache-dir --target /app/tools/archive/lib py7zr multivolumefile
 # VapourSynth (portable Python + VapourSynth + vsjetpack + the filter catalogue's plugins), installed by KnA's own
 # component manager exactly as in the release packages; its configuration is written to /config at run time.
 RUN mkdir -p /tmp/vsb && touch /tmp/vsb/portable.txt \

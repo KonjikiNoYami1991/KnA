@@ -87,7 +87,7 @@ jobs:
           path: out/
 
   # ---------------------------------------------------------------- Tesseract (subtitle OCR), static, Linux
-  # Windows uses the Tesseract 5.5.0 package Subtitle Edit ships (component "tesseract"); macOS builds it with the same script,
+  # Windows uses the Tesseract package Subtitle Edit ships (component "tesseract"); macOS builds it with the same script,
   # in the package's own job (see the macOS step).
   tesseract:
     strategy:
@@ -348,7 +348,7 @@ jobs:
 
           # Everything else is installed by KnA's own component manager (same folders and checks as in the app).
           models="model:realesr-animevideov3,model:RealESRGAN_x4plus_anime_6B,model:realesr-general-x4v3,model:RealESRGAN_x4plus,model:RealESRGAN_x2plus"
-          # Every package is complete (CLAUDE.md): OCR models, the archive engine (portable Python + py7zr), shaders,
+          # Every package is complete (CLAUDE.md): OCR models, the archive engine (7-Zip), shaders,
           # upscale models. Only PaddleOCR and PyTorch (GBs, GPU-specific) stay one click away in Settings → Components.
           common="archive,anime4k,fsrcnnx,ocr:eng,ocr:ita,$models"
           # VapourSynth everywhere: portable Python 3.13 + VapourSynth + vsjetpack + the filter catalogue's plugins (wheels),
@@ -364,6 +364,7 @@ jobs:
           # Absolute path: "dotnet run" starts in the project folder (pwd -W = Windows form under Git Bash).
           abs=$(cd "$b" && { pwd -W 2>/dev/null || pwd; })
           dotnet run --project src/KnA.Server -c Release -- --bundle "$abs" "$ids" || echo "::warning::Some components could not be bundled for ${{ matrix.rid }} (see the log)"
+          find "$b/tools/archive" \( -name 7zz -o -name 7zr.exe \) -type f | grep -q . || { echo "::error::7-Zip missing from the ${{ matrix.rid }} package"; exit 1; }
           # VapourSynth is required in every package (CLAUDE.md): stop here rather than publish a package without it.
           find "$b/tools/vapoursynth" -name 'vspipe*' -type f | grep -q . || { echo "::error::VapourSynth missing from the ${{ matrix.rid }} package"; exit 1; }
           # mkvmerge (Dolby Vision configuration record): MKVToolNix's own builds here (Windows portable zip, Linux x64

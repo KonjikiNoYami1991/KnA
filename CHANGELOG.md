@@ -80,7 +80,8 @@ quality measure with clips it makes itself, and writes one report (no names or f
   now checked after extracting it.
 - **Fixed**: with the current NVEncC, QSVEncC and VCEEncC the editor did not offer the presets of their GPU filters.
 
-**Newer programs inside**: VapourSynth R83 with its plugins, Tesseract 5.5.6 (Mac and Linux), x265 4.4 and LAME 4.1 (Mac).
+**Newer programs inside**: VapourSynth R83 with its plugins, Tesseract 5.5.6, PaddleOCR 3.7.0 with the PP-OCRv6 models, x265 4.4 and LAME 4.1 (Mac);
+the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
 - The desktop window is built on Avalonia 12.
 - x265 4.4's slow presets filter the picture by themselves before encoding it (MCSTF): KnA keeps that off, whatever the
   FFmpeg in use. Who wants it writes `-x265-params mcstf=1` in the extra options.
@@ -664,7 +665,7 @@ quality measure with clips it makes itself, and writes one report (no names or f
   language model of the track (official tessdata_best, downloaded on first use). Per track ("Text (OCR)" in the Subtitles
   tab), for every file ("Convert picture subtitles to text" in the settings and presets), or as a standalone
   "OCR → .srt" export. MP4 and players without PGS support get real subtitles.
-- Settings → Components: Tesseract (Windows: the same 5.5.0 package Subtitle Edit uses; Linux/macOS: system package,
+- Settings → Components: Tesseract (Windows: the same package Subtitle Edit uses; Linux/macOS: system package,
   installed by the Linux installer and in the Docker image) and the models of 12 languages. Windows packages include
   Tesseract; every package includes the Italian and English models.
 
@@ -674,9 +675,9 @@ quality measure with clips it makes itself, and writes one report (no names or f
   next, then "Save SRT" or "Use in this job" (the SRT replaces the picture track). Desktop and web.
 - **Italics**: Tesseract 4/5 no longer reports font styles, so KnA measures the slant of the letters on the picture and
   writes `<i>` by itself.
-- **PaddleOCR** (PP-OCRv5, the standalone build Subtitle Edit uses) as a second engine, CPU or NVIDIA GPU, Windows and
-  Linux x64; its 7-Zip packages are opened by a new **archive engine**: a standalone Python with py7zr, nothing installed
-  on the system.
+- **PaddleOCR** (PP-OCRv6, the standalone build Subtitle Edit uses) as a second engine, CPU or NVIDIA GPU, Windows and
+  Linux x64; its 7-Zip packages are opened by a new **archive engine**: 7-Zip's own program inside KnA's folder,
+  nothing installed on the system.
 
 **Automation**
 - Commands after each job and after the queue, with macros ({output}, {status}, {done}…).
@@ -697,7 +698,7 @@ quality measure with clips it makes itself, and writes one report (no names or f
   KnA-Linux-x64.tar.gz, KnA-Server-…); fdkaac for the component manager in a separate "components" pre-release. The
   in-app updater of 3.2.1 and older does not know the new names: download 3.3.0 once by hand.
 - **Every package complete** (CLAUDE.md): Tesseract built statically for Linux, FFmpeg and Tesseract from Homebrew made
-  relocatable inside `KnA.app` (macOS 15+, no Homebrew needed), the archive engine (portable Python + py7zr) and the OCR
+  relocatable inside `KnA.app` (macOS 15+, no Homebrew needed), the archive engine (7-Zip) and the OCR
   models everywhere, x64 tools in the Windows on Arm package. Only PyTorch (AI upscaler) and PaddleOCR stay outside:
   KnA offers them with one click where they are needed.
 - Docker: ready-made image `ghcr.io/konjikinoyami1991/kna` (amd64 + arm64), PUID/PGID/UMASK, GPU groups joined
@@ -786,7 +787,8 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   pacchetto Mac viene controllato dopo averlo estratto.
 - **Corretto**: con le versioni attuali di NVEncC, QSVEncC e VCEEncC l'editor non proponeva i preset dei loro filtri GPU.
 
-**Programmi interni più nuovi**: VapourSynth R83 con i suoi plugin, Tesseract 5.5.6 (Mac e Linux), x265 4.4 e LAME 4.1 (Mac).
+**Programmi interni più nuovi**: VapourSynth R83 con i suoi plugin, Tesseract 5.5.6, PaddleOCR 3.7.0 con i modelli PP-OCRv6, x265 4.4 e LAME 4.1 (Mac);
+l'immagine Docker è basata su Ubuntu 26.04 (Mesa 26, driver Intel più recenti).
 - La finestra desktop è costruita su Avalonia 12.
 - I preset lenti di x265 4.4 filtrano da soli l'immagine prima di codificarla (MCSTF): KnA lo tiene spento, con qualunque
   FFmpeg. Chi lo vuole scrive `-x265-params mcstf=1` nelle opzioni aggiuntive.
@@ -1413,7 +1415,7 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   e il modello della lingua della traccia (tessdata_best ufficiali, scaricati al primo uso). Per traccia ("Testo (OCR)"
   nella scheda Sottotitoli), per ogni file ("Converti i sottotitoli immagine in testo" nelle impostazioni e nei preset)
   oppure come esportazione "OCR → .srt". MP4 e i lettori senza PGS ottengono sottotitoli veri.
-- Impostazioni → Componenti: Tesseract (Windows: lo stesso pacchetto 5.5.0 di Subtitle Edit; Linux/macOS: pacchetto di
+- Impostazioni → Componenti: Tesseract (Windows: lo stesso pacchetto di Subtitle Edit; Linux/macOS: pacchetto di
   sistema, installato dall'installer Linux e nell'immagine Docker) e i modelli di 12 lingue. I pacchetti Windows includono
   Tesseract; tutti i pacchetti includono i modelli italiano e inglese.
 
@@ -1423,8 +1425,8 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   Invio = conferma e prosegui, poi "Salva SRT" o "Usa in questo lavoro" (l'SRT sostituisce la traccia immagine). Desktop e web.
 - **Corsivi**: Tesseract 4/5 non riconosce più gli stili, quindi KnA misura l'inclinazione delle lettere sull'immagine e
   scrive da sé i tag `<i>`.
-- **PaddleOCR** (PP-OCRv5, la build standalone usata da Subtitle Edit) come secondo motore, CPU o GPU NVIDIA, Windows e
-  Linux x64; i suoi pacchetti 7-Zip li apre un nuovo **motore archivi**: un Python standalone con py7zr, niente installato
+- **PaddleOCR** (PP-OCRv6, la build standalone usata da Subtitle Edit) come secondo motore, CPU o GPU NVIDIA, Windows e
+  Linux x64; i suoi pacchetti 7-Zip li apre un nuovo **motore archivi**: il programma di 7-Zip nella cartella di KnA, niente installato
   nel sistema.
 
 **Automazione**
@@ -1446,7 +1448,7 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   KnA-Linux-x64.tar.gz, KnA-Server-…); fdkaac per il component manager in una pre-release "components" separata.
   L'aggiornamento interno della 3.2.1 e precedenti non conosce i nuovi nomi: scarica la 3.3.0 a mano una volta.
 - **Ogni pacchetto completo** (CLAUDE.md): Tesseract compilato statico per Linux, FFmpeg e Tesseract di Homebrew resi
-  rilocabili dentro `KnA.app` (macOS 15+, senza Homebrew), il motore archivi (Python portabile + py7zr) e i modelli OCR
+  rilocabili dentro `KnA.app` (macOS 15+, senza Homebrew), il motore archivi (7-Zip) e i modelli OCR
   ovunque, strumenti x64 nel pacchetto Windows su Arm. Restano fuori solo PyTorch (upscaler AI) e PaddleOCR: KnA li
   offre con un clic dove servono.
 - Docker: immagine pronta `ghcr.io/konjikinoyami1991/kna` (amd64 + arm64), PUID/PGID/UMASK, gruppi GPU aggiunti da soli;

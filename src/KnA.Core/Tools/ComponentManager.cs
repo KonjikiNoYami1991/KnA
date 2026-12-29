@@ -163,7 +163,7 @@ public sealed partial class ComponentManager(string dataDirectory)
             else if (id == "qaac") await InstallQaacAsync(temp, progress, log, ct);
             else if (id == "vapoursynth") await InstallVapourSynthAsync(temp, progress, log, ct);
             else if (id == "tesseract") await InstallTesseractAsync(temp, progress, log, ct);
-            else if (id == "archive") await ArchiveEngine.InstallAsync(this, dataDirectory, temp, progress, log, ct);
+            else if (id == "archive") SaveState(id, await ArchiveEngine.InstallAsync(dataDirectory, temp, progress, log, ct));
             else if (id.StartsWith("paddleocr", StringComparison.Ordinal)) await InstallPaddleOcrAsync(id, temp, progress, log, ct);
             else if (id.StartsWith("ocr:", StringComparison.Ordinal)) await InstallOcrModelAsync(id, progress, log, ct);
             else if (id.StartsWith("model:", StringComparison.Ordinal) || id.StartsWith("llm:", StringComparison.Ordinal)) await InstallModelAsync(id, progress, log, ct);

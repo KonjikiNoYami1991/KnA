@@ -21,8 +21,9 @@ public static partial class SubtitleOcr
     /// <summary>Official Tesseract models: "best" (LSTM, most accurate, what Subtitle Edit recommends) or "fast".</summary>
     public const string BestModels = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/";
     public const string FastModels = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/";
-    /// <summary>Tesseract 5.5.0 for Windows: the same package Subtitle Edit downloads.</summary>
-    public const string WindowsTesseractUrl = "https://github.com/SubtitleEdit/support-files/releases/download/tesseract550/Tesseract550.zip";
+    /// <summary>Tesseract for Windows: the same package Subtitle Edit downloads.</summary>
+    public const string WindowsTesseractVersion = "5.5.6";
+    public const string WindowsTesseractUrl = "https://github.com/SubtitleEdit/support-files/releases/download/tesseract556/Tesseract556.zip";
 
     public static string Folder(string dataDirectory) => Path.Combine(Settings.AppPaths.Tools(dataDirectory), "tesseract");
     public static string ModelFolder(string dataDirectory) => Path.Combine(Folder(dataDirectory), "tessdata");

@@ -190,9 +190,14 @@ release when a package is built: nothing is pinned there.
   reads the same entry) and a notification. Not checked: drag & drop and paste on Windows and macOS, a locked keyring's
   prompt (its signal handler was rewritten). Seen, there before: in Italian, with a job in the queue, the main window's
   default width cuts the Settings button at the right end of the top bar.
-- [ ] **D3 What D1 could not check** — GitHub's release pages did not answer that day: PaddleOCR-Standalone (v1.4.0 here), the
-  Windows Tesseract of Subtitle Edit (5.5.0 here), sacd-ripper's newest commit. And whether the Docker image moves from
-  Ubuntu 24.04 to 26.04 (Intel's drivers, rigaya's .deb files, mkvtoolnix and dotnet packages for both processors).
+- [x] **D3 What D1 could not check** — PaddleOCR-Standalone v3.7.0 (its version now follows PaddleOCR's; one PP-OCRv6 model
+  pair for the Latin alphabet, Chinese and Japanese, PP-OCRv5 per script for the rest), Tesseract 5.5.6 on Windows (Subtitle
+  Edit's package), sacd-ripper already at its newest commit (c9af7d4). Docker image on Ubuntu 26.04: .NET 10, Intel's
+  drivers, mkvtoolnix, Mesa and 7-Zip are in its archive (Intel's for amd64 only, as before), rigaya publishes one .deb for
+  every Ubuntu (glibc 2.31 or later), fdkaac and sacd_extract build with its CMake 4. Found on the way: py7zr cannot open
+  PaddleOCR's archives (BCJ2 filter), so the archive engine is now 7-Zip's own program (github.com/ip7z/7zip); PaddleOCR's
+  results are read from its JSON files, not from the console, which drops letters outside the system's code page.
+  Still to try on real hardware: the CUDA build of PaddleOCR.
 
 ## 1. Web server: separate user accounts
 

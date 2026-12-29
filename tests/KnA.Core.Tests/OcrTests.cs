@@ -186,34 +186,82 @@ public class OcrTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
     }
 
     [Fact]
-    public void Paddleocr_result_lines_are_parsed()
+    public void Paddleocr_results_become_lines_in_reading_order()
     {
-        var b = PaddleOcr.ParseBox("[2025/01/01 10:00:00] ppocr INFO: [[[92.0, 56.0], [735.0, 60.0], [734.0, 118.0], [91.0, 113.0]], ('My mommy always said', 0.9907816052436829)]");
-        Assert.NotNull(b);
-        Assert.Equal("My mommy always said", b!.Value.Text);
-        Assert.Equal(0.99, b.Value.Score, 2);
+        // shortened from a real "_res.json" of PaddleOCR-Standalone 3.7.0
+        const string json = """
+            {"input_path": "00000.png", "page_index": null, "rec_texts": ["Müller!", "- Ciao,", "- Andiamo."], "rec_scores": [0.9, 1.0, 0.8],
+             "rec_polys": [[[260, 21], [410, 21], [410, 72], [260, 72]], [[28, 23], [240, 23], [240, 70], [28, 70]], [[28, 72], [319, 73], [318, 120], [27, 117]]]}
+            """;
+        var (text, confidence) = PaddleOcr.Layout(PaddleOcr.ParseResult(json), rightToLeft: false);
+        Assert.Equal("- Ciao, Müller!\n- Andiamo.", text);
+        Assert.Equal(90, confidence, 3);
+        Assert.StartsWith("Müller! - Ciao,", PaddleOcr.Layout(PaddleOcr.ParseResult(json), rightToLeft: true).Text);
+        Assert.Equal(("", 0), PaddleOcr.Layout(PaddleOcr.ParseResult("""{"rec_texts": [], "rec_scores": [], "rec_polys": []}"""), false));
+    }
+
+    [Theory]
+    [InlineData("ita", "PP-OCRv6_medium_rec")]
+    [InlineData("jpn", "PP-OCRv6_medium_rec")]
+    [InlineData("rus", "eslav_PP-OCRv5_mobile_rec")]
+    [InlineData("ara", "arabic_PP-OCRv5_mobile_rec")]
+    [InlineData("kor", "korean_PP-OCRv5_mobile_rec")]
+    [InlineData("gre", "el_PP-OCRv5_mobile_rec")]
+    [InlineData("bul", "cyrillic_PP-OCRv5_mobile_rec")]
+    [InlineData("hin", "devanagari_PP-OCRv5_mobile_rec")]
+    public void Paddleocr_uses_the_model_of_the_script(string language, string model) =>
+        Assert.Equal(model, PaddleOcr.ModelsFor(PaddleOcr.Language(language)).Rec);
+
+    [Fact]
+    public void Archive_engine_picks_the_7zip_package_of_the_system_and_tesseract_updates()
+    {
+        string[] names = ["7z2606-arm64.exe", "7z2606-linux-arm64.tar.xz", "7z2606-linux-x64.tar.xz", "7z2606-linux-x86.tar.xz", "7z2606-mac.tar.xz", "7z2606-src.tar.xz", "7z2606-x64.exe", "7zr.exe"];
+        Assert.Equal("7zr.exe", ArchiveEngine.PickAsset(names, windows: true, mac: false, "arm64"));
+        Assert.Equal("7z2606-linux-x64.tar.xz", ArchiveEngine.PickAsset(names, false, false, "x64"));
+        Assert.Equal("7z2606-linux-arm64.tar.xz", ArchiveEngine.PickAsset(names, false, false, "arm64"));
+        Assert.Equal("7z2606-mac.tar.xz", ArchiveEngine.PickAsset(names, false, true, "arm64"));
+        Assert.True(ComponentManager.OldTesseract("v5.5.0.20241111"));
+        Assert.False(ComponentManager.OldTesseract("5.5.6"));
+        Assert.False(ComponentManager.OldTesseract(null));
     }
 
     [Fact]
-    public async Task Seven_zip_archives_open_with_the_python_engine()
+    public async Task Seven_zip_archives_open_with_the_archive_engine()
     {
-        var py = Environment.GetEnvironmentVariable("KNA_PYTHON");
-        if (py is null || !File.Exists(py)) return;   // CI / developer machines set it; the portable Python is downloaded by the app
         var data = Path.Combine(fx.Dir, "data-archive");
-        var cm = new ComponentManager(data);
-        await ArchiveEngine.InstallAsync(cm, data, Path.Combine(fx.Dir, "tmp-archive"), null, null, default);
-        Assert.True(ArchiveEngine.IsInstalled(data));
-        // make a .7z with py7zr itself, then extract it through KnA
-        var src = Path.Combine(fx.Dir, "arch-src");
+        if (ArchiveEngine.Locate(data) is not { } seven) return;   // 7-Zip on the PATH or in KNA_SEVENZIP; the app downloads it
+        var src = Path.Combine(fx.Dir, "arch-src", "pkg");
         Directory.CreateDirectory(src);
-        File.WriteAllText(Path.Combine(src, "a.txt"), "seven zip ok");
+        var noise = new byte[200_000];
+        new Random(1).NextBytes(noise);
+        File.WriteAllBytes(Path.Combine(src, "a.bin"), noise);
+        // split volumes, like PaddleOCR's GPU build for Linux
         var archive = Path.Combine(fx.Dir, "test.7z");
-        var lib = Path.Combine(ArchiveEngine.Folder(data), "lib");
-        var r = await ProcessRunner.RunAsync(py, ["-c", $"import sys; sys.path.insert(0, r'{lib}'); import py7zr; z = py7zr.SevenZipFile(r'{archive}', 'w'); z.writeall(r'{src}', 'pkg'); z.close()"]);
-        Assert.True(r.ExitCode == 0, r.StdErr);
+        var r = await ProcessRunner.RunAsync(seven, ["a", "-v64k", archive, src]);
+        Assert.True(r.ExitCode == 0, r.StdErr + r.StdOut);
+        Assert.True(File.Exists(archive + ".002"));
         var dst = Path.Combine(fx.Dir, "arch-out");
-        await ArchiveEngine.ExtractAsync(data, archive, dst, default);
-        Assert.Equal("seven zip ok", File.ReadAllText(Path.Combine(dst, "pkg", "a.txt")));
+        await ArchiveEngine.ExtractAsync(data, archive + ".001", dst, default);
+        Assert.Equal(noise, File.ReadAllBytes(Path.Combine(dst, "pkg", "a.bin")));
+        File.WriteAllText(Path.Combine(fx.Dir, "bad.7z"), "not an archive");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ArchiveEngine.ExtractAsync(data, Path.Combine(fx.Dir, "bad.7z"), dst, default));
+    }
+
+    /// <summary>The real engine, when KNA_TEST_PADDLE is a data folder with PaddleOCR and its models: accents and scripts survive.</summary>
+    [Fact]
+    public async Task Paddleocr_reads_real_pictures()
+    {
+        var data = Environment.GetEnvironmentVariable("KNA_TEST_PADDLE");
+        if (data is null || fx.Tools is null || PaddleOcr.Locate(data) is null) return;
+        var png = Path.Combine(fx.Dir, "paddle.rgba");
+        var text = Path.Combine(fx.Dir, "paddle.txt");
+        await File.WriteAllTextAsync(text, "Perché è così, Müller?");
+        var r = await ProcessRunner.RunAsync(fx.Tools.Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i",
+            $"color=black:s=900x90,drawtext=textfile='{text.Replace("\\", "/").Replace(":", "\\:")}':fontcolor=white:fontsize=48:x=20:y=15", "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", png]);
+        Assert.True(r.ExitCode == 0, r.StdErr);
+        var line = new OcrLine(0, new SubtitleImage(TimeSpan.Zero, TimeSpan.FromSeconds(1), 900, 90, await File.ReadAllBytesAsync(png)));
+        await PaddleOcr.RecognizeAsync(data, [line], "it", fx.Dir, null, default);
+        Assert.Equal("Perché è così, Müller?", line.Text);
     }
 
     [Fact]
