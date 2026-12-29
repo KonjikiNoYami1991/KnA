@@ -114,9 +114,11 @@ results and for people who want to know whether KnA is for them on their devices
   reader) or FFmpeg seeks (pipe). `--trim` decodes from the start of the file: some minutes on a long 4K film; `--seek` is quicker
   but not exact (rigaya's documentation). Starts again, and says why, with VFR, discs, a changed frame count and HDR10+ copied into AV1.
   Checked frame by frame with a stand-in encoder, stopped twice, with and without a trim; **not on a real card**, nor `--trim`
-  together with `--dolby-vision-rpu` after a stop. VideoToolbox: FFmpeg asks it for forced keyframes, and for closed GOPs only with
-  `-flags +cgop` (videotoolboxenc.c); not in `CommandBuilder.ResumableEncoder` until seen on a Mac. Meanwhile it goes on by
-  segments (`CanResumeOneByOne`, over two minutes: the test's clip is shorter, hence its warning).
+  together with `--dolby-vision-rpu` after a stop. VideoToolbox, tried on GitHub's
+  virtual Mac (2026-12-29, FFmpeg 9.1): forced keyframes are real IDR frames (H.264 and HEVC), but with HEVC and B-frames the
+  first piece of the segment muxer had 93 frames of 96 (negative times refused). So it stays out of
+  `CommandBuilder.ResumableEncoder` and goes on by segments (`CanResumeOneByOne`, over two minutes: the test's clip is shorter,
+  hence its warning). Not tried: HEVC with `-flags +cgop`.
 - [ ] **5.C2c Small things seen by the whole jobs** — on one Linux run with FFmpeg 9.1 the encode stopped and continued had
   385 frames instead of 384 (384 on Windows and here): find whether the join or the looped test clip adds it.
   `FilterPresetUiTests.A_gpu_filter_parameter_is_set_with_a_control` failed once in the full suite on a busy machine and
