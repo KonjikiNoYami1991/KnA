@@ -74,7 +74,7 @@ public class GpuMakersTests
             var compiled = (await HardwareDetector.DescribeAsync(tools.Ffmpeg, false, null, default)).Encoders;
             var refused = new List<string>();
             int commands = 0;
-            foreach (var (codec, backend) in HardwareEncoders().Select(r => ((VideoCodec)r[0], (EncoderBackend)r[1])))
+            foreach (var (codec, backend) in HardwareEncoders().Select(r => r.Data))
                 foreach (var encoder in VideoEncoders.Candidates(codec, backend).Where(compiled.Contains))
                 {
                     var options = await ToolHelp.FfmpegEncoderAsync(tools.Ffmpeg, encoder, 'V');

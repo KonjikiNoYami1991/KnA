@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -18,11 +19,11 @@ public partial class MainWindow : Window, IDialogService
     {
         InitializeComponent();
         // Smart drag & drop: overlay while dragging, a job under the pointer receives subtitles/audio/fonts.
-        AddHandler(DragDrop.DragEnterEvent, (_, e) => DropOverlay.IsVisible = e.Data.Contains(DataFormats.Files));
+        AddHandler(DragDrop.DragEnterEvent, (_, e) => DropOverlay.IsVisible = e.DataTransfer.Contains(DataFormat.File));
         AddHandler(DragDrop.DragLeaveEvent, (_, _) => DropOverlay.IsVisible = false);
         AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
-            e.DragEffects = e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
             DropHint.Text = JobUnder(e.Source) is { } j
                 ? L.T("Drop on \"{0}\": subtitles, audio and fonts are attached to it.", j.FileName)
                 : L.T("Videos, discs and folders are queued, subtitles / audio / fonts join their video, presets are imported.");
@@ -30,7 +31,7 @@ public partial class MainWindow : Window, IDialogService
         AddHandler(DragDrop.DropEvent, async (_, e) =>
         {
             DropOverlay.IsVisible = false;
-            var paths = e.Data.GetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+            var paths = e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
             if (paths is { Count: > 0 } && DataContext is MainViewModel vm) await vm.DropAsync(paths, JobUnder(e.Source)?.Id);
         });
         KeyDown += async (_, e) =>
@@ -138,7 +139,7 @@ public partial class MainWindow : Window, IDialogService
         }
         var size = new NumericUpDown
         {
-            Minimum = 0, Maximum = 10_000_000, Increment = 1, FormatString = "0", Watermark = L.T("no limit"),
+            Minimum = 0, Maximum = 10_000_000, Increment = 1, FormatString = "0", PlaceholderText = L.T("no limit"),
             Value = choice.MaxSizeMb is { } mb ? (decimal)mb : null, HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         var summary = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Text = vm.QuickPlan?.Summary ?? "" };
@@ -267,12 +268,10 @@ public partial class MainWindow : Window, IDialogService
     {
         if (Clipboard is null || DataContext is not MainViewModel vm) return;
         var paths = new List<string>();
-#pragma warning disable CS0618 // classic clipboard API is the one available on every platform in Avalonia 11
-        if (await Clipboard.GetDataAsync(DataFormats.Files) is IEnumerable<IStorageItem> items)
+        if (await Clipboard.TryGetFilesAsync() is { Length: > 0 } items)
             paths.AddRange(items.Select(i => i.TryGetLocalPath()).OfType<string>());
-        else if (await Clipboard.GetTextAsync() is { } text)
+        else if (await Clipboard.TryGetTextAsync() is { } text)
             paths.AddRange(text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-#pragma warning restore CS0618
         if (paths.Count > 0) await vm.DropAsync(paths);
     }
 

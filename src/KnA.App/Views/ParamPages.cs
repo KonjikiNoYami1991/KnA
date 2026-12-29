@@ -123,7 +123,7 @@ public sealed class ParamPages : StackPanel
                 ? L.T("{0} parameters of {1}, read from its help. Applied last: they win over KnA's values.", options.Count, program)
                 : L.T("{0}: its help could not be read; parameters can still be written as text.", program);
             var known = _options.Select(o => o.Name).ToHashSet();
-            var others = new TextBox { FontFamily = Ui.Mono, FontSize = 12.5, Watermark = _example, Text = _model.Others(known) };
+            var others = new TextBox { FontFamily = Ui.Mono, FontSize = 12.5, PlaceholderText = _example, Text = _model.Others(known) };
             others.LostFocus += (_, _) => _model.SetOthers(known, others.Text ?? "");
             var othersField = Ui.Field(L.T("Other parameters (written as text)"), others);
             if (_host is null)
@@ -152,7 +152,7 @@ public sealed class ParamPages : StackPanel
     /// <summary>One page: a filter box and the rows of its options (built when shown, at most 400 at a time).</summary>
     private Control Page(IReadOnlyList<ToolOption> options)
     {
-        var filter = new TextBox { Watermark = L.T("Filter the parameters (name or description)…") };
+        var filter = new TextBox { PlaceholderText = L.T("Filter the parameters (name or description)…") };
         var rows = new StackPanel { Spacing = 8 };
         void Render()
         {
@@ -196,7 +196,7 @@ public sealed class ParamPages : StackPanel
         }
         else
         {
-            var box = new TextBox { Text = value ?? "", Watermark = o.Default ?? o.Argument, FontFamily = Ui.Mono, FontSize = 12.5, IsEnabled = value is not null };
+            var box = new TextBox { Text = value ?? "", PlaceholderText = o.Default ?? o.Argument, FontFamily = Ui.Mono, FontSize = 12.5, IsEnabled = value is not null };
             box.LostFocus += (_, _) => { if (check.IsChecked == true) _model.Set(o.Name, box.Text ?? ""); };
             editor = box;
         }

@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -24,7 +25,7 @@ namespace KnA.App.Views;
 public sealed class FileExplorerWindow : Window
 {
     private const string Trash = "trash:";
-    private const string PathsFormat = "application/x-kna-paths";
+    private static readonly DataFormat<string> PathsFormat = DataFormat.CreateStringApplicationFormat("kna-paths");
 
     /// <summary>One line of the list.</summary>
     public sealed class Entry(FileItem item, string? trashId = null)
@@ -49,7 +50,7 @@ public sealed class FileExplorerWindow : Window
     private static readonly List<string> Favorites = [], Recent = [];
 
     private readonly TextBox _address = new() { FontFamily = Ui.Mono, VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly TextBox _search = new() { Watermark = L.T("Filter · Enter = search in subfolders"), Width = 240 };
+    private readonly TextBox _search = new() { PlaceholderText = L.T("Filter · Enter = search in subfolders"), Width = 240 };
     private readonly ListBox _places = new() { Width = 210 };
     private readonly ListBox _list = new() { SelectionMode = SelectionMode.Multiple };
     private readonly Grid _header = new() { Margin = new Thickness(8, 0, 22, 4) };
@@ -59,7 +60,7 @@ public sealed class FileExplorerWindow : Window
     private readonly StackPanel _opsPanel = new() { Spacing = 4, Margin = new Thickness(12, 0) };
     private readonly Button _backBtn, _fwdBtn, _upBtn, _newFolder, _queueBtn;
     private CancellationTokenSource? _paneCts;
-    private Point? _dragStart;
+    private (PointerPressedEventArgs Press, Point At)? _dragStart;
 
     public FileExplorerWindow(IFileSystem fs, Func<IReadOnlyList<string>, Task>? addToQueue = null, string? start = null)
     {
@@ -120,12 +121,12 @@ public sealed class FileExplorerWindow : Window
         _list.SelectionChanged += async (_, _) => { RenderStatus(); await RenderPaneAsync(); };
         _list.DoubleTapped += async (_, _) => { if (_list.SelectedItem is Entry e) await Safe(() => OpenAsync(e)); };
         _list.ContextRequested += (_, e) => ContextMenuFor(e);
-        _list.AddHandler(PointerPressedEvent, (_, e) => _dragStart = e.GetPosition(_list), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _list.AddHandler(PointerPressedEvent, (_, e) => _dragStart = (e, e.GetPosition(_list)), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _list.AddHandler(PointerMovedEvent, async (_, e) => await DragOutAsync(e), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         DragDrop.SetAllowDrop(_list, true);
         DragDrop.SetAllowDrop(_places, true);
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = DropTarget(e) is null ? DragDropEffects.None
-            : e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : (e.KeyModifiers.HasFlag(KeyModifiers.Control) ? DragDropEffects.Copy : DragDropEffects.Move));
+            : e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : (e.KeyModifiers.HasFlag(KeyModifiers.Control) ? DragDropEffects.Copy : DragDropEffects.Move));
         AddHandler(DragDrop.DropEvent, async (_, e) => await Safe(() => DropAsync(e)));
         _places.SelectionChanged += async (_, _) =>
         {
@@ -586,11 +587,11 @@ public sealed class FileExplorerWindow : Window
     private async Task DragOutAsync(PointerEventArgs e)
     {
         if (_dragStart is not { } start || !e.GetCurrentPoint(_list).Properties.IsLeftButtonPressed || _path is null || _path == Trash) return;
-        if (Point.Distance(start, e.GetPosition(_list)) < 8 || Selected.Count == 0) return;
+        if (Point.Distance(start.At, e.GetPosition(_list)) < 8 || Selected.Count == 0) return;
         _dragStart = null;
-        var data = new DataObject();
-        data.Set(PathsFormat, string.Join('\n', SelectedPaths));
-        await DragDrop.DoDragDrop(e, data, DragDropEffects.Move | DragDropEffects.Copy);
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(PathsFormat, string.Join('\n', SelectedPaths)));
+        await DragDrop.DoDragDropAsync(start.Press, data, DragDropEffects.Move | DragDropEffects.Copy);
     }
 
     /// <summary>The folder a drop lands in: a folder row, a place, or the folder shown.</summary>
@@ -607,14 +608,14 @@ public sealed class FileExplorerWindow : Window
     private async Task DropAsync(DragEventArgs e)
     {
         if (DropTarget(e) is not { } dest) return;
-        if (e.Data.Contains(DataFormats.Files))
+        if (e.DataTransfer.Contains(DataFormat.File))
         {
-            var files = e.Data.GetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList() ?? [];
+            var files = e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList() ?? [];
             await _fs.ImportAsync(files, dest, new Progress<string>(t => _status.Text = t));
             await RefreshAsync();
             return;
         }
-        if (e.Data.Get(PathsFormat) is not string text) return;
+        if (e.DataTransfer.TryGetValue(PathsFormat) is not { } text) return;
         var paths = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(p => p != dest).ToList();
         if (paths.Count == 0 || paths.All(p => Path.GetDirectoryName(p) == dest)) return;
         await _fs.TransferAsync(paths, dest, move: !e.KeyModifiers.HasFlag(KeyModifiers.Control));

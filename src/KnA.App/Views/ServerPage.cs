@@ -39,8 +39,8 @@ public sealed class ServerPage : StackPanel
         _local = Ui.Button(L.T("Encode on this computer"), async () => { await _vm.DisconnectAsync(); Refresh(); });
         _url = Ui.Text(rs.Url, _ => ShowWarning(), "192.168.1.10:8585 · https://kna.example.com");
         _user = Ui.Text(rs.User, _ => { }, L.T("User name"));
-        _password = new TextBox { PasswordChar = '•', Watermark = L.T("Password") };
-        if (SavedPassword(rs) is not null) _password.Watermark = L.T("Saved in {0}", _secrets.Name);
+        _password = new TextBox { PasswordChar = '•', PlaceholderText = L.T("Password") };
+        if (SavedPassword(rs) is not null) _password.PlaceholderText = L.T("Saved in {0}", _secrets.Name);
         _remember = new CheckBox { Content = L.T("Remember the password in {0}", _secrets.Name), IsChecked = rs.Remember && _secrets.Unavailable is null, IsEnabled = _secrets.Unavailable is null };
         _connect = Ui.Button(L.T("Connect and encode on this server"), ConnectAsync, primary: true);
 

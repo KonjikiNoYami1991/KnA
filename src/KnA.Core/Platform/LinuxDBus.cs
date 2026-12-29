@@ -20,34 +20,34 @@ public static class LinuxDBus
     public static bool HasSessionBus =>
         (Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS") is { Length: > 0 }
          || Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } run && File.Exists(Path.Combine(run, "bus")))
-        && Address.Session is not null;
+        && DBusAddress.Session is not null;
 
     public static bool HasSystemBus =>
         Environment.GetEnvironmentVariable("DBUS_SYSTEM_BUS_ADDRESS") is { Length: > 0 } || File.Exists("/run/dbus/system_bus_socket") || File.Exists("/var/run/dbus/system_bus_socket");
 
-    private static Connection? _session, _system;
+    private static DBusConnection? _session, _system;
     private static readonly SemaphoreSlim Gate = new(1);
 
-    internal static async Task<Connection> SessionAsync()
+    internal static async Task<DBusConnection> SessionAsync()
     {
         await Gate.WaitAsync();
         try
         {
             if (_session is not null) return _session;
-            var c = new Connection(Address.Session ?? throw new InvalidOperationException(L.T("No D-Bus session bus (not a desktop session).")));
+            var c = new DBusConnection(DBusAddress.Session ?? throw new InvalidOperationException(L.T("No D-Bus session bus (not a desktop session).")));
             await c.ConnectAsync();
             return _session = c;
         }
         finally { Gate.Release(); }
     }
 
-    internal static async Task<Connection> SystemAsync()
+    internal static async Task<DBusConnection> SystemAsync()
     {
         await Gate.WaitAsync();
         try
         {
             if (_system is not null) return _system;
-            var c = new Connection(Address.System ?? throw new InvalidOperationException(L.T("No D-Bus system bus.")));
+            var c = new DBusConnection(DBusAddress.System ?? throw new InvalidOperationException(L.T("No D-Bus system bus.")));
             await c.ConnectAsync();
             return _system = c;
         }
@@ -55,7 +55,7 @@ public static class LinuxDBus
     }
 
     /// <summary>A connection that failed is made again at the next call.</summary>
-    internal static void Forget(Connection c)
+    internal static void Forget(DBusConnection c)
     {
         if (_session == c) _session = null;
         if (_system == c) _system = null;
@@ -63,13 +63,13 @@ public static class LinuxDBus
     }
 
     /// <summary>Is <paramref name="name"/> on the bus, or started when called (D-Bus activation)?</summary>
-    internal static async Task<bool> HasServiceAsync(Connection c, string name) =>
+    internal static async Task<bool> HasServiceAsync(DBusConnection c, string name) =>
         (await c.ListServicesAsync()).Contains(name) || (await c.ListActivatableServicesAsync()).Contains(name);
 
     /// <summary>Writes a message body. MessageWriter is a struct: it must be passed by reference, or the body is lost.</summary>
     internal delegate void Body(ref MessageWriter w);
 
-    internal static MessageBuffer Call(Connection c, string dest, string path, string iface, string member, string? signature, Body? body = null)
+    internal static MessageBuffer Call(DBusConnection c, string dest, string path, string iface, string member, string? signature, Body? body = null)
     {
         var w = c.GetMessageWriter();
         try
@@ -99,7 +99,7 @@ public static class LinuxDBus
     public static async Task<bool> NotifyAsync(string app, string icon, string title, string text, int timeoutMs = 8000)
     {
         if (!HasSessionBus) return false;
-        Connection? c = null;
+        DBusConnection? c = null;
         try
         {
             c = await SessionAsync();
@@ -111,13 +111,13 @@ public static class LinuxDBus
                 w.WriteString(title);
                 w.WriteString(text);
                 w.WriteArray(System.Array.Empty<string>());
-                w.WriteDictionary(new Dictionary<string, Variant>());
+                w.WriteDictionary(new Dictionary<string, VariantValue>());
                 w.WriteInt32(timeoutMs);
             }), (m, _) => m.GetBodyReader().ReadUInt32(), null);
             return true;
         }
-        catch (DBusException) { return false; }
-        catch (Exception ex) when (ex is ConnectException or DisconnectedException or IOException or InvalidOperationException)
+        catch (DBusErrorReplyException) { return false; }
+        catch (Exception ex) when (ex is DBusConnectFailedException or DBusConnectionClosedException or IOException or InvalidOperationException)
         {
             if (c is not null) Forget(c);
             return false;
@@ -133,7 +133,7 @@ public static class LinuxDBus
     public static async Task<IDisposable?> InhibitSleepAsync(string who, string why)
     {
         if (!HasSystemBus) return null;
-        Connection? c = null;
+        DBusConnection? c = null;
         try
         {
             c = await SystemAsync();
@@ -145,8 +145,8 @@ public static class LinuxDBus
                 w.WriteString("block");
             }), (m, _) => (IDisposable)m.GetBodyReader().ReadHandle<SafeFileHandle>(), null);
         }
-        catch (DBusException) { return null; }
-        catch (Exception ex) when (ex is ConnectException or DisconnectedException or IOException or InvalidOperationException or NotSupportedException)
+        catch (DBusErrorReplyException) { return null; }
+        catch (Exception ex) when (ex is DBusConnectFailedException or DBusConnectionClosedException or IOException or InvalidOperationException or NotSupportedException)
         {
             if (c is not null) Forget(c);
             return null;
@@ -187,7 +187,7 @@ internal sealed class LinuxSecretService : Remote.ISecretStore
                     : L.T("No keyring answers on this desktop (GNOME Keyring, KWallet or KeePassXC with the Secret Service turned on): type the password at each start.");
             }
             // The bus could not be reached after all (a stale address, a session that ended): no keyring, not an error.
-            catch (Exception ex) when (ex is InvalidOperationException or ConnectException or DisconnectedException or IOException)
+            catch (Exception ex) when (ex is InvalidOperationException or DBusConnectFailedException or DBusConnectionClosedException or IOException)
             {
                 _unavailable = L.T(noBus);
             }
@@ -195,18 +195,18 @@ internal sealed class LinuxSecretService : Remote.ISecretStore
         }
     }
 
-    private static T? Run<T>(Func<Connection, Task<T>> work)
+    private static T? Run<T>(Func<DBusConnection, Task<T>> work)
     {
         // Synchronous callers (Settings) must not block a UI thread's context: the D-Bus work runs on the pool.
         return Task.Run(async () =>
         {
-            Connection? c = null;
+            DBusConnection? c = null;
             try
             {
                 c = await LinuxDBus.SessionAsync();
                 return await work(c).WaitAsync(TimeSpan.FromMinutes(3));
             }
-            catch (Exception ex) when (ex is ConnectException or DisconnectedException or IOException)
+            catch (Exception ex) when (ex is DBusConnectFailedException or DBusConnectionClosedException or IOException)
             {
                 if (c is not null) LinuxDBus.Forget(c);
                 throw new InvalidOperationException(L.T("The keyring stopped answering: {0}", ex.Message));
@@ -233,7 +233,7 @@ internal sealed class LinuxSecretService : Remote.ISecretStore
                 return System.Text.Encoding.UTF8.GetString(session.Decrypt(secret.Parameters, secret.Value));
             });
         }
-        catch (Exception ex) when (ex is DBusException or InvalidOperationException or CryptographicException) { return null; }
+        catch (Exception ex) when (ex is DBusErrorReplyException or InvalidOperationException or CryptographicException) { return null; }
     }
 
     public void Write(string key, string secret)
@@ -248,10 +248,10 @@ internal sealed class LinuxSecretService : Remote.ISecretStore
                 var (iv, value) = session.Encrypt(System.Text.Encoding.UTF8.GetBytes(secret));
                 var (_, prompt) = await c.CallMethodAsync(LinuxDBus.Call(c, Dest, DefaultCollection, Collection, "CreateItem", "a{sv}(oayays)b", (ref MessageWriter w) =>
                 {
-                    w.WriteDictionary(new Dictionary<string, Variant>
+                    w.WriteDictionary(new Dictionary<string, VariantValue>
                     {
                         ["org.freedesktop.Secret.Item.Label"] = "KnA server password",
-                        ["org.freedesktop.Secret.Item.Attributes"] = Variant.FromDict(new Dict<string, string>(Attributes(key))),
+                        ["org.freedesktop.Secret.Item.Attributes"] = new Dict<string, string>(Attributes(key)).AsVariantValue(),
                     });
                     w.WriteStructureStart();
                     w.WriteObjectPath(session.Path);
@@ -264,7 +264,7 @@ internal sealed class LinuxSecretService : Remote.ISecretStore
                 return true;
             });
         }
-        catch (DBusException ex) { throw new InvalidOperationException(L.T("{0} refused to keep the password: {1}", Name, ex.ErrorMessage)); }
+        catch (DBusErrorReplyException ex) { throw new InvalidOperationException(L.T("{0} refused to keep the password: {1}", Name, ex.ErrorMessage)); }
     }
 
     public void Delete(string key)
@@ -283,10 +283,10 @@ internal sealed class LinuxSecretService : Remote.ISecretStore
                 return true;
             });
         }
-        catch (Exception ex) when (ex is DBusException or InvalidOperationException) { }
+        catch (Exception ex) when (ex is DBusErrorReplyException or InvalidOperationException) { }
     }
 
-    private static Task<(string[] Unlocked, string[] Locked)> SearchAsync(Connection c, string key) =>
+    private static Task<(string[] Unlocked, string[] Locked)> SearchAsync(DBusConnection c, string key) =>
         c.CallMethodAsync(LinuxDBus.Call(c, Dest, ServicePath, Svc, "SearchItems", "a{ss}", (ref MessageWriter w) => LinuxDBus.WriteStringDict(ref w, Attributes(key))),
             (m, _) =>
             {
@@ -297,7 +297,7 @@ internal sealed class LinuxSecretService : Remote.ISecretStore
     private static string[] Paths(ObjectPath[] p) => [.. p.Select(x => x.ToString())];
 
     /// <summary>Unlocks (the keyring may ask for its password); returns what is unlocked.</summary>
-    private static async Task<string[]> UnlockAsync(Connection c, string[] objects)
+    private static async Task<string[]> UnlockAsync(DBusConnection c, string[] objects)
     {
         var (unlocked, prompt) = await c.CallMethodAsync(LinuxDBus.Call(c, Dest, ServicePath, Svc, "Unlock", "ao", (ref MessageWriter w) => w.WriteArray(objects.Select(o => new ObjectPath(o)).ToArray())),
             (m, _) => { var r = m.GetBodyReader(); return (Paths(r.ReadArrayOfObjectPath()), r.ReadObjectPathAsString()); }, null);
@@ -306,13 +306,13 @@ internal sealed class LinuxSecretService : Remote.ISecretStore
     }
 
     /// <summary>Org.freedesktop.Secret.Prompt: shows the keyring's own dialog; true when it was not dismissed.</summary>
-    private static async Task<bool?> PromptAsync(Connection c, string prompt)
+    private static async Task<bool?> PromptAsync(DBusConnection c, string prompt)
     {
         var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var match = await c.AddMatchAsync(new MatchRule { Type = MessageType.Signal, Interface = "org.freedesktop.Secret.Prompt", Member = "Completed", Path = prompt },
             (m, _) => m.GetBodyReader().ReadBool(),
-            (ex, dismissed, _, _) => { if (ex is not null) done.TrySetException(ex); else done.TrySetResult(!dismissed); },
-            null, null, emitOnCapturedContext: false, ObserverFlags.None);
+            (Notification<bool> n) => { if (n.HasValue) done.TrySetResult(!n.Value); },
+            emitOnCapturedContext: false, ObserverFlags.None);
         await c.CallMethodAsync(LinuxDBus.Call(c, Dest, prompt, "org.freedesktop.Secret.Prompt", "Prompt", "s", (ref MessageWriter w) => w.WriteString("")));
         try { return await done.Task.WaitAsync(TimeSpan.FromMinutes(2)); }
         catch (TimeoutException) { return null; }
@@ -331,13 +331,13 @@ internal sealed class LinuxSecretService : Remote.ISecretStore
     /// <summary>A transfer session: the shared AES key, or none for "plain".</summary>
     internal sealed class Session : IDisposable
     {
-        private readonly Connection? _c;
+        private readonly DBusConnection? _c;
         private readonly byte[]? _key;
         public string Path { get; }
 
-        internal Session(Connection? c, string path, byte[]? key) { _c = c; Path = path; _key = key; }
+        internal Session(DBusConnection? c, string path, byte[]? key) { _c = c; Path = path; _key = key; }
 
-        public static async Task<Session> OpenAsync(Connection c)
+        public static async Task<Session> OpenAsync(DBusConnection c)
         {
             var dh = new DiffieHellman();
             try
@@ -345,11 +345,11 @@ internal sealed class LinuxSecretService : Remote.ISecretStore
                 var (output, path) = await c.CallMethodAsync(LinuxDBus.Call(c, Dest, ServicePath, Svc, "OpenSession", "sv", (ref MessageWriter w) =>
                 {
                     w.WriteString(Algorithm);
-                    w.WriteVariant(Variant.FromArray(new Tmds.DBus.Protocol.Array<byte>(dh.PublicKey)));
+                    w.WriteVariant(VariantValue.Array(dh.PublicKey));
                 }), (m, _) => { var r = m.GetBodyReader(); var v = r.ReadVariantValue(); return (v.GetArray<byte>(), r.ReadObjectPathAsString()); }, null);
                 return new Session(c, path, dh.SharedKey(output));
             }
-            catch (DBusException ex) when (ex.ErrorName == "org.freedesktop.DBus.Error.NotSupported")
+            catch (DBusErrorReplyException ex) when (ex.ErrorName == "org.freedesktop.DBus.Error.NotSupported")
             {
                 var path = await c.CallMethodAsync(LinuxDBus.Call(c, Dest, ServicePath, Svc, "OpenSession", "sv", (ref MessageWriter w) =>
                 {

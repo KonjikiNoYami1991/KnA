@@ -89,4 +89,27 @@ public sealed class FileOperationsTests : IDisposable
         Assert.Equal(["Dune.mkv", "Frieren - 01.mkv"], FileOperations.Search(_dir, "*.mkv", false, _ => true).Select(i => i.Name).Order());
         Assert.Empty(FileOperations.Search(_dir, "Dune", false, p => !p.Contains("Film")));
     }
+
+    /// <summary>The first page of the file manager: "/" (or a drive's root) is one of them, and used to stop it.</summary>
+    [Fact]
+    public async Task The_places_of_this_computer_are_listed_with_its_root()
+    {
+        var root = Path.GetPathRoot(_dir)!;
+        Assert.Equal("dir", FileOperations.Item(root).Kind);
+        var fs = new LocalFileSystem(() => null, _dir);
+        Assert.Equal(LocalFileSystem.LocalRoots(), (await fs.BrowseAsync(null, false)).Items.Select(i => i.Path));
+    }
+
+    /// <summary>The job and who looks at it ask at the same moment: the folder is never taken for a read-only one.</summary>
+    [Fact]
+    public void The_work_folder_asked_by_many_at_once_is_next_to_the_source()
+    {
+        for (int i = 0; i < 50; i++)
+        {
+            var film = F($"{i}/film.mkv");
+            var found = new string?[8];
+            Parallel.For(0, found.Length, n => found[n] = KnA.Core.Queue.WorkFolders.NextToSource(film));
+            Assert.All(found, f => Assert.Equal(Path.Combine(Path.GetDirectoryName(film)!, ".kna-work"), f));
+        }
+    }
 }

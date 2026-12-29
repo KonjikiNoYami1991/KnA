@@ -34,7 +34,7 @@ public sealed class AiAssistantWindow : Window
         var prompt = new TextBox
         {
             AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 80,
-            Watermark = L.T("e.g. small MP4 for Telegram under 2 GB, 720p, burned Italian subtitles"),
+            PlaceholderText = L.T("e.g. small MP4 for Telegram under 2 GB, 720p, burned Italian subtitles"),
         };
         var ask = Ui.Button(L.T("Suggest settings"), async () =>
         {

@@ -1,3 +1,4 @@
+using Avalonia.Media.Imaging;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -77,7 +78,7 @@ public class FilterPresetUiTests
         if (Environment.GetEnvironmentVariable("KNA_SCREENSHOTS") is { Length: > 0 } dir)
         {
             Directory.CreateDirectory(dir);
-            w.CaptureRenderedFrame()?.Save(Path.Combine(dir, "filter-presets.png"));
+            w.CaptureRenderedFrame()?.Save(Path.Combine(dir, "filter-presets.png"), PngBitmapEncoderOptions.Default);
         }
         w.Close();
     }

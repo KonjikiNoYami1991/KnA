@@ -42,6 +42,9 @@
       <SolidColorBrush x:Key="ErrBrush" Color="#F87171" />
       <SolidColorBrush x:Key="InfoBrush" Color="#60A5FA" />
 
+      <!-- Avalonia 12 fades an already transparent brush once more: hints, and the trim's times, became unreadable -->
+      <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
+
       <StreamGeometry x:Key="IconPlay">M8,5.5 L8,18.5 C8,19.3 8.9,19.8 9.5,19.4 L19.9,12.9 C20.5,12.5 20.5,11.6 19.9,11.2 L9.5,4.6 C8.9,4.2 8,4.7 8,5.5 Z</StreamGeometry>
       <StreamGeometry x:Key="IconPause">M6,5 H10 V19 H6 Z M14,5 H18 V19 H14 Z</StreamGeometry>
       <StreamGeometry x:Key="IconStop">M6,6 H18 V18 H6 Z</StreamGeometry>

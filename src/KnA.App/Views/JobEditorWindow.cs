@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -623,7 +624,7 @@ public sealed class JobEditorWindow : Window
             },
         });
 
-        var name = new TextBox { Text = _settings.PresetName ?? "", Watermark = L.T("Preset name") };
+        var name = new TextBox { Text = _settings.PresetName ?? "", PlaceholderText = L.T("Preset name") };
         var presetMsg = Ui.Muted(L.T("Saves the settings of this file (not the tracks or the trim) for reuse."));
         var savePreset = Ui.Button(L.T("Save as preset"), async () =>
         {
@@ -945,7 +946,7 @@ public sealed class JobEditorWindow : Window
                 grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
                 int idx = i;
                 var n = Ui.Muted($"{i + 1}.");
-                var start = new TextBox { Text = Ui.Stamp(list[i].Start), FontFamily = Ui.Mono, Watermark = "00:00:00.000" };
+                var start = new TextBox { Text = Ui.Stamp(list[i].Start), FontFamily = Ui.Mono, PlaceholderText = "00:00:00.000" };
                 start.LostFocus += (_, _) =>
                 {
                     if (Ui.ParseStamp(start.Text) is not { } v) { start.Text = Ui.Stamp(ChapterList[idx].Start); return; }
@@ -1007,8 +1008,8 @@ public sealed class JobEditorWindow : Window
         List<(double, double)> Others() => [.. _parts.Where((_, i) => i != _seg).Select(x => (x.Start, x.End ?? dur))];
         var tl = new TrimTimeline(dur, curStart, curEnd, _playhead);
         tl.SetOthers(Others());
-        var startBox = new TextBox { Text = curStart is { } s0 ? Ui.Stamp(s0) : "", Watermark = "00:00:00.000", FontFamily = Ui.Mono };
-        var endBox = new TextBox { Text = curEnd is { } e0 ? Ui.Stamp(e0) : "", Watermark = Ui.Stamp(dur), FontFamily = Ui.Mono };
+        var startBox = new TextBox { Text = curStart is { } s0 ? Ui.Stamp(s0) : "", PlaceholderText = "00:00:00.000", FontFamily = Ui.Mono };
+        var endBox = new TextBox { Text = curEnd is { } e0 ? Ui.Stamp(e0) : "", PlaceholderText = Ui.Stamp(dur), FontFamily = Ui.Mono };
         var segPanel = new StackPanel { Spacing = 6 };
         var stamp = Ui.Muted("");
         var img = new Image { Stretch = Stretch.Uniform, MaxHeight = 420 };
@@ -1465,7 +1466,7 @@ public sealed class JobEditorWindow : Window
         });
         // On a server this is a folder of the server; files sent from this computer come back into its output folder anyway.
         browse.IsVisible = !_engine.IsRemote;
-        if (_engine.IsRemote) folder.Watermark = L.T("A folder of the server (empty: the server's setting)");
+        if (_engine.IsRemote) folder.PlaceholderText = L.T("A folder of the server (empty: the server's setting)");
         var dp = new DockPanel();
         DockPanel.SetDock(browse, Dock.Right);
         browse.Margin = new Thickness(6, 0, 0, 0);

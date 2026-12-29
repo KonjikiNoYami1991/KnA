@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using KnA.Core.Tools;
 
 namespace KnA.Core.Tests;
@@ -8,7 +9,7 @@ public sealed class FfmpegFactAttribute : FactAttribute
 {
     private static readonly bool Found = FfmpegLocator.Locate(null, Path.GetTempPath()) is not null;
 
-    public FfmpegFactAttribute()
+    public FfmpegFactAttribute([CallerFilePath] string? file = null, [CallerLineNumber] int line = -1) : base(file, line)
     {
         if (!Found) Skip = "FFmpeg is not installed here.";
     }

@@ -41,7 +41,7 @@ public sealed class ParameterEditor : StackPanel
         _status = Ui.Muted(L.T("Reading the program's options…"));
         _search = new AutoCompleteBox
         {
-            Watermark = L.T("Search a parameter (name or description)…"),
+            PlaceholderText = L.T("Search a parameter (name or description)…"),
             FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 1, MaxDropDownHeight = 360,
             HorizontalAlignment = HorizontalAlignment.Stretch, FontFamily = Ui.Mono,
         };
@@ -52,7 +52,7 @@ public sealed class ParameterEditor : StackPanel
             _search.SelectedItem = null;
             _search.Text = "";
         };
-        _raw = new TextBox { Text = text ?? "", FontFamily = Ui.Mono, Watermark = example, IsVisible = false, AcceptsReturn = false };
+        _raw = new TextBox { Text = text ?? "", FontFamily = Ui.Mono, PlaceholderText = example, IsVisible = false, AcceptsReturn = false };
         _raw.LostFocus += (_, _) =>
         {
             if (_syncing) return;
@@ -129,7 +129,7 @@ public sealed class ParameterEditor : StackPanel
             }
             else
             {
-                var box = new TextBox { Text = value ?? "", FontFamily = Ui.Mono, Watermark = opt?.Argument };
+                var box = new TextBox { Text = value ?? "", FontFamily = Ui.Mono, PlaceholderText = opt?.Argument };
                 box.LostFocus += (_, _) => { _pairs[idx] = (name, box.Text ?? ""); Emit(); };
                 editor = box;
             }

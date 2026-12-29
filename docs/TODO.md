@@ -182,10 +182,14 @@ release when a package is built: nothing is pinned there.
   libpng, Chromaprint. Left behind on purpose: **vapoursynth-vszip 25** renames `Deband` and `Bilateral` (`DebandF3K`,
   `BilateralRecursive`), which vsjetpack 3.0.0, the newest, still calls: f3kdb would stop working. Take it with the
   vsjetpack that knows the new names. **.NET stays on 10**, the long-term release (so WindowsServices 10.0.x, not 11).
-- [ ] **D2 Avalonia 12** — from 11.3 to 12.x (docs.avaloniaui.net/docs/avalonia12-breaking-changes: clipboard and drag & drop,
-  window decorations, bindings made in code, focus events, `Watermark`…) with what is tied to it: `Avalonia.Headless.XUnit` 12
-  needs xunit.v3 3.2.x (not 4), so both test projects move from xunit 2.9.3; `Tmds.DBus.Protocol` 0.21 → the version
-  Avalonia 12 uses (0.94.x; `LinuxDBus.cs`). Every window looked at again in both languages.
+- [x] **D2 Avalonia 12** — Avalonia 12.2.2 (docs.avaloniaui.net/docs/avalonia12-breaking-changes), `Tmds.DBus.Protocol` 0.94.2
+  (Avalonia 12.2.2 asks for 0.94.1; not 0.95, another minor), both test projects on **xunit.v3 3.2.2**: `Avalonia.Headless.XUnit`
+  12.2.2 accepts [3.2.2, 4.0.0), so xunit 4 waits for it. Every window and tab compared before / after in both languages:
+  `WindowTourTests` opens them all (with `KNA_SCREENSHOTS`, pictures `tour-<language>-…`). Checked on a Linux desktop (Xvfb):
+  paste of files and of a path, drag & drop in the file manager, GNOME Keyring (written, read, replaced, deleted; secret-tool
+  reads the same entry) and a notification. Not checked: drag & drop and paste on Windows and macOS, a locked keyring's
+  prompt (its signal handler was rewritten). Seen, there before: in Italian, with a job in the queue, the main window's
+  default width cuts the Settings button at the right end of the top bar.
 - [ ] **D3 What D1 could not check** — GitHub's release pages did not answer that day: PaddleOCR-Standalone (v1.4.0 here), the
   Windows Tesseract of Subtitle Edit (5.5.0 here), sacd-ripper's newest commit. And whether the Docker image moves from
   Ubuntu 24.04 to 26.04 (Intel's drivers, rigaya's .deb files, mkvtoolnix and dotnet packages for both processors).

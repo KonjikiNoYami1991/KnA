@@ -81,6 +81,7 @@ quality measure with clips it makes itself, and writes one report (no names or f
 - **Fixed**: with the current NVEncC, QSVEncC and VCEEncC the editor did not offer the presets of their GPU filters.
 
 **Newer programs inside**: VapourSynth R83 with its plugins, Tesseract 5.5.6 (Mac and Linux), x265 4.4 and LAME 4.1 (Mac).
+- The desktop window is built on Avalonia 12.
 - x265 4.4's slow presets filter the picture by themselves before encoding it (MCSTF): KnA keeps that off, whatever the
   FFmpeg in use. Who wants it writes `-x265-params mcstf=1` in the extra options.
 
@@ -484,6 +485,8 @@ quality measure with clips it makes itself, and writes one report (no names or f
   results again after the server restarted (before, they were left on the server and never came home).
 
 **Fixes**
+- **File manager on Linux and macOS**: "This computer" stayed empty with an error, because of the disk's root ("/").
+- **Working files next to the video**: now and then they went to the data folder instead, when two parts of KnA tried the folder at once.
 - **A graphics card that does not answer no longer stops the job**: a preset made on another computer, a watched folder
   after a driver update or a card taken out used to end with "pick another encoder". The job now goes on with another
   card that makes the same codec at the same bit depth, else with the processor (which can take much longer), and says
@@ -784,6 +787,7 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
 - **Corretto**: con le versioni attuali di NVEncC, QSVEncC e VCEEncC l'editor non proponeva i preset dei loro filtri GPU.
 
 **Programmi interni più nuovi**: VapourSynth R83 con i suoi plugin, Tesseract 5.5.6 (Mac e Linux), x265 4.4 e LAME 4.1 (Mac).
+- La finestra desktop è costruita su Avalonia 12.
 - I preset lenti di x265 4.4 filtrano da soli l'immagine prima di codificarla (MCSTF): KnA lo tiene spento, con qualunque
   FFmpeg. Chi lo vuole scrive `-x265-params mcstf=1` nelle opzioni aggiuntive.
 
@@ -1222,6 +1226,8 @@ misura della qualità con clip che si crea da solo, e scrive un solo rapporto (s
   ritrova i suoi risultati anche dopo che il server è stato riavviato (prima restavano sul server e non tornavano mai).
 
 **Correzioni**
+- **File manager su Linux e macOS**: "Questo computer" restava vuoto con un errore, per colpa della radice del disco ("/").
+- **File di lavoro accanto al video**: ogni tanto finivano nella cartella dati, quando due parti di KnA provavano la cartella insieme.
 - **Una scheda grafica che non risponde non ferma più il lavoro**: un preset fatto su un altro computer, una cartella
   controllata dopo un aggiornamento dei driver o una scheda tolta finivano con "scegli un altro encoder". Ora il lavoro
   prosegue con un'altra scheda che fa lo stesso codec alla stessa profondità di bit, altrimenti con il processore (che

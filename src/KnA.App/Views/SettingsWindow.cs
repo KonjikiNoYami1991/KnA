@@ -583,7 +583,7 @@ public sealed class SettingsWindow : Window
             }
             catch (Exception ex) { status.Text = L.T("Cannot reach the LLM server at {0}: {1}", _ai.EffectiveUrl, ex.Message); }
         });
-        var key = new TextBox { PasswordChar = '•', Text = _ai.ApiKey ?? "", Watermark = L.T("Only for servers that need one (Unsloth Studio, cloud).") };
+        var key = new TextBox { PasswordChar = '•', Text = _ai.ApiKey ?? "", PlaceholderText = L.T("Only for servers that need one (Unsloth Studio, cloud).") };
         key.TextChanged += (_, _) => _ai = _ai with { ApiKey = NullIfEmpty(key.Text ?? "") };
         var runtime = Ui.Muted("");
         runtime.FontFamily = Ui.Mono;

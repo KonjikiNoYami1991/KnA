@@ -14,10 +14,10 @@
     <None Include="Assets/kna-256.png" Link="kna.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="11.3.24" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
   <ItemGroup>
@@ -27,4 +27,10 @@
   <ItemGroup>
     <ProjectReference Include="../KnA.Core/KnA.Core.csproj" />
   </ItemGroup>
+  <!-- SkiaSharp's Windows packages carry 100 MB of debug symbols of the native libraries: not for the person who downloads KnA -->
+  <Target Name="NoNativeSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 </Project>

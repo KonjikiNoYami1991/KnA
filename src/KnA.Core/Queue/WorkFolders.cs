@@ -25,6 +25,8 @@ public static class WorkFolders
     public static WorkLocation Location { get; set; } = WorkLocation.NextToSource;
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Writable = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>One at a time makes, tries or removes a work folder: one that took it away under another's write test made the source's folder pass for read-only.</summary>
+    private static readonly Lock Gate = new();
 
     /// <summary>".kna-work" next to the source, or null when it can't be used (setting, disc, read-only folder).</summary>
     public static string? NextToSource(string source)
@@ -35,7 +37,9 @@ public static class WorkFolders
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
         if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return null;
         var root = Path.Combine(dir, FolderName);
-        return Writable.GetOrAdd(root, Probe) ? root : null;
+        if (!Writable.TryGetValue(root, out var ok))
+            lock (Gate) ok = Writable.GetOrAdd(root, Probe);
+        return ok ? root : null;
     }
 
     private static bool Probe(string root)
@@ -100,7 +104,7 @@ public static class WorkFolders
         try
         {
             var dir = Path.GetDirectoryName(Path.GetFullPath(job.SourcePath));
-            if (dir is not null) TryRemoveEmpty(Path.Combine(dir, FolderName));
+            if (dir is not null) lock (Gate) TryRemoveEmpty(Path.Combine(dir, FolderName));
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { }
     }

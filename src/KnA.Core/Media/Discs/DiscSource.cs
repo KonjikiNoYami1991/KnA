@@ -104,7 +104,7 @@ public static class DiscSource
                 return new Disc(path, dvd ? DiscKind.Dvd : DiscKind.BluRay, true);
             }
             if (!Directory.Exists(path)) return null;
-            var dir = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var dir = Path.TrimEndingDirectorySeparator(path);   // "/" and "D:\" stay whole
             var name = Path.GetFileName(dir);
             if (name.Equals("BDMV", StringComparison.OrdinalIgnoreCase) && FileCi(dir, "index.bdmv") is not null)
                 return new Disc(Path.GetDirectoryName(dir)!, DiscKind.BluRay, false);

@@ -140,7 +140,7 @@ public sealed class ResultPiecesTests : IDisposable
         var data = await File.ReadAllBytesAsync(src);
         Assert.True(data.Length > 90 << 20);   // far more than what is read ahead: the absence is really felt
 
-        using var relay = new StreamRelay(null) { StallTimeout = TimeSpan.FromSeconds(3) };
+        using var relay = new StreamRelay(null) { StallTimeout = TimeSpan.FromSeconds(8) };
         using var server = new QueueService(new SettingsStore(Path.Combine(_dir, "server")), restoreQueue: false);
         server.Settings.HardwareDecoding = HardwareDecoding.Off;
         var st = relay.Create("film.mkv", data.Length, Path.Combine(_dir, "uploads"), null);

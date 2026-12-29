@@ -1,3 +1,4 @@
+using Avalonia.Media.Imaging;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -54,7 +55,7 @@ public class ArrPanelTests
     {
         if (Environment.GetEnvironmentVariable("KNA_SCREENSHOTS") is not { Length: > 0 } dir) return;
         Directory.CreateDirectory(dir);
-        w.CaptureRenderedFrame()?.Save(Path.Combine(dir, name));
+        w.CaptureRenderedFrame()?.Save(Path.Combine(dir, name), PngBitmapEncoderOptions.Default);
     }
 
     [AvaloniaFact]

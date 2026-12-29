@@ -272,7 +272,7 @@ public sealed class ArrPanel : StackPanel
         var kind = i.Kind;
         var name = Ui.Text(i.Name, _ => { });
         var url = Ui.Text(i.Url, _ => { }, mono: true);
-        void Hint() => url.Watermark = "http://192.168.1.10:" + kind switch { ArrKind.Radarr => 7878, ArrKind.Sonarr => 8989, _ => 8686 };
+        void Hint() => url.PlaceholderText = "http://192.168.1.10:" + kind switch { ArrKind.Radarr => 7878, ArrKind.Sonarr => 8989, _ => 8686 };
         Hint();
         var kinds = Ui.Combo(Enum.GetValues<ArrKind>().Select(k => (k, k.ToString())), kind, k => { kind = k; Hint(); });
         kinds.IsEnabled = known is null;

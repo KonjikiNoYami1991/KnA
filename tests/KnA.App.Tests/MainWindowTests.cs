@@ -1,3 +1,4 @@
+using Avalonia.Media.Imaging;
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -42,7 +43,7 @@ public class MainWindowTests
         var dir = Environment.GetEnvironmentVariable("KNA_SCREENSHOTS");
         if (string.IsNullOrEmpty(dir)) return;
         Directory.CreateDirectory(dir);
-        w.CaptureRenderedFrame()?.Save(Path.Combine(dir, name));
+        w.CaptureRenderedFrame()?.Save(Path.Combine(dir, name), PngBitmapEncoderOptions.Default);
     }
 
     [AvaloniaFact]

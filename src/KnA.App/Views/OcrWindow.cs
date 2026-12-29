@@ -86,7 +86,7 @@ public sealed class OcrWindow : Window
             finally { _bar.IsVisible = false; paddleInstall.IsEnabled = true; PaddleCheck(); }
         };
         var engine = Ui.Combo([("tesseract", "Tesseract 5"), ("paddleocr", "PaddleOCR (PP-OCRv5)")], _opt.Engine, v => { _opt = _opt with { Engine = v, Language = null }; PaddleCheck(); });
-        var lang = new TextBox { Text = _opt.Language ?? "", Watermark = L.T("from the track ({0})", session.Language ?? "und"), Width = 150 };
+        var lang = new TextBox { Text = _opt.Language ?? "", PlaceholderText = L.T("from the track ({0})", session.Language ?? "und"), Width = 150 };
         lang.LostFocus += (_, _) => _opt = _opt with { Language = string.IsNullOrWhiteSpace(lang.Text) ? null : lang.Text.Trim() };
         ToolTip.SetTip(lang, L.T("Tesseract: ita, eng, jpn… (several: ita+eng). PaddleOCR: it, en, japan…"));
         var italic = Ui.Check(L.T("Detect italics"), _opt.DetectItalic, v => _opt = _opt with { DetectItalic = v });
@@ -155,8 +155,8 @@ public sealed class OcrWindow : Window
         foreach (var c in ((WrapPanel)editor.Children[2]).Children) { c.VerticalAlignment = VerticalAlignment.Bottom; c.Margin = new Thickness(0, 0, 10, 6); }
 
         // ---------------------------------------------------------------- find / replace, save
-        var find = new TextBox { Watermark = L.T("Find"), Width = 180 };
-        var repl = new TextBox { Watermark = L.T("Replace with"), Width = 180 };
+        var find = new TextBox { PlaceholderText = L.T("Find"), Width = 180 };
+        var repl = new TextBox { PlaceholderText = L.T("Replace with"), Width = 180 };
         var rx = new CheckBox { Content = "Regex" };
         var replaceAll = Ui.Button(L.T("Replace all"), () =>
         {

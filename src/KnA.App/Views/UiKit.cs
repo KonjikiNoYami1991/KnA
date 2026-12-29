@@ -117,7 +117,7 @@ internal static class Ui
 
     public static TextBox Text(string? value, Action<string> changed, string? watermark = null, bool mono = false, bool multiline = false)
     {
-        var t = new TextBox { Text = value ?? "", Watermark = watermark, AcceptsReturn = multiline, TextWrapping = multiline ? TextWrapping.NoWrap : TextWrapping.NoWrap };
+        var t = new TextBox { Text = value ?? "", PlaceholderText = watermark, AcceptsReturn = multiline, TextWrapping = multiline ? TextWrapping.NoWrap : TextWrapping.NoWrap };
         if (mono) { t.FontFamily = Mono; t.FontSize = 12.5; }
         if (multiline) t.MinHeight = 120;
         t.TextChanged += (_, _) => changed(t.Text ?? "");
@@ -170,7 +170,7 @@ internal static class Ui
     public static async Task<string?> PromptAsync(Window owner, string title, string label, string value)
     {
         string? result = null;
-        var box = new TextBox { Text = value, Watermark = label, MinWidth = 340 };
+        var box = new TextBox { Text = value, PlaceholderText = label, MinWidth = 340 };
         var ok = new Button { Content = L.T("Save"), Classes = { "primary" }, MinWidth = 80, IsDefault = true };
         var cancel = new Button { Content = L.T("Cancel"), MinWidth = 80, IsCancel = true };
         var win = new Window

@@ -7,18 +7,20 @@ using KnA.Core.Queue;
 using KnA.Core.Remote;
 using KnA.Core.Settings;
 using KnA.Core.Tools;
-using Xunit.Sdk;
+using System.Runtime.CompilerServices;
+using Avalonia.Headless.XUnit;
+using Xunit.v3;
 
 namespace KnA.App.Tests;
 
 /// <summary>A window test that needs the machine's FFmpeg: without it the run says "skipped", never "passed".</summary>
 [AttributeUsage(AttributeTargets.Method)]
-[XunitTestCaseDiscoverer("Avalonia.Headless.XUnit.AvaloniaUIFactDiscoverer", "Avalonia.Headless.XUnit")]
+[XunitTestCaseDiscoverer(typeof(AvaloniaFactDiscoverer))]
 public sealed class AvaloniaFfmpegFactAttribute : FactAttribute
 {
     private static readonly bool Found = FfmpegLocator.Locate(null, Path.GetTempPath()) is not null;
 
-    public AvaloniaFfmpegFactAttribute()
+    public AvaloniaFfmpegFactAttribute([CallerFilePath] string? file = null, [CallerLineNumber] int line = -1) : base(file, line)
     {
         if (!Found) Skip = "FFmpeg is not installed here.";
     }
@@ -57,7 +59,7 @@ public sealed class KnaServer : IAsyncLifetime
         return ((IPEndPoint)s.LocalEndPoint!).Port;
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(Media);
         var data = Path.Combine(_dir, "data");
@@ -101,7 +103,7 @@ public sealed class KnaServer : IAsyncLifetime
         return vm;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_process is { } p)
         {

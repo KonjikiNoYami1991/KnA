@@ -115,7 +115,7 @@ public sealed class PresetWizardWindow : Window
                 num.MinWidth = 200;
                 break;
             case WizardStepKind.Text:
-                var box = new TextBox { Text = current, Watermark = "ita, jpn" };
+                var box = new TextBox { Text = current, PlaceholderText = "ita, jpn" };
                 box.TextChanged += (_, _) => _given[s.Key] = (box.Text ?? "").Trim();
                 panel.Children.Add(box);
                 box.AttachedToVisualTree += (_, _) => box.Focus();
@@ -126,9 +126,9 @@ public sealed class PresetWizardWindow : Window
                 foreach (var line in PresetWizard.Summary(settings)) summary.Children.Add(new TextBlock { Text = "• " + line, TextWrapping = TextWrapping.Wrap });
                 panel.Children.Add(Ui.Muted(s.Help ?? ""));
                 panel.Children.Add(Ui.Card(summary, 12));
-                var name = new TextBox { Text = _given.GetValueOrDefault("name", ""), Watermark = L.T("e.g. Anime 1080p AV1") };
+                var name = new TextBox { Text = _given.GetValueOrDefault("name", ""), PlaceholderText = L.T("e.g. Anime 1080p AV1") };
                 name.TextChanged += (_, _) => _given["name"] = name.Text ?? "";
-                var desc = new TextBox { Text = _given.GetValueOrDefault("description", ""), Watermark = L.T("Optional") };
+                var desc = new TextBox { Text = _given.GetValueOrDefault("description", ""), PlaceholderText = L.T("Optional") };
                 desc.TextChanged += (_, _) => _given["description"] = desc.Text ?? "";
                 panel.Children.Add(Ui.Field("Name", name));
                 panel.Children.Add(Ui.Field("Description", desc));

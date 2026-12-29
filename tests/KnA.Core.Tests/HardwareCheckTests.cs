@@ -178,7 +178,7 @@ public class HardwareCheckTests
 }
 
 /// <summary>The whole jobs of the hardware check, with this machine's programs, on the processor (stop and continue: ResumeTests).</summary>
-public class HardwareCheckFlowTests(Xunit.Abstractions.ITestOutputHelper output)
+public class HardwareCheckFlowTests(ITestOutputHelper output)
 {
     [FfmpegFact]
     public async Task Whole_jobs_give_back_what_the_film_had()
