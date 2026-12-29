@@ -91,14 +91,12 @@ Point 2 — the result sent back while it is written (the user gave the go-ahead
 - [ ] **2.R2b Joined cuts sent back in pieces** — still refused plainly. Each kept part encoded as pieces, the rest and the
   chapters remapped on the client.
 
-- [ ] **2.R1b Pieces sent back: the encode can stall after the client returns** — seen on 2026-12-25, once on GitHub's runner and
-  once here with every core busy (4 more runs under load passed): `ResultPiecesTests.The_file_made_from_the_pieces…(segments:
-  True)`, the second run does nothing until the test's client gives up after 3 minutes. Cause not found; suspects: a block
-  handed to a client that dropped it is offered again only after 90 s (`StreamRelay.Source.Take`), the hold with two workers.
-  On 2026-12-28, in the full suite on a busy machine, the same test failed at once instead (a segment's error out of
-  `ChunkedEncoder.RunAsync`); three runs of it alone passed. This second one is explained and fixed (2026-12-29): FFmpeg failing
-  to open the source while the client was away was reported as the segment's own error; the absence is now looked at first.
-  Segments also start in order now (the workers raced for the first one). The stall itself was not seen again and is still open.
+- [x] **2.R1b Pieces sent back: the encode can stall** (2026-12-29) — found by running the test 12 at a time on a busy machine (1 in
+  12 failed after 3 minutes, now 24 of 24 pass). `StreamRelay` handed out the last request first: with segments side by side one
+  reader could be overtaken without end, and its wait ran out although the client was there and sending; the job then stopped
+  with "the computer stopped sending". The stall was in the first run, the test only waited on: it now ends at once. Requests are
+  served in order, the wait counts only when nothing at all arrives, what an absent client had been asked for is asked again for
+  every reader, and a program that closes its connection no longer leaves a read behind that times out in the next run.
 
 Point 5 — a test anybody can run (asked by the user, 2026-12-25: "a test for every platform, automatic, to give you the
 results and for people who want to know whether KnA is for them on their devices", then "compatibility and also flows").

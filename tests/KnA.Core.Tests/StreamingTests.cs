@@ -95,6 +95,96 @@ public sealed class StreamingTests
         finally { Directory.Delete(dir, true); }
     }
 
+    /// <summary>Segments side by side: with the last request served first, one of them could wait for ever.</summary>
+    [Fact]
+    public async Task A_read_is_not_overtaken_without_end_by_the_ones_that_come_later()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-relay").FullName;
+        try
+        {
+            using var relay = new StreamRelay(null, makeCurrent: false);
+            const int block = StreamRelay.MinBlock;
+            var st = relay.Create("a.mkv", 5000L * block, dir, null, block);
+            var first = relay.ReadAsync(st.Id, 0, 10, CancellationToken.None);
+            var others = new List<Task>();
+            for (int i = 1; i <= 20 && !first.IsCompleted; i++)
+            {
+                for (int j = 0; j < 2; j++) others.Add(relay.ReadAsync(st.Id, (200L * i + 100 * j) * block, 10, CancellationToken.None));
+                foreach (var b in await relay.WantsAsync(st.Id, 1, TimeSpan.FromSeconds(5), CancellationToken.None)) Assert.True(relay.Put(st.Id, b, new byte[block]));
+                await Task.WhenAny(first, Task.Delay(20));
+            }
+            Assert.True(first.IsCompleted);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task A_client_that_sends_other_blocks_is_not_taken_for_gone()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-relay").FullName;
+        try
+        {
+            var stall = TimeSpan.FromSeconds(3);
+            using var relay = new StreamRelay(null) { StallTimeout = stall };
+            const int block = StreamRelay.MinBlock;
+            var st = relay.Create("a.mkv", 500L * block, dir, null, block);
+            var before = DateTimeOffset.Now;
+            var read = relay.ReadAsync(st.Id, 0, 10, CancellationToken.None);
+            for (long i = 300; DateTimeOffset.Now - before < 1.7 * stall; i++)
+            {
+                relay.Put(st.Id, i, new byte[block]);
+                await Task.Delay(200);
+            }
+            Assert.False(read.IsCompleted);
+            Assert.Null(StreamRelay.StalledSince(st.Placeholder, before));
+            relay.Put(st.Id, 0, new byte[block]);
+            Assert.Equal(10, (await read).Length);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task What_an_absent_client_had_been_asked_for_is_asked_again_for_every_reader()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-relay").FullName;
+        try
+        {
+            using var relay = new StreamRelay(null, makeCurrent: false) { StallTimeout = TimeSpan.FromSeconds(2) };
+            const int block = StreamRelay.MinBlock;
+            var st = relay.Create("a.mkv", 1000L * block, dir, null, block);
+            var one = relay.ReadAsync(st.Id, 0, 10, CancellationToken.None);
+            await Task.Delay(1000);
+            var two = relay.ReadAsync(st.Id, 500L * block, 10, CancellationToken.None);
+            Assert.Equal([0, 500], await relay.WantsAsync(st.Id, 2, TimeSpan.FromSeconds(1), CancellationToken.None));   // never sent
+            await Assert.ThrowsAsync<IOException>(() => one);
+            Assert.Contains(500, await relay.WantsAsync(st.Id, 2, TimeSpan.FromSeconds(1), CancellationToken.None));
+            relay.Put(st.Id, 500, new byte[block]);
+            Assert.Equal(10, (await two).Length);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task A_program_that_closed_its_connection_is_not_a_client_that_went_away()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-relay").FullName;
+        try
+        {
+            using var relay = new StreamRelay(null) { StallTimeout = TimeSpan.FromSeconds(1) };
+            var st = relay.Create("a.mkv", 1000, dir, null);
+            var before = DateTimeOffset.Now;
+            using (var program = new System.Net.Sockets.TcpClient())
+            {
+                await program.ConnectAsync(System.Net.IPAddress.Loopback, relay.Port);
+                await program.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes($"GET {new Uri(relay.UrlFor(st.Placeholder)!).AbsolutePath} HTTP/1.1\r\n\r\n"));
+                Assert.NotEmpty(await relay.WantsAsync(st.Id, 1, TimeSpan.FromSeconds(5), CancellationToken.None));   // it is reading
+            }
+            await Task.Delay(2000);
+            Assert.Null(StreamRelay.StalledSince(st.Placeholder, before));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public async Task FFmpeg_reads_and_seeks_a_streamed_source()
     {

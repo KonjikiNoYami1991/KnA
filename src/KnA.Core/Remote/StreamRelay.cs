@@ -179,7 +179,7 @@ public sealed class StreamRelay : IDisposable
     public async Task<IReadOnlyList<long>> WantsAsync(string id, int max, TimeSpan wait, CancellationToken ct)
     {
         if (!_sources.TryGetValue(id, out var s)) throw new KeyNotFoundException(id);
-        s.ClientSeen = DateTimeOffset.Now;
+        s.Seen(StallTimeout);
         if (s.TakeReturned()) Returned?.Invoke(s.Info);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, _life.Token);
         cts.CancelAfter(wait);
@@ -199,7 +199,7 @@ public sealed class StreamRelay : IDisposable
     public bool Put(string id, long index, byte[] data)
     {
         if (!_sources.TryGetValue(id, out var s)) throw new KeyNotFoundException(id);
-        s.ClientSeen = DateTimeOffset.Now;
+        s.Seen(StallTimeout);
         return s.Deliver(index, data);
     }
 
@@ -227,7 +227,7 @@ public sealed class StreamRelay : IDisposable
     {
         public StreamInfo Info { get; } = info;
         public SemaphoreSlim Signal { get; } = new(0);
-        public DateTimeOffset? ClientSeen { get; set; }
+        public DateTimeOffset? ClientSeen { get; private set; }
         public double Throughput { get; private set; }
         /// <summary>When a read last failed because the client was away.</summary>
         public DateTimeOffset? StalledAt { get; private set; }
@@ -237,9 +237,12 @@ public sealed class StreamRelay : IDisposable
         private readonly Dictionary<long, byte[]> _cache = [];
         private readonly LinkedList<long> _lru = new();
         private readonly Dictionary<long, TaskCompletionSource<byte[]>> _waiting = [];
-        private readonly LinkedList<long> _wanted = new();                  // not handed to the client yet
+        // Not handed to the client yet. The blocks a program is waiting for go first, in the order they were asked: with the
+        // last one first, a reader could be overtaken without end by the others (segments side by side read far apart).
+        private readonly LinkedList<long> _urgent = new(), _wanted = new();
         private readonly Dictionary<long, DateTimeOffset> _handed = [];     // handed, not arrived
         private Exception? _failed;
+        private DateTimeOffset _alive;                                      // the last block that came, or the client's return
         private long _windowBytes;
         private DateTimeOffset _windowStart = DateTimeOffset.Now;
 
@@ -247,6 +250,18 @@ public sealed class StreamRelay : IDisposable
         private int ReadAhead => Math.Max(2, ReadAheadBytes / Info.Block);
         private int CacheBlocks => Math.Max(4, CacheBytes / Info.Block);
         private int LengthOf(long index) => (int)Math.Min(Info.Block, Info.Size - index * Info.Block);
+
+        /// <summary>The client asked for or sent something. Back after a silence, it gets the whole wait again to send a block.</summary>
+        public void Seen(TimeSpan stall)
+        {
+            lock (_lock)
+            {
+                var now = DateTimeOffset.Now;
+                var silence = stall / 2 < TimeSpan.FromSeconds(45) ? stall / 2 : TimeSpan.FromSeconds(45);
+                if (_away || now - ClientSeen > silence) _alive = now;
+                ClientSeen = now;
+            }
+        }
 
         public void Hold(bool on)
         {
@@ -286,7 +301,8 @@ public sealed class StreamRelay : IDisposable
             {
                 StalledAt = DateTimeOffset.Now;
                 _away = true;
-                _handed.Clear();   // what it had been asked for never came: asked again as soon as it is back
+                // What it had been asked for never came: asked again as soon as it is back, also for the other readers.
+                foreach (var i in _handed.OrderByDescending(h => h.Value).Select(h => h.Key).ToList()) OfferAgain(i);
             }
             return new IOException(StallMessage(stall));
         }
@@ -297,8 +313,13 @@ public sealed class StreamRelay : IDisposable
             lock (_lock) { var was = _away; _away = false; return was; }
         }
 
+        /// <summary>
+        /// A block, as soon as it is here. The wait fails only when the client sends nothing at all for
+        /// <paramref name="stall"/>: while other blocks arrive it is there, and this one's turn comes.
+        /// </summary>
         public async Task<byte[]> BlockAsync(long index, TimeSpan stall, CancellationToken ct)
         {
+            var from = DateTimeOffset.Now;
             Task<byte[]> wait;
             lock (_lock)
             {
@@ -307,14 +328,17 @@ public sealed class StreamRelay : IDisposable
                 if (_cache.TryGetValue(index, out var hit)) { Touch(index); return hit; }
                 wait = _waiting[index].Task;
             }
-            try { return await wait.WaitAsync(stall, ct); }
-            catch (TimeoutException)
+            while (true)
             {
-                throw Stalled(stall);
+                TimeSpan left;
+                lock (_lock) left = (_alive > from ? _alive : from) + stall - DateTimeOffset.Now;
+                if (left <= TimeSpan.Zero && !wait.IsCompleted) throw Stalled(stall);
+                try { return await wait.WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero, ct); }
+                catch (TimeoutException) { }   // the client may have sent other blocks meanwhile
             }
         }
 
-        /// <summary>Asks for a block unless it is cached, asked already or on its way (urgent: first in line).</summary>
+        /// <summary>Asks for a block unless it is cached, asked already or on its way (urgent: a program is waiting for it).</summary>
         private void Want(long index, bool urgent)
         {
             if (_cache.ContainsKey(index)) return;
@@ -324,12 +348,19 @@ public sealed class StreamRelay : IDisposable
                 if (DateTimeOffset.Now - when < TimeSpan.FromSeconds(90)) return;
                 _handed.Remove(index);                                       // lost on the way (client restarted): asked again
             }
-            if (_wanted.Contains(index))
-            {
-                if (!urgent) return;
-                _wanted.Remove(index);
-            }
-            if (urgent) _wanted.AddFirst(index); else _wanted.AddLast(index);
+            if (_urgent.Contains(index) || (!urgent && _wanted.Contains(index))) return;
+            _wanted.Remove(index);
+            (urgent ? _urgent : _wanted).AddLast(index);
+            Signal.Release();
+        }
+
+        /// <summary>A block handed to the client that never came: first in line, if somebody still wants it.</summary>
+        private void OfferAgain(long index)
+        {
+            _handed.Remove(index);
+            if (!_waiting.ContainsKey(index) || _urgent.Contains(index)) return;
+            _wanted.Remove(index);
+            _urgent.AddFirst(index);
             Signal.Release();
         }
 
@@ -338,15 +369,11 @@ public sealed class StreamRelay : IDisposable
             lock (_lock)
             {
                 // Blocks handed long ago and never sent are offered again.
-                foreach (var (i, when) in _handed.Where(h => DateTimeOffset.Now - h.Value > TimeSpan.FromSeconds(90)).ToList())
-                {
-                    _handed.Remove(i);
-                    if (_waiting.ContainsKey(i) && !_wanted.Contains(i)) _wanted.AddFirst(i);
-                }
+                foreach (var (i, _) in _handed.Where(h => DateTimeOffset.Now - h.Value > TimeSpan.FromSeconds(90)).ToList()) OfferAgain(i);
                 var list = new List<long>();
-                while (list.Count < max && _wanted.First is { } n)
+                while (list.Count < max && (_urgent.First ?? _wanted.First) is { } n)
                 {
-                    _wanted.RemoveFirst();
+                    n.List!.Remove(n);
                     if (!_waiting.ContainsKey(n.Value)) continue;
                     _handed[n.Value] = DateTimeOffset.Now;
                     list.Add(n.Value);
@@ -361,7 +388,9 @@ public sealed class StreamRelay : IDisposable
             TaskCompletionSource<byte[]>? tcs;
             lock (_lock)
             {
+                _alive = DateTimeOffset.Now;
                 _handed.Remove(index);
+                _urgent.Remove(index);
                 _wanted.Remove(index);
                 _cache[index] = data;
                 Touch(index);
@@ -448,15 +477,40 @@ public sealed class StreamRelay : IDisposable
             if (partial) head.Add(("Content-Range", $"bytes {from}-{to}/{size}"));
             await WriteHeadAsync(net, partial ? "206 Partial Content" : "200 OK", head);
             if (method == "HEAD") return;
-            for (long pos = from; pos <= to;)
+            // A program that seeks or is stopped closes its connection: its read ends there. Left waiting, it could time out
+            // later and be taken for the client's absence by the run that came after.
+            using var gone = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
+            var closed = WatchCloseAsync(net, gone);
+            try
             {
-                var chunk = await ReadAsync(s.Info.Id, pos, (int)Math.Min(s.Info.Block, to - pos + 1), _life.Token);
-                if (chunk.Length == 0) break;
-                await net.WriteAsync(chunk, _life.Token);
-                pos += chunk.Length;
+                for (long pos = from; pos <= to;)
+                {
+                    var chunk = await ReadAsync(s.Info.Id, pos, (int)Math.Min(s.Info.Block, to - pos + 1), gone.Token);
+                    if (chunk.Length == 0) break;
+                    await net.WriteAsync(chunk, gone.Token);
+                    pos += chunk.Length;
+                }
+            }
+            finally
+            {
+                await gone.CancelAsync();
+                await closed;
             }
         }
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException or InvalidDataException) { }
+    }
+
+    /// <summary>Cancels <paramref name="gone"/> when the program at the other end closes the connection (it sends nothing after its request).</summary>
+    private static async Task WatchCloseAsync(NetworkStream net, CancellationTokenSource gone)
+    {
+        var rest = new byte[256];
+        try
+        {
+            while (await net.ReadAsync(rest, gone.Token) > 0) { }
+            await gone.CancelAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException) { await gone.CancelAsync(); }
     }
 
     /// <summary>"bytes=a-b", "bytes=a-" or "bytes=-n" (a single range); null when it can't be served.</summary>

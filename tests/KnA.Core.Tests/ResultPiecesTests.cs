@@ -191,7 +191,7 @@ public sealed class ResultPiecesTests : IDisposable
                 while (!until() && !life.IsCancellationRequested) { Take(); await Task.Delay(100); }
             }
             server.Start();
-            await RunAsync(() => pieces.Pieces.Count(p => p.Collected) >= 2);
+            await RunAsync(() => pieces.Pieces.Count(p => p.Collected) >= 2 || !server.IsRunning);
             Assert.True(server.IsRunning, job.Message + job.Log);
             away = true;
             await RunAsync(() => !server.IsRunning);

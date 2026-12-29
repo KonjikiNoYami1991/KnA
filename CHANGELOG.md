@@ -457,6 +457,8 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
 - Fixed with it: a streamed encode whose client went away for good could end as "done" with a cut file (FFmpeg took the
   absence for the end of the film); on Linux and macOS the free space was read from `/` even when the folder was on
   another disk or Docker volume; the parts of a streamed file cut in equal parts did not all come home.
+- Fixed: a streamed encode with segments side by side could stop with "the computer stopped sending the source" while that
+  computer was there and sending: one segment's read was overtaken without end by the others'. Reads are now served in order.
 - Fifth part, **streaming mode** for servers with little space: KnA asks the server for its free space
   (`/api/space`) and chooses by itself — the whole upload when the source and its result fit (the computer may then be
   switched off), otherwise the server **reads the source from the client while it encodes** and keeps only the result;
@@ -1198,6 +1200,9 @@ l'immagine Docker è basata su Ubuntu 26.04 (Mesa 26, driver Intel più recenti)
   troncato (FFmpeg prendeva l'assenza per la fine del film); su Linux e macOS lo spazio libero era letto da `/` anche
   quando la cartella stava su un altro disco o volume Docker; le parti di un file in streaming diviso in parti uguali non
   tornavano tutte.
+- Corretto: una codifica in streaming con più segmenti in parallelo poteva fermarsi con "il computer ha smesso di inviare la
+  sorgente" mentre quel computer era collegato e la inviava: la lettura di un segmento veniva scavalcata senza fine dalle
+  altre. Ora le letture sono servite in ordine.
 - Quinta parte, la **modalità streaming** per i server con poco spazio: KnA chiede al server lo spazio libero
   (`/api/space`) e sceglie da sola — il caricamento intero quando sorgente e risultato ci stanno (poi il computer si può
   spegnere), altrimenti il server **legge la sorgente dal client mentre codifica** e tiene solo il risultato; se non
