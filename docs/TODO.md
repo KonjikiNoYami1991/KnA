@@ -173,6 +173,19 @@ results and for people who want to know whether KnA is for them on their devices
   The server flow is not in the check itself (from 5.C3b): the desktop packages have no server; the server packages could
   start a second copy of themselves.
 
+A richer test and a nicer screen (asked by the user, 2026-12-31: "deepen and enrich them, add others, and make their screen
+nicer"). 5.C4 stays apart: it is about where the test runs, these are about what it tries and shows.
+- [ ] **5.E1 The screen** — desktop and web: what is tried shown before and filled in while it runs, stage and time, the
+  answer with the speeds as bars, failures gathered by cause in plain words (also in the report), every test grouped by area.
+- [ ] **5.E2 More videos in** — 4K really timed (today it is Full HD divided by four); sources people have: MPEG-2, VC-1,
+  VP9, AV1, ProRes, 10-bit H.264, variable frame rate, a phone's rotated video, anamorphic, odd sizes; each must come out right.
+- [ ] **5.E3 More of the graphics cards** — Vulkan encodes (found by the test, never tried), every codec of the second card, two encodes
+  at once, a card that does not answer replaced by another or by the processor (`EncoderFallback`) in a real job.
+- [ ] **5.E4 Sound, codecs and disk** — every audio encoder, 5.1 to stereo, loudness, audio and video in step after a trim; VVC,
+  VP9, ProRes, FFV1 on the processor; whether the disk keeps up and has room for a film.
+- [ ] **5.E5 Compared with last time** — the last result kept and shown when the window opens; after an update, what works now
+  and what no longer does; a button that repeats only what failed.
+
 Dependencies ("update the dependencies of everything", asked by the user on 2026-12-28). FFmpeg on Windows / Linux, NVEncC, QSVEncC,
 VCEEncC, dovi_tool, hdr10plus_tool, qaac, mkvmerge (Windows, Linux x64) and the portable Python are always the newest
 release when a package is built: nothing is pinned there.
