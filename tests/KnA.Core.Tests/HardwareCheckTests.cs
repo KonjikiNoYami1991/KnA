@@ -115,6 +115,44 @@ public class HardwareCheckTests
         Assert.Contains("Remux to MKV", v.Points.Single(p => p.State == CheckState.Failed).Text);
     }
 
+    [Fact]
+    public void Failures_are_told_by_cause_not_one_by_one()
+    {
+        static CheckResult Bad(string name, string detail, CheckState s = CheckState.Failed) => new("Jobs", name, s, detail, 1);
+        var causes = CheckCause.From([
+            Bad("a", "Conversion failed!"),
+            Bad("trim", "[matroska @ 000000001a2eb5c0] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 167 >= 125"),
+            // The same thing seen later, by the decode: another sentence, the same cause.
+            Bad("resume", "hevc, 10 bit; expected: a clean decode ([null @ 0000000000751a00] Application provided invalid, non monotonically increasing dts to muxer in stream 0: 194 >= 194)"),
+            Bad("site", "h264 1280x720, 3.1 MB / 3 MB — " + KnA.Core.Localization.L.T("over the limit of {0} MB", "3")),
+            Bad("e1", "device 0x00007ff812345678 lost at frame 12"), Bad("e2", "device 0x00007ff887654321 lost at frame 340"),
+            Bad("w", "slow", CheckState.Warning), new CheckResult("Jobs", "fine", CheckState.Ok, "Conversion failed!", 1)]);
+        Assert.Equal(["Jobs: trim", "Jobs: resume"], causes[0].Tests);
+        Assert.NotNull(causes[0].Advice);
+        Assert.Equal(["Jobs: e1", "Jobs: e2"], causes[1].Tests);
+        Assert.Null(causes[1].Advice);   // an unknown message is quoted, not explained
+        Assert.Equal(5, causes.Count);
+        Assert.Contains(causes, c => c.Title == "Jobs: a" && c.Detail == "Conversion failed!");
+        Assert.NotNull(causes.Single(c => c.Tests[0] == "Jobs: site").Advice);
+        Assert.Equal(CheckState.Warning, causes[^1].State);
+        Assert.Contains("Jobs: resume", CheckCause.Describe(causes));
+        Assert.Equal("", CheckCause.Describe([]));
+    }
+
+    [Fact]
+    public void What_is_tested_is_shown_before_and_counted_while_it_runs()
+    {
+        var before = CheckStatus.Idle;
+        Assert.Equal(7, before.Tiles.Count);
+        Assert.All(before.Tiles, t => Assert.Null(t.State));
+        var s = before with { Results = [Result(CheckTopic.Hdr), Result(CheckTopic.Hdr, CheckState.Failed), Result(CheckTopic.Speed, CheckState.Skipped)] };
+        var hdr = s.Tiles.Single(t => t.Topic == CheckTopic.Hdr);
+        Assert.Equal((CheckState.Failed, 1, 2), (hdr.State, hdr.Passed, hdr.Tried));
+        Assert.Equal(CheckState.Skipped, s.Tiles.Single(t => t.Topic == CheckTopic.Speed).State);
+        var g = Assert.Single(s.Groups);
+        Assert.Equal((CheckState.Failed, 1, 1, 1, 3.0), (g.State, g.Passed, g.Failed, g.Skipped, g.Seconds));
+    }
+
     [Theory]
     [InlineData(480, "6 min")]
     [InlineData(24, "2 h")]
@@ -143,10 +181,11 @@ public class HardwareCheckTests
         var e = new CheckEvent("done", Verdict: new CheckVerdict(CheckAnswer.Yes, "fine", [new CheckPoint(CheckState.Ok, "a", "b")]));
         var result = new CheckEvent("result", Result: Result(CheckTopic.Speed, b: EncoderBackend.Nvenc, fps: 100));
         string Json(CheckEvent x) => System.Text.Json.JsonSerializer.Serialize(x, CommandLine.EventJson);
-        var (host, dir) = Host($"echo '{Json(new CheckEvent("report", "/x/report.txt"))}'\necho noise\necho '{Json(result)}'\necho '{Json(e)}'\necho \"$@\" > \"$(dirname \"$0\")/args\"\n");
+        var (host, dir) = Host($"echo '{Json(new CheckEvent("report", "/x/report.txt"))}'\necho '{Json(new CheckEvent("stage", "Whole jobs") { Stage = 4, Stages = 5 })}'\necho noise\necho '{Json(result)}'\necho '{Json(e)}'\necho \"$@\" > \"$(dirname \"$0\")/args\"\n");
         host.Start(full: false);
         await Until(() => !host.Status.Running);
         Assert.Equal("fine", host.Status.Verdict!.Title);
+        Assert.Equal((4, 5, "Whole jobs"), (host.Status.Stage, host.Status.Stages, host.Status.StageName));
         Assert.Equal(100, host.Status.Results.Single().Fps);
         Assert.Null(host.Status.Message);
         Assert.True(host.Status.HasReport);

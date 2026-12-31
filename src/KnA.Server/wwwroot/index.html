@@ -31,6 +31,7 @@
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-chip" viewBox="0 0 24 24"><path d="M9 2v2H7a3 3 0 0 0-3 3v2H2v2h2v2H2v2h2v2a3 3 0 0 0 3 3h2v2h2v-2h2v2h2v-2h2a3 3 0 0 0 3-3v-2h2v-2h-2v-2h2V9h-2V7a3 3 0 0 0-3-3h-2V2h-2v2h-2V2H9Zm0 7h6v6H9V9Z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 2a7 7 0 1 1 0 14 7 7 0 0 1 0-14Zm-1 2h2v4.6l3.2 1.9-1 1.7-4.2-2.5V7Z"/></symbol>
   <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 3h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 9v2h8v-2H8Zm0 4v2h6v-2H8Zm0-8v2h4V8H8Z"/></symbol>
   <symbol id="i-term" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm2.3 4.3L5 9.6 7.4 12 5 14.4l1.3 1.3 3.7-3.7-3.7-3.7ZM11 15v2h7v-2h-7Z"/></symbol>
   <symbol id="i-redo" viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 0 6.9 8.2h-2.1A5 5 0 1 1 12 7c1.4 0 2.6.6 3.5 1.5L13 11h7V4l-2.6 2.6A7 7 0 0 0 12 5Z"/></symbol>
@@ -443,9 +444,17 @@
       <button class="btn" type="button" id="chk-stop" data-i18n hidden>Stop</button>
       <a class="btn" id="chk-report" href="api/check/report" download data-i18n hidden>Save the report…</a>
     </div>
-    <p class="small" id="chk-step"></p>
+    <p class="small" id="chk-message"></p>
+    <div id="chk-progress" hidden>
+      <div><b id="chk-stage"></b><span class="muted small" id="chk-time"></span></div>
+      <progress id="chk-bar" max="1"></progress>
+      <p class="muted small" id="chk-step"></p>
+    </div>
     <div id="chk-answer"></div>
-    <details id="chk-details" hidden><summary data-i18n>Every test</summary><div id="chk-lines" class="small"></div></details>
+    <section id="chk-details" hidden>
+      <header><h4 data-i18n>Every test</h4><label class="check"><input type="checkbox" id="chk-bad"> <span data-i18n>Only what did not go well</span></label></header>
+      <div id="chk-lines"></div>
+    </section>
     </div>
   </form>
 </dialog>

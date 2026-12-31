@@ -205,8 +205,9 @@ results and for people who want to know whether KnA is for them on their devices
 
 A richer test and a nicer screen (asked by the user, 2026-12-31: "deepen and enrich them, add others, and make their screen
 nicer"). 5.C4 stays apart: it is about where the test runs, these are about what it tries and shows.
-- [ ] **5.E1 The screen** — desktop and web: what is tried shown before and filled in while it runs, stage and time, the
-  answer with the speeds as bars, failures gathered by cause in plain words (also in the report), every test grouped by area.
+- [x] **5.E1 The screen** — `CheckSummary.cs`, `HardwareCheckWindow`, `check.js`: what is tried shown before and filled in while it
+  runs, part and time, the answer with the speeds as bars, failures gathered by cause (`CheckCause`: the known ones in plain
+  words, an unknown message quoted as it is; also in the report), every test grouped by area, only the bad ones on request.
 - [ ] **5.E2 More videos in** — 4K really timed (today it is Full HD divided by four); sources people have: MPEG-2, VC-1,
   VP9, AV1, ProRes, 10-bit H.264, variable frame rate, a phone's rotated video, anamorphic, odd sizes; each must come out right.
 - [ ] **5.E3 More of the graphics cards** — Vulkan encodes (found by the test, never tried), every codec of the second card, two encodes

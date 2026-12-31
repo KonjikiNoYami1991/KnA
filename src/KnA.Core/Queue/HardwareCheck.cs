@@ -107,6 +107,7 @@ public sealed partial class HardwareCheck : IDisposable
 
     private async Task RunChecksAsync(EncoderBackend? only, IReadOnlyList<string> films, bool full, CancellationToken ct)
     {
+        Stage(L.T("Programs and graphics card"));
         await DescribeMachineAsync(ct);
         if (_queue.Tools is not { } tools)
         {
@@ -127,6 +128,11 @@ public sealed partial class HardwareCheck : IDisposable
         if (only is null && !backends.Contains(EncoderBackend.Qsv) && caps.IsUsable(VideoCodec.H264, EncoderBackend.Vaapi, false)) backends.Add(EncoderBackend.Vaapi);
         if (backends.Count == 0) backends = [EncoderBackend.Software];
 
+        // What the processor alone does, next to the graphics card.
+        bool processorToo = only is null && !backends.Contains(EncoderBackend.Software);
+        _stages = 3 + backends.Count + (processorToo ? 1 : 0) + (full ? 1 : 0);
+
+        Stage(L.T("Test clips"));
         string? sdr = null, interlaced = null, hdr = null;
         await StepAsync(L.T("Test clips"), "SDR", async () => { sdr = await SdrClipAsync(tools, ct); interlaced = await InterlacedClipAsync(tools, ct); return (CheckState.Ok, "1080p"); }, ct, new CheckTag(CheckTopic.Convert));
         await StepAsync(L.T("Test clips"), "Dolby Vision + HDR10+", async () =>
@@ -141,21 +147,29 @@ public sealed partial class HardwareCheck : IDisposable
         foreach (var b in backends)
         {
             ct.ThrowIfCancellationRequested();
+            Stage(b.Display());
             if (sdr is not null) await SdrChecksAsync(b, caps, sdr, interlaced!, full, ct);
             if (hdr is not null) await HdrChecksAsync(tools, b, caps, hdr, full, ct);
             if (sdr is not null) await SpeedAsync(tools, b, caps, sdr, ct);
             if (full && RigayaEncoders.ToolId(b) is not null && sdr is not null) await RigayaChecksAsync(tools, b, sdr, interlaced!, ct);
             foreach (var film in films) await FilmChecksAsync(b, caps, film, ct);
         }
+        Stage(L.T("Whole jobs"));
         await FlowChecksAsync(tools, backends[0], only, caps, sdr, full, ct);
-        // What the processor alone does, next to the graphics card.
-        if (only is null && sdr is not null && !backends.Contains(EncoderBackend.Software)) await SpeedAsync(tools, EncoderBackend.Software, caps, sdr, ct);
+        if (processorToo) Stage(L.T("Processor"));
+        if (processorToo && sdr is not null) await SpeedAsync(tools, EncoderBackend.Software, caps, sdr, ct);
         if (!full) return;
+        Stage(L.T("Technical details"));
         foreach (var b in RigayaEncoders.Installed.Except(backends))
             if (sdr is not null) await SyntaxCheckAsync(tools, b, sdr, ct);
         foreach (var b in VideoEncoders.AllBackends) await FfmpegSyntaxCheckAsync(tools, b, ct);
         if (sdr is not null) await GpuPluginChecksAsync(caps, sdr, ct);
     }
+
+    private int _stage, _stages;
+
+    /// <summary>The next part of the test begins; how many there are is known once the encoders are.</summary>
+    private void Stage(string name) => _events?.Invoke(new CheckEvent("stage", name) { Stage = ++_stage, Stages = _stages });
 
     // ---------------------------------------------------------------- the machine
 
@@ -866,6 +880,7 @@ public sealed partial class HardwareCheck : IDisposable
         var b = new StringBuilder();
         b.AppendLine($"{L.T("KnA hardware check")} · {_started:yyyy-MM-dd HH:mm} · {Summary}").AppendLine();
         b.AppendLine(_finished ? Verdict.Describe() : L.T("The test did not get to the end.") + "\n");
+        if (CheckCause.Describe(CheckCause.From(_results)) is { Length: > 0 } why) b.AppendLine(Clean(why));
         foreach (var r in _results) b.AppendLine(Line(r));
         b.AppendLine().AppendLine(_machine.ToString());
         foreach (var r in _results.Where(r => r.Log is { Length: > 0 }))

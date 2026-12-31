@@ -33,13 +33,15 @@ public class HardwareCheckUiTests
         if (OperatingSystem.IsWindows()) return;
         var data = Directory.CreateTempSubdirectory("kna-check-ui-").FullName;
         var verdict = new CheckVerdict(CheckAnswer.Yes, "KnA suits this device",
-            [new CheckPoint(CheckState.Ok, "Converting videos", "H.264, HEVC"), new CheckPoint(CheckState.Skipped, "Graphics card", "None")]);
+            [new CheckPoint(CheckState.Ok, "Converting videos", "H.264, HEVC"), new CheckPoint(CheckState.Skipped, "Graphics card", "None")]) { Speeds = [new CheckSpeed("Processor", 55, "53 min", "3 h 30 min")] };
         string Json(CheckEvent e) => System.Text.Json.JsonSerializer.Serialize(e, CommandLine.EventJson);
         var script = Path.Combine(data, "fake.sh");
-        File.WriteAllText(script, $"echo '{Json(new CheckEvent("report", script))}'\necho '{Json(new CheckEvent("result", Result: new CheckResult("CPU", "HEVC", CheckState.Ok, "", 1)))}'\necho '{Json(new CheckEvent("done", Verdict: verdict))}'\n");
+        File.WriteAllText(script, $"echo '{Json(new CheckEvent("report", script))}'\necho '{Json(new CheckEvent("result", Result: new CheckResult("CPU", "HEVC", CheckState.Ok, "", 1)))}'\necho '{Json(new CheckEvent("result", Result: new CheckResult("Jobs", "Trim", CheckState.Failed, "broken pipe", 1)))}'\necho '{Json(new CheckEvent("done", Verdict: verdict))}'\n");
         using var host = new HardwareCheckHost(new SettingsStore(data), () => false) { Command = ("/bin/sh", [script]) };
         var w = new HardwareCheckWindow(host);
         w.Show();
+        // Before the test: what it looks at.
+        Assert.Contains("HDR, HDR10+ and Dolby Vision", w.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
         Button Named(string text) => w.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == text);
         var start = Named("Start the test");
         start.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -47,6 +49,13 @@ public class HardwareCheckUiTests
         var texts = w.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
         Assert.Contains("KnA suits this device", texts);
         Assert.Contains("Graphics card", texts);
+        Assert.Contains("53 min", texts);
+        Assert.Contains("What did not work, and why", texts);
+        Assert.Contains("broken pipe", texts);
+        Assert.Equal(2, w.GetVisualDescendants().OfType<Expander>().Count());
+        w.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content as string == "Only what did not go well").IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(w.GetVisualDescendants().OfType<Expander>());
         Assert.True(Named("Save the report…").IsVisible);
         Shot(w, "app-60-hardware-check.png");
         w.Close();

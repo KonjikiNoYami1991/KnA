@@ -9,7 +9,13 @@ public enum CheckTopic { Technical, Programs, Hardware, Convert, Speed, Hdr, Fil
 public enum CheckAnswer { Yes, Partly, No }
 
 /// <summary>One line of the answer: what was tried, how it went, in plain words.</summary>
-public sealed record CheckPoint(CheckState State, string Title, string Text);
+public sealed record CheckPoint(CheckState State, string Title, string Text)
+{
+    public CheckTopic Topic { get; init; }
+}
+
+/// <summary>How fast a device converts, for the bars of the answer; the times are a two-hour film's.</summary>
+public sealed record CheckSpeed(string Name, double Fps, string FullHd, string Uhd);
 
 /// <summary>
 /// The hardware check's results said to somebody who does not know KnA: does it suit this device, what works, what does
@@ -17,6 +23,8 @@ public sealed record CheckPoint(CheckState State, string Title, string Text);
 /// </summary>
 public sealed record CheckVerdict(CheckAnswer Answer, string Title, IReadOnlyList<CheckPoint> Points)
 {
+    public IReadOnlyList<CheckSpeed> Speeds { get; init; } = [];
+
     /// <summary>A two-hour film at 24 frames per second.</summary>
     private const double FilmFrames = 2 * 3600 * 24;
     /// <summary>Under half of real time (a two-hour film in more than four hours) a device is called slow.</summary>
@@ -34,31 +42,31 @@ public sealed record CheckVerdict(CheckAnswer Answer, string Title, IReadOnlyLis
         bool converts = codecs.Count > 0;
         points.Add(new CheckPoint(!converts ? CheckState.Failed : broken.Count > 0 ? CheckState.Warning : CheckState.Ok, L.T("Converting videos"),
             (converts ? L.T("{0}: converted here, then opened again and checked from start to end.", Names(codecs)) : L.T("No test video could be converted."))
-            + (converts && broken.Count > 0 ? " " + L.T("Did not work: {0}.", string.Join(", ", broken.Select(r => $"{r.Codec!.Value.Display()} ({Maker(r.Backend)})").Distinct())) : "")));
+            + (converts && broken.Count > 0 ? " " + L.T("Did not work: {0}.", string.Join(", ", broken.Select(r => $"{r.Codec!.Value.Display()} ({Maker(r.Backend)})").Distinct())) : "")) { Topic = CheckTopic.Convert });
 
         var gpus = convert.Where(r => Works(r) && r.Backend is not (null or EncoderBackend.Software)).ToList();
         if (gpus.Count > 0)
             points.Add(new CheckPoint(CheckState.Ok, L.T("Graphics card"), L.T("KnA uses it for the heavy work: {0}.",
-                string.Join("; ", gpus.GroupBy(r => r.Backend).Select(g => $"{Maker(g.Key)} ({Names(g.Select(r => r.Codec!.Value).Distinct())})")))));
+                string.Join("; ", gpus.GroupBy(r => r.Backend).Select(g => $"{Maker(g.Key)} ({Names(g.Select(r => r.Codec!.Value).Distinct())})")))) { Topic = CheckTopic.Hardware });
         else if (Of(CheckTopic.Hardware).Any(r => r.State == CheckState.Warning))
-            points.Add(new CheckPoint(CheckState.Warning, L.T("Graphics card"), L.T("There is one, but its video encoder does not answer: updating its driver is the first thing to try. Meanwhile the processor does the work.")));
+            points.Add(new CheckPoint(CheckState.Warning, L.T("Graphics card"), L.T("There is one, but its video encoder does not answer: updating its driver is the first thing to try. Meanwhile the processor does the work.")) { Topic = CheckTopic.Hardware });
         else if (converts)
-            points.Add(new CheckPoint(CheckState.Skipped, L.T("Graphics card"), L.T("None that can encode video was found: the processor does the work. It only takes longer.")));
+            points.Add(new CheckPoint(CheckState.Skipped, L.T("Graphics card"), L.T("None that can encode video was found: the processor does the work. It only takes longer.")) { Topic = CheckTopic.Hardware });
 
         var speeds = Of(CheckTopic.Speed).Where(r => r.Fps > 0).OrderByDescending(r => r.Fps).ToList();
         double best = speeds.Count > 0 ? speeds[0].Fps!.Value : 0;
         if (speeds.Count > 0)
             points.Add(new CheckPoint(best < SlowFps ? CheckState.Warning : CheckState.Ok, L.T("How long a film takes"),
                 string.Join(" ", speeds.Select(r => L.T("{0}: a two-hour film in about {1} in Full HD, about {2} in 4K.", Maker(r.Backend), About(r.Fps!.Value), About(r.Fps.Value / 4))))
-                + " " + L.T("An estimate from a short test video; a real film can take more or less.")));
+                + " " + L.T("An estimate from a short test video; a real film can take more or less.")) { Topic = CheckTopic.Speed });
 
         void Group(CheckTopic topic, string title, string ok)
         {
             var all = Of(topic).Where(r => r.State != CheckState.Skipped).ToList();
             if (all.Count == 0) return;
             var bad = all.Where(r => r.State == CheckState.Failed).ToList();
-            points.Add(bad.Count == 0 ? new CheckPoint(CheckState.Ok, title, ok)
-                : new CheckPoint(CheckState.Failed, title, L.T("Tests that did not work: {0} of {1} ({2}).", bad.Count, all.Count, string.Join(", ", bad.Select(r => r.Name).Distinct()))));
+            points.Add(bad.Count == 0 ? new CheckPoint(CheckState.Ok, title, ok) { Topic = topic }
+                : new CheckPoint(CheckState.Failed, title, L.T("Tests that did not work: {0} of {1} ({2}).", bad.Count, all.Count, Few(bad.Select(r => r.Name).Distinct().ToList()))) { Topic = topic });
         }
         Group(CheckTopic.Hdr, L.T("HDR, HDR10+ and Dolby Vision"), L.T("Kept in the converted video, frame by frame."));
         Group(CheckTopic.Filters, L.T("Filters and subtitles"), L.T("Resizing, noise removal, trimming, burned subtitles, deinterlacing and the quality measure work."));
@@ -66,7 +74,7 @@ public sealed record CheckVerdict(CheckAnswer Answer, string Title, IReadOnlyLis
             L.T("A small film with two languages, subtitles, a font and chapters: made ready to send and for the TV, copied, split into its tracks, subtitles burned in, an encode stopped and started again, one taken by itself from a watched folder; and an album in one file split into its songs. Every result was opened and compared with the original."));
         var programs = Of(CheckTopic.Programs).Where(r => r.State == CheckState.Failed).Select(r => r.Name).ToList();
         points.Add(new CheckPoint(programs.Count == 0 ? CheckState.Ok : CheckState.Failed, L.T("Programs KnA uses"),
-            programs.Count == 0 ? L.T("All there, and they start.") : L.T("Missing, or not starting: {0}.", string.Join(", ", programs))));
+            programs.Count == 0 ? L.T("All there, and they start.") : L.T("Missing, or not starting: {0}.", string.Join(", ", programs))) { Topic = CheckTopic.Programs });
 
         bool problems = results.Any(r => r.State == CheckState.Failed && r.Topic != CheckTopic.Technical);
         bool slow = speeds.Count > 0 && best < SlowFps;
@@ -74,8 +82,11 @@ public sealed record CheckVerdict(CheckAnswer Answer, string Title, IReadOnlyLis
             : problems ? (CheckAnswer.Partly, L.T("KnA works on this device, but not everything does"))
             : slow ? (CheckAnswer.Partly, L.T("KnA works on this device, but converting a film takes a long time"))
             : (CheckAnswer.Yes, L.T("KnA suits this device"));
-        return new CheckVerdict(answer, text, points);
+        return new CheckVerdict(answer, text, points) { Speeds = speeds.Select(r => new CheckSpeed(Maker(r.Backend), r.Fps!.Value, About(r.Fps.Value), About(r.Fps.Value / 4))).ToList() };
     }
+
+    /// <summary>The first names, a list of destinations by its first one: all of them are under "What did not work, and why".</summary>
+    private static string Few(List<string> names) => string.Join(", ", names.Take(3).Select(n => n.Split(", ") is { Length: > 2 } many ? many[0] + "…" : n)) + (names.Count > 3 ? $" (+{names.Count - 3})" : "");
 
     private static string Names(IEnumerable<VideoCodec> codecs) => string.Join(", ", codecs.Select(c => c.Display()));
 
