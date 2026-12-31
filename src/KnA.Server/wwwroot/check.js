@@ -3,7 +3,7 @@
 import { $, esc, t, api, post, guard } from "./core.js";
 
 const mark = { Ok: "✓", Warning: "!", Failed: "✕", Skipped: "–" };
-const icon = { Programs: "gear", Hardware: "chip", Convert: "film", Speed: "clock", Hdr: "sun", Filters: "wand", Flows: "play" };
+const icon = { Programs: "gear", Hardware: "chip", Convert: "film", Speed: "clock", Hdr: "sun", Filters: "wand", Sources: "phone", Flows: "play" };
 const open = new Set();   // areas the person opened: the list is built again at every result
 let last = null, since = 0;
 
@@ -31,7 +31,7 @@ function speeds(v) {
   return `<div class="chk-card">${symbol("Speed")}<div><b>${esc(t("How long a film takes"))}</b>
     <table class="chk-speeds"><thead><tr><td></td><th>${esc(t("Speed in Full HD"))}</th><th>Full HD</th><th>4K</th></tr></thead><tbody>${v.speeds.map(x =>
       `<tr><th>${esc(x.name)}</th><td><div><span class="bar" style="width:${Math.max(1, 80 * x.fps / max)}%"></span><small>${Math.round(x.fps)} fps</small></div></td><td><b>${esc(x.fullHd)}</b></td><td><b>${esc(x.uhd)}</b></td></tr>`).join("")}</tbody></table>
-    <p class="muted small">${esc(t("Times of a two-hour film."))} ${esc(t("An estimate from a short test video; a real film can take more or less."))}</p></div></div>`;
+    <p class="muted small">${esc(t("Times of a two-hour film."))} ${v.speeds.some(x => x.uhd.startsWith("≈")) ? esc(t("≈: 4K worked out from Full HD, not measured: it would have kept this device busy for minutes.")) + " " : ""}${esc(t("An estimate from a short test video; a real film can take more or less."))}</p></div></div>`;
 }
 
 const causes = list => !list.length ? "" : `<h4>${esc(t("What did not work, and why"))}</h4>` + list.map(c =>

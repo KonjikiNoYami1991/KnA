@@ -60,8 +60,10 @@ public static class ResumableEncoder
         var media = job.Media!;
         var videoTrack = final.Tracks.First(t => t.Include && t.Kind == "video");
         double delay = videoTrack.DelaySeconds;
-        double videoDuration = (job.ExternalMedia.GetValueOrDefault(videoTrack.File) ?? media).Duration.TotalSeconds;
-        double start = Math.Max(job.Edit.TrimStart ?? 0, Math.Max(0, delay));
+        var videoMedia = job.ExternalMedia.GetValueOrDefault(videoTrack.File) ?? media;
+        double videoDuration = videoMedia.Duration.TotalSeconds;
+        double late = ChunkedEncoder.Late(final, videoMedia.Video.FirstOrDefault(v => v.Index == videoTrack.Stream));
+        double start = Math.Max(job.Edit.TrimStart ?? 0, Math.Max(0, delay + late));
         double end = Math.Min(job.Edit.TrimEnd is > 0 and var te ? te : double.MaxValue, videoDuration + delay);
 
         var key = ChunkedEncoder.Key(job);

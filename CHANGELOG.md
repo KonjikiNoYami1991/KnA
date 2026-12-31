@@ -68,6 +68,14 @@ sent: the report is a file you may share.
   to MKV and MP4, extraction of every track, burned and OCR'd subtitles, VapourSynth filters, an encode stopped and
   continued and a watched folder; an album in one file with its CUE sheet becomes FLAC, Opus and AAC tracks; every result is
   opened again and compared with the original.
+- **Videos of every kind**: a DVD, an old Blu-ray (VC-1), a phone's turned video, a screen recording, VP9 and AV1 from the web, ProRes
+  and 10-bit H.264 are converted and seen next to their source: same picture, right way up, same shape, in time. **4K is measured**,
+  no longer worked out from Full HD (only a slow processor still gets an estimate, marked "≈").
+
+- **Fixed** (found by these tests): converting on the processor lost the end of videos whose times do not start at zero: half a second
+  of a DVD's file, 1.4 seconds or more of a TV recording; encoded in segments, each segment lost some. A video that begins after its
+  sound no longer moves ahead of it, and one with an uneven frame rate (phones, screen recordings) keeps its own times instead of
+  being evened out.
 
 **Hardware check**: `KnA --check-hardware` tries on your PC the GPU encoders, their filters, HDR10+ / Dolby Vision and the
 quality measure with clips it makes itself, and writes one report (no names or folders of yours in it).
@@ -790,6 +798,14 @@ Non viene inviato nulla: il rapporto è un file che puoi condividere tu.
   remux in MKV e MP4, l'estrazione di ogni traccia, i sottotitoli impressi e letti con l'OCR, i filtri VapourSynth, una
   conversione fermata e ripresa e una cartella controllata; un album in un solo file con il suo foglio CUE diventa tracce FLAC, Opus
   e AAC; ogni risultato viene riaperto e confrontato con l'originale.
+- **Video di ogni tipo**: un DVD, un vecchio Blu-ray (VC-1), un video ruotato del telefono, una registrazione dello schermo, VP9 e AV1 dal
+  web, ProRes e H.264 a 10 bit vengono convertiti e guardati accanto al loro originale: stessa immagine, dritta, stesse proporzioni, a
+  tempo. **Il 4K è misurato**, non più ricavato dal Full HD (solo un processore lento riceve ancora una stima, segnata "≈").
+
+- **Corretto** (scoperto da queste prove): la conversione con il processore perdeva la fine dei video i cui tempi non partono da zero:
+  mezzo secondo del file di un DVD, 1,4 secondi o più di una registrazione TV; codificando a segmenti, un pezzo per ogni segmento. Un
+  video che comincia dopo il suo audio non passa più avanti, e uno con fotogrammi irregolari (telefoni, registrazioni dello schermo)
+  tiene i suoi tempi invece di essere pareggiato.
 
 **Controllo hardware**: `KnA --check-hardware` prova sul tuo PC gli encoder della GPU, i loro filtri, HDR10+ / Dolby Vision e la
 misura della qualità con clip che si crea da solo, e scrive un solo rapporto (senza nomi né cartelle tue).

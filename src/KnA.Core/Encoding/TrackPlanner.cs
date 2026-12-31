@@ -247,7 +247,13 @@ public sealed class InputTable
     public int Count => _inputs.Count;
 
     /// <param name="seek">Optional input seek (seconds) computed from each input's delay (previews only).</param>
-    public List<string> ToArgs(Func<double, double>? seek = null)
+    /// <param name="begins">
+    /// With -copyts (previews, segments): the time each file starts at, taken away so that its timeline starts at 0 as in a
+    /// single-pass encode. A DVD starts at half a second, a transport stream at 1.4 s or at hours: left there, trim= at the
+    /// video's length cut as much off the end. Not FFmpeg's -start_at_zero: with these formats it counts from the first
+    /// stream in use, so a video that begins after its sound would be moved.
+    /// </param>
+    public List<string> ToArgs(Func<double, double>? seek = null, Func<string, double>? begins = null)
     {
         var a = new List<string>();
         for (int i = 0; i < _inputs.Count; i++)
@@ -282,8 +288,9 @@ public sealed class InputTable
             if (_options.TryGetValue(i, out var opts)) a.AddRange(opts);
             if (seek?.Invoke(delay) is > 0 and var ss)
                 a.AddRange(["-ss", ss.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)]);
-            if (Math.Abs(delay) >= 0.0005)
-                a.AddRange(["-itsoffset", delay.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)]);
+            double shift = delay - (begins?.Invoke(file) ?? 0);
+            if (Math.Abs(shift) >= 0.0005)
+                a.AddRange(["-itsoffset", shift.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)]);
             a.AddRange(KnA.Core.Media.Discs.DiscSource.InputArgs(file));
         }
         return a;

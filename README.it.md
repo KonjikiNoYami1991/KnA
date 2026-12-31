@@ -399,7 +399,10 @@ profilo si può solo importare: le sue scelte diventano valori visibili nei camp
 
 Premi **KnA va bene per questo computer? Provalo** (coda vuota, riquadro Hardware o Impostazioni → Generale; sul server web lo
 stesso pulsante per gli amministratori). KnA crea alcuni brevi video, li converte, riapre i risultati e risponde con parole semplici:
-cosa funziona, cosa no, se la scheda grafica aiuta, quanto ci vuole per un film di due ore in Full HD e in 4K. Fa anche dei
+cosa funziona, cosa no, se la scheda grafica aiuta, quanto ci vuole per un film di due ore in Full HD e in 4K (misurati
+entrambi; con un processore lento il 4K è una stima, e lo dice). Prova **i video che si hanno davvero**: un DVD, un vecchio Blu-ray
+(VC-1), un video ruotato del telefono, una registrazione dello schermo, VP9 e AV1 dal web, ProRes, H.264 a 10 bit, ognuno
+confrontato con il suo originale. Fa anche dei
 **lavori completi** con un piccolo film suo (due lingue, sottotitoli, un font, capitoli): pronto da inviare e per la TV, copiato in
 MKV e MP4, diviso nelle sue tracce, sottotitoli impressi o letti con l'OCR, filtri VapourSynth, una conversione fermata e ripresa,
 un film preso da una cartella controllata, un album in un solo file con il suo foglio CUE diviso in tracce FLAC, Opus e AAC;

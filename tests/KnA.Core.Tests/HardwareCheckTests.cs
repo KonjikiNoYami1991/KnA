@@ -107,6 +107,18 @@ public class HardwareCheckTests
     }
 
     [Fact]
+    public void The_4k_time_is_the_measured_one_and_an_estimate_says_so()
+    {
+        CheckSpeed Speed(params CheckResult[] uhd) => CheckVerdict.From([Result(CheckTopic.Convert, b: EncoderBackend.Nvenc, codec: VideoCodec.HEVC),
+            Result(CheckTopic.Speed, b: EncoderBackend.Nvenc, fps: 480), .. uhd]).Speeds.Single();
+        Assert.Equal("≈ 24 min", Speed().Uhd);
+        Assert.Equal("29 min", Speed(Result(CheckTopic.Speed, b: EncoderBackend.Nvenc, fps: 100) with { Uhd = true }).Uhd);
+        Assert.Equal("–", Speed(Result(CheckTopic.Speed, CheckState.Failed, EncoderBackend.Nvenc) with { Uhd = true }).Uhd);
+        // Another card's 4K is not this one's.
+        Assert.Equal("≈ 24 min", Speed(Result(CheckTopic.Speed, b: EncoderBackend.Qsv, fps: 100) with { Uhd = true }).Uhd);
+    }
+
+    [Fact]
     public void A_whole_job_that_loses_something_is_named_in_the_answer()
     {
         var v = CheckVerdict.From([Result(CheckTopic.Convert, b: EncoderBackend.Software, codec: VideoCodec.HEVC), Result(CheckTopic.Speed, b: EncoderBackend.Software, fps: 100),
@@ -143,7 +155,7 @@ public class HardwareCheckTests
     public void What_is_tested_is_shown_before_and_counted_while_it_runs()
     {
         var before = CheckStatus.Idle;
-        Assert.Equal(7, before.Tiles.Count);
+        Assert.Equal(8, before.Tiles.Count);
         Assert.All(before.Tiles, t => Assert.Null(t.State));
         var s = before with { Results = [Result(CheckTopic.Hdr), Result(CheckTopic.Hdr, CheckState.Failed), Result(CheckTopic.Speed, CheckState.Skipped)] };
         var hdr = s.Tiles.Single(t => t.Topic == CheckTopic.Hdr);
@@ -268,6 +280,67 @@ public class HardwareCheckFlowTests(ITestOutputHelper output)
             output.WriteLine(File.ReadAllText(check.ReportPath));
             Assert.InRange(check.Results.Count, 13, 14);   // VapourSynth only where it is installed
             Assert.All(check.Results, r => Assert.True(r.State == CheckState.Ok, $"{r.Name}: {r.Detail}\n{r.Log}"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
+
+/// <summary>The hardware check's videos of every kind: KnA converts them rightly here, and the comparison sees what would be wrong.</summary>
+public class HardwareCheckSourceTests(ITestOutputHelper output)
+{
+    private static HardwareCheck Check(string dir) => new(new KnA.Core.Settings.SettingsStore(Path.Combine(dir, "data")), dir, TextWriter.Null, null);
+
+    [FfmpegFact]
+    public async Task Every_kind_of_video_comes_out_right()
+    {
+        var dir = Directory.CreateTempSubdirectory("kna-sources-").FullName;
+        try
+        {
+            using var check = Check(dir);
+            await check.RunSourcesAsync();
+            output.WriteLine(File.ReadAllText(check.ReportPath));
+            Assert.Equal(8, check.Results.Count);
+            // An FFmpeg without one of the encoders cannot make that clip, and says so.
+            Assert.All(check.Results, r => Assert.True(r.State is CheckState.Ok or CheckState.Skipped, $"{r.Name}: {r.Detail}\n{r.Log}"));
+            Assert.Contains(check.Results, r => r.State == CheckState.Ok && r.Detail.StartsWith("vc1 "));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [FfmpegFact]
+    public async Task What_a_wrong_result_looks_like_is_seen()
+    {
+        (string What, bool Right, string[] Args)[] results =
+        [
+            ("copied", true, ["-c", "copy"]),
+            ("a light encode", true, ["-crf", "23"]),
+            ("a frame late", true, ["-vf", "tpad=start=1:start_mode=clone", "-t", "3"]),
+            ("lying on its side", false, ["-vf", "transpose=1"]),
+            ("upside down", false, ["-vf", "hflip,vflip"]),
+            ("squeezed", false, ["-vf", "scale=960:720,setsar=1"]),
+            ("red and blue swapped", false, ["-vf", "swapuv"]),
+            ("black", false, ["-vf", "eq=brightness=-1"]),
+            ("half a second late", false, ["-vf", "tpad=start_duration=0.5:start_mode=clone", "-t", "3"]),
+            ("too fast", false, ["-vf", "setpts=PTS*0.8"]),
+        ];
+        var dir = Directory.CreateTempSubdirectory("kna-look-").FullName;
+        try
+        {
+            using var check = Check(dir);
+            var tools = KnA.Core.Tools.FfmpegLocator.Locate(null, dir)!;
+            var prober = new KnA.Core.Media.MediaProber(tools.Ffprobe);
+            var source = await prober.ProbeAsync(await check.SourceClipAsync(tools, HardwareCheck.SourceClips().Single(c => c.File == "anime.mkv"), default));
+            foreach (var (what, right, args) in results)
+            {
+                var result = Path.Combine(dir, "result.mkv");
+                string[] codec = args.Contains("-c") ? [] : ["-c:v", "libx264", "-preset", "ultrafast"];
+                var r = await KnA.Core.Processing.ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-i", source.Path, "-map", "0:v", .. codec, .. args, result]);
+                Assert.True(r.ExitCode == 0, r.StdErr);
+                var wrong = new List<string>();
+                await check.CompareLookAsync(tools, wrong, source, await prober.ProbeAsync(result), default);
+                output.WriteLine($"{what}: {check.LastLook:0.0} {string.Join("; ", wrong)}");
+                Assert.True(right == (wrong.Count == 0), $"{what}: {string.Join("; ", wrong)}");
+            }
         }
         finally { Directory.Delete(dir, true); }
     }

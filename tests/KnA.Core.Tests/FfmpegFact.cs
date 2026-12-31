@@ -14,3 +14,12 @@ public sealed class FfmpegFactAttribute : FactAttribute
         if (!Found) Skip = "FFmpeg is not installed here.";
     }
 }
+
+/// <summary>The same for a test with several cases.</summary>
+public sealed class FfmpegTheoryAttribute : TheoryAttribute
+{
+    public FfmpegTheoryAttribute([CallerFilePath] string? file = null, [CallerLineNumber] int line = -1) : base(file, line)
+    {
+        if (FfmpegLocator.Locate(null, Path.GetTempPath()) is null) Skip = "FFmpeg is not installed here.";
+    }
+}

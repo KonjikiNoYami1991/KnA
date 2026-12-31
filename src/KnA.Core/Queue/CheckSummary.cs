@@ -19,9 +19,10 @@ public sealed record CheckTile(CheckTopic Topic, string Title, string What, Chec
             Tile(CheckTopic.Programs, L.T("Programs KnA uses"), L.T("They are all there and start")),
             Tile(CheckTopic.Hardware, L.T("Graphics card"), L.T("What it can encode")),
             Tile(CheckTopic.Convert, L.T("Converting videos"), "H.264, HEVC, AV1"),
+            Tile(CheckTopic.Sources, L.T("Videos of every kind"), L.T("DVD, Blu-ray, phone, web, camera")),
             Tile(CheckTopic.Filters, L.T("Filters and subtitles"), L.T("Resizing, cleaning, burned subtitles, quality")),
             Tile(CheckTopic.Hdr, L.T("HDR, HDR10+ and Dolby Vision"), L.T("Kept frame by frame")),
-            Tile(CheckTopic.Speed, L.T("How long a film takes"), L.T("Graphics card and processor")),
+            Tile(CheckTopic.Speed, L.T("How long a film takes"), L.T("Full HD and 4K, graphics card and processor")),
             Tile(CheckTopic.Flows, L.T("Whole jobs, from start to finish"), L.T("A small film and an album, as you would use KnA")),
         ];
     }

@@ -102,7 +102,7 @@ public sealed class HardwareCheckWindow : Window
     private static string Icon(CheckTopic t) => t switch
     {
         CheckTopic.Programs => "IconGear", CheckTopic.Hardware => "IconChip", CheckTopic.Convert => "IconFilm", CheckTopic.Speed => "IconClock",
-        CheckTopic.Hdr => "IconSun", CheckTopic.Filters => "IconWand", _ => "IconPlay",
+        CheckTopic.Hdr => "IconSun", CheckTopic.Sources => "IconPhone", CheckTopic.Filters => "IconWand", _ => "IconPlay",
     };
 
     internal static string Time(double seconds) => TimeSpan.FromSeconds(seconds).ToString(seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss", CultureInfo.InvariantCulture);
@@ -244,7 +244,7 @@ public sealed class HardwareCheckWindow : Window
             Cell(Bold(x.Uhd), i + 1, 3);
         }
         body.Children.Add(grid);
-        body.Children.Add(Ui.Muted(L.T("Times of a two-hour film.") + " " + L.T("An estimate from a short test video; a real film can take more or less.")));
+        body.Children.Add(Ui.Muted(L.T("Times of a two-hour film.") + " " + (v.Speeds.Any(x => x.Uhd.StartsWith('≈')) ? L.T("≈: 4K worked out from Full HD, not measured: it would have kept this device busy for minutes.") + " " : "") + L.T("An estimate from a short test video; a real film can take more or less.")));
         return Card(TopicIcon(CheckTopic.Speed), body, null);
     }
 

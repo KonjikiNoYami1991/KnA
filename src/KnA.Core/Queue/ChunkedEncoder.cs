@@ -56,7 +56,7 @@ public static class ChunkedEncoder
         var video = (VideoStream)TrackPlanner.Lookup(videoTrack, new Dictionary<string, MediaInfo>(job.ExternalMedia) { [job.SourcePath] = media })!;
         double delay = videoTrack.DelaySeconds;
         double videoDuration = (job.ExternalMedia.GetValueOrDefault(videoTrack.File) ?? media).Duration.TotalSeconds;
-        double start = Math.Max(job.Edit.TrimStart ?? 0, Math.Max(0, delay));
+        double start = Math.Max(job.Edit.TrimStart ?? 0, Math.Max(0, delay + Late(final, video)));
         double end = Math.Min(job.Edit.TrimEnd is > 0 and var te ? te : double.MaxValue, videoDuration + delay);
         if (end - start < 1) throw new InvalidOperationException(L.T("The selected range is too short for chunked encoding."));
 
@@ -81,7 +81,7 @@ public static class ChunkedEncoder
             job.BeginStage(L.T("Finding split points"));
             ctx.Changed(job);
             double target = Math.Max(5, cs.TargetSeconds);
-            var keyframes = await KeyframesNearAsync(ctx, videoTrack.File, video.Index,
+            var keyframes = await KeyframesNearAsync(ctx, videoTrack.File, (job.ExternalMedia.GetValueOrDefault(videoTrack.File) ?? media).StartTime, video.Index,
                 SplitTimes(start - delay, end - delay, target, workers).ToList(), ct);
             var bounds = BoundsFromKeyframes(keyframes.Select(k => k + delay).ToList(), start, end, target, workers);
             back?.Restart();   // other split points: earlier segments would not fit
@@ -366,11 +366,14 @@ public static class ChunkedEncoder
         return bounds;
     }
 
+    /// <summary>When the video begins in its file; 0 for frames that come on a pipe (a script, the AI upscaler), which are counted from their first.</summary>
+    internal static double Late(CompiledJob final, VideoStream? video) => final.Pipe is null ? video?.Late ?? 0 : 0;
+
     /// <summary>
     /// The keyframe at or before each time, found by seeking (one keyframe decoded per point, a few probes at a time).
     /// Scanning the whole file instead meant reading tens of GB of a UHD remux before the first segment could start.
     /// </summary>
-    private static async Task<List<double>> KeyframesNearAsync(RunnerContext ctx, string file, int stream, List<double> times, CancellationToken ct)
+    private static async Task<List<double>> KeyframesNearAsync(RunnerContext ctx, string file, double begin, int stream, List<double> times, CancellationToken ct)
     {
         var found = new ConcurrentBag<double>();
         using var gate = new SemaphoreSlim(4);
@@ -382,11 +385,11 @@ public static class ChunkedEncoder
                 var args = new List<string> { "-v", "error" };
                 args.AddRange(MediaProber.RobustInputArgs(file).Where(a => a is not "-fflags" and not "+genpts+discardcorrupt" and not "-err_detect" and not "ignore_err"));
                 args.AddRange(["-select_streams", stream.ToString(CultureInfo.InvariantCulture), "-skip_frame", "nokey",
-                    "-read_intervals", CommandBuilder.Sec(Math.Max(0, t)) + "%+#1",
+                    "-read_intervals", CommandBuilder.Sec(begin + Math.Max(0, t)) + "%+#1",
                     "-show_entries", "frame=best_effort_timestamp_time", "-of", "csv=p=0", file]);
                 var r = await ProcessRunner.RunAsync(ctx.Tools.Ffprobe, args, timeout: TimeSpan.FromMinutes(1), ct: ct);
                 foreach (var l in r.StdOut.Split('\n'))
-                    if (double.TryParse(l.Trim().TrimEnd(','), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) found.Add(v);
+                    if (double.TryParse(l.Trim().TrimEnd(','), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) found.Add(v - begin);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { }
             finally { gate.Release(); }

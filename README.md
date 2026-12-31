@@ -398,7 +398,9 @@ profile is only imported: its choices become visible values in the fields, which
 
 Press **Does KnA suit this computer? Test it** (empty queue, Hardware panel or Settings → General; on the web server the same
 button for administrators). KnA makes a few short videos, converts them, opens the results again and answers in plain words:
-what works, what doesn't, whether the graphics card helps, how long a two-hour film takes in Full HD and 4K. It also does
+what works, what doesn't, whether the graphics card helps, how long a two-hour film takes in Full HD and 4K (both measured; on a slow
+processor 4K is an estimate, and marked so). It tries **the videos people have**: a DVD, an old Blu-ray (VC-1), a phone's turned
+video, a screen recording, VP9 and AV1 from the web, ProRes, 10-bit H.264, each held against its source. It also does
 **whole jobs** with a small film of its own (two languages, subtitles, a font, chapters): ready to send and for the TV, copied to
 MKV and MP4, split into its tracks, subtitles burned in or read with OCR, VapourSynth filters, an encode stopped and continued,
 a film taken from a watched folder, and an album in one file with its CUE sheet split into FLAC, Opus and AAC tracks;

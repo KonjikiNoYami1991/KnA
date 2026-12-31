@@ -332,6 +332,63 @@ public class ResumeTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         }
         finally { ResumableEncoder.PieceSeconds = 60; }
     }
+
+    /// <summary>
+    /// What the hardware check's DVD found: the times of a DVD or a recording do not start at 0, and the end of the video was
+    /// lost by as much. Here also a video that begins after its sound, whole or in segments made side by side.
+    /// </summary>
+    [FfmpegTheory]
+    [InlineData("mpg", 0, false)]
+    [InlineData("ts", 0, false)]
+    [InlineData("ts", 0.6, false)]
+    [InlineData("ts", 0.6, true)]
+    [InlineData("ts", 0, true)]
+    [InlineData("mkv", 0.6, false)]
+    public async Task Every_frame_is_kept_at_its_time_whatever_time_the_file_starts_at(string container, double late, bool chunks)
+    {
+        var name = FormattableString.Invariant($"start-{late}-{chunks}");
+        // Longer than what is read ahead of a segment of these formats, or no segment would really seek.
+        int seconds = chunks ? 40 : 12;
+        string src = Path.Combine(fx.Dir, $"{name}.{container}"), offset = late.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var g = await ProcessRunner.RunAsync(fx.Tools!.Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", $"testsrc2=size=320x240:rate=25:duration={seconds}",
+            "-f", "lavfi", "-i", $"sine=duration={seconds}", "-filter_complex", $"[0:v]setpts=PTS+{offset}/TB[v]", "-map", "[v]", "-map", "1:a", "-c:v", "mpeg2video", "-b:v", "2M", "-c:a", "ac3", src]);
+        Assert.True(g.ExitCode == 0, g.StdErr);
+        using var q = new QueueService(new SettingsStore(Path.Combine(fx.Dir, "data-" + name + container)), restoreQueue: false);
+        var s = new JobSettings { Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.H264, Quality = QualityLevel.Low, Resolution = 0, Subtitles = SubtitleMode.None };
+        var job = Assert.Single(q.AddPaths([src], chunks ? s with { Chunks = new ChunkSettings { Enabled = true, Workers = 2, TargetSeconds = 8 } } : s));
+        var done = new TaskCompletionSource();
+        q.QueueChanged += () => { if (!q.IsRunning) done.TrySetResult(); };
+        q.Start();
+        await done.Task.WaitAsync(TimeSpan.FromMinutes(2));
+        Assert.True(job.Status is JobStatus.Done or JobStatus.Warning, job.Message + "\n" + job.Log);
+        Assert.Contains(chunks ? "Chunks:" : "Command (resumable)", job.Log);
+        async Task<List<double>> Times(string stream)
+        {
+            var r = await ProcessRunner.RunAsync(fx.Tools.Ffprobe, ["-v", "error", "-select_streams", stream, "-show_entries", "packet=pts_time", "-of", "csv=p=0", job.OutputPath!]);
+            return r.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => double.Parse(l.Trim().TrimEnd(','), System.Globalization.CultureInfo.InvariantCulture)).Order().ToList();
+        }
+        var video = await Times("v:0");
+        Assert.True(video.Count == seconds * 25, $"{video.Count} frames\n{job.Log}");
+        Assert.InRange(video[0] - (await Times("a:0"))[0], late - 0.03, late + 0.03);
+    }
+
+    [FfmpegFact]
+    public async Task Uneven_frames_keep_their_own_times()
+    {
+        var src = Path.Combine(fx.Dir, "uneven.mp4");
+        var g = await ProcessRunner.RunAsync(fx.Tools!.Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30:duration=4",
+            "-vf", "select='lt(t,2)+not(mod(n,3))'", "-fps_mode", "vfr", "-c:v", "libx264", "-preset", "ultrafast", src]);
+        Assert.True(g.ExitCode == 0, g.StdErr);
+        using var q = new QueueService(new SettingsStore(Path.Combine(fx.Dir, "data-uneven")), restoreQueue: false);
+        var job = Assert.Single(q.AddPaths([src], new JobSettings { Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.H264, Quality = QualityLevel.Low, Resolution = 0 }));
+        var done = new TaskCompletionSource();
+        q.QueueChanged += () => { if (!q.IsRunning) done.TrySetResult(); };
+        q.Start();
+        await done.Task.WaitAsync(TimeSpan.FromMinutes(2));
+        Assert.Contains("Command (resumable)", job.Log);
+        var r = await ProcessRunner.RunAsync(fx.Tools.Ffprobe, ["-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", job.OutputPath!]);
+        Assert.Equal(80, int.Parse(r.StdOut.Trim().TrimEnd(','), System.Globalization.CultureInfo.InvariantCulture));
+    }
 }
 
 public class EncoderAndPresetTests

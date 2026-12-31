@@ -214,8 +214,20 @@ nicer"). 5.C4 stays apart: it is about where the test runs, these are about what
 - [x] **5.E1 The screen** — `CheckSummary.cs`, `HardwareCheckWindow`, `check.js`: what is tried shown before and filled in while it
   runs, part and time, the answer with the speeds as bars, failures gathered by cause (`CheckCause`: the known ones in plain
   words, an unknown message quoted as it is; also in the report), every test grouped by area, only the bad ones on request.
-- [ ] **5.E2 More videos in** — 4K really timed (today it is Full HD divided by four); sources people have: MPEG-2, VC-1,
-  VP9, AV1, ProRes, 10-bit H.264, variable frame rate, a phone's rotated video, anamorphic, odd sizes; each must come out right.
+- [x] **5.E2 More videos in** (2026-12-31) — `HardwareCheckSources.cs`: DVD (MPEG-2, anamorphic, program stream), VC-1, VP9 with an odd
+  size, AV1, ProRes 4:2:2, 10-bit H.264, a phone's turned video with uneven frames, a screen recording; the short test on the main
+  encoder, the full one on every card. Each result is seen next to its source as a player shows it (shape, pictures, times:
+  `CompareLookAsync`; what it must catch is in `HardwareCheckSourceTests`). FFmpeg has no VC-1 encoder: that clip was made with
+  Windows' own on GitHub's runner (`build/make-vc1-sample.cs`) and is embedded, 146 KB. 4K timed with HEVC 10 bit, result checked; an
+  estimate ("≈") only under 4 fps in Full HD. Found and fixed, in the processor's path and in segments: the times of DVD and transport
+  streams (they do not start at 0) cut the end off (0.5 s, 1.4 s, in a segment each), a seek there lost what came before the next
+  keyframe, a video that begins after its sound moved ahead of it, a variable frame rate evened out by the segment muxer
+  (`InputTable.ToArgs` begins, `VideoStream.Late`, `ResumeTests`). **Not run on a card.**
+- [ ] **5.E2b Left open by 5.E2** — (1) MKV with a variable rate and a "default duration" is taken for constant (FFprobe gives the same
+  `r_frame_rate` and `avg_frame_rate`): with NVEncC / QSVEncC / VCEEncC a trim counts frames, so it would cut in the wrong place;
+  read some packets' times instead. (2) A video that begins after its sound (recordings) with those encoders' own reader: see on a
+  card whether they keep the start (`RigayaRunner`, `State.Start`); only the FFmpeg pipe is fixed. (3) Their pipe (y4m) has no
+  times: a phone's turned video, which goes that way, comes out at a constant rate.
 - [ ] **5.E3 More of the graphics cards** — Vulkan encodes (found by the test, never tried), every codec of the second card, two encodes
   at once, a card that does not answer replaced by another or by the processor (`EncoderFallback`) in a real job.
 - [ ] **5.E4 Sound, codecs and disk** — every audio encoder, 5.1 to stereo, loudness, audio and video in step after a trim; VVC,

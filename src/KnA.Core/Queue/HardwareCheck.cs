@@ -22,8 +22,10 @@ public sealed record CheckResult(string Area, string Name, CheckState State, str
     public CheckTopic Topic { get; init; }
     public EncoderBackend? Backend { get; init; }
     public VideoCodec? Codec { get; init; }
-    /// <summary>Measured speed at 1080p (topic Speed).</summary>
+    /// <summary>Measured speed (topic Speed), at 1080p unless <see cref="Uhd"/>.</summary>
     public double? Fps { get; init; }
+    /// <summary>The speed is that of a 4K film.</summary>
+    public bool Uhd { get; init; }
 }
 
 /// <summary>
@@ -130,7 +132,7 @@ public sealed partial class HardwareCheck : IDisposable
 
         // What the processor alone does, next to the graphics card.
         bool processorToo = only is null && !backends.Contains(EncoderBackend.Software);
-        _stages = 3 + backends.Count + (processorToo ? 1 : 0) + (full ? 1 : 0);
+        _stages = 4 + backends.Count + (processorToo ? 1 : 0) + (full ? 1 : 0);
 
         Stage(L.T("Test clips"));
         string? sdr = null, interlaced = null, hdr = null;
@@ -154,6 +156,8 @@ public sealed partial class HardwareCheck : IDisposable
             if (full && RigayaEncoders.ToolId(b) is not null && sdr is not null) await RigayaChecksAsync(tools, b, sdr, interlaced!, ct);
             foreach (var film in films) await FilmChecksAsync(b, caps, film, ct);
         }
+        Stage(L.T("Videos of every kind"));
+        await SourceChecksAsync(tools, full ? backends : backends[..1], caps, ct);
         Stage(L.T("Whole jobs"));
         await FlowChecksAsync(tools, backends[0], only, caps, sdr, full, ct);
         if (processorToo) Stage(L.T("Processor"));
@@ -410,7 +414,7 @@ public sealed partial class HardwareCheck : IDisposable
         }, ct, tag);
 
     /// <summary>What a check says to a person (<see cref="CheckVerdict"/>); without it, a technical detail.</summary>
-    private sealed record CheckTag(CheckTopic Topic, EncoderBackend? Backend = null, VideoCodec? Codec = null);
+    private sealed record CheckTag(CheckTopic Topic, EncoderBackend? Backend = null, VideoCodec? Codec = null, bool Uhd = false);
 
     private string? _lastLog;
     private double? _lastFps;
@@ -527,40 +531,68 @@ public sealed partial class HardwareCheck : IDisposable
 
     // ---------------------------------------------------------------- how long a film takes
 
+    /// <summary>Length of the 4K clip, and the least a device must be expected to do (from its 1080p speed) to be tried with it.</summary>
+    private const int UhdSeconds = 2;
+    private const double UhdLeastFps = 1;
+
+    private async Task SpeedAsync(FfmpegTools t, EncoderBackend b, FfmpegCapabilities caps, string sdr, CancellationToken ct)
+    {
+        await SpeedAsync(t, b, caps, L.T("Speed of a film at 1080p"), () => Task.FromResult(sdr), SdrSeconds, uhd: false, ct);
+        // A processor that would take minutes for two seconds of 4K is not kept busy: its time stays an estimate.
+        if (_results[^1].Fps / 4 >= UhdLeastFps)
+            await SpeedAsync(t, b, caps, L.T("Speed of a film in 4K"), () => UhdClipAsync(t, ct), UhdSeconds, uhd: true, ct);
+    }
+
+    /// <summary>HEVC at 10 bit, as 4K films are: reading it is part of the work.</summary>
+    private async Task<string> UhdClipAsync(FfmpegTools t, CancellationToken ct)
+    {
+        var path = Path.Combine(_dir, "uhd.mkv");
+        if (!File.Exists(path))
+            await FfmpegAsync(t, ["-f", "lavfi", "-i", $"testsrc2=size=3840x2160:rate={Rate}:duration={UhdSeconds}", "-f", "lavfi", "-i", $"sine=frequency=440:duration={UhdSeconds}",
+                "-vf", "noise=alls=3:allf=t,format=yuv420p10le", "-c:v", "libx265", "-preset", "ultrafast", "-crf", "20", "-x265-params", "log-level=error",
+                "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "aac", path], ct);
+        return path;
+    }
+
     /// <summary>
-    /// Frames per second of KnA's own encode (HEVC, or what this encoder has) at 1080p. Two lengths of the same clip: their
+    /// Frames per second of KnA's own encode (HEVC, or what this encoder has). Two lengths of the same clip: their
     /// difference leaves out the start of the programs, which weighs a lot on a clip of seconds and nothing on a film.
     /// </summary>
-    private Task SpeedAsync(FfmpegTools t, EncoderBackend b, FfmpegCapabilities caps, string sdr, CancellationToken ct) =>
-        StepAsync(b.Display(), L.T("Speed of a film at 1080p"), async () =>
+    private Task SpeedAsync(FfmpegTools t, EncoderBackend b, FfmpegCapabilities caps, string name, Func<Task<string>> source, int seconds, bool uhd, CancellationToken ct) =>
+        StepAsync(b.Display(), name, async () =>
         {
             var options = new[] { (Codec: VideoCodec.HEVC, Ten: true), (Codec: VideoCodec.HEVC, Ten: false), (Codec: VideoCodec.H264, Ten: false) }
                 .Where(o => caps.IsUsable(o.Codec, b, o.Ten)).ToList();
             if (options.Count == 0) return (CheckState.Skipped, L.T("this GPU does not encode it"));
             var (codec, ten) = options[0];
             var s = Settings(b, codec, ten, EncoderProgram.Auto);
+            var sample = await source();
+            string? made = null;
             async Task<double> Time(string clip)
             {
                 var job = await EncodeAsync(clip, s, new JobEdit(), "speed", ct);
                 _lastLog = job.Log;
                 if (job.Status is not (JobStatus.Done or JobStatus.Warning)) throw new InvalidOperationException(job.Message ?? job.Status.ToString());
+                made = job.OutputPath;
                 return (job.FinishedAt - job.StartedAt)?.TotalSeconds ?? throw new InvalidOperationException(job.Status.ToString());
             }
-            const int frames = SdrSeconds * Rate;
-            double shortTime = await Time(sdr), fps = frames / Math.Max(0.05, shortTime);
+            int frames = seconds * Rate;
+            double shortTime = await Time(sample), fps = frames / Math.Max(0.05, shortTime);
+            // The first 4K of the whole test: also right, not only fast.
+            if (uhd && await VerifyAsync(made!, codec, ten, frames, 3840, 2160, ct) is { Item1: not CheckState.Ok } bad) return bad;
             // About fifteen seconds of work: enough to be right, and a slow processor is not kept busy for minutes.
             int times = Math.Clamp((int)Math.Round(15 / Math.Max(0.1, shortTime)), 1, 12);
             if (times > 1)
             {
-                var clip = Path.Combine(_dir, $"long-{times}.mkv");
+                var clip = Path.Combine(_dir, $"long-{(uhd ? "4k-" : "")}{times}.mkv");
                 if (!File.Exists(clip))
-                    await FfmpegAsync(t, ["-stream_loop", (times - 1).ToString(CultureInfo.InvariantCulture), "-i", sdr, "-map", "0:v", "-map", "0:a", "-c", "copy", clip], ct);
+                    await FfmpegAsync(t, ["-stream_loop", (times - 1).ToString(CultureInfo.InvariantCulture), "-i", sample, "-map", "0:v", "-map", "0:a", "-c", "copy", clip], ct);
                 double longTime = await Time(clip);
                 fps = longTime - shortTime > 0.5 ? frames * (times - 1) / (longTime - shortTime) : frames * times / Math.Max(0.05, longTime);
             }
             _lastFps = fps;
             return (CheckState.Ok, $"{codec.Display()}{(ten ? " 10 bit" : "")}: {fps.ToString("0.0", CultureInfo.InvariantCulture)} fps");
-        }, ct, new CheckTag(CheckTopic.Speed, b));
+        }, ct, new CheckTag(CheckTopic.Speed, b, Uhd: uhd));
 
     // ---------------------------------------------------------------- HDR10+ / Dolby Vision
 
@@ -841,7 +873,7 @@ public sealed partial class HardwareCheck : IDisposable
 
     private async Task StepAsync(string area, string name, Func<Task<(CheckState State, string Detail)>> run, CancellationToken ct, CheckTag? tag = null)
     {
-        CheckResult Tagged(CheckResult r) => tag is null ? r : r with { Topic = tag.Topic, Backend = tag.Backend, Codec = tag.Codec, Fps = _lastFps };
+        CheckResult Tagged(CheckResult r) => tag is null ? r : r with { Topic = tag.Topic, Backend = tag.Backend, Codec = tag.Codec, Fps = _lastFps, Uhd = tag.Uhd };
         _lastLog = null;
         _lastFps = null;
         _events?.Invoke(new CheckEvent("step", $"{area}: {name}"));

@@ -18,6 +18,8 @@ public sealed class MediaInfo
     public int ChapterCount { get; init; }
     /// <summary>Chapters of the container (seconds), in order.</summary>
     public IReadOnlyList<ChapterInfo> Chapters { get; init; } = [];
+    /// <summary>The file's own first time in seconds: 0 mostly, half a second on a DVD, 1.4 or hours in a transport stream.</summary>
+    public double StartTime { get; init; }
 
     /// <summary>MPEG transport streams and friends need extra care (unknown metadata, broken timestamps).</summary>
     public bool IsTransportStream =>
@@ -92,6 +94,8 @@ public sealed class VideoStream : StreamBase
     /// don't map to times exactly.
     /// </summary>
     public bool VariableFrameRate { get; init; }
+    /// <summary>Seconds after the file's start (<see cref="MediaInfo.StartTime"/>) at which the video begins: a recording's sound often comes first.</summary>
+    public double Late { get; init; }
     public string? PixelFormat { get; init; }
     public int BitDepth { get; init; } = 8;
     public string? FieldOrder { get; init; }
@@ -124,7 +128,7 @@ public sealed class VideoStream : StreamBase
         Kind = Kind, Index = Index, CodecName = CodecName, Profile = Profile, Language = Language, Title = Title,
         IsDefault = IsDefault, IsForced = IsForced, BitRate = BitRate, SizeBytes = SizeBytes,
         Width = Width, Height = Height, SampleAspectRatio = SampleAspectRatio, FrameRate = FrameRate,
-        FrameRateRational = FrameRateRational, FrameCount = FrameCount, VariableFrameRate = VariableFrameRate,
+        FrameRateRational = FrameRateRational, FrameCount = FrameCount, VariableFrameRate = VariableFrameRate, Late = Late,
         PixelFormat = PixelFormat, BitDepth = BitDepth, FieldOrder = FieldOrder, IsAttachedPicture = IsAttachedPicture,
         Rotation = Rotation,
         ColorPrimaries = source.ColorPrimaries, ColorTransfer = source.ColorTransfer, ColorSpace = source.ColorSpace,

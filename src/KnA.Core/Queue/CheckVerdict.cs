@@ -4,7 +4,7 @@ using KnA.Core.Localization;
 namespace KnA.Core.Queue;
 
 /// <summary>What a check proves, to group the results for a person. Technical ones are only for the developers.</summary>
-public enum CheckTopic { Technical, Programs, Hardware, Convert, Speed, Hdr, Filters, Flows }
+public enum CheckTopic { Technical, Programs, Hardware, Convert, Speed, Hdr, Filters, Flows, Sources }
 
 public enum CheckAnswer { Yes, Partly, No }
 
@@ -14,7 +14,10 @@ public sealed record CheckPoint(CheckState State, string Title, string Text)
     public CheckTopic Topic { get; init; }
 }
 
-/// <summary>How fast a device converts, for the bars of the answer; the times are a two-hour film's.</summary>
+/// <summary>
+/// How fast a device converts, for the bars of the answer; the times are a two-hour film's. <see cref="Uhd"/> begins with "≈"
+/// when 4K was not measured but worked out from Full HD, and is "–" when a 4K film did not go through.
+/// </summary>
 public sealed record CheckSpeed(string Name, double Fps, string FullHd, string Uhd);
 
 /// <summary>
@@ -53,11 +56,19 @@ public sealed record CheckVerdict(CheckAnswer Answer, string Title, IReadOnlyLis
         else if (converts)
             points.Add(new CheckPoint(CheckState.Skipped, L.T("Graphics card"), L.T("None that can encode video was found: the processor does the work. It only takes longer.")) { Topic = CheckTopic.Hardware });
 
-        var speeds = Of(CheckTopic.Speed).Where(r => r.Fps > 0).OrderByDescending(r => r.Fps).ToList();
+        // 4K as it was measured; not tried (a slow processor): four times the pixels, said to be an estimate; tried and failed: no time.
+        string Uhd(CheckResult r) => Of(CheckTopic.Speed).LastOrDefault(x => x.Uhd && x.Backend == r.Backend) switch
+        {
+            { Fps: > 0 and var fps } => About(fps),
+            { State: CheckState.Failed } => "–",
+            _ => "≈ " + About(r.Fps!.Value / 4),
+        };
+        var speeds = Of(CheckTopic.Speed).Where(r => r.Fps > 0 && !r.Uhd).OrderByDescending(r => r.Fps).ToList();
         double best = speeds.Count > 0 ? speeds[0].Fps!.Value : 0;
         if (speeds.Count > 0)
             points.Add(new CheckPoint(best < SlowFps ? CheckState.Warning : CheckState.Ok, L.T("How long a film takes"),
-                string.Join(" ", speeds.Select(r => L.T("{0}: a two-hour film in about {1} in Full HD, about {2} in 4K.", Maker(r.Backend), About(r.Fps!.Value), About(r.Fps.Value / 4))))
+                string.Join(" ", speeds.Select(r => Uhd(r) is var uhd && uhd == "–" ? L.T("{0}: a two-hour film in about {1} in Full HD; a 4K one did not work.", Maker(r.Backend), About(r.Fps!.Value))
+                    : L.T("{0}: a two-hour film in about {1} in Full HD, about {2} in 4K.", Maker(r.Backend), About(r.Fps!.Value), uhd.Replace("≈ ", ""))))
                 + " " + L.T("An estimate from a short test video; a real film can take more or less.")) { Topic = CheckTopic.Speed });
 
         void Group(CheckTopic topic, string title, string ok)
@@ -68,6 +79,8 @@ public sealed record CheckVerdict(CheckAnswer Answer, string Title, IReadOnlyLis
             points.Add(bad.Count == 0 ? new CheckPoint(CheckState.Ok, title, ok) { Topic = topic }
                 : new CheckPoint(CheckState.Failed, title, L.T("Tests that did not work: {0} of {1} ({2}).", bad.Count, all.Count, Few(bad.Select(r => r.Name).Distinct().ToList()))) { Topic = topic });
         }
+        Group(CheckTopic.Sources, L.T("Videos of every kind"),
+            L.T("A DVD, an old Blu-ray, a phone's video, a screen recording, videos from the web, from a camera and an anime: each came out with the same picture, the right way up, in its shape and in time."));
         Group(CheckTopic.Hdr, L.T("HDR, HDR10+ and Dolby Vision"), L.T("Kept in the converted video, frame by frame."));
         Group(CheckTopic.Filters, L.T("Filters and subtitles"), L.T("Resizing, noise removal, trimming, burned subtitles, deinterlacing and the quality measure work."));
         Group(CheckTopic.Flows, L.T("Whole jobs, from start to finish"),
@@ -82,7 +95,7 @@ public sealed record CheckVerdict(CheckAnswer Answer, string Title, IReadOnlyLis
             : problems ? (CheckAnswer.Partly, L.T("KnA works on this device, but not everything does"))
             : slow ? (CheckAnswer.Partly, L.T("KnA works on this device, but converting a film takes a long time"))
             : (CheckAnswer.Yes, L.T("KnA suits this device"));
-        return new CheckVerdict(answer, text, points) { Speeds = speeds.Select(r => new CheckSpeed(Maker(r.Backend), r.Fps!.Value, About(r.Fps.Value), About(r.Fps.Value / 4))).ToList() };
+        return new CheckVerdict(answer, text, points) { Speeds = speeds.Select(r => new CheckSpeed(Maker(r.Backend), r.Fps!.Value, About(r.Fps.Value), Uhd(r))).ToList() };
     }
 
     /// <summary>The first names, a list of destinations by its first one: all of them are under "What did not work, and why".</summary>

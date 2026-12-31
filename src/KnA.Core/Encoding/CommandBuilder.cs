@@ -400,8 +400,9 @@ public static class CommandBuilder
             if (preview is not null && preview.MaxWidth > 0)
                 post.Add($"scale='min({preview.MaxWidth},iw)':-2");
             if (p.IsImages && preview is null && ImageSelectFilter(s.Images, ctx, trimmed) is { } sel) post.Add(sel);
-            // A segment keeps exactly its frames (pts in the final timeline thanks to -copyts), then restarts at 0.
-            if (chunk is not null) post.Add($"trim=start={Sec(chunk.Start)}:end={Sec(chunk.End)},setpts=PTS-STARTPTS");
+            // A segment keeps exactly its frames (pts in the final timeline thanks to -copyts), then restarts at 0. The two
+            // milliseconds, less than any frame lasts, are for bounds written to the millisecond: rounded up they would skip a frame.
+            if (chunk is not null) post.Add($"trim=start={Sec(Math.Max(0, chunk.Start - 0.002))}:end={Sec(chunk.End - 0.002)},setpts=PTS-STARTPTS");
             if (preview?.Kind == PreviewKind.Clip || (preview is null && !p.IsImages && hdr.Action == HdrAction.ToneMap && !tenBit))
                 post.Add("format=yuv420p");
             if (preview is null && p.EncodesVideo && VideoEncoders.FilterTail(backend, encodeCodec, tenBit) is { } tail) post.Add(tail);
@@ -588,6 +589,7 @@ public static class CommandBuilder
         else if (body.Any(x => x.Contains("libplacebo=", StringComparison.Ordinal)))
             a2.AddRange(Ai.Upscalers.VulkanDeviceArgs());
 
+        double Begins(string file) => (file == ctx.Source.Path ? ctx.Source : ctx.Media.GetValueOrDefault(file))?.StartTime ?? 0;
         if (chunk is not null)
         {
             // Same fast-seek + original timestamps technique as previews: the filters and burned subtitles
@@ -596,7 +598,10 @@ public static class CommandBuilder
             // only temporal filters need a little history to look the same across segment borders, and a new frame rate the
             // source frame that is on screen when the segment starts.
             double preroll = s.VideoFilters.Fps is > 0 || s.VideoFilters.Denoise != FilterStrength.Off || FilterBuilder.Deinterlacing(video, s.VideoFilters) != DeinterlaceMode.Off ? 1 : 0;
-            a2.AddRange(inputs.ToArgs(delay => Math.Max(0, chunk.Start - delay - preroll)));
+            // DVD and transport streams have no index: a seek lands after the time asked for, and what comes before the next
+            // keyframe is lost. Read from well before, trim= keeps the right frames.
+            if ((ctx.Media.GetValueOrDefault(videoTrack.File) ?? ctx.Source).IsTransportStream) preroll += 10;
+            a2.AddRange(inputs.ToArgs(delay => Math.Max(0, chunk.Start - delay - preroll), Begins));
             a2.Add("-copyts");
             a2.AddRange(body);
             a2.AddRange(["-an", "-sn", "-dn", "-max_muxing_queue_size", "4096"]);
@@ -613,7 +618,8 @@ public static class CommandBuilder
                 var piece = Sec(pieceLength);
                 a2.AddRange(["-force_key_frames", $"expr:gte(t,n_forced*{piece})"]);
                 if (ForcedIdrEncoder(ResolvedEncoder(body))) a2.AddRange(["-forced-idr", "1"]);
-                a2.AddRange(["-f", "segment", "-segment_format", "matroska", "-segment_time", piece,
+                // The segment muxer is taken for one of constant rate: a variable one would be evened out, unlike in a file (single pass).
+                a2.AddRange(["-fps_mode", "vfr", "-f", "segment", "-segment_format", "matroska", "-segment_time", piece,
                     "-segment_start_number", chunk.SegmentStartNumber.ToString(CultureInfo.InvariantCulture), "-reset_timestamps", "1",
                     "-segment_list", chunk.SegmentList ?? "pieces.csv", "-segment_list_type", "csv", ctx.ForcedOutputPath ?? "piece_%05d.mkv"]);
             }
@@ -628,7 +634,7 @@ public static class CommandBuilder
             // Exact input seek: only the frames from the requested time on are filtered (a long preroll made every
             // still frame tone-map, scale and burn ~200 frames first). Clips keep a second of audio/filters history.
             double preroll = preview.Kind == PreviewKind.Clip ? 1 : 0;
-            a2.AddRange(inputs.ToArgs(delay => Math.Max(0, preview.Time - delay - preroll)));
+            a2.AddRange(inputs.ToArgs(delay => Math.Max(0, preview.Time - delay - preroll), Begins));
             a2.Add("-copyts");
         }
         else a2.AddRange(inputs.ToArgs());

@@ -43,6 +43,13 @@ public sealed partial class HardwareCheck
         await FlowChecksAsync(_queue.Tools!, EncoderBackend.Software, EncoderBackend.Software, _queue.Settings.Capabilities!, sdr: null, full: false, ct);
     }
 
+    /// <summary>The videos of every kind alone, on the processor (tests).</summary>
+    internal async Task RunSourcesAsync(CancellationToken ct = default)
+    {
+        await _queue.DetectHardwareAsync(null, ct);
+        await SourceChecksAsync(_queue.Tools!, [EncoderBackend.Software], _queue.Settings.Capabilities!, ct);
+    }
+
     private string? _destination;
 
     private static CheckTag FlowTag => new(CheckTopic.Flows);
@@ -355,7 +362,7 @@ public sealed partial class HardwareCheck
     private async Task ContinueCheckAsync(FfmpegTools t, string area, EncoderBackend b, FfmpegCapabilities caps, string sdr, CancellationToken ct) =>
         await StepAsync(area, L.T("Stopped halfway, then continued"), async () =>
         {
-            double fps = _results.LastOrDefault(r => r.Topic == CheckTopic.Speed && r.Backend == b)?.Fps ?? 2 * Rate;
+            double fps = _results.LastOrDefault(r => r is { Topic: CheckTopic.Speed, Uhd: false } && r.Backend == b)?.Fps ?? 2 * Rate;
             int times = (int)Math.Clamp(Math.Ceiling(fps * 12 / (SdrSeconds * Rate)), 2, 60);
             var clip = Path.Combine(_dir, "continue.mkv");
             await RepeatAsync(t, sdr, times, clip, ct);

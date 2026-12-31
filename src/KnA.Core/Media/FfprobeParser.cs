@@ -32,12 +32,14 @@ public static class FfprobeParser
         TimeSpan duration = TimeSpan.Zero;
         long size = 0;
         string container = "";
+        double begin = 0;
 
         if (root.TryGetProperty("format", out var format))
         {
             duration = ParseSeconds(Str(format, "duration"));
             long.TryParse(Str(format, "size"), NumberStyles.Integer, CultureInfo.InvariantCulture, out size);
             container = Str(format, "format_name") ?? "";
+            begin = Time(Str(format, "start_time")) ?? 0;
         }
 
         if (root.TryGetProperty("streams", out var streams))
@@ -94,6 +96,7 @@ public static class FfprobeParser
                             Width = Int(s, "width"), Height = Int(s, "height"),
                             SampleAspectRatio = ParseRatio(Str(s, "sample_aspect_ratio")),
                             FrameRate = fps, FrameRateRational = frameRateRational, FrameCount = frames, VariableFrameRate = vfr,
+                            Late = Time(Str(s, "start_time")) is { } first ? Math.Max(0, Math.Round(first - begin, 6)) : 0,
                             PixelFormat = pixFmt, BitDepth = GuessBitDepth(pixFmt, Str(s, "bits_per_raw_sample")),
                             FieldOrder = Str(s, "field_order"),
                             ColorPrimaries = Str(s, "color_primaries"),
@@ -154,7 +157,7 @@ public static class FfprobeParser
 
         return new MediaInfo
         {
-            Path = path, ContainerFormat = container, Duration = duration, SizeBytes = size,
+            Path = path, ContainerFormat = container, StartTime = begin, Duration = duration, SizeBytes = size,
             Video = video, Audio = audio, Subtitles = subs, Attachments = attachments,
             Ignored = ignored, ChapterCount = chapters, Chapters = chapterList,
         };
@@ -315,6 +318,9 @@ public static class FfprobeParser
             return n / d;
         return 1.0;
     }
+
+    /// <summary>A time that may be before zero (the start of a file whose AAC sound begins with its encoder's delay).</summary>
+    private static double? Time(string? value) => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? s : null;
 
     private static TimeSpan ParseSeconds(string? value) =>
         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s > 0

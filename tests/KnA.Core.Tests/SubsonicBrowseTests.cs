@@ -28,7 +28,7 @@ public class SubsonicBrowseTests
         {
             var q = HttpUtility.ParseQueryString(request.RequestUri!.Query);
             var method = request.RequestUri.AbsolutePath.Split('/').Last();
-            Calls.Add(method + (q["id"] is { } id ? ":" + id : ""));
+            lock (Calls) Calls.Add(method + (q["id"] is { } id ? ":" + id : ""));   // two downloads at a time
             await Task.Yield();
             return method switch
             {

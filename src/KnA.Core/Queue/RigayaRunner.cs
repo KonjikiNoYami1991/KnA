@@ -41,7 +41,7 @@ public static class RigayaRunner
         Directory.CreateDirectory(dir);
         var statePath = Path.Combine(dir, "state.json");
         double delay = videoTrack.DelaySeconds;
-        double pipeStart = Math.Max(job.Edit.TrimStart ?? 0, Math.Max(0, delay));
+        double pipeStart = Math.Max(job.Edit.TrimStart ?? 0, Math.Max(0, delay + ChunkedEncoder.Late(final, videoMedia.PrimaryVideo)));
         double end = Math.Min(job.Edit.TrimEnd is > 0 and var te ? te : double.MaxValue, videoMedia.Duration.TotalSeconds + delay);
 
         var state = await ContinueAsync(job, ctx, final, dir, statePath, key, frameRate, ct)
@@ -111,7 +111,7 @@ public static class RigayaRunner
                 if (skip > 0)
                 {
                     // Half a frame before the first missing one: whatever the rounding of the times, never one twice or one lost.
-                    double first = await FirstFrameAsync(ctx, videoTrack.File, videoMedia.PrimaryVideo?.Index ?? 0, pipeStart - delay, ct) is { } t ? t + delay : pipeStart;
+                    double first = await FirstFrameAsync(ctx, videoTrack.File, videoMedia.StartTime, videoMedia.PrimaryVideo?.Index ?? 0, pipeStart - delay, ct) is { } t ? t + delay : pipeStart;
                     if (job.Settings.VideoFilters.Fps is > 0 and var fps) first = Math.Round(first * fps) / fps;
                     from = Math.Max(0, first + (skip - 0.5) / frameRate);
                     if (encoderArgs.IndexOf("--dolby-vision-rpu") is >= 0 and var at)
@@ -325,12 +325,12 @@ public static class RigayaRunner
     }
 
     /// <summary>The time of the first video frame at or after <paramref name="from"/> (the source's own timeline).</summary>
-    private static async Task<double?> FirstFrameAsync(RunnerContext ctx, string file, int stream, double from, CancellationToken ct)
+    private static async Task<double?> FirstFrameAsync(RunnerContext ctx, string file, double begin, int stream, double from, CancellationToken ct)
     {
         if (Frameserver.KindOf(file) != FrameserverKind.None) return null;
         var r = await ProcessRunner.RunAsync(ctx.Tools.Ffprobe, ["-v", "error", "-select_streams", stream.ToString(CultureInfo.InvariantCulture),
-            "-read_intervals", CommandBuilder.Sec(Math.Max(0, from)) + "%+3", "-show_entries", "packet=pts_time", "-of", "csv=p=0", file], timeout: TimeSpan.FromMinutes(2), ct: ct);
-        var times = r.StdOut.Split('\n').Select(l => double.TryParse(l.Trim().TrimEnd(','), NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t : double.NaN)
+            "-read_intervals", CommandBuilder.Sec(begin + Math.Max(0, from)) + "%+3", "-show_entries", "packet=pts_time", "-of", "csv=p=0", file], timeout: TimeSpan.FromMinutes(2), ct: ct);
+        var times = r.StdOut.Split('\n').Select(l => double.TryParse(l.Trim().TrimEnd(','), NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t - begin : double.NaN)
             .Where(t => t >= from - 0.001).ToList();
         return times.Count > 0 ? times.Min() : null;
     }
