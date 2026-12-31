@@ -527,7 +527,7 @@ input[type=range] { width: 100%; accent-color: var(--accent-2); }
 .chk-line { display: flex; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13px; }
 .chk-line i { width: 18px; font-style: normal; font-weight: 700; color: color-mix(in srgb, var(--state) 75%, var(--text)); }
 .chk-line > div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .chk-line p { margin: 1px 0 0; font-size: 12.5px; }
-@media (max-width: 640px) { .chk-grid { grid-template-columns: 1fr; } .chk-speeds th, .chk-speeds td { padding-right: 8px; } .chk-speeds .bar { display: none; } .chk-speeds thead th { white-space: normal; } .chk-speeds td > div { min-width: 0; } .chk-hero > .chk-badge { width: 40px; height: 40px; font-size: 19px; } }
+@media (max-width: 640px) { .chk-speeds { font-size: 12px; } .chk-card:has(.chk-speeds) > .chk-icon { display: none; } .chk-grid { grid-template-columns: 1fr; } .chk-speeds th, .chk-speeds td { padding-right: 8px; } .chk-speeds .bar { display: none; } .chk-speeds thead th { white-space: normal; } .chk-speeds td > div { min-width: 0; } .chk-hero > .chk-badge { width: 40px; height: 40px; font-size: 19px; } }
 .comp-list { display: flex; flex-direction: column; gap: 6px; }
 .comp { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-2); font-size: 12.5px; }
 .comp b { font-size: 13.5px; }
