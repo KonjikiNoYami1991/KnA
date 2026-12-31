@@ -8,6 +8,8 @@ public sealed record EncoderCapability(VideoCodec Codec, EncoderBackend Backend,
 {
     /// <summary>FFmpeg build that provides this encoder; null = the main one.</summary>
     public string? Ffmpeg { get; init; }
+    /// <summary>What FFmpeg said when only the 10-bit test failed (8 bit works): the card, or its driver.</summary>
+    public string? Error10 { get; init; }
     public bool Usable => Works8Bit || Works10Bit;
 }
 
@@ -129,12 +131,13 @@ public static class HardwareDetector
                         var (ok8, err8) = only10 ? (false, null) : await TestAsync(build.Path, codec, backend, name, false, vaapiDevice, ct);
                         bool ok10 = false;
                         string? err10 = null;
-                        if (offers10 && !codec.IsProfessional()) (ok10, err10) = await TestAsync(build.Path, codec, backend, name, true, vaapiDevice, ct);
+                        if (offers10 && !codec.IsProfessional()) (ok10, err10) = await TestAsync(build.Path, codec, backend, name, true, vaapiDevice, ct, firstLine: true);
                         else if (codec.IsProfessional()) ok10 = ok8; // professional codecs pick their own depth
                         log?.Report($"  {name}: 8-bit {(ok8 ? "OK" : "no")}" + (offers10 && !codec.IsProfessional() ? $", 10-bit {(ok10 ? "OK" : "no")}" : ""));
                         results.Add(new(codec, backend, name, true, ok8, ok10, ok8 || ok10 ? null : err8 ?? err10)
                         {
                             Ffmpeg = build.IsCustom ? build.Path : null,
+                            Error10 = ok8 && !ok10 ? err10 : null,
                         });
                     }
                 }
@@ -219,7 +222,7 @@ public static class HardwareDetector
             .Select(p => p[1]).Distinct().ToList();
 
     private static async Task<(bool, string?)> TestAsync(string ffmpeg, VideoCodec codec, EncoderBackend backend, string encoder,
-        bool tenBit, string? vaapiDevice, CancellationToken ct)
+        bool tenBit, string? vaapiDevice, CancellationToken ct, bool firstLine = false)
     {
         var args = new List<string> { "-hide_banner", "-v", "error", "-nostdin" };
         args.AddRange(VideoEncoders.GlobalArgs(backend, vaapiDevice));
@@ -232,7 +235,10 @@ public static class HardwareDetector
         {
             var r = await ProcessRunner.RunAsync(ffmpeg, args, timeout: TimeSpan.FromSeconds(45), ct: ct);
             var err = r.StdErr.Trim();
-            return (r.ExitCode == 0, r.ExitCode == 0 ? null : err.Split('\n').LastOrDefault(l => l.Length > 0) ?? $"exit {r.ExitCode}");
+            if (r.ExitCode == 0) return (true, null);
+            // The encoder's own reason comes first, FFmpeg's generic end last.
+            var lines = err.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            return (false, (firstLine ? lines.FirstOrDefault() : lines.LastOrDefault()) ?? $"exit {r.ExitCode}");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

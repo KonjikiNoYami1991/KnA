@@ -25,6 +25,31 @@ public class GpuMakersTests
         return data;
     }
 
+    /// <summary>With two cards the default Direct3D adapter can be the other maker's: AMF refuses a device that is not its own.</summary>
+    [Theory]
+    [InlineData(EncoderBackend.Amf, "0x1002")]
+    [InlineData(EncoderBackend.Qsv, "0x8086")]
+    public void Windows_decodes_on_the_card_that_encodes(EncoderBackend backend, string vendor)
+    {
+        Assert.Equal(["-init_hw_device", $"d3d11va=dec:,vendor_id={vendor}", "-hwaccel", "d3d11va", "-hwaccel_device", "dec"], VideoEncoders.D3d11DecodeArgs(backend));
+        if (OperatingSystem.IsWindows()) Assert.Equal(VideoEncoders.D3d11DecodeArgs(backend), VideoEncoders.HwDecodeArgs(HardwareDecoding.Auto, backend, null));
+    }
+
+    [Fact]
+    public void An_encoder_with_8_bit_only_is_checked_at_8_bit()
+    {
+        var caps = Caps(Works(VideoCodec.H264, EncoderBackend.Amf, ten: false), Works(VideoCodec.HEVC, EncoderBackend.Amf, ten: false) with { Error10 = "no Main10" },
+            Dead(VideoCodec.AV1, EncoderBackend.Amf), Works(VideoCodec.HEVC, EncoderBackend.Nvenc), Works(VideoCodec.HEVC, EncoderBackend.Software));
+        Assert.False(HardwareCheck.TestDepth(caps, VideoCodec.H264, EncoderBackend.Amf));
+        Assert.False(HardwareCheck.TestDepth(caps, VideoCodec.HEVC, EncoderBackend.Amf));
+        Assert.Null(HardwareCheck.TestDepth(caps, VideoCodec.AV1, EncoderBackend.Amf));
+        Assert.True(HardwareCheck.TestDepth(caps, VideoCodec.HEVC, EncoderBackend.Nvenc));
+        // A 10-bit job that moves to another encoder says why, not "?".
+        var (moved, said) = EncoderFallback.Apply(new JobSettings { Codec = VideoCodec.HEVC, Backend = EncoderBackend.Amf, TenBit = true }, caps);
+        Assert.Equal(EncoderBackend.Nvenc, moved.Backend);
+        Assert.Contains("no Main10", said!.Message);
+    }
+
     [Fact]
     public void Every_maker_has_its_encoders()
     {

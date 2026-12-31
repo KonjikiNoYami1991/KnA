@@ -29,7 +29,7 @@ public static class EncoderFallback
         var kept = Portable(s.Encoder);
         bool dropped = kept != s.Encoder with { Program = EncoderProgram.Auto } || !string.IsNullOrWhiteSpace(s.VideoFilters.Gpu);
         var text = L.T("{0} does not answer on this machine ({1}): the video is encoded with {2} instead, so the job goes on.",
-            s.Backend.Display(), failed.Compiled ? failed.Error ?? "?" : L.T("not in this FFmpeg build"), backend.Display());
+            s.Backend.Display(), failed.Compiled ? failed.Error ?? failed.Error10 ?? "?" : L.T("not in this FFmpeg build"), backend.Display());
         if (backend == EncoderBackend.Software) text += " " + L.T("On the processor it can take much longer.");
         if (dropped) text += " " + L.T("The parameters and GPU filters set by hand for that encoder are left out.");
         return (s with { Backend = backend, Encoder = kept, VideoFilters = s.VideoFilters with { Gpu = null } }, new ValidationIssue(false, text));

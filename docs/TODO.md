@@ -136,6 +136,18 @@ results and for people who want to know whether KnA is for them on their devices
   VA-API's 89 are accepted there. Without the cards it
   proves that the commands are well formed and that KnA picks and falls back as written; that the cards then encode is
   still point 5's "Intel" and "AMD" lines.
+- [x] **5.G3 AMD next to another maker's card, from the first report of a real PC with two cards** (2026-12-31) — (1) FFmpeg's AMF
+  with GPU decoding: `-hwaccel d3d11va` opened the other card and AMF refused it; the device is now picked by its maker
+  (`-init_hw_device d3d11va=…,vendor_id=`, ffmpeg.org/ffmpeg.html), for Quick Sync too, which did not fail but decoded on the
+  wrong card. (2) The before/after frame of the GPU filters failed with every rigaya encoder: their `--seek` starts at the
+  first keyframe after the time (rgy_input_avcodec.cpp), and the test clip has one, at the start; FFmpeg now cuts the
+  frames (right frame also in a long GOP). A failure brings the command and the encoder's whole output to the report.
+  (3) "This GPU does not encode HEVC": the check only tried 10 bit; it now checks at 8 bit what works at 8 bit. Not run on a
+  card: the next report confirms.
+- [ ] **5.G3b AMD HEVC at 10 bit** — FFmpeg's 10-bit test failed on that integrated card, while AMD's table lists 10-bit HEVC for
+  its generation (AMF wiki, "GPU and APU HW Features and Support"; the driver's "max profile: main" proves nothing, VCEEncC
+  ignores it on purpose). The next report has FFmpeg's reason and a 10-bit try of VCEEncC ("== H.265 / HEVC 10 bit"): if
+  VCEEncC does it, let a 10-bit job use it where FFmpeg refuses (`FfmpegCapabilities` knows only FFmpeg's answer).
 - [ ] **5.G2 What 5.G1 left open** — NVENC's tune "uhq" (HEVC, AV1) is offered for every FFmpeg, but FFmpeg has it from 7.1:
   with an older FFmpeg of the user's own the check warns; offer the tunes the installed encoder lists, desktop and web.
   Done (2026-12-28, the user: "fallo proseguire"): a job or preset that names a card which does not answer here goes on
@@ -319,8 +331,9 @@ or drop films on it. It covers, of the list below: "Automatic" picking rigaya's 
 pipe, `--vpp-*` presets one by one, trim + burned subtitles, the before/after frame, the mini benchmark, VMAF, KNLMeansCL
 and placebo.Deband, HDR10 / HDR10+ / Dolby Vision 8.1 with a trim and a crop (every shot and frame has its own values, so a
 shifted RPU is seen). Not covered: real films (drop them), TVs and players, telecine, the keep-awake, driver updates.
-- [ ] **NVIDIA** (a recent desktop card): report to be sent back.
-- [ ] **AMD** (VCEEncC, AMF, VA-API on Linux): a card or an integrated one, Windows and Linux; no report yet. Checked without
+- [ ] **NVIDIA** (a recent desktop card): first report 2026-12-31, defects being fixed; a new one after them.
+- [ ] **AMD** (VCEEncC, AMF, VA-API on Linux): a card or an integrated one, Windows and Linux; an integrated one on Windows reported
+  2026-12-31 (5.G3, 5.G3b); Linux and dedicated cards not yet. Checked without
   the card: see 5.G1 and the Intel line.
 - [ ] **Intel** (QSVEncC): the same Windows x64 package on a PC with Intel graphics; nobody with one yet. GitHub's runners have
   no Intel GPU. Checked without the card (2026-12-25): QSVEncC 8.41, NVEncC 9.44 and VCEEncC 9.25 accept every speed profile and

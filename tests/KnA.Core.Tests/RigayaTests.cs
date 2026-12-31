@@ -233,6 +233,93 @@ public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
     }
 }
 
+/// <summary>The before/after frame of a GPU filter: FFmpeg cuts the frames, the encoder filters them.</summary>
+public class RigayaFilterFrameTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
+{
+    private async Task<(QueueService Queue, QueueJob Job)> JobAsync(string name, string script)
+    {
+        // One keyframe, at the start, as in a short film: the encoder's own --seek finds none after it. Grey level = 20 + 2 per frame.
+        var src = Path.Combine(fx.Dir, "one-key.mkv");
+        if (!File.Exists(src))
+        {
+            var g = await ProcessRunner.RunAsync(fx.Tools!.Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "color=black:size=320x180:rate=25:duration=4",
+                "-vf", "format=yuv420p,geq=lum='20+2*N':cb=128:cr=128", "-c:v", "libx264", "-g", "500", "-sc_threshold", "0", "-crf", "5", src]);
+            Assert.True(g.ExitCode == 0, g.StdErr);
+        }
+        var data = Path.Combine(fx.Dir, "data-frame-" + name);
+        var dir = Path.Combine(AppPaths.Tools(data), "nvencc");
+        Directory.CreateDirectory(dir);
+        var exe = Path.Combine(dir, "nvencc");
+        File.WriteAllText(exe, script.Replace("\r", ""));
+        File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var q = new QueueService(new SettingsStore(data), restoreQueue: false);
+        return (q, Assert.Single(q.AddPaths([src], new JobSettings { Codec = VideoCodec.HEVC, Backend = EncoderBackend.Nvenc })));
+    }
+
+    private static readonly FilterPreviewRequest Unsharp = new() { Seconds = 3, Vpp = "--vpp-unsharp radius=4,weight=1" };
+
+    [FfmpegFact]
+    public async Task The_frame_is_the_one_asked_for_also_far_from_a_keyframe()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        // Stands in for the encoder: brighter by 40 when the filter is asked.
+        var (q, job) = await JobAsync("ok", $$"""
+            #!/bin/sh
+            vf=null
+            for a in "$@"; do
+              case "$prev" in -o) out="$a";; -i) in="$a";; esac
+              case "$a" in --seek) echo "failed to initialize file reader(s)." >&2; exit 1;; --vpp-unsharp) vf="lutyuv=y=val+40";; esac
+              prev="$a"
+            done
+            exec "{{fx.Tools!.Ffmpeg}}" -v error -y -i "$in" -vf "$vf" -c:v libx264 -qp 1 "$out"
+            """);
+        using var _ = q;
+        async Task<double> Grey(bool after)
+        {
+            var png = await q.Preview.FilterFrameAsync(job.Id, Unsharp, after);
+            var raw = Path.Combine(fx.Dir, $"grey-{after}.yuv");
+            var r = await ProcessRunner.RunAsync(fx.Tools!.Ffmpeg, ["-v", "error", "-y", "-i", png, "-vf", "scale=out_range=tv,format=yuv420p,scale=16:16", "-frames:v", "1", "-f", "rawvideo", raw]);
+            Assert.True(r.ExitCode == 0, r.StdErr);
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(png)!, "*.y4m"));
+            return File.ReadAllBytes(raw).Take(256).Average(b => b);
+        }
+        Assert.InRange(await Grey(false), 168, 172);   // frame 75: 20 + 2 * 75
+        Assert.InRange(await Grey(true), 207, 213);
+    }
+
+    [FfmpegFact]
+    public async Task A_failure_carries_the_command_and_all_the_encoder_said()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var (q, job) = await JobAsync("ko", """
+            #!/bin/sh
+            echo "Failed to allocate a surface." >&2
+            echo "some detail" >&2
+            echo "Finished with error in NVEncC." >&2
+            exit 1
+            """);
+        using var _ = q;
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => q.Preview.FilterFrameAsync(job.Id, Unsharp, true));
+        Assert.Equal("Failed to allocate a surface.", ex.Message);
+        Assert.Contains("--vpp-unsharp", ex.ToString());
+        Assert.Contains("some detail", ex.ToString());
+    }
+
+    [Fact]
+    public void Only_a_deinterlacer_is_told_the_field_order()
+    {
+        var film = new VideoStream { Index = 0, Kind = "video", CodecName = "hevc", BitDepth = 10, FieldOrder = "bb" };
+        var (cut, reader) = PreviewService.FilterFrameInput(film, ["--vpp-unsharp"], "x");
+        Assert.Contains("yuv420p10le", cut);
+        Assert.Equal(["--y4m", "-i", "x.y4m", "--interlace", "progressive"], reader);
+        Assert.Equal("bff", PreviewService.FilterFrameInput(film, ["--vpp-yadif", "--vpp-unsharp"], "x").Reader[^1]);
+        // NVDEC's deinterlacer lives in the GPU's decoder: it needs a coded file.
+        (cut, reader) = PreviewService.FilterFrameInput(film, ["--vpp-deinterlace"], "x");
+        Assert.Equal("--avhw", reader[0]);
+        Assert.Equal(cut[^1], reader[2]);
+    }
+}
+
 /// <summary>An encode of NVEncC / QSVEncC / VCEEncC stopped halfway goes on after its last whole GOP.</summary>
 public class RigayaResumeTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
 {

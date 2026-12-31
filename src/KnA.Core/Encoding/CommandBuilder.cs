@@ -238,7 +238,7 @@ public static class CommandBuilder
                 else if (caps.Find(encodeCodec, wantedBackend) is { } failed)
                     issues.Add(Containers.Error("{0}{1} did not pass the test on this machine ({2}). Pick another encoder or re-run the hardware detection.",
                         failed.Encoder, tb && !encodeCodec.IsProfessional() ? " (10-bit)" : "",
-                        failed.Compiled ? failed.Error ?? "?" : "not in this FFmpeg build"));
+                        failed.Compiled ? failed.Error ?? failed.Error10 ?? "?" : "not in this FFmpeg build"));
             }
         }
 

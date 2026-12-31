@@ -603,7 +603,7 @@ public static class VideoEncoders
         {
             EncoderBackend.Nvenc => ["-hwaccel", "cuda"],
             EncoderBackend.VideoToolbox => ["-hwaccel", "videotoolbox"],
-            EncoderBackend.Qsv or EncoderBackend.Amf when OperatingSystem.IsWindows() => ["-hwaccel", "d3d11va"],
+            EncoderBackend.Qsv or EncoderBackend.Amf when OperatingSystem.IsWindows() => D3d11DecodeArgs(backend),
             EncoderBackend.Qsv or EncoderBackend.Amf or EncoderBackend.Vaapi when OperatingSystem.IsLinux() =>
                 ["-hwaccel", "vaapi", "-hwaccel_device", vaapiDevice ?? DefaultVaapiDevice],
             _ => [],
@@ -611,6 +611,15 @@ public static class VideoEncoders
         if (forBackend.Count > 0) return forBackend;
         return mode == Settings.HardwareDecoding.Always ? ["-hwaccel", "auto"] : [];
     }
+
+    /// <summary>
+    /// Direct3D 11 decoding on the card of the encoder's own maker. A bare "-hwaccel d3d11va" opens Windows' default
+    /// adapter; with two cards that can be the other maker's, and FFmpeg hands that same device to the AMF encoder, which
+    /// refuses it ("AMF failed to initialise on the given D3D11 device"). Quick Sync opens its own device and does not
+    /// fail, but the other card decoded. vendor_id: ffmpeg.org/ffmpeg.html, -init_hw_device d3d11va.
+    /// </summary>
+    internal static List<string> D3d11DecodeArgs(EncoderBackend backend) =>
+        ["-init_hw_device", "d3d11va=dec:,vendor_id=" + (backend == EncoderBackend.Qsv ? "0x8086" : "0x1002"), "-hwaccel", "d3d11va", "-hwaccel_device", "dec"];
 
     private static readonly Dictionary<VideoCodec, double[]> VaapiQp = new()
     {

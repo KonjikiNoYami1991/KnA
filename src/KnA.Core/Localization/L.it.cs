@@ -3211,6 +3211,8 @@ public static partial class L
         ["not in this package"] = "non è in questo pacchetto",
         ["the encoder could not read the source itself, FFmpeg decoded it"] = "l'encoder non è riuscito a leggere il sorgente da solo, l'ha decodificato FFmpeg",
         ["the filter changed nothing"] = "il filtro non ha cambiato nulla",
+        ["8 bit only here ({0})"] = "qui solo a 8 bit ({0})",
+        ["{0} encodes it, FFmpeg does not ({1}): a 10-bit job goes to another encoder"] = "{0} lo codifica, FFmpeg no ({1}): un lavoro a 10 bit passa a un altro encoder",
         ["this GPU does not encode it"] = "questa GPU non lo codifica",
         ["this encoder does not have it"] = "questo encoder non ce l'ha",
         ["trim and crop"] = "taglio e ritaglio",

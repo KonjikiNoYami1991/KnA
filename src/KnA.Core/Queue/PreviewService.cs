@@ -168,8 +168,10 @@ public sealed class PreviewService(QueueService queue)
                     await Run(["-hide_banner", "-nostdin", "-y", "-v", "error", "-i", script, "-frames:v", "1", "-vf", picture, "-update", "1", path], dir, ct);
                 return;
             }
-            // rigaya's own GPU filters: the encoder decodes a few frames at that time, filters and encodes them almost
-            // losslessly; FFmpeg turns the first one into the picture.
+            // rigaya's own GPU filters: FFmpeg cuts a few frames at that exact time, the encoder filters
+            // and encodes them almost losslessly, FFmpeg turns the first one into the picture. The encoder's own --seek is not
+            // used: it starts at the first keyframe *after* the time (rgy_input_avcodec.cpp), so the frame could be another one,
+            // and past the last keyframe of a file there was none ("failed to initialize file reader(s)").
             var settings = r.Settings ?? job.Settings;
             if (settings.Backend == EncoderBackend.Software)
                 throw new InvalidOperationException(L.T("The GPU filters work with a GPU encoder (NVEncC, QSVEncC, VCEEncC): choose one in the Video tab."));
@@ -177,19 +179,55 @@ public sealed class PreviewService(QueueService queue)
                 ?? throw new InvalidOperationException(L.T("The GPU filters need {0}, which is not installed.", RigayaEncoders.DisplayName(settings.Backend)));
             var pairs = Tools.ToolHelp.Parse(r.Vpp);
             if (r.Index < 0 || r.Index >= pairs.Count) throw new ArgumentOutOfRangeException(nameof(r), L.T("Unknown filter: left out of the script."));
-            var args = new List<string> { RigayaEncoders.HwDecodable(video.CodecName) ? "--avhw" : "--avsw", "-i", job.SourcePath,
-                "--seek", TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss\.fff", CultureInfo.InvariantCulture), "--frames", "3" };
             // rigaya applies its GPU filters in a fixed order whatever the command line says (NVEncC_Options.en.md,
             // "Vpp Filtering order"): "before" is every filter but this one, "after" all of them.
-            foreach (var (option, value) in pairs.Where((_, i) => after || i != r.Index)) { args.Add(option); if (value is not null) args.Add(value); }
-            var encoded = Path.Combine(dir, Path.GetFileNameWithoutExtension(path) + ".264");
+            var active = pairs.Where((_, i) => after || i != r.Index).ToList();
+            var stem = Path.Combine(dir, Path.GetFileNameWithoutExtension(path));
+            var (cut, reader) = FilterFrameInput(video, active.Select(p => p.Option), stem);
+            var encoded = stem + ".264";
+            var args = new List<string>(reader);
+            foreach (var (option, value) in active) { args.Add(option); if (value is not null) args.Add(value); }
             args.AddRange(["-c", "h264", "--cqp", "1", "-o", encoded]);
-            var res = await ProcessRunner.RunAsync(exe, args, workingDirectory: dir, timeout: TimeSpan.FromSeconds(90), ct: ct);
-            if (res.ExitCode != 0 || !File.Exists(encoded))
-                throw new InvalidOperationException(JobRunner.LastError(res.StdErr + "\n" + res.StdOut) ?? L.T("{0} could not filter the frame.", RigayaEncoders.DisplayName(settings.Backend)));
-            try { await Run(["-hide_banner", "-nostdin", "-y", "-v", "error", "-i", encoded, "-frames:v", "1", "-vf", picture, "-update", "1", path], dir, ct); }
-            finally { try { File.Delete(encoded); } catch (IOException) { } }
+            try
+            {
+                await Run(["-hide_banner", "-nostdin", "-y", "-v", "error", .. MediaProber.RobustInputArgs(job.SourcePath),
+                    .. FilterBuilder.OrientationInputArgs(video, settings.VideoFilters), "-ss", CommandBuilder.Sec(seconds),
+                    .. KnA.Core.Media.Discs.DiscSource.InputArgs(job.SourcePath), "-map", $"0:{video.Index}", .. cut], dir, ct);
+                var res = await ProcessRunner.RunAsync(exe, args, workingDirectory: dir, timeout: TimeSpan.FromSeconds(90), ct: ct);
+                if (res.ExitCode != 0 || !File.Exists(encoded))
+                {
+                    var said = (res.StdErr + "\n" + res.StdOut).Trim();
+                    // The last line only says that it ended badly; the whole output goes with the error, for the hardware check's report.
+                    var reason = JobRunner.LastError(string.Join('\n', said.Split('\n').Where(l => !l.Contains("Finished with error", StringComparison.Ordinal))));
+                    throw new InvalidOperationException(reason ?? L.T("{0} could not filter the frame.", RigayaEncoders.DisplayName(settings.Backend)),
+                        new InvalidOperationException(new EncodePlan(args, encoded).CommandLine(exe) + $"\nexit {res.ExitCode}\n" + said));
+                }
+                await Run(["-hide_banner", "-nostdin", "-y", "-v", "error", "-i", encoded, "-frames:v", "1", "-vf", picture, "-update", "1", path], dir, ct);
+            }
+            finally
+            {
+                foreach (var f in new[] { cut[^1], encoded })
+                    try { File.Delete(f); } catch (IOException) { }
+            }
         }, ct);
+    }
+
+    /// <summary>
+    /// The few frames a GPU filter is shown on: FFmpeg's output options (the file last) and the options with which the
+    /// encoder reads them. Uncompressed (y4m), but for NVDEC's own deinterlacer, which works only inside its decoder
+    /// ("vpp-deinterlace requires to be used with avhw reader"). The field order is said only to a deinterlacer: without one
+    /// interlaced frames would ask for an interlaced encode, which many cards do not have.
+    /// </summary>
+    internal static (List<string> Cut, List<string> Reader) FilterFrameInput(VideoStream video, IEnumerable<string> options, string stem)
+    {
+        var used = options.ToList();
+        string order = video.FieldOrder is "bb" or "bt" ? "bff" : "tff";
+        if (used.Contains("--vpp-deinterlace"))
+            return (["-frames:v", "3", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "1", "-pix_fmt", "yuv420p", "-flags", "+ildct+ilme",
+                "-x264-params", order + "=1", stem + ".cut.mkv"], ["--avhw", "-i", stem + ".cut.mkv", "--interlace", order]);
+        bool fields = used.Any(o => o is "--vpp-afs" or "--vpp-nnedi" or "--vpp-yadif" or "--vpp-bwdif" or "--vpp-decomb" or "--vpp-kfm" or "--vpp-ivtc" or "--vpp-onnx-deint");
+        return (["-frames:v", "3", "-pix_fmt", video.BitDepth > 8 ? "yuv420p10le" : "yuv420p", "-strict", "-1", "-f", "yuv4mpegpipe", stem + ".y4m"],
+            ["--y4m", "-i", stem + ".y4m", "--interlace", fields ? order : "progressive"]);
     }
 
     /// <summary>

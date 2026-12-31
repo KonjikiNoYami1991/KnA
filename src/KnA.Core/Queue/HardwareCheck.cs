@@ -433,9 +433,10 @@ public sealed partial class HardwareCheck : IDisposable
         var area = b.Display();
         const int frames = SdrSeconds * Rate;
         bool rigaya = RigayaEncoders.Installed.Contains(b);
-        foreach (var (codec, ten) in new[] { (VideoCodec.H264, false), (VideoCodec.HEVC, true), (VideoCodec.AV1, true) })
+        foreach (var codec in new[] { VideoCodec.H264, VideoCodec.HEVC, VideoCodec.AV1 })
         {
-            if (!caps.IsUsable(codec, b, ten))
+            // An encoder that works at 8 bit only is checked at 8 bit: it does encode this codec.
+            if (TestDepth(caps, codec, b) is not { } ten)
             {
                 Add(new CheckResult(area, codec.Display(), CheckState.Skipped, L.T("this GPU does not encode it"), 0) { Topic = CheckTopic.Convert, Backend = b, Codec = codec });
                 continue;
@@ -451,33 +452,57 @@ public sealed partial class HardwareCheck : IDisposable
             if (rigaya && full)
                 await JobAsync(area, $"{codec.Display()} · FFmpeg", sdr, Settings(b, codec, ten, EncoderProgram.FFmpeg), new JobEdit(), false,
                     job => VerifyAsync(job.OutputPath!, codec, ten, frames, 1920, 1080, ct), ct);
+            if (!ten && VideoEncoders.Supports10Bit(codec, b)) await TenBitAsync(area, codec, b, caps, sdr, rigaya, ct);
         }
+        if (TestDepth(caps, VideoCodec.HEVC, b) is not { } deep) return;
         // KnA's own filters, a trim and burned subtitles in one encode: with rigaya's encoders all of it stays on the GPU.
-        var busy = Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto) with
+        var busy = Settings(b, VideoCodec.HEVC, deep, EncoderProgram.Auto) with
         {
             Resolution = 720, Subtitles = SubtitleMode.Hardsub,
             VideoFilters = new VideoFilterSettings { AutoCrop = false, Denoise = FilterStrength.Light, Deband = FilterStrength.Light, Sharpen = FilterStrength.Light },
         };
-        if (caps.IsUsable(VideoCodec.HEVC, b, true))
+        await JobAsync(area, L.T("Filters, resize, trim and burned subtitles"), sdr, busy, new JobEdit { TrimStart = 2, TrimEnd = 6 }, rigaya,
+            job => VerifyAsync(job.OutputPath!, VideoCodec.HEVC, deep, 4 * Rate, 1280, 720, ct), ct, new CheckTag(CheckTopic.Filters, b));
+        await JobAsync(area, L.T("Deinterlacing found by itself"), interlaced, Settings(b, VideoCodec.HEVC, deep, EncoderProgram.Auto), new JobEdit(), rigaya, async job =>
         {
-            await JobAsync(area, L.T("Filters, resize, trim and burned subtitles"), sdr, busy, new JobEdit { TrimStart = 2, TrimEnd = 6 }, rigaya,
-                job => VerifyAsync(job.OutputPath!, VideoCodec.HEVC, true, 4 * Rate, 1280, 720, ct), ct, new CheckTag(CheckTopic.Filters, b));
-            await JobAsync(area, L.T("Deinterlacing found by itself"), interlaced, Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto), new JobEdit(), rigaya, async job =>
-            {
-                int n = await FramesAsync(_queue.Tools!, job.OutputPath!, ct);
-                bool done = DeinterlaceOption().IsMatch(job.CommandLine ?? "");
-                return (done && n is >= 148 and <= 302 ? CheckState.Ok : CheckState.Failed, $"{n} frames; " + (done ? DeinterlaceOption().Match(job.CommandLine!).Value : L.T("no deinterlacer in the command")));
-            }, ct, new CheckTag(CheckTopic.Filters, b));
-            // The quality measure: VMAF must be in the packaged FFmpeg.
-            await StepAsync(area, L.T("Quality check (VMAF)"), async () =>
-            {
-                var s = Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto);
-                var job = _queue.Jobs.First(j => j.SourcePath == sdr && j.Media is not null);
-                var q = await QualityCheck.RunAsync(_queue, job, s, new JobEdit(), samples: 2, sampleSeconds: 2, ct: ct);
-                return (q.IsVmaf ? q.Score >= 80 ? CheckState.Ok : CheckState.Warning : CheckState.Failed, q.Describe());
-            }, ct, new CheckTag(CheckTopic.Filters, b));
-        }
+            int n = await FramesAsync(_queue.Tools!, job.OutputPath!, ct);
+            bool done = DeinterlaceOption().IsMatch(job.CommandLine ?? "");
+            return (done && n is >= 148 and <= 302 ? CheckState.Ok : CheckState.Failed, $"{n} frames; " + (done ? DeinterlaceOption().Match(job.CommandLine!).Value : L.T("no deinterlacer in the command")));
+        }, ct, new CheckTag(CheckTopic.Filters, b));
+        // The quality measure: VMAF must be in the packaged FFmpeg.
+        await StepAsync(area, L.T("Quality check (VMAF)"), async () =>
+        {
+            var s = Settings(b, VideoCodec.HEVC, deep, EncoderProgram.Auto);
+            var job = _queue.Jobs.First(j => j.SourcePath == sdr && j.Media is not null);
+            var q = await QualityCheck.RunAsync(_queue, job, s, new JobEdit(), samples: 2, sampleSeconds: 2, ct: ct);
+            return (q.IsVmaf ? q.Score >= 80 ? CheckState.Ok : CheckState.Warning : CheckState.Failed, q.Describe());
+        }, ct, new CheckTag(CheckTopic.Filters, b));
     }
+
+    /// <summary>The depth a codec is checked at: 10 bit where the encoder has it (not H.264), else 8 bit; null = it does not encode it.</summary>
+    internal static bool? TestDepth(FfmpegCapabilities caps, VideoCodec codec, EncoderBackend b) =>
+        codec != VideoCodec.H264 && caps.IsUsable(codec, b, true) ? true : caps.IsUsable(codec, b, false) ? false : null;
+
+    /// <summary>
+    /// 8 bit works, FFmpeg's 10 bit does not: its reason, and whether rigaya's encoder does it on the same card. A card's own
+    /// list is no proof (AMD's drivers can say "10bit depth: yes" and "max profile: main" together).
+    /// </summary>
+    private Task TenBitAsync(string area, VideoCodec codec, EncoderBackend b, FfmpegCapabilities caps, string sdr, bool rigaya, CancellationToken ct) =>
+        StepAsync(area, codec.Display() + " · 10 bit", async () =>
+        {
+            var why = caps.Find(codec, b)?.Error10 ?? "?";
+            if (!rigaya || JobRunner.RigayaFor(_queue.Tools).GetValueOrDefault(b) is not { } exe) return (CheckState.Skipped, L.T("8 bit only here ({0})", why));
+            var output = Path.Combine(_dir, codec == VideoCodec.HEVC ? "ten.hevc" : "ten.ivf");
+            File.Delete(output);
+            List<string> args = ["--avhw", "-i", sdr, "--frames", "24", "-c", codec == VideoCodec.HEVC ? "hevc" : "av1", "--output-depth", "10", "-o", output];
+            var r = await ProcessRunner.RunAsync(exe, args, workingDirectory: _dir, timeout: TimeSpan.FromMinutes(2), ct: ct);
+            _machine.AppendLine().AppendLine($"== {codec.Display()} 10 bit · {b.Display()}").AppendLine("FFmpeg: " + why)
+                .AppendLine(new EncodePlan(args, output).CommandLine(RigayaEncoders.DisplayName(b))).AppendLine($"exit {r.ExitCode}").AppendLine((r.StdErr + r.StdOut).Trim());
+            var v = r.ExitCode == 0 && File.Exists(output) ? (await new MediaProber(_queue.Tools!.Ffprobe).ProbeAsync(output, ct)).PrimaryVideo : null;
+            return v is { BitDepth: 10 }
+                ? (CheckState.Warning, L.T("{0} encodes it, FFmpeg does not ({1}): a 10-bit job goes to another encoder", RigayaEncoders.DisplayName(b), why))
+                : (CheckState.Skipped, L.T("8 bit only here ({0})", why));
+        }, ct);
 
     [GeneratedRegex(@"--vpp-(yadif|nnedi|decomb|afs|deinterlace)|bwdif\w*|yadif\w*|estdif|w3fdif|Bwdif|QTGMC|deinterlace", RegexOptions.IgnoreCase)]
     private static partial Regex DeinterlaceOption();
