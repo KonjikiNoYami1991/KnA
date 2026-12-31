@@ -177,6 +177,44 @@ public class HardwareCheckTests
     }
 }
 
+/// <summary>The clip of "stopped, then continued" and the clean decode: a false alarm on a real card came from the two together.</summary>
+public class HardwareCheckClipTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
+{
+    private async Task<string> Ffmpeg(params string[] args)
+    {
+        var r = await KnA.Core.Processing.ProcessRunner.RunAsync(fx.Tools!.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", .. args]);
+        Assert.True(r.ExitCode == 0, r.StdErr);
+        return r.StdErr.Trim();
+    }
+
+    [FfmpegFact]
+    public async Task The_repeated_clip_has_evenly_spaced_frames()
+    {
+        string one = Path.Combine(fx.Dir, "one.mkv"), many = Path.Combine(fx.Dir, "many.mkv");
+        await Ffmpeg("-f", "lavfi", "-i", "testsrc2=size=64x64:rate=24:duration=8", "-f", "lavfi", "-i", "sine=duration=8", "-c:v", "libx264", "-preset", "veryfast", "-g", "48", "-c:a", "aac", one);
+        await HardwareCheck.RepeatAsync(fx.Tools!, one, 5, many, default);
+        var r = await KnA.Core.Processing.ProcessRunner.RunAsync(fx.Tools!.Ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", many]);
+        var packets = r.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim().Split(','))
+            .Select(c => (double.Parse(c[0], System.Globalization.CultureInfo.InvariantCulture), c[1].Contains('K'))).ToList();
+        Assert.Equal(5 * 192, packets.Count);
+        Assert.True(RigayaRunner.WholeFrames(packets, 24) > 4 * 192);
+        Assert.Equal([many, one], Directory.GetFiles(fx.Dir, "*.mkv").Where(f => Path.GetFileName(f) is var n && (n.StartsWith("one") || n.StartsWith("many"))).Order());
+    }
+
+    [FfmpegFact]
+    public async Task Only_a_time_really_doubled_fails_the_clean_decode()
+    {
+        string flat = Path.Combine(fx.Dir, "flat.mkv"), gaps = Path.Combine(fx.Dir, "gaps.mkv"), twice = Path.Combine(fx.Dir, "twice.mkv");
+        await Ffmpeg("-f", "lavfi", "-i", "testsrc2=size=64x64:rate=24:duration=24", "-c:v", "libx264", "-preset", "ultrafast", "-bf", "0", flat);
+        // Every 8 seconds a gap of 22 ms, times in quarters of a frame as NVEncC keeps them: all different, two round to frame 194.
+        await Ffmpeg("-i", flat, "-c", "copy", "-bsf:v", "setts=ts=round(round((N/24+floor(N/192)*0.0222)*96)/96*1000)", gaps);
+        await Ffmpeg("-i", flat, "-c", "copy", "-bsf:v", "setts=ts=round((N-eq(N\\,100))/24*1000)", twice);
+        async Task<string> Decode(string file) => await Ffmpeg(["-i", file, "-map", "0:v:0", .. HardwareCheck.OwnTimes, "-f", "null", "-"]);
+        Assert.Equal("", await Decode(gaps));
+        Assert.Contains("non monotonically increasing dts", await Decode(twice));
+    }
+}
+
 /// <summary>The whole jobs of the hardware check, with this machine's programs, on the processor (stop and continue: ResumeTests).</summary>
 public class HardwareCheckFlowTests(ITestOutputHelper output)
 {

@@ -206,6 +206,8 @@ public static class RigayaEncoders
         if (o.KeyframeSeconds is > 0 and var ks)
             a.AddRange(["--gop-len", Math.Max(1, (int)Math.Round(ks * (frameRate > 0 ? frameRate : 25))).ToString(CultureInfo.InvariantCulture)]);
         if (o.BFrames is >= 0 and var bf) a.AddRange(["-b", bf.ToString(CultureInfo.InvariantCulture)]);
+        // NVIDIA's P1–P3 presets take one B-frame in H.264, which NVEncC cannot write (AvoidOneBFrame): 3, as from P4 up.
+        else if (enc == "nvencc" && codec == VideoCodec.H264 && speed is "P1" or "P2" or "P3") a.AddRange(["-b", "3"]);
 
         // ---------------------------------------------------------------- colour / HDR
         if (hdr.Action == HdrAction.Preserve)
@@ -249,8 +251,40 @@ public static class RigayaEncoders
                 else if (i >= 0 && i + 1 < a.Count && !a[i + 1].StartsWith('-')) a[i + 1] = value;
                 else a.AddRange([opt, value]);
             }
+        if (enc == "nvencc" && codec != VideoCodec.AV1) AvoidOneBFrame(a);
         return a;
     }
+
+    /// <summary>
+    /// With exactly one B-frame NVEncC (9.46 and all before it) stops at the first one in H.264 and HEVC: "Failed to write video
+    /// frame: Invalid argument". NVEncUtil.cpp counts no reordering delay for it (videoDelay = (frameIntervalP - 2 > 0) + …), so the
+    /// file gets the decoding times 0, 2, 1. Two B-frames, the nearest number it writes, are used instead. True = changed.
+    /// </summary>
+    internal static bool AvoidOneBFrame(List<string> args)
+    {
+        bool changed = false;
+        for (int i = 0; i + 1 < args.Count; i++)
+            if (args[i] is "-b" or "--bframes" && args[i + 1] == "1") { args[i + 1] = "2"; changed = true; }
+        return changed;
+    }
+
+    /// <summary>The user asked for the one B-frame <see cref="AvoidOneBFrame"/> changes.</summary>
+    internal static bool AsksOneBFrame(EncoderBackend backend, VideoCodec codec, EncoderOverrides o) =>
+        backend == EncoderBackend.Nvenc && codec != VideoCodec.AV1
+        && (VideoEncoders.ParseExtra(o.Extra ?? "").LastOrDefault(x => x.Option is "-b" or "--bframes").Value ?? o.BFrames?.ToString(CultureInfo.InvariantCulture)) == "1";
+
+    /// <summary>The same command without B-frames: frames are written in the order they are shown, no time can go back.</summary>
+    internal static List<string> WithoutBFrames(IReadOnlyList<string> args)
+    {
+        var a = args.ToList();
+        for (int i = a.Count - 2; i >= 0; i--)
+            if (a[i] is "-b" or "--bframes") a.RemoveRange(i, 2);
+        a.InsertRange(a.Count - 2, ["-b", "0"]);   // before "-o file"
+        return a;
+    }
+
+    /// <summary>NVEncC's own muxer refused a frame's time (not a full disk, which has another message).</summary>
+    internal static bool IsFrameOrderError(string line) => line.Contains("Failed to write video frame: Invalid argument", StringComparison.Ordinal);
 
     /// <summary>
     /// Command for the native path: the encoder opens the source (--avhw GPU decoding, --avsw CPU decoding) or the

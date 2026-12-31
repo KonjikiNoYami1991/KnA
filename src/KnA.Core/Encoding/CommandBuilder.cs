@@ -866,6 +866,8 @@ public static class CommandBuilder
                     s.Chunks.Enabled && !script && hdr.DolbyVision != HdrCarry.Encoder)
                 : null,
         };
+        if (RigayaEncoders.AsksOneBFrame(s.Backend, encodeCodec, s.Encoder))
+            issues.Add(Containers.Warning("{0} cannot write a video with exactly one B-frame: 2 are used.", RigayaEncoders.DisplayName(s.Backend)));
         if (s.Chunks.Enabled && why is not null)
             issues.Add(Containers.Warning("{0} splits the file in parallel only when it reads the source itself ({1} prevents it).",
                 RigayaEncoders.DisplayName(s.Backend), why));

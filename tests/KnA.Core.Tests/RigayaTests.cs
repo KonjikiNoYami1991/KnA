@@ -161,7 +161,7 @@ public class RigayaArgsTests
 public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
 {
     /// <summary>A stand-in for NVEncC (no NVIDIA GPU here): FFmpeg encodes what the real encoder would read.</summary>
-    internal static void WriteFakeEncoder(string data, string ffmpeg, bool failNative, double times = 0, double misses = 0)
+    internal static void WriteFakeEncoder(string data, string ffmpeg, bool failNative, double times = 0, double misses = 0, bool refuseBFrames = false)
     {
         var dir = Path.Combine(AppPaths.Tools(data), "nvencc");
         Directory.CreateDirectory(dir);
@@ -179,6 +179,7 @@ public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
               [ "$a" = "--y4m" ] && y4m=1
               prev="$a"
             done
+            {{(refuseBFrames ? "case \" $* \" in *' -b 0 '*) ;; *) echo 'avout: Error: Failed to write video frame: Invalid argument.' >&2; exit 1;; esac" : "")}}
             echo "[50.0%] 100 frames: 250.00 fps, 1000 kb/s, remain 0:00:01" >&2
             if [ $y4m = 1 ]; then exec "{{ffmpeg}}" -v error -y {{pace}} -f yuv4mpegpipe -i - {{enc}} "$out"; fi
             {{(failNative ? "echo 'avhw: unsupported' >&2; exit 3" : "")}}
@@ -225,7 +226,7 @@ public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         Assert.True(job.Status is JobStatus.Done or JobStatus.Warning, job.Message + "\n" + job.Log);
         Assert.Contains(failNative ? "FFmpeg pipe" : "GPU reader", job.Log);   // a trim is done by the encoder too (--trim)
         if (trim && !failNative) Assert.Contains("--trim 50:149", job.Log);
-        if (failNative) Assert.Contains("could not read the source itself", job.Log);
+        if (failNative) Assert.Contains("did not finish while reading the source itself", job.Log);
         var m = await new MediaProber(fx.Tools.Ffprobe).ProbeAsync(job.OutputPath!);
         Assert.Single(m.Audio);
         Assert.InRange(m.Duration.TotalSeconds, trim ? 3.8 : 9.8, trim ? 4.3 : 10.3);
@@ -322,6 +323,63 @@ public class RigayaFilterFrameTests(FeatureFixture fx) : IClassFixture<FeatureFi
     }
 }
 
+public class RigayaBFrameTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
+{
+    private static readonly VideoStream Hd = new() { Index = 0, Kind = "video", CodecName = "h264", Width = 1920, Height = 1080, FrameRate = 24 };
+    private static string? B(VideoCodec codec, EncoderOverrides o, EncoderBackend backend = EncoderBackend.Nvenc)
+    {
+        var a = RigayaEncoders.EncoderArgs(backend, codec, QualityLevel.Normal, false, o, 24, new HdrPlan(), Hd, false);
+        return a.IndexOf("-b") is >= 0 and var i ? a[i + 1] : a.IndexOf("--bframes") is >= 0 and var j ? a[j + 1] : null;
+    }
+
+    /// <summary>NVEncC cannot write exactly one B-frame, which NVIDIA's quick H.264 presets choose.</summary>
+    [Fact]
+    public void Nvencc_never_gets_exactly_one_b_frame()
+    {
+        foreach (var speed in new[] { "P1", "P2", "P3" }) Assert.Equal("3", B(VideoCodec.H264, new() { Speed = speed }));
+        Assert.Null(B(VideoCodec.H264, new() { Speed = "P4" }));
+        Assert.Null(B(VideoCodec.HEVC, new() { Speed = "P3" }));
+        Assert.Equal("0", B(VideoCodec.H264, new() { Speed = "P3", BFrames = 0 }));
+        Assert.Equal("2", B(VideoCodec.H264, new() { BFrames = 1 }));
+        Assert.Equal("2", B(VideoCodec.HEVC, new() { Extra = "--bframes 1" }));
+        Assert.Equal("1", B(VideoCodec.AV1, new() { BFrames = 1 }));
+        Assert.Equal("1", B(VideoCodec.HEVC, new() { BFrames = 1 }, EncoderBackend.Qsv));
+        Assert.True(RigayaEncoders.AsksOneBFrame(EncoderBackend.Nvenc, VideoCodec.H264, new() { BFrames = 1 }));
+        Assert.False(RigayaEncoders.AsksOneBFrame(EncoderBackend.Nvenc, VideoCodec.H264, new() { BFrames = 1, Extra = "-b 3" }));
+        Assert.Equal(["--avhw", "-i", "a", "-b", "0", "-o", "v"], RigayaEncoders.WithoutBFrames(["--avhw", "-i", "a", "-b", "3", "-o", "v"]));
+    }
+
+    /// <summary>A driver whose preset leads there anyway: the job is finished without B-frames, by the same reader.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Frames_out_of_order_are_encoded_again_without_b_frames(bool pipe)
+    {
+        if (fx.Tools is null || !OperatingSystem.IsLinux()) return;
+        var dir = Directory.CreateDirectory(Path.Combine(fx.Dir, $"rigaya-order-{pipe}")).FullName;
+        var src = Path.Combine(dir, "film.mkv");
+        var g = await ProcessRunner.RunAsync(fx.Tools.Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=3", "-c:v", "libx264", "-preset", "ultrafast", src]);
+        Assert.True(g.ExitCode == 0, g.StdErr);
+        RigayaRunTests.WriteFakeEncoder(dir, fx.Tools.Ffmpeg, failNative: pipe, refuseBFrames: true);
+        using var q = new QueueService(new SettingsStore(dir), restoreQueue: false);
+        q.Settings.HardwareDecoding = HardwareDecoding.Off;
+        q.Settings.OutputDirectory = Path.Combine(dir, "out");
+        q.SaveSettings();
+        var job = Assert.Single(q.AddPaths([src], new JobSettings
+        {
+            Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.H264, Backend = EncoderBackend.Nvenc, TenBit = false, Resolution = 0,
+            Subtitles = SubtitleMode.None, Encoder = new EncoderOverrides { Program = EncoderProgram.Rigaya, Speed = "P5" },
+        }));
+        var done = new TaskCompletionSource();
+        q.QueueChanged += () => { if (!q.IsRunning) done.TrySetResult(); };
+        q.Start();
+        await done.Task.WaitAsync(TimeSpan.FromMinutes(2));
+        Assert.True(job.Status is JobStatus.Done or JobStatus.Warning, job.Message + "\n" + job.Log);
+        Assert.Contains("without them", job.Log);
+        Assert.Equal(pipe, job.Log.Contains("FFmpeg pipe", StringComparison.Ordinal));
+    }
+}
+
 /// <summary>An encode of NVEncC / QSVEncC / VCEEncC stopped halfway goes on after its last whole GOP.</summary>
 public class RigayaResumeTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
 {
@@ -336,7 +394,7 @@ public class RigayaResumeTests(FeatureFixture fx) : IClassFixture<FeatureFixture
         Assert.Equal(0, RigayaRunner.WholeFrames(P((0, true), (1, false), (2, false)), 24));    // one GOP, unfinished
         Assert.Equal(0, RigayaRunner.WholeFrames([], 24));
         // Half the frames (inverse telecine, a filter of the user): the count says nothing about the source.
-        Assert.Equal(0, RigayaRunner.WholeFrames(P((0, true), (2, false), (4, true), (6, false)), 24));
+        Assert.Equal(-1, RigayaRunner.WholeFrames(P((0, true), (2, false), (4, true), (6, false)), 24));
         // Two hours of 23.976, times in whole milliseconds.
         double rate = 24000 / 1001.0;
         var film = Enumerable.Range(0, 172_700).Select(i => (Math.Round(i / rate, 3), i % 240 == 0)).ToList();

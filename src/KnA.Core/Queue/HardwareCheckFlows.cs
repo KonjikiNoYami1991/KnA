@@ -358,7 +358,7 @@ public sealed partial class HardwareCheck
             double fps = _results.LastOrDefault(r => r.Topic == CheckTopic.Speed && r.Backend == b)?.Fps ?? 2 * Rate;
             int times = (int)Math.Clamp(Math.Ceiling(fps * 12 / (SdrSeconds * Rate)), 2, 60);
             var clip = Path.Combine(_dir, "continue.mkv");
-            await FfmpegAsync(t, ["-stream_loop", (times - 1).ToString(CultureInfo.InvariantCulture), "-i", sdr, "-map", "0:v", "-map", "0:a", "-c", "copy", clip], ct);
+            await RepeatAsync(t, sdr, times, clip, ct);
             bool hevc = caps.IsUsable(VideoCodec.HEVC, b, true);
             var codec = hevc ? VideoCodec.HEVC : VideoCodec.H264;
             var usual = ResumableEncoder.PieceSeconds;
@@ -388,6 +388,24 @@ public sealed partial class HardwareCheck
             }
             finally { ResumableEncoder.PieceSeconds = usual; }
         }, ct, FlowTag);
+
+    /// <summary>
+    /// The clip many times over, its frames evenly spaced: video and sound are repeated each by itself, because the sound is a little
+    /// longer and together each repeat would start late. With such gaps an encode of NVEncC / QSVEncC / VCEEncC cannot go on.
+    /// </summary>
+    internal static async Task RepeatAsync(FfmpegTools t, string source, int times, string output, CancellationToken ct)
+    {
+        string loops = (times - 1).ToString(CultureInfo.InvariantCulture), video = output + ".v.mkv", audio = output + ".a.mka";
+        async Task Run(params string[] args)
+        {
+            var r = await ProcessRunner.RunAsync(t.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", .. args], timeout: TimeSpan.FromMinutes(5), ct: ct);
+            if (r.ExitCode != 0) throw new InvalidOperationException("ffmpeg: " + r.StdErr.Trim());
+        }
+        await Run(["-i", source, "-map", "0:v:0", "-c", "copy", video, "-map", "0:a:0", "-c", "copy", audio]);
+        await Run(["-stream_loop", loops, "-i", video, "-stream_loop", loops, "-i", audio, "-map", "0:v", "-map", "1:a", "-c", "copy", output]);
+        File.Delete(video);
+        File.Delete(audio);
+    }
 
     // ---------------------------------------------------------------- running and reading
 

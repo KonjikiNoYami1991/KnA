@@ -413,14 +413,18 @@ public sealed partial class HardwareCheck : IDisposable
         if (v.BitDepth != (tenBit ? 10 : 8)) wrong.Add(tenBit ? "10 bit" : "8 bit");
         if (v.Width != width || v.Height != height) wrong.Add($"{width}x{height}");
         if (Math.Abs(n - frames) > 1) wrong.Add($"{frames} frames");
-        // Decoded from start to end without an error: a file that only looks right is not enough.
-        var d = await ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-i", file, "-map", "0:v:0", "-f", "null", "-"], timeout: TimeSpan.FromMinutes(5), ct: ct);
+        // Decoded from start to end without an error: a file that only looks right is not enough. In the file's own time base:
+        // the default, one unit per frame, rounds a source with gaps (files joined together) onto the same number twice.
+        var d = await ProcessRunner.RunAsync(tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-i", file, "-map", "0:v:0", .. OwnTimes, "-f", "null", "-"], timeout: TimeSpan.FromMinutes(5), ct: ct);
         // FFmpeg says this of every MP4 with chapters it wrote itself; the chapters are read all the same.
         var errors = d.StdErr.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.Contains("QT chapter track not found", StringComparison.Ordinal)).ToList();
         if (d.ExitCode != 0 || errors.Count > 0) wrong.Add(L.T("a clean decode") + " (" + errors.FirstOrDefault() + ")");
         var got = $"{v.CodecName}, {v.BitDepth} bit, {v.Width}x{v.Height}, {n} frames";
         return wrong.Count == 0 ? (CheckState.Ok, got) : (CheckState.Failed, L.T("{0}; expected: {1}", got, string.Join(", ", wrong)));
     }
+
+    /// <summary>Each frame with its own time, not rounded (https://ffmpeg.org/ffmpeg.html, -enc_time_base): one really doubled is still an error.</summary>
+    internal static readonly string[] OwnTimes = ["-fps_mode", "passthrough", "-enc_time_base", "demux"];
 
     private static async Task<int> FramesAsync(FfmpegTools t, string file, CancellationToken ct)
     {

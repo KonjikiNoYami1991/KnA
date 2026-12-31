@@ -85,16 +85,16 @@ public static class RigayaRunner
                     args.InsertRange(0, ["--vsdir", vsdir]);
                 job.CommandLine = new EncodePlan(args, video).CommandLine(exe);
                 job.AppendLog($"Command ({name}, GPU reader): " + job.CommandLine);
-                exit = await RunChainAsync([(exe, args, "")], workDir, ctx, line =>
+                exit = await RunEncoderAsync([], exe, args, plan.Backend, workDir, ctx, line =>
                 {
                     // The encoder's percentage is of what it reads: after a stop the frames written say where it is.
                     var p = RigayaEncoders.ParseProgress(line, skip == 0 ? final.OutputDuration : TimeSpan.Zero, frameRate);
                     Whole(p);
-                }, job, ct);
+                }, job, null, ct);
                 if (exit != 0)
                 {
                     ct.ThrowIfCancellationRequested();
-                    job.AppendLog(L.T("{0} could not read the source itself (exit code {1}): FFmpeg decodes it instead.", name, exit));
+                    job.AppendLog(L.T("{0} did not finish while reading the source itself (exit code {1}): FFmpeg decodes it instead.", name, exit));
                     TryDelete(video);
                 }
             }
@@ -173,17 +173,43 @@ public static class RigayaRunner
                 : (ctx.Tools.VsPipe ?? throw new InvalidOperationException(L.T("vspipe was not found: install VapourSynth (or set KNA_VSPIPE).")),
                     Frameserver.VsPipeVideoArgs(src.Script, src.StartFrame, src.EndFrame), "[vspipe] "));
         chain.Add((ctx.Tools.Ffmpeg, y4m.Plan.Arguments.ToList(), "[ffmpeg] "));
-        chain.Add((exe, encArgs, ""));
         job.CommandLine = y4m.Plan.CommandLine(ctx.Tools.Ffmpeg) + " | " + new EncodePlan(encArgs, output).CommandLine(exe);
         lock (job) job.AppendLog($"Command ({name}, FFmpeg pipe): " + job.CommandLine);
         var parser = new ProgressParser(y4m.OutputDuration);
-        return await RunChainAsync(chain, workDir, ctx, line =>
+        return await RunEncoderAsync(chain, exe, encArgs, plan.Backend, workDir, ctx, line =>
         {
             // FFmpeg's total_size is the raw y4m stream sent to the encoder (~600 Mb/s at 1080p): the size shown
             // (and the final size estimated from it) must be the encoded file the encoder is writing.
             if (line.StartsWith("[ffmpeg] ", StringComparison.Ordinal) && parser.Feed(line[9..]) is { } pr)
                 progress(pr with { SizeBytes = FileSize(output) });
-        }, job, ct, log);
+        }, job, log, ct);
+    }
+
+    /// <summary>
+    /// The encoder, after the programs that feed it. If NVEncC stops because it gave a frame a time before the previous one's
+    /// (<see cref="RigayaEncoders.AvoidOneBFrame"/>: which presets lead there is the driver's choice), the same command runs again
+    /// without B-frames, and the log says so.
+    /// </summary>
+    private static async Task<int> RunEncoderAsync(IReadOnlyList<(string, IReadOnlyList<string>, string)> feeders, string exe, IReadOnlyList<string> args, EncoderBackend backend,
+        string workDir, RunnerContext ctx, Action<string> onLine, QueueJob job, Action<string>? log, CancellationToken ct)
+    {
+        void Log(string line)
+        {
+            if (log is not null) log(line);
+            else lock (job) job.AppendLog(line);
+        }
+        bool order = false;
+        int exit = await RunChainAsync([.. feeders, (exe, args, "")], workDir, ctx, onLine, job, ct, line =>
+        {
+            if (RigayaEncoders.IsFrameOrderError(line)) order = true;
+            Log(line);
+        });
+        if (exit == 0 || !order || backend != EncoderBackend.Nvenc) return exit;
+        TryDelete(args[^1]);
+        var plain = RigayaEncoders.WithoutBFrames(args);
+        Log(L.T("{0} could not put the B-frames in order in the file: it encodes again without them.", RigayaEncoders.DisplayName(backend)));
+        Log("Command: " + new EncodePlan(plain, plain[^1]).CommandLine(exe));
+        return await RunChainAsync([.. feeders, (exe, plain, "")], workDir, ctx, onLine, job, ct, Log);
     }
 
     // ---------------------------------------------------------------- going on after a stop
@@ -214,7 +240,9 @@ public static class RigayaRunner
             {
                 job.BeginStage(L.T("Recovering the part already encoded"));
                 ctx.Changed(job);
-                if (await RecoverAsync(job, ctx, left, dir, state.Parts.Count, frameRate, ct) is { } part)
+                var (part, uneven) = await RecoverAsync(job, ctx, left, dir, state.Parts.Count, frameRate, ct);
+                if (uneven && state.Parts.Count == 0) why = L.T("its frames are not evenly spaced");
+                if (part is not null)
                 {
                     state = state with { Parts = [.. state.Parts, part] };
                     Save(statePath, state);
@@ -240,11 +268,11 @@ public static class RigayaRunner
         return state;
     }
 
-    /// <summary>The whole GOPs of an interrupted encode as a file of their own, or null when there is none.</summary>
-    private static async Task<Part?> RecoverAsync(QueueJob job, RunnerContext ctx, string file, string dir, int index, double frameRate, CancellationToken ct)
+    /// <summary>The whole GOPs of an interrupted encode as a file of their own, or null when there is none (uneven: because they cannot be counted).</summary>
+    private static async Task<(Part? Part, bool Uneven)> RecoverAsync(QueueJob job, RunnerContext ctx, string file, string dir, int index, double frameRate, CancellationToken ct)
     {
         long frames = WholeFrames(await PacketsAsync(ctx, file, ct), frameRate);
-        if (frames <= 0) return null;
+        if (frames <= 0) return (null, frames < 0);
         var part = Path.Combine(dir, $"part_{index.ToString("00000", CultureInfo.InvariantCulture)}.mkv");
         var tmp = part + ".tmp.mkv";
         var r = await ProcessRunner.RunAsync(ctx.Tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-i", file, "-map", "0:v:0", "-c", "copy",
@@ -253,10 +281,10 @@ public static class RigayaRunner
         {
             job.AppendLog("The part already encoded could not be copied: " + r.StdErr.Trim());
             TryDelete(tmp);
-            return null;
+            return (null, false);
         }
         File.Move(tmp, part, overwrite: true);
-        return new Part(part, frames, frames / frameRate);
+        return (new Part(part, frames, frames / frameRate), false);
     }
 
     private static async Task<List<(double Pts, bool Key)>> PacketsAsync(RunnerContext ctx, string file, CancellationToken ct)
@@ -272,8 +300,8 @@ public static class RigayaRunner
 
     /// <summary>
     /// How many packets (in file order) at the start of an interrupted encode are complete by themselves: up to the last
-    /// keyframe that nothing after it is shown before, with every frame in its place at <paramref name="rate"/>. 0 = none:
-    /// also when the encoder's filters change the number of frames, where counting them would not say where to go on.
+    /// keyframe that nothing after it is shown before, with every frame in its place at <paramref name="rate"/>. 0 = none;
+    /// -1 = the times are uneven: a source with gaps (files joined together), or the encoder's filters change the number of frames, where counting them would not say where to go on.
     /// </summary>
     internal static int WholeFrames(IReadOnlyList<(double Pts, bool Key)> packets, double rate)
     {
@@ -291,7 +319,7 @@ public static class RigayaRunner
             var times = packets.Take(k).Select(p => p.Pts).Order().ToList();
             bool inPlace = Math.Abs(packets[k].Pts - start - k / rate) < 0.5 / rate;
             for (int i = 0; inPlace && i < k; i++) inPlace = Math.Abs(times[i] - start - i / rate) < 0.5 / rate;
-            return inPlace ? k : 0;
+            return inPlace ? k : -1;
         }
         return 0;
     }

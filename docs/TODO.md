@@ -119,8 +119,18 @@ results and for people who want to know whether KnA is for them on their devices
   first piece of the segment muxer had 93 frames of 96 (negative times refused). So it stays out of
   `CommandBuilder.ResumableEncoder` and goes on by segments (`CanResumeOneByOne`, over two minutes: the test's clip is shorter,
   hence its warning). Not tried: HEVC with `-flags +cgop`.
+- [x] **5.N1 NVEncC conversions that stopped on a real NVIDIA card** (2026-12-31, first report from one) — five whole jobs failed
+  with "non monotonically increasing dts". With exactly one B-frame, which NVIDIA's H.264 presets P1–P3 choose, NVEncC counts no
+  reordering delay (`videoDelay`, NVEncUtil.cpp, the same in 9.45 and 9.46) and writes the times 0, 2, 1. KnA now asks for 3 B-frames
+  there, as P4–P7 do by themselves, turns a hand-set 1 into 2 and says so, and encodes again without B-frames if the error comes
+  all the same (`RigayaRunner.RunEncoderAsync`). The sixth, "stopped, then continued", was a false alarm: the repeated clip had a
+  gap at every repeat, two frames rounded to one number in the check's decode, and for the same gaps the encode could not go on.
+  Looked at and left: a raw stream muxed afterwards, as Av1an does with x264 / x265 (`output_extension`; MKV with FFmpeg's
+  encoders): H.264 / HEVC raw has no times, so gaps and variable frame rates would be lost, and what a stop left could not be counted.
+  **Not on a real card yet**: the fix, and a real continuation, wait for the next report.
 - [ ] **5.C2c Small things seen by the whole jobs** — on one Linux run with FFmpeg 9.1 the encode stopped and continued had
-  385 frames instead of 384 (384 on Windows and here): find whether the join or the looped test clip adds it.
+  385 frames instead of 384 (384 on Windows and here): find whether the join or the looped test clip adds it
+  (since 5.N1 the clip has no gaps: look again first).
   `FilterPresetUiTests.A_gpu_filter_parameter_is_set_with_a_control` failed once in the full suite on a busy machine and
   passes alone.
 - [x] **5.G1 Every maker of graphics cards the same way** (asked by the user, 2026-12-28: not NVIDIA only, also Intel, AMD and
