@@ -43,6 +43,10 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsRemote => Remote is not null;
     /// <summary>The test of this computer (also in client mode: a server is tested from its own page).</summary>
     public HardwareCheckHost HardwareCheck { get; }
+    /// <summary>What KnA notices by itself about itself and this computer (also in client mode: the server tells its own).</summary>
+    public SelfCheck SelfCheck { get; }
+    /// <summary>The hardware detection of the start, when one was needed.</summary>
+    public Task Detection { get; } = Task.CompletedTask;
     private readonly LocalEditorEngine _localEditor;
     /// <summary>What the editor, wizard, AI assistant and OCR editor work with: this computer or the server.</summary>
     public IEditorEngine Editor { get; private set; }
@@ -62,6 +66,7 @@ public sealed partial class MainViewModel : ObservableObject
     public IReadOnlyList<Preset> Presets => Editor.Presets;
 
     [ObservableProperty] private string? _updateBanner;
+    [ObservableProperty] private SelfStatus _self = new(null, false, [], 0, []);
     [ObservableProperty] private bool _isRunning;
     [ObservableProperty] private bool _isPaused;
     [ObservableProperty] private string _queueStatus = L.T("Idle");
@@ -145,6 +150,16 @@ public sealed partial class MainViewModel : ObservableObject
                 queue.Settings.Subsonic.FirstOrDefault(a => a.Id == r.AccountId), queue.Settings.Music, MusicDestinations)).ToList(),
             (_, a) => KnA.App.Views.SubsonicKeychain.Client(a));
         HardwareCheck = new HardwareCheckHost(queue.Store, () => queue.IsRunning);
+        SelfCheck = new SelfCheck(queue, () => HardwareCheck.Status.Running);
+        SelfCheck.Changed += () => Dispatcher.UIThread.Post(() =>
+        {
+            Self = SelfCheck.Status;
+            OnPropertyChanged(nameof(SelfLine));
+            OnPropertyChanged(nameof(SelfTip));
+            OnPropertyChanged(nameof(HiddenLabel));
+            // It may have repeated the detection.
+            if (!Self.Running && !IsDetecting && !IsRemote) RefreshHardware();
+        });
         (ArrService, Arr) = KnA.App.Views.LocalArr.Create(queue, () => IsRemote);
         queue.QueueCompleted += action => Dispatcher.UIThread.Post(() =>
             PowerActions.Run(action, () => Dialogs?.CloseApp()));
@@ -157,7 +172,7 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshHardware();
         // The test follows the machine: first start, a new GPU or driver, updated encoder programs.
         if (queue.HardwareTestNeeded() is not null)
-            _ = DetectHardwareAsync();
+            Detection = DetectHardwareAsync();
     }
 
     // ------------------------------------------------------------------ form & presets
@@ -608,6 +623,17 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand] private void DismissNotice() => RemoteNotice = null;
+
+    // ------------------------------------------------------------------ KnA checks itself
+
+    public string SelfLine => L.T("KnA checked itself") + ": " + (Self.Running ? L.T("Checking…") : Self.Checked is not { } at ? L.T("in a moment")
+        : (Self.Notices.Count(n => n.State != CheckState.Ok) is > 0 and var n ? L.T("{0} to look at", n) : L.T("all well")) + " · " + at.ToLocalTime().ToString(at.ToLocalTime().Date == DateTime.Today ? "t" : "d"));
+    public string SelfTip => string.Join("\n", Self.Unread.Prepend(L.T("At the start and once a day KnA checks its programs, its folders, the disks and the graphics card. Nothing is sent.")));
+    public string? HiddenLabel => Self.Hidden > 0 ? L.T("Show the hidden ones ({0})", Self.Hidden) : null;
+
+    [RelayCommand] private Task CheckSelf() => Task.Run(() => SelfCheck.RunAsync());
+    [RelayCommand] private void HideSelfNotice(string key) => SelfCheck.Hide(key);
+    [RelayCommand] private void ShowHiddenNotices() => SelfCheck.ShowHidden();
 
     [RelayCommand]
     private async Task OpenServerSettings()

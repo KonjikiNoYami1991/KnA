@@ -69,6 +69,14 @@ AutoUpdateResult autoUpdate = new(AutoUpdateState.UpToDate, "", new UpdateCheck(
 var hub = app.Services.GetRequiredService<EventHub>();
 var check = new KnA.Core.Queue.HardwareCheckHost(store, () => queue.IsRunning);
 check.Changed += () => hub.ToAdmins("check", check.Status);
+// KnA looks after itself (programs, folders, disks, graphics card): administrators see it, and the log says it.
+var self = new SelfCheck(queue, () => check.Status.Running, () => app.Services.GetRequiredService<FileBrowser>().WritableRoots);
+self.Changed += () => hub.ToAdmins("self", new { });   // each page reads it in its own language
+self.Noticed += notices =>
+{
+    foreach (var n in notices)
+        app.Logger.Log(n.State == CheckState.Ok ? LogLevel.Information : LogLevel.Warning, "Self-check: {Notice}", string.Join(" ", new[] { n.Title + ".", n.Detail, n.Advice }.Where(x => x is not null)));
+};
 // Each account's own presets and settings (users); administrators use the shared ones.
 var userData = new UserDataStore(store.DataDirectory, queue.Presets);
 // Guards the shared Subsonic list (administrators' saves, a promoted user's libraries joining it).
@@ -1709,6 +1717,12 @@ app.MapPost("/api/check/stop", () => { check.Stop(); return Results.Ok(); }).Adm
 app.MapGet("/api/check/report", () => check.ReportPath is { } p && File.Exists(p)
     ? Results.File(File.ReadAllBytes(p), "text/plain; charset=utf-8", Path.GetFileName(p)) : Results.NotFound()).AdminOnly();
 
+// What KnA noticed by itself, about itself and this machine.
+app.MapGet("/api/self", () => Results.Ok(self.Status)).AdminOnly();
+app.MapPost("/api/self/check", async (CancellationToken ct) => { await self.RunAsync(ct); return Results.Ok(self.Status); }).AdminOnly();
+app.MapPost("/api/self/hide", (SelfHideRequest req) => { self.Hide(req.Key); return Results.Ok(self.Status); }).AdminOnly();
+app.MapPost("/api/self/show", () => { self.ShowHidden(); return Results.Ok(self.Status); }).AdminOnly();
+
 app.MapGet("/api/updates", async (CancellationToken ct) =>
 {
     try
@@ -1806,6 +1820,7 @@ app.Lifetime.ApplicationStarted.Register(async () =>
         try { await queue.DetectHardwareAsync(new Progress<string>(l => log.LogInformation("{Line}", l))); }
         catch (Exception ex) { log.LogWarning(ex, "Hardware detection failed"); }
     }
+    self.Start();
     if (args.Contains("--open"))
     {
         var url = app.Urls.FirstOrDefault()?.Replace("0.0.0.0", "localhost").Replace("[::]", "localhost") ?? "http://localhost:8585";
@@ -1815,6 +1830,7 @@ app.Lifetime.ApplicationStarted.Register(async () =>
 app.Lifetime.ApplicationStopping.Register(() =>
 {
     check.Dispose();
+    self.Dispose();
     queue.StopAsync(closing: true).Wait(TimeSpan.FromSeconds(10));
     queue.SaveQueue();
 });

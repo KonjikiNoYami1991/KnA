@@ -2,7 +2,7 @@
 // switch between the pages (side bar, at the bottom on a phone).
 import { $, $$, esc, state, t, api, post, guard, fmtTime, fmtSize, label, showText } from "./core.js";
 
-let view = "home", overview = null, machine = null, drawn = false, started = false, picture = "";
+let view = "home", overview = null, machine = null, self = null, drawn = false, started = false, picture = "";
 const HOUR = 3600, DAY = 24 * HOUR;
 
 export function setView(name) {
@@ -31,6 +31,9 @@ export function initHome() {
     const b = e.target.closest("[data-go]"); if (!b) return;
     const id = b.dataset.id, go = b.dataset.go;
     if (go === "queue") setView("queue");
+    else if (go === "self-hide") { self = await post("api/self/hide", { key: id }); homeChanged(); }
+    else if (go === "self-show") { self = await post("api/self/show"); homeChanged(); }
+    else if (go === "self-check") { b.disabled = true; try { self = await post("api/self/check"); } finally { b.disabled = false; } homeChanged(); }
     else if (go === "retry") await post("api/jobs/reset", { ids: [id] });
     else if (go === "log") showText(t("Log") + " — " + (state.jobs.get(id)?.fileName ?? ""), await api("GET", `api/jobs/${id}/log`) || t("(empty — the log fills while the file is processed)"));
     else $("#btn-" + go).click();
@@ -42,7 +45,12 @@ export function initHome() {
 
 // Only while somebody looks: the disks may be a sleeping NAS.
 const watched = () => view === "home" && !document.hidden && !!state.settings;
-function refresh() { readOverview(); readMachine(); }
+function refresh() { readOverview(); readMachine(); selfChanged(); }
+/** What KnA noticed by itself (administrators): read again when the server says that it changed. */
+export async function selfChanged() {
+  if (!watched() || !state.user?.isAdmin) return;
+  try { self = await api("GET", "api/self"); homeChanged(); } catch { /* the next one */ }
+}
 async function readOverview() {
   if (!watched()) return;
   try { overview = await api("GET", "api/overview"); homeChanged(); } catch { /* the next one */ }
@@ -73,7 +81,7 @@ function put(sel, html) {
   if (el.knaHtml !== html) { el.knaHtml = html; el.innerHTML = html; }
 }
 const button = (go, text, icon, cls = "", id = "") =>
-  `<button class="btn ${cls}" data-go="${go}" ${id ? `data-id="${id}"` : ""}>${icon ? `<svg><use href="#i-${icon}"/></svg>` : ""}<span>${esc(text)}</span></button>`;
+  `<button class="btn ${cls}" data-go="${go}" ${id ? `data-id="${esc(id)}"` : ""} title="${esc(text)}">${icon ? `<svg><use href="#i-${icon}"/></svg>` : ""}<span>${esc(text)}</span></button>`;
 const meter = (percent, low = false) =>
   `<div class="bar ${low ? "low" : ""}"><i style="width:${Math.max(0, Math.min(100, percent)).toFixed(1)}%"></i></div>`;
 
@@ -147,9 +155,14 @@ function drawTiles(jobs, cur, ready) {
 }
 
 function drawAttention(jobs) {
-  const rows = (overview?.disks ?? []).filter(d => d.low).map(d =>
-    `<div class="home-row err"><svg><use href="#i-save"/></svg><div><b>${esc(t("Almost full: {0} ({1} free)", d.folders[0], fmtSize(d.free)))}</b></div></div>`);
-  if (state.tools && !state.tools.ffmpeg) rows.unshift(`<div class="home-row err"><svg><use href="#i-info"/></svg><div><b>${esc(t("FFmpeg not found."))}</b></div></div>`);
+  // KnA's own check says more (why, what to do): what it already tells is not repeated.
+  const notices = self?.notices ?? [], told = key => notices.some(n => n.key === key);
+  const rows = notices.map(n => `<div class="home-row note ${{ Failed: "err", Warning: "warn" }[n.state] ?? "good"}"><svg><use href="#i-${{ Room: "save", Drives: "save", Folders: "folder", Card: "chip" }[n.area] ?? "gear"}"/></svg>
+      <div><b>${esc(n.title)}</b>${n.detail ? `<small>${esc(n.detail)}</small>` : ""}${n.advice ? `<p>${esc(n.advice)}</p>` : ""}</div>
+      <span class="home-act">${button("self-hide", t("Do not tell me again"), "x", "ghost sm", n.key)}</span></div>`);
+  rows.push(...(overview?.disks ?? []).filter(d => d.low && !d.folders.some(f => told("Room:" + f))).map(d =>
+    `<div class="home-row err"><svg><use href="#i-save"/></svg><div><b>${esc(t("Almost full: {0} ({1} free)", d.folders[0], fmtSize(d.free)))}</b></div></div>`));
+  if (state.tools && !state.tools.ffmpeg && !told("Programs:ffmpeg")) rows.unshift(`<div class="home-row err"><svg><use href="#i-info"/></svg><div><b>${esc(t("FFmpeg not found."))}</b></div></div>`);
   const bad = jobs.filter(troubled);
   for (const j of bad.slice(0, 4)) {
     const failed = j.status === "Error";
@@ -199,5 +212,13 @@ function drawMachine() {
   const up = m.uptime >= DAY ? t("{0} d {1} h", Math.floor(m.uptime / DAY), Math.floor(m.uptime % DAY / HOUR)) : t("{0} h {1} min", Math.floor(m.uptime / HOUR), Math.floor(m.uptime % HOUR / 60));
   if (enc.length) rows.push(`<div class="home-fact"><span>${esc(t("Encodes with"))}</span><b>${esc(cards.join(", ") || t("the processor (no graphics card encoder works here)"))}</b></div>`);
   rows.push(`<div class="home-fact"><span>${esc(t("KnA running for"))}</span><b>${esc(up)}</b></div>`);
+  if (self) {
+    const when = self.checked && new Date(self.checked), bad = self.notices.filter(n => n.state !== "Ok").length;
+    const said = self.running ? t("Checking…") : !when ? t("in a moment") : (bad ? t("{0} to look at", bad) : t("all well")) + " · "
+      + (when.toDateString() === new Date().toDateString() ? when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : when.toLocaleDateString());
+    rows.push(`<div class="home-fact"><span title="${esc(t("At the start and once a day KnA checks its programs, its folders, the disks and the graphics card. Nothing is sent."))}">${esc(t("KnA checked itself"))}</span><b>${esc(said)}</b></div>`);
+    if (when) rows.push(...self.unread.map(u => `<small class="muted">${esc(u)}</small>`),
+      `<div class="home-self">${button("self-check", t("Check now"), "pulse", "ghost sm")}${self.hidden ? button("self-show", t("Show the hidden ones ({0})", self.hidden), "eye", "ghost sm") : ""}</div>`);
+  }
   put("#home-machine", rows.join(""));
 }

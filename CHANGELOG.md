@@ -32,6 +32,12 @@
 - A job removed while it was being analysed no longer comes back into the list, and nothing that happens while the
   connection to the server opens is missed.
 
+**KnA checks itself** (desktop and web)
+- A little after the start and once a day KnA looks at its programs (missing, or not starting), its folders, the room and health of the
+  disks, the graphics card and its driver, and **says what is wrong, why and what to do**: in the main window, in the web page's
+  overview (administrators) and in the server's log. A notice goes away with its cause, or with "Do not tell me again". Light,
+  never during a conversion, nothing is sent.
+
 **Web page: overview** (server)
 - The page opens on an **overview**: the file being encoded with its picture, the time to the end of the queue, what needs
   attention, the latest results with the space saved and their download, room on the disks, the machine's processor and memory
@@ -759,6 +765,12 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
   (Ferma lo annulla). Prima restavano sul server ad aspettare per sempre.
 - Un lavoro rimosso durante la sua analisi non ricompare più nella lista, e non si perde più nulla di ciò che succede mentre
   si apre il collegamento al server.
+
+**KnA si controlla da sé** (desktop e web)
+- Poco dopo l'avvio e una volta al giorno KnA guarda i suoi programmi (mancanti, o che non si avviano), le sue cartelle, lo spazio e
+  la salute dei dischi, la scheda grafica e il suo driver, e **dice che cosa non va, perché e che cosa fare**: nella finestra
+  principale, nella panoramica della pagina web (amministratori) e nel log del server. L'avviso sparisce con la sua causa, o con
+  "Non dirmelo più". È leggero, mai durante una conversione, e non invia nulla.
 
 **Pagina web: panoramica** (server)
 - La pagina si apre su una **panoramica**: il file in codifica con la sua immagine, il tempo alla fine della coda, cosa c'è da

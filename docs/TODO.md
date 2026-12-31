@@ -259,12 +259,14 @@ nicer"). 5.C4 stays apart: it is about where the test runs, these are about what
 KnA diagnoses itself (asked by the user, 2026-12-31: "KnA must be able to diagnose itself"). Not a test to start by hand: KnA notices
 what is wrong, in itself or in the computer, says it with the remedy, on the desktop and on the server; a safe remedy is applied by KnA,
 which says so. Nothing is sent; nothing heavy while it converts.
-- [ ] **5.D1 At the start and once a day** — one `SelfCheck` in KnA.Core, light, for both: every included program is there and starts
-  (damaged, or taken away by an antivirus), the data and temporary folders can be written, room on the disks (`DiskRoom.Low`), a disk the
-  system calls failing (`ComponentHealth.DrivesAsync`), a card whose driver changed (`MachineFingerprint`, which already repeats the
-  detection: say what changed). One list of findings: what, why, what to do.
-- [ ] **5.D2 Where it is seen** — a discreet notice in the main window and in the web page's overview (administrators), gone when the
-  cause is; "do not tell me again"; the same text in the log and in the notifications of a watched-folder server.
+- [x] **5.D1 At the start and once a day** — `SelfCheck.cs`, for both: 15 s after the start and the detection, then every day (every hour while
+  something is wrong, so a notice goes with its cause): the programs are there and start (`ProgramCheck.cs`, shared with the test), the data
+  and temporary folders can be written, room, disks the system calls failing, a card that stopped encoding, a driver that changed (from → to,
+  tested again). While the queue runs no program starts. Notices with why and what to do in the main window and in the web page's
+  overview (administrators), "do not tell me again" until the cause goes and comes back, the server's log; what cannot be read is said.
+  **Not run on a card, on Windows or on a Mac.**
+- [ ] **5.D2 Where else it is seen** — the desktop's system notification when the window is not in front; the notifications of a
+  watched-folder server; a sign on the page's "Overview" button while the queue is open. (The notices themselves came with 5.D1.)
 - [ ] **5.D3 A failed job explains itself** — `CheckCause.Known` made common to jobs: the message in plain words with its remedy in the
   queue, the original one below; more known causes, each from the program's source.
 - [ ] **5.D4 Safe remedies by itself** — a missing program restored from its official download, left-over temporary files removed

@@ -33,6 +33,7 @@ public partial class App : Application
             {
                 _listen.Cancel();
                 vm.HardwareCheck.Dispose();
+                vm.SelfCheck.Dispose();
                 // On a server the jobs go on there; uploads resume at the next start.
                 if (vm.Remote is { } remote) remote.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
                 queue.StopAsync(closing: true).Wait(TimeSpan.FromSeconds(10));
@@ -41,6 +42,7 @@ public partial class App : Application
             };
             // Encode on the KnA server chosen last time (falls back to this computer, saying why).
             window.Opened += async (_, _) => { await vm.ConnectSavedServerAsync(); Handle(vm, desktop.Args ?? []); };
+            window.Opened += (_, _) => vm.SelfCheck.Start(vm.Detection);
             SingleInstance.Listen(args => Dispatcher.UIThread.Post(() =>
             {
                 Handle(vm, args);

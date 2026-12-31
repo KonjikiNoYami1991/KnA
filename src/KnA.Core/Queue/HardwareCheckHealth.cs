@@ -28,11 +28,19 @@ public sealed partial class HardwareCheck
     {
         bool container = ComponentManager.IsContainer();
         if (container && caps.Encoders.All(e => !e.Usable || e.Backend == EncoderBackend.Software) && MachineFingerprint.Makers().Count > 0)
-            Health(L.T("Graphics card"), CheckState.Warning, L.T("The computer has one, but KnA runs in a container that cannot use it."),
-                L.T("Give the card to the container, as KnA's Docker guide says (--device /dev/dri, or --gpus all for NVIDIA), then test again."));
+            Health(L.T("Graphics card"), CheckState.Warning, ContainerCard().Detail, ContainerCard().Advice);
         Memory(MachineLoadNow(), GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
         await DisksAsync(container, ct);
     }
+
+    internal static (string Detail, string Advice) ContainerCard() => (L.T("The computer has one, but KnA runs in a container that cannot use it."),
+        L.T("Give the card to the container, as KnA's Docker guide says (--device /dev/dri, or --gpus all for NVIDIA), then test again."));
+
+    internal static string LittleRoom() => L.T("Free some space, or choose another disk in Settings: a film may not fit, and the conversion would stop.");
+
+    /// <summary>Why the system did not tell the state of its disks.</summary>
+    internal static string DrivesUnread(bool container) => container ? L.T("not visible from a container: look at it on the computer or NAS itself")
+        : OperatingSystem.IsLinux() ? L.T("Linux tells it to administrators only: \"smartctl -H\", or the page of your NAS") : L.T("could not be read here");
 
     private static (long Used, long Total)? MachineLoadNow() => new MachineLoad().Read() is { MemoryUsed: { } used, MemoryTotal: { } total } ? (used, total) : null;
 
@@ -52,7 +60,7 @@ public sealed partial class HardwareCheck
         return free < LittleMemory ? (CheckState.Warning, text, L.T("Close other programs before a conversion, above all in 4K: with the memory full everything slows down, and a conversion could stop.")) : (CheckState.Ok, text, null);
     }
 
-    private static string Gb(long bytes) => (bytes / (double)(1L << 30)).ToString(bytes < 10L << 30 ? "0.0" : "0", CultureInfo.CurrentCulture) + " GB";
+    internal static string Gb(long bytes) => (bytes / (double)(1L << 30)).ToString(bytes < 10L << 30 ? "0.0" : "0", CultureInfo.CurrentCulture) + " GB";
 
     private async Task DisksAsync(bool container, CancellationToken ct)
     {
@@ -63,7 +71,7 @@ public sealed partial class HardwareCheck
         {
             var name = d.Folders.Contains(_dir) ? L.T("Disk KnA works on") : L.T("Disk of the results");
             Health(name + " · " + L.T("room"), d.Low ? CheckState.Warning : CheckState.Ok, L.T("{0} free of {1}", Gb(d.Free), Gb(d.Total)),
-                d.Low ? L.T("Free some space, or choose another disk in Settings: a film may not fit, and the conversion would stop.") : null);
+                d.Low ? LittleRoom() : null);
         }
         var name2 = L.T("Disk KnA works on") + " · " + L.T("speed");
         if (WorkFolders.FreeSpace(_dir) is >= 0 and < 2L << 30) Health(name2, CheckState.Skipped, L.T("not measured: there is too little room"));
@@ -80,8 +88,7 @@ public sealed partial class HardwareCheck
 
         var drives = container ? [] : await ComponentHealth.DrivesAsync(ct);
         if (drives.Count == 0)
-            Health(L.T("Health of the disks"), CheckState.Skipped, container ? L.T("not visible from a container: look at it on the computer or NAS itself")
-                : OperatingSystem.IsLinux() ? L.T("Linux tells it to administrators only: \"smartctl -H\", or the page of your NAS") : L.T("could not be read here"));
+            Health(L.T("Health of the disks"), CheckState.Skipped, DrivesUnread(container));
         foreach (var d in drives)
         {
             var (state, detail, advice) = DriveVerdict(d);

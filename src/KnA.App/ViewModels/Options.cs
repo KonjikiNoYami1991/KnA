@@ -26,6 +26,12 @@ public static class Converters
 
     public static Avalonia.Data.Converters.FuncValueConverter<bool, Avalonia.Media.IBrush> OkBrush { get; } =
         new(ok => ok ? Ok : Muted);
+
+    private static readonly Avalonia.Media.IBrush Warn = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FBBF24"));
+    private static readonly Avalonia.Media.IBrush Err = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#F87171"));
+    /// <summary>A notice of KnA's own check: something broken, something to look at, only good to know.</summary>
+    public static Avalonia.Data.Converters.FuncValueConverter<KnA.Core.Queue.CheckState, Avalonia.Media.IBrush> NoticeBrush { get; } =
+        new(s => s switch { KnA.Core.Queue.CheckState.Failed => Err, KnA.Core.Queue.CheckState.Warning => Warn, _ => Muted });
 }
 
 public sealed partial class HardwareCell : ObservableObject

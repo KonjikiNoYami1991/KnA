@@ -10,7 +10,7 @@ import { renderOutbox } from "./outbox.js";
 import { openCheck, renderCheck } from "./check.js";
 import { loadSubsonic } from "./subsonic.js";
 import { loadFoobar2000 } from "./foobar2000.js";
-import { homeChanged, initHome } from "./home.js";
+import { homeChanged, initHome, selfChanged } from "./home.js";
 import { loadArr } from "./arr.js";
 import { openMusic, musicJobHtml, musicDefaults, applyDestination, matchDestination } from "./music.js";
 
@@ -727,6 +727,8 @@ function connect() {
       toast(payload.text, "ok");
     } else if (type === "check") {
       renderCheck(payload);
+    } else if (type === "self") {
+      selfChanged();
     } else if (type === "detect") {
       $("#btn-detect").textContent = payload.line.trim().slice(0, 28);
     }

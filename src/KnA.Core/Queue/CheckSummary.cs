@@ -63,7 +63,8 @@ public sealed partial record CheckCause(CheckState State, string Title, string? 
         })
         .OrderByDescending(c => c.State == CheckState.Failed).ThenByDescending(c => c.Tests.Count).ToList();
 
-    private static (string Title, string Advice)? Known(string detail)
+    /// <summary>What a program's message means, for a person; null when it is not one of the known ones.</summary>
+    internal static (string Title, string Advice)? Known(string detail)
     {
         bool Has(string text) => detail.Contains(text, StringComparison.OrdinalIgnoreCase);
         // FFmpeg's muxers and null output, the encoders' own muxers included.

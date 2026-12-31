@@ -125,7 +125,7 @@ public sealed partial class HardwareCheck : IDisposable
             Add(new CheckResult(L.T("Programs"), "FFmpeg", CheckState.Failed, L.T("FFmpeg was not found. Configure it in Settings."), 0) { Topic = CheckTopic.Programs });
             return;
         }
-        CheckPrograms(tools);
+        await CheckProgramsAsync(tools, ct);
         await StepAsync(L.T("Hardware"), L.T("Encoders found"), async () =>
         {
             await _queue.DetectHardwareAsync(null, ct);
@@ -217,38 +217,18 @@ public sealed partial class HardwareCheck : IDisposable
     }
 
     /// <summary>Every program of the package starts here (missing or broken ones are what a wrong package looks like).</summary>
-    private void CheckPrograms(FfmpegTools t)
+    private async Task CheckProgramsAsync(FfmpegTools t, CancellationToken ct)
     {
-        // The GPU encoders exist for x64 only (rigaya publishes no Windows on Arm build).
-        bool x64 = RuntimeInformation.OSArchitecture == Architecture.X64;
-        (string Name, string? Path, string Arg, bool Expected)[] list =
-        [
-            ("dovi_tool", t.DoviTool, "--version", true), ("hdr10plus_tool", t.Hdr10PlusTool, "--version", true), ("mkvmerge", t.Mkvmerge, "--version", true),
-            ("vspipe", t.VsPipe, "--version", true), ("tesseract", Ocr.SubtitleOcr.LocateTesseract(_queue.Store.DataDirectory), "--version", true), ("fdkaac", t.Fdkaac, "--help", false),
-            ("NVEncC", t.NvencC, "--version", x64 && !OperatingSystem.IsMacOS()), ("QSVEncC", t.QsvencC, "--version", x64 && !OperatingSystem.IsMacOS()),
-            ("VCEEncC", t.VceencC, "--version", x64 && !OperatingSystem.IsMacOS()),
-        ];
-        foreach (var (name, path, arg, expected) in list)
+        foreach (var p in ProgramCheck.List(t, _queue.Store.DataDirectory))
         {
-            if (path is null)
+            if (p.Path is null)
             {
-                Add(new CheckResult(L.T("Programs"), name, expected ? CheckState.Failed : CheckState.Skipped, L.T("not in this package"), 0) { Topic = CheckTopic.Programs });
+                Add(new CheckResult(L.T("Programs"), p.Name, p.Expected ? CheckState.Failed : CheckState.Skipped, L.T("not in this package"), 0) { Topic = CheckTopic.Programs });
                 continue;
             }
             var sw = Stopwatch.StartNew();
-            try
-            {
-                var r = ProcessRunner.RunAsync(path, [arg], timeout: TimeSpan.FromMinutes(1)).GetAwaiter().GetResult();
-                var text = (r.StdOut + "\n" + r.StdErr).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
-                // Some print their help with an exit code of their own: what counts is that they start and answer.
-                // vspipe answers also when its Python does not load, but then no script would run.
-                bool ok = text.Length > 0 && r.StdErr != "Timed out." && (name != "vspipe" || r.ExitCode == 0);
-                Add(new CheckResult(L.T("Programs"), name, ok ? CheckState.Ok : CheckState.Failed, ok ? text : $"exit {r.ExitCode} {text}", sw.Elapsed.TotalSeconds) { Topic = CheckTopic.Programs });
-            }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
-            {
-                Add(new CheckResult(L.T("Programs"), name, CheckState.Failed, ex.Message, sw.Elapsed.TotalSeconds) { Topic = CheckTopic.Programs });
-            }
+            var (ok, text) = await ProgramCheck.StartsAsync(p, ct);
+            Add(new CheckResult(L.T("Programs"), p.Name, ok ? CheckState.Ok : CheckState.Failed, text, sw.Elapsed.TotalSeconds) { Topic = CheckTopic.Programs });
         }
     }
 

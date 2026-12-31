@@ -364,6 +364,9 @@ body { padding-left: 98px; }
 .home-row small { color: var(--muted); font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .home-row.ok > svg { color: var(--ok); } .home-row.warn > svg { color: var(--warn); } .home-row.err > svg { color: var(--err); }
 .home-act { display: flex; }
+.home-row.note { align-items: flex-start; } .home-row.note b { white-space: normal; } .home-row.note small { -webkit-line-clamp: 5; }
+.home-row.note p { margin: 4px 0 0; font-size: 13px; } .home-row.note.good > svg { color: var(--muted); }
+.home-self { display: flex; flex-wrap: wrap; gap: 6px; } #home-machine > small { font-size: 12px; }
 .home-meter > div:first-child { display: flex; gap: 10px; justify-content: space-between; margin-bottom: 6px; font-size: 13px; }
 .home-meter > div:first-child span { font-variant-numeric: tabular-nums; }
 .home-meter small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 4px; }

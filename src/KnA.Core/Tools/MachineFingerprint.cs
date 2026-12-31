@@ -35,6 +35,19 @@ public static partial class MachineFingerprint
         return null;
     }
 
+    /// <summary>
+    /// The cards in the lines of <see cref="Gpus"/> with their driver ("" when the system does not say it): by name on Windows, by
+    /// maker on Linux. Virtual screens and the drivers' files are no cards.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Cards(IEnumerable<string> gpus) => gpus
+        .Select(line => (Line: line, Maker: MakerOf(line))).Where(x => x.Maker is not null && !x.Line.StartsWith("NVRM", StringComparison.Ordinal))
+        .Select(x => x.Line.Split('|') is { Length: >= 2 } w ? (Name: ComponentNames.Tidy(w[0]), Driver: w[1].Trim())
+            : x.Line.Split(':') is { Length: >= 4 } l ? (Name: MakerName(x.Maker!.Value), Driver: $"{l[2]} {l[3]}".Trim()) : (Name: "", Driver: ""))
+        .Where(x => x.Name.Length > 0)
+        .GroupBy(x => x.Name).ToDictionary(g => g.Key, g => string.Join(" / ", g.Select(x => x.Driver).Distinct()));
+
+    internal static string MakerName(GpuMaker m) => m switch { GpuMaker.Nvidia => "NVIDIA", GpuMaker.Intel => "Intel", _ => "AMD" };
+
     [GeneratedRegex(@"(?:^0x|VEN_)([0-9a-f]{4})", RegexOptions.IgnoreCase)] private static partial Regex PciVendor();
     [GeneratedRegex(@"Intel.*(Graphics|Arc|Iris)", RegexOptions.IgnoreCase)] private static partial Regex IntelName();
     [GeneratedRegex(@"Radeon|\bAMD\b", RegexOptions.IgnoreCase)] private static partial Regex AmdName();
