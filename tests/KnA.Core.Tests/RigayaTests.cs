@@ -161,7 +161,7 @@ public class RigayaArgsTests
 public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
 {
     /// <summary>A stand-in for NVEncC (no NVIDIA GPU here): FFmpeg encodes what the real encoder would read.</summary>
-    internal static void WriteFakeEncoder(string data, string ffmpeg, bool failNative, double times = 0, double misses = 0, bool refuseBFrames = false)
+    internal static void WriteFakeEncoder(string data, string ffmpeg, bool failNative, double times = 0, double misses = 0, int step = 1, bool refuseBFrames = false)
     {
         var dir = Path.Combine(AppPaths.Tools(data), "nvencc");
         Directory.CreateDirectory(dir);
@@ -169,13 +169,14 @@ public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         // times: slowed down to that many times real time, so it can be stopped halfway; what is ready is written at once.
         var pace = times > 0 ? FormattableString.Invariant($"-readrate {times}") : "";
         // misses: follows the bitrate it is given, but by this much too high (as a hardware encoder on a short clip).
+        // step: only moves in steps of this many kb/s, so a small cut gives the same file.
         var rate = misses > 0 ? "-b:v ${kb}k -minrate ${kb}k -maxrate ${kb}k -bufsize ${kb}k" : "";
         var enc = $"-c:v libx264 -preset ultrafast -bf 3 -g 48 {rate} -cluster_time_limit 1000 -flush_packets 1";
         File.WriteAllText(path, $$"""
             #!/bin/sh
             out=""; in=""; y4m=0; prev=""; trim=""; kb=1000
             for a in "$@"; do
-              case "$prev" in -o) out="$a";; -i) in="$a";; --trim) trim="$a";; --vbr) kb=$((a * {{(int)(misses * 100)}} / 100));; esac
+              case "$prev" in -o) out="$a";; -i) in="$a";; --trim) trim="$a";; --vbr) kb=$(((a + {{step - 1}}) / {{step}} * {{step}} * {{(int)(misses * 100)}} / 100));; esac
               [ "$a" = "--y4m" ] && y4m=1
               prev="$a"
             done
@@ -582,6 +583,20 @@ public class SizeLimitTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         Assert.Null(ChunkedEncoder.SizeFix(job));   // other settings: planned from the start
     }
 
+    [FfmpegFact]
+    public async Task An_encoder_deaf_to_a_small_cut_is_asked_for_a_larger_one()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var data = Path.Combine(fx.Dir, "data-size-steps");
+        RigayaRunTests.WriteFakeEncoder(data, fx.Tools!.Ffmpeg, failNative: false, misses: 1, step: 180);
+        var src = await NoiseAsync();
+        using var q = new QueueService(new SettingsStore(data), restoreQueue: false);
+        var job = await RunAsync(q, src, Limited(EncoderBackend.Nvenc, EncoderProgram.Rigaya));
+        Assert.True(new FileInfo(job.OutputPath!).Length <= 0.3 * 1048576, job.Log);
+        Assert.True(job.Log.Contains("Encoded 3 times to fit the size", StringComparison.Ordinal), job.Log);   // the first cut changed nothing
+        Assert.DoesNotContain("over the limit", job.Message ?? "");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]   // kept parts joined: their files are made again too
@@ -595,7 +610,7 @@ public class SizeLimitTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         Assert.Equal(JobStatus.Warning, job.Status);
         Assert.Contains("over the limit of 0.3 MB", job.Message);
         Assert.True(File.Exists(job.OutputPath));
-        Assert.True(job.Log.Split("encoded again").Length == 2, job.Log);   // no third go when the second changed nothing
+        Assert.True(job.Log.Contains("Encoded 2 times", StringComparison.Ordinal), job.Log);   // deaf to a large cut: no more
     }
 
     [Fact]
@@ -606,6 +621,14 @@ public class SizeLimitTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         Assert.InRange(next, 2550, 2600);
         Assert.True(3_043_000.0 * next / 2744 + 75_000 < 3_000_000);
         Assert.True(SizePlanner.Lower(2744, 3_118_000, 3_043_000, 3_000_000, 2) < next);
+        // The report's own numbers: 2.3 % less gave the same file. A little over is still a cut that counts, then a larger one.
+        Assert.InRange(SizePlanner.Lower(2712, 3_010_000, 2_921_000, 3_000_000, 1)!.Value, 2500, 2577);
+        int bolder = SizePlanner.Lower(2649, 3_010_000, 2_921_000, 3_000_000, 2, (2_921_000, 2712))!.Value;
+        Assert.InRange(bolder, 2200, 2252);
+        // It moved, and is just over: no need for the large cut.
+        Assert.InRange(SizePlanner.Lower(bolder, 3_005_000, 2_600_000, 3_000_000, 3, (2_921_000, 2649))!.Value, bolder * 0.9, bolder);
+        Assert.Null(SizePlanner.Lower(1500, 3_010_000, 2_921_000, 3_000_000, 3, (2_921_000, 2252)));   // 33 % less changed nothing
+        Assert.Null(SizePlanner.Lower(1500, 3_010_000, 2_921_000, 3_000_000, SizePlanner.MaxRetries + 1));
         Assert.Null(SizePlanner.Lower(2744, 2_900_000, 2_800_000, 3_000_000, 1));   // it fits
         Assert.Null(SizePlanner.Lower(SizePlanner.MinimumVideoKbps, 200, 100, 90, 1));   // nothing less to ask
         foreach (var mb in new[] { 3.0, 8, 10, 16, 20, 64 })

@@ -191,6 +191,7 @@ public static class JobRunner
             var hdrWarnings = new List<string>();
             string? overLimit = null;
             (long Video, int Kbps)? before = null;
+            var tries = new List<string>();
             while (true)
             {
                 int exit = await EncodeAsync();
@@ -216,13 +217,13 @@ public static class JobRunner
                 if (p.IsImages || SizePlanner.For(full) is not { } budget) break;
                 long limit = (long)SizePlanner.MiB(s.Encoder.TargetSizeMB!.Value);
                 long size = File.Exists(job.OutputPath) ? new FileInfo(job.OutputPath).Length : 0;
+                int kbps = full.SizeKbps ?? budget.EffectiveKbps;
+                tries.Add($"{kbps} kb/s → {Megabytes(size, s, up: true)} MB");
                 if (size <= limit) break;
-                int kbps = full.SizeKbps ?? budget.EffectiveKbps, retry = (ChunkedEncoder.SizeFix(job)?.Retries ?? 0) + 1;
-                bool again = job.Received is null && !videoCopied && retry <= SizePlanner.MaxRetries;
+                int retry = (ChunkedEncoder.SizeFix(job)?.Retries ?? 0) + 1;
+                bool again = job.Received is null && !videoCopied;
                 long video = again ? await VideoBytesAsync(ctx, job.OutputPath, ct) : 0;
-                // Less than half of the cut that was asked: this encoder does not follow the bitrate, a third go would change nothing.
-                if (before is { } b && video > b.Video * (1 + (double)kbps / b.Kbps) / 2) again = false;
-                int? lower = again ? SizePlanner.Lower(kbps, size, video, limit, retry) : null;
+                int? lower = again ? SizePlanner.Lower(kbps, size, video, limit, retry, before) : null;
                 if (lower is not { } next)
                 {
                     overLimit = L.T("The file is {0} MB, over the limit of {1} MB.", Megabytes(size, s, up: true), Megabytes(limit, s, up: false));
@@ -248,6 +249,8 @@ public static class JobRunner
                 ctx.Changed(job);
             }
             job.StagePrefix = null;
+            // Every go in one line: a long log is cut in the middle, and the ones before the last would be lost with it.
+            if (tries.Count > 1) job.AppendLog(L.T("Encoded {0} times to fit the size: {1}.", tries.Count, string.Join(", ", tries)));
 
             // ------------------------------------------------------------ verify
             job.BeginStage(L.T("Checking the result"));

@@ -443,6 +443,7 @@ public sealed partial class HardwareCheck
             if (Failure(job) is { } failure) return failure;
             var wrong = new List<string>();
             var text = await compare(await new MediaProber(_queue.Tools!.Ffprobe).ProbeAsync(job.OutputPath!, ct), wrong);
+            if (ChunkedEncoder.SizeFix(job) is { } fix) text += " · " + L.T("encoded {0} times to fit the size", fix.Retries + 1);
             return Outcome(wrong, text);
         }, ct, FlowTag);
 

@@ -31,19 +31,30 @@ public static class SizePlanner
     public static double MiB(double mb) => mb * 1024 * 1024;
 
     /// <summary>Times a file over its limit is encoded again before KnA gives up and says so.</summary>
-    public const int MaxRetries = 2;
+    public const int MaxRetries = 4;
+
+    /// <summary>Whether the video shrank by at least half of what a lower bitrate asked.</summary>
+    public static bool Followed(long videoBytes, int kbps, (long Video, int Kbps) before) =>
+        videoBytes <= before.Video * (1 + (double)kbps / before.Kbps) / 2;
 
     /// <summary>
-    /// The video bitrate for another go at a file that came out over its limit, or null when a lower one can't be asked.
-    /// Hardware encoders in one pass miss the average by over 10 % on short clips, and no margin fixed beforehand covers
-    /// every encoder and film: the finished file says by how much this one missed, and the next aims lower by that.
+    /// The video bitrate for another go at a file that came out over its limit, or null when a lower one can't be asked or
+    /// would be ignored. Hardware encoders in one pass miss the average by over 10 % on short clips, and no margin fixed
+    /// beforehand covers every encoder and film: the finished file says by how much this one missed, and the next aims lower
+    /// by that. A small cut can change nothing at all (seen with NVENC: 2 % less asked, the same file): so never less than
+    /// 5 %, then 15 % and 30 % while the size does not move. An encoder deaf to that ignores the bitrate, and KnA stops.
     /// </summary>
-    /// <param name="retry">1 for the first new encode, 2 for the second (which leaves more room).</param>
-    public static int? Lower(int kbps, long fileBytes, long videoBytes, long limitBytes, int retry)
+    /// <param name="retry">1 for the first new encode.</param>
+    /// <param name="before">Video bytes and bitrate of the encode before this one, when known.</param>
+    public static int? Lower(int kbps, long fileBytes, long videoBytes, long limitBytes, int retry, (long Video, int Kbps)? before = null)
     {
-        if (videoBytes <= 0 || fileBytes <= limitBytes) return null;
+        if (retry > MaxRetries || videoBytes <= 0 || fileBytes <= limitBytes) return null;
+        bool followed = before is { } b && Followed(videoBytes, kbps, b);
+        if (!followed && before is { } deaf && kbps <= deaf.Kbps * 0.75) return null;
+        double cut = retry <= 1 || followed ? 0.05 : retry == 2 ? 0.15 : 0.30;
         double room = limitBytes * (1 - (retry <= 1 ? 0.02 : 0.05)) - Math.Max(0, fileBytes - videoBytes);
-        int next = Math.Max(MinimumVideoKbps, (int)Math.Floor(Math.Max(0, room) / videoBytes * kbps));
+        double share = Math.Min(Math.Max(0, room) / videoBytes, 1 - cut);
+        int next = Math.Max(MinimumVideoKbps, (int)Math.Floor(share * kbps));
         return next < kbps ? next : null;
     }
 

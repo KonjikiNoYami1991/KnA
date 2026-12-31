@@ -170,11 +170,14 @@ results and for people who want to know whether KnA is for them on their devices
 - [x] **5.S1 The maximum size is kept** (2026-12-31, from the first hardware report on a real NVIDIA card) — quick mode asked for
   3 MB and NVEncC made up to 3.2, with the job "Done": in one pass its average was 11-14 % too high on an 8 s clip, and nothing
   looked at the finished file. Now the file is measured, with every encoder (NVEncC, QSVEncC, VCEEncC, FFmpeg's, joined cuts,
-  segments): over the limit, it is encoded again with the video lowered by what was missed (`SizePlanner.Lower`), at most twice;
+  segments): over the limit, it is encoded again with the video lowered by what was missed (`SizePlanner.Lower`);
   if it still does not fit (an encoder that does not follow the bitrate, a copied video, pieces encoded by a server, a size too
   small) the file is kept and the job ends with a warning that says both sizes. A stop during the new encode goes on from there
   (`SizeFix`, in the saved queue). Megabytes to MiB is no longer rounded up. Tried with a simulated encoder that misses by
-  30 %; **on a real card it is still to be seen** in the next report.
+  30 %. **Second report, same day**: two of the four fit; the other two stayed at 3.01 and 3.03 MB, because NVEncC asked for 2-3 %
+  less made the same file and KnA stopped there. Now a new go lowers the video by at least 5 %, then 15 % and 30 % while the size
+  does not move, up to four times; the log lists every go in one line and the check says how many. Tried with a simulated
+  encoder that moves in steps; the real card is for the next report.
 - [ ] **5.T1 Tests that pass without running** — about 60 tests return at once when a program is missing (`if (tools is
   null) return;`): in CI's `test` job only FFmpeg and fdkaac are installed, so the Dolby Vision mux, OCR, VapourSynth and
   mkvmerge tests are green there without having run (2026-12-28: 698 "passed" here and in CI). Install mkvmerge,
