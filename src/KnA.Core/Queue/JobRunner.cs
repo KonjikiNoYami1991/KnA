@@ -56,8 +56,8 @@ public static class JobRunner
                 job.AppendLog($"Black bars found over the film: {dc.Left}/{dc.Top}/{dc.Right}/{dc.Bottom} (left/top/right/bottom)"
                               + (job.Settings.VideoFilters is { Crop: null, AutoCrop: true } ? ", cut automatically." : "."));
             if (job.Received is null) EnsureFrameserverScript(job, ctx.Store, ctx.Settings);
-            if (job.ScriptNote is { } note) job.AppendLog(note);
             await ProbeExternalsAsync(job, prober, ct);
+            if (job.ScriptNote is { } note) job.AppendLog(note);
             job.AppendLog($"KnA {AppInfo.Version} · {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
             job.AppendLog($"Source: {job.SourcePath}");
             job.AppendLog($"Media: {job.Media.Summary}");
@@ -715,7 +715,22 @@ public static class JobRunner
         if (job.FrameserverScript is { } script)
         {
             job.ExternalMedia.Remove(script); // the script text may have changed
-            job.ExternalMedia[script] = await prober.ProbeAsync(script, ct, requireVideo: true);
+            // The script KnA wrote by itself is only another way to read the file: when it can't, or reads another length (a rate
+            // it took wrong would speed the film up), FFmpeg reads it. A script of the person's own is never left out.
+            bool own = job.Settings.Frameserver.Kind != FrameserverKind.None;
+            string? why = null;
+            try
+            {
+                var read = await prober.ProbeAsync(script, ct, requireVideo: true);
+                if (!own && OtherLength(job.Media, read) is { } other) why = other;
+                else job.ExternalMedia[script] = read;
+            }
+            catch (InvalidOperationException ex) when (!own) { why = ex.Message.Split('\n')[^1].Trim(); }
+            if (why is not null)
+            {
+                job.FrameserverScript = null;
+                job.ScriptNote = L.T("FFmpeg reads the video instead of VapourSynth: {0}.", why);
+            }
         }
         foreach (var file in job.Edit.ExternalFiles.Concat(job.Edit.Tracks?.Where(t => !TrackPlanner.IsStandaloneFile(t)).Select(t => t.File) ?? []).Distinct())
         {
@@ -723,6 +738,15 @@ public static class JobRunner
             if (!File.Exists(file)) throw new FileNotFoundException(L.T("External file not found: {0}", file), file);
             job.ExternalMedia[file] = await prober.ProbeAsync(file, ct, requireVideo: false);
         }
+    }
+
+    /// <summary>How the script's length differs from the file's, or null when they agree (the sound may end a little later).</summary>
+    internal static string? OtherLength(MediaInfo? file, MediaInfo script)
+    {
+        if (file?.Duration.TotalSeconds is not > 0 || script.PrimaryVideo is not { FrameCount: > 0, FrameRate: > 0 } v) return null;
+        double want = file.Duration.TotalSeconds, got = v.FrameCount / v.FrameRate;
+        return Math.Abs(want - got) <= Math.Max(0.5, want / 100) ? null
+            : L.T("it reads {0} s of {1} s", got.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), want.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     /// <summary>Fails early when the destination is not writable or clearly too full.</summary>

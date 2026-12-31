@@ -72,7 +72,8 @@ public static class FfprobeParser
                         var frameRateRational = Str(s, "avg_frame_rate") is { } avg && avg != "0/0" ? avg : Str(s, "r_frame_rate");
                         double fps = ParseRational(frameRateRational);
                         double rfr = ParseRational(Str(s, "r_frame_rate")), afr = ParseRational(Str(s, "avg_frame_rate"));
-                        bool vfr = rfr > 0 && afr > 0 && Math.Abs(rfr - afr) / rfr > 0.01;
+                        // No average (Windows' .wmv): r_frame_rate alone is a guess, 48 for a VC-1 film of 24, so frames cannot be counted.
+                        bool vfr = rfr > 0 && (afr > 0 ? Math.Abs(rfr - afr) / rfr > 0.01 : duration > TimeSpan.Zero && !isAttachedPic);
                         long frames = Long(s, "nb_frames");
                         if (frames <= 0 && Tag(s, "NUMBER_OF_FRAMES") is { } nf) long.TryParse(nf, out frames);
                         var streamDuration = ParseSeconds(Str(s, "duration"));

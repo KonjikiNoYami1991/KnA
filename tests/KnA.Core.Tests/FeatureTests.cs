@@ -626,6 +626,50 @@ public class StandardFrameserverTests(FeatureFixture fx) : IClassFixture<Feature
         Assert.Empty(job.WithReaderIssue([]));
     }
 
+    /// <summary>
+    /// Seen on Windows with the package's VapourSynth: a web video of 853x481 stopped the job, a VC-1 film came out twice as fast.
+    /// </summary>
+    [Theory]
+    [InlineData("echo 'Creating lwi index file 6%' >&2; echo 'Fatal: no way' >&2; exit 1", "no way")]
+    [InlineData("printf 'Output Index: 0\\nType: Video\\nWidth: 320\\nHeight: 180\\nFrames: 24\\nFPS: 48/1 (48.000 fps)\\nFormat Name: YUV420P8\\nBits: 8\\n'", "it reads 0.5 s")]
+    public async Task Ffmpeg_reads_what_the_standard_script_reads_wrong(string vspipe, string reason)
+    {
+        if (fx.Tools is null || !OperatingSystem.IsLinux()) return;
+        var dir = Directory.CreateDirectory(Path.Combine(fx.Dir, "badscript-" + reason.Length)).FullName;
+        var fake = Path.Combine(dir, "vspipe");
+        File.WriteAllText(fake, "#!/bin/sh\n" + vspipe + "\n");
+        File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        using var q = new QueueService(new SettingsStore(Path.Combine(dir, "data")), restoreQueue: false);
+        var s = new JobSettings { Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.H264, Resolution = 0, Subtitles = SubtitleMode.None };
+        var job = Assert.Single(q.AddPaths([fx.Black], s));
+        var prober = new MediaProber(fx.Tools.Ffprobe, fake);
+        job.Media = await prober.ProbeAsync(fx.Black);
+        JobRunner.EnsureFrameserverScript(job, q.Store, q.Settings, new HashSet<string> { "std", "lsmas" });
+        Assert.NotNull(job.FrameserverScript);
+        await JobRunner.ProbeExternalsAsync(job, prober, default);
+        Assert.Null(job.FrameserverScript);
+        Assert.Contains(reason, job.ScriptNote);
+        Assert.DoesNotContain("lwi", job.ScriptNote);
+        // The person's own script: its failure is said, never worked around.
+        if (reason != "no way") return;
+        job.Settings = s with { Frameserver = new FrameserverSettings { Kind = FrameserverKind.VapourSynth, Chain = [new("vs.cas")] } };
+        JobRunner.EnsureFrameserverScript(job, q.Store, q.Settings, new HashSet<string> { "std", "lsmas" });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => JobRunner.ProbeExternalsAsync(job, prober, default));
+    }
+
+    [Fact]
+    public void An_odd_size_or_an_unknown_rate_is_read_by_ffmpeg()
+    {
+        var s = new JobSettings { Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.H264 };
+        MediaInfo Film(int width, string average) => FfprobeParser.Parse("/m/film.mkv", $$"""
+            {"format":{"duration":"2.0","format_name":"asf"},"streams":[{"index":0,"codec_type":"video","codec_name":"vc1","width":{{width}},"height":360,
+            "pix_fmt":"yuv420p","r_frame_rate":"48/1","avg_frame_rate":"{{average}}"}]}
+            """);
+        Assert.Null(StandardFrameserver.Blocker(s, Film(640, "48/1"), "/m/film.mkv", new JobEdit()));
+        Assert.NotNull(StandardFrameserver.Blocker(s, Film(853, "48/1"), "/m/film.mkv", new JobEdit()));
+        Assert.NotNull(StandardFrameserver.Blocker(s, Film(640, "0/0"), "/m/film.mkv", new JobEdit()));
+    }
+
     [Fact]
     public async Task Cpu_encodes_read_the_video_through_vapoursynth()
     {

@@ -16,6 +16,15 @@ public class HardwareCheckTests
     }
 
     [Fact]
+    public void Where_a_stopped_encode_went_on_is_read_from_its_log()
+    {
+        Assert.Equal(80, HardwareCheck.ResumedAfter("KnA\nResuming: 1920 frames (80 s) already encoded in 1 part(s).\nx"));
+        Assert.Equal(4.004, HardwareCheck.ResumedAfter("Resuming: 2 piece(s), 4.004 s already encoded, continuing at 4.004 s."));
+        Assert.Null(HardwareCheck.ResumedAfter("Resuming: the video is already encoded."));
+        Assert.Null(HardwareCheck.ResumedAfter("The part already encoded can't be continued"));
+    }
+
+    [Fact]
     public void Hdr10plus_averages_are_read_per_frame() =>
         Assert.Equal([1000, 1001], HardwareCheck.Averages("""{"SceneInfo":[{"LuminanceParameters":{"AverageRGB":1000}},{"LuminanceParameters":{"AverageRGB":1001}}]}"""));
 

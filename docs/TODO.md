@@ -223,6 +223,11 @@ nicer"). 5.C4 stays apart: it is about where the test runs, these are about what
   streams (they do not start at 0) cut the end off (0.5 s, 1.4 s, in a segment each), a seek there lost what came before the next
   keyframe, a video that begins after its sound moved ahead of it, a variable frame rate evened out by the segment muxer
   (`InputTable.ToArgs` begins, `VideoStream.Late`, `ResumeTests`). **Not run on a card.**
+- [x] **5.E2c Two videos the Windows package got wrong** (2026-12-31) — found by 5.E2 on GitHub's runner, where the processor's path reads
+  through VapourSynth: a web video of 853x481 stopped the job (VapourSynth refuses odd sizes), a VC-1 film came out twice as fast,
+  without a word (.wmv gives no average rate; 48 was taken for 24). FFmpeg reads both now, and also whatever KnA's own script
+  cannot open or reads with another length (`JobRunner.ProbeExternalsAsync`); a rate without an average counts as variable, so the
+  graphics card's reader does not trim it by frame number.
 - [ ] **5.E2b Left open by 5.E2** — (1) MKV with a variable rate and a "default duration" is taken for constant (FFprobe gives the same
   `r_frame_rate` and `avg_frame_rate`): with NVEncC / QSVEncC / VCEEncC a trim counts frames, so it would cut in the wrong place;
   read some packets' times instead. (2) A video that begins after its sound (recordings) with those encoders' own reader: see on a

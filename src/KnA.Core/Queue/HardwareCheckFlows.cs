@@ -390,11 +390,20 @@ public sealed partial class HardwareCheck
                 _lastLog = first + "\n---- " + L.T("continued") + "\n" + job.Log;
                 if (Failure(job) is { } failure) return failure;
                 var (state, detail) = await VerifyAsync(job.OutputPath!, codec, hevc, times * SdrSeconds * Rate, 1920, 1080, ct);
-                bool resumed = job.Log.Contains("resuming", StringComparison.OrdinalIgnoreCase);
-                return state == CheckState.Ok && !resumed ? (CheckState.Warning, detail + "; " + L.T("this encoder started again from the beginning")) : (state, detail);
+                // The second run's own log says where it went on: a whole film that comes out right is no proof of it.
+                if (ResumedAfter(job.Log) is not { } kept)
+                    return (state == CheckState.Ok ? CheckState.Warning : state, detail + "; " + L.T("this encoder started again from the beginning"));
+                return (state, detail + "; " + L.T("continued after {0} s of {1} s", kept.ToString("0", CultureInfo.InvariantCulture), times * SdrSeconds));
             }
             finally { ResumableEncoder.PieceSeconds = usual; }
         }, ct, FlowTag);
+
+    /// <summary>Seconds of video kept from before the stop, as the continued job's log says; null = none.</summary>
+    internal static double? ResumedAfter(string log) =>
+        ResumedLine().Match(log) is { Success: true } m && double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) is > 0 and var s ? s : null;
+
+    /// <summary>The lines of <see cref="RigayaRunner"/> and <see cref="ResumableEncoder"/>.</summary>
+    [GeneratedRegex(@"^Resuming: .*?([\d.]+) s\)? already encoded", RegexOptions.Multiline)] private static partial Regex ResumedLine();
 
     /// <summary>
     /// The clip many times over, its frames evenly spaced: video and sound are repeated each by itself, because the sound is a little

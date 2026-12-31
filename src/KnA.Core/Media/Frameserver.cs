@@ -31,9 +31,13 @@ public static class Frameserver
     {
         var r = await ProcessRunner.RunAsync(vspipe, ["--info", script, "-"], timeout: TimeSpan.FromMinutes(5), ct: ct);
         if (r.ExitCode != 0)
-            throw new InvalidOperationException(L.T("The VapourSynth script failed: {0}", (r.StdErr + r.StdOut).Trim()));
+            throw new InvalidOperationException(L.T("The VapourSynth script failed: {0}", WithoutIndexing(r.StdErr + r.StdOut)));
         return ParseVsInfo(script, r.StdOut);
     }
+
+    /// <summary>What vspipe says without the lines L-SMASH writes while it indexes a file, which would hide the reason.</summary>
+    internal static string WithoutIndexing(string output) =>
+        string.Join('\n', output.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("Creating lwi index file", StringComparison.Ordinal)));
 
     internal static MediaInfo ParseVsInfo(string script, string info)
     {
@@ -176,6 +180,8 @@ public static class StandardFrameserver
         // Vision profile 5, whose reshaping only FFmpeg's reader applies when converting.
         if (v.Hdr.DolbyVisionWithoutFallback) return Localization.L.T("Dolby Vision profile 5 (its reshaping only travels with FFmpeg's reader)");
         if (v.VariableFrameRate) return Localization.L.T("variable frame rate");
+        // VapourSynth refuses a clip whose size is not a multiple of its chroma's: 853x481 from the web.
+        if (((v.Width | v.Height) & 1) != 0) return Localization.L.T("odd picture size");
         if (v.IsInterlaced || v.EffectiveScan is ScanType.Interlaced or ScanType.Telecine)
             return Localization.L.T("interlaced source (deinterlaced by FFmpeg as it reads)");
         if (v.Rotation != 0 || s.VideoFilters.OverridesOrientation) return Localization.L.T("rotation");
