@@ -164,7 +164,7 @@ public class HardwareCheckTests
     public void What_is_tested_is_shown_before_and_counted_while_it_runs()
     {
         var before = CheckStatus.Idle;
-        Assert.Equal(8, before.Tiles.Count);
+        Assert.Equal(9, before.Tiles.Count);
         Assert.All(before.Tiles, t => Assert.Null(t.State));
         var s = before with { Results = [Result(CheckTopic.Hdr), Result(CheckTopic.Hdr, CheckState.Failed), Result(CheckTopic.Speed, CheckState.Skipped)] };
         var hdr = s.Tiles.Single(t => t.Topic == CheckTopic.Hdr);

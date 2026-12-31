@@ -3,7 +3,7 @@
 import { $, esc, t, api, post, guard } from "./core.js";
 
 const mark = { Ok: "✓", Warning: "!", Failed: "✕", Skipped: "–" };
-const icon = { Programs: "gear", Hardware: "chip", Convert: "film", Speed: "clock", Hdr: "sun", Filters: "wand", Sources: "phone", Flows: "play" };
+const icon = { Programs: "gear", Hardware: "chip", Convert: "film", Speed: "clock", Hdr: "sun", Filters: "wand", Sources: "phone", Flows: "play", Health: "pulse" };
 const open = new Set();   // areas the person opened: the list is built again at every result
 let last = null, since = 0;
 
@@ -24,6 +24,14 @@ function hero(s) {
   const state = { Yes: "Ok", Partly: "Warning", No: "Failed" }[s.verdict.answer];
   return `<div class="chk-hero ${state.toLowerCase()}">${badge(state)}<div><h3>${esc(s.verdict.title)}</h3><p>${chip(n("passed"), "ok", "{0} passed")}${chip(n("warnings"), "warning", "{0} to look at")}${chip(n("failed"), "failed", "{0} did not work")}${chip(n("skipped"), "skipped", "{0} skipped")}${s.elapsed > 0 ? `<span class="muted small">${esc(t("in {0}", time(s.elapsed)))}</span>` : ""}</p></div></div>`;
 }
+
+// The cards and the processor side by side: what works with one and not with the other.
+const canMark = { Yes: "✓", No: "✕", Failed: "!", NotTried: "?" };
+const comparison = c => !c ? "" : `<div class="chk-card">${symbol("Hardware")}<div><b>${esc(t("Component by component"))}</b>
+  <div class="chk-scroll"><table class="chk-parts"><thead><tr><td></td>${c.components.map(x => `<th scope="col">${esc(x.name)}<small>${esc(x.encoder)}</small></th>`).join("")}</tr></thead><tbody>${
+    c.rows.map(r => `<tr><th scope="row">${esc(r.title)}</th>${r.cells.map(x => `<td class="${esc(x.can.toLowerCase())}"><i>${canMark[x.can] ?? ""}</i> ${esc(x.text)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${
+    c.notes.length ? `<ul>${c.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+  <p class="muted small">${esc(t("no: it is not made for it. Test failed: it should do it, and something went wrong. Not tried: this test did not get to it."))}</p></div></div>`;
 
 // How fast each encoder is: one bar each, longer = faster, with a film's times beside it.
 function speeds(v) {
@@ -65,7 +73,7 @@ export function renderCheck(s) {
   }
   const v = s.verdict;
   $("#chk-answer").innerHTML = (v
-    ? hero(s) + (v.speeds.length ? speeds(v) : "") + `<div class="chk-grid">${v.points.filter(p => p.topic !== "Speed" || !v.speeds.length).map(p => card(p.topic, p.title, p.text, p.state)).join("")}</div>`
+    ? hero(s) + comparison(s.comparison) + (v.speeds.length ? speeds(v) : "") + `<div class="chk-grid">${v.points.filter(p => p.topic !== "Speed" || !v.speeds.length).map(p => card(p.topic, p.title, p.text, p.state)).join("")}</div>`
     : `<div class="chk-grid">${s.tiles.map(x => card(x.topic, x.title, x.tried ? t("{0} of {1} tests passed", x.passed, x.tried) : x.what, x.state, true)).join("")}</div>`) + causes(s.causes);
   $("#chk-details").hidden = !s.results.length;
   $("#chk-lines").innerHTML = groups(s);

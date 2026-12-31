@@ -17,6 +17,7 @@ public sealed record CheckTile(CheckTopic Topic, string Title, string What, Chec
         return
         [
             Tile(CheckTopic.Programs, L.T("Programs KnA uses"), L.T("They are all there and start")),
+            Tile(CheckTopic.Health, L.T("Health of the computer"), L.T("Memory, disks, heat, drivers")),
             Tile(CheckTopic.Hardware, L.T("Graphics card"), L.T("What it can encode")),
             Tile(CheckTopic.Convert, L.T("Converting videos"), "H.264, HEVC, AV1"),
             Tile(CheckTopic.Sources, L.T("Videos of every kind"), L.T("DVD, Blu-ray, phone, web, camera")),
@@ -51,14 +52,14 @@ public sealed partial record CheckCause(CheckState State, string Title, string? 
 {
     public static IReadOnlyList<CheckCause> From(IReadOnlyList<CheckResult> results) => results
         .Where(r => r.State is CheckState.Failed or CheckState.Warning)
-        .Select(r => (Result: r, Known: Known(r.Detail)))
-        .GroupBy(x => (x.Result.State, Key: x.Known?.Title ?? Signature(x.Result.Detail) switch { "" => x.Result.Area + x.Result.Name, var s => s }))
+        .Select(r => (Result: r, Known: r.Advice is null ? Known(r.Detail) : null))
+        .GroupBy(x => (x.Result.State, Key: x.Known?.Title ?? (x.Result.Topic == CheckTopic.Health ? "" : Signature(x.Result.Detail)) switch { "" => x.Result.Area + x.Result.Name, var s => s }))
         .Select(g =>
         {
             var first = g.First();
             var tests = g.Select(x => $"{x.Result.Area}: {x.Result.Name}").Distinct().ToList();
             return new CheckCause(g.Key.State, first.Known?.Title ?? (tests.Count == 1 ? tests[0] : L.T("{0} tests with the same message", tests.Count)),
-                first.Known?.Advice, first.Result.Detail, tests);
+                first.Known?.Advice ?? first.Result.Advice, first.Result.Detail, tests);
         })
         .OrderByDescending(c => c.State == CheckState.Failed).ThenByDescending(c => c.Tests.Count).ToList();
 
@@ -89,6 +90,6 @@ public sealed partial record CheckCause(CheckState State, string Title, string? 
 
     /// <summary>As text, for the report.</summary>
     public static string Describe(IReadOnlyList<CheckCause> causes) => causes.Count == 0 ? "" : L.T("What did not work, and why") + "\n" + string.Concat(causes.Select(c =>
-        $"  {(c.State == CheckState.Failed ? "✕" : "!")} {c.Title} ({c.Tests.Count})\n" + (c.Tests.Count == 1 && c.Tests[0] == c.Title ? "" : string.Concat(c.Tests.Select(t => $"      {t}\n")))
+        $"  {(c.State == CheckState.Failed ? "✕" : "!")} {c.Title} ({c.Tests.Count})\n" + (c.Advice is null ? "" : $"      {c.Advice}\n") + (c.Tests.Count == 1 && c.Tests[0] == c.Title ? "" : string.Concat(c.Tests.Select(t => $"      {t}\n")))
         + (c.Detail.Length > 0 ? $"      → {c.Detail}\n" : "")));
 }

@@ -245,6 +245,32 @@ nicer"). 5.C4 stays apart: it is about where the test runs, these are about what
   VP9, ProRes, FFV1 on the processor; whether the disk keeps up and has room for a film.
 - [ ] **5.E5 Compared with last time** — the last result kept and shown when the window opens; after an update, what works now
   and what no longer does; a button that repeats only what failed.
+- [x] **5.E6 Component by component, and their health** (asked by the user, 2026-12-31, server included) — `CheckComparison.cs`: each card
+  by its own name and the processor side by side (codecs, HEVC 10 bit, HDR, filters, a film's times), "it cannot" / "the test failed" /
+  "not tried" told apart, the differences in one line each; the processor is now tried next to a card (from 5 fps in Full HD).
+  `HardwareCheckHealth.cs`, `ComponentHealth.cs`: free memory (a container's limit too), room and write speed of the disks, disk health as
+  Windows and macOS tell it, NVIDIA heat / power / PCIe lanes during the speed test (`nvidia-smi -q`), Intel's heat counters on Linux,
+  AMD's driver against the AMF version VCEEncC is made for, a card a container cannot use. No administrator's rights: what cannot be
+  read is said. The window, the page (the server's machine, administrators only) and the report. **Not run on a card, on Windows or on a Mac.**
+- [ ] **5.E6b Left open by 5.E6** — heat of AMD and Intel cards and of AMD processors (Linux `hwmon`; Windows gives none without
+  administrator's rights); a laptop on battery or in power saving; the driver's age for Intel; two cards of one maker told apart; the
+  comparison's missing part, "videos of every kind" and whole jobs on each card, comes with 5.E3.
+
+KnA diagnoses itself (asked by the user, 2026-12-31: "KnA must be able to diagnose itself"). Not a test to start by hand: KnA notices
+what is wrong, in itself or in the computer, says it with the remedy, on the desktop and on the server; a safe remedy is applied by KnA,
+which says so. Nothing is sent; nothing heavy while it converts.
+- [ ] **5.D1 At the start and once a day** — one `SelfCheck` in KnA.Core, light, for both: every included program is there and starts
+  (damaged, or taken away by an antivirus), the data and temporary folders can be written, room on the disks (`DiskRoom.Low`), a disk the
+  system calls failing (`ComponentHealth.DrivesAsync`), a card whose driver changed (`MachineFingerprint`, which already repeats the
+  detection: say what changed). One list of findings: what, why, what to do.
+- [ ] **5.D2 Where it is seen** — a discreet notice in the main window and in the web page's overview (administrators), gone when the
+  cause is; "do not tell me again"; the same text in the log and in the notifications of a watched-folder server.
+- [ ] **5.D3 A failed job explains itself** — `CheckCause.Known` made common to jobs: the message in plain words with its remedy in the
+  queue, the original one below; more known causes, each from the program's source.
+- [ ] **5.D4 Safe remedies by itself** — a missing program restored from its official download, left-over temporary files removed
+  when the disk is full, the detection repeated after a driver stops answering; each told, none that touches a person's files.
+- [ ] **5.D5 During a conversion** — much slower than that machine usually is, heat or a disk filling up noticed while it works, and said
+  before it fails.
 
 Dependencies ("update the dependencies of everything", asked by the user on 2026-12-28). FFmpeg on Windows / Linux, NVEncC, QSVEncC,
 VCEEncC, dovi_tool, hdr10plus_tool, qaac, mkvmerge (Windows, Linux x64) and the portable Python are always the newest

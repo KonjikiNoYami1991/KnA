@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using KnA.App.ViewModels;
 using KnA.App.Views;
+using KnA.Core.Encoding;
 using KnA.Core.Queue;
 using KnA.Core.Settings;
 
@@ -36,7 +37,20 @@ public class HardwareCheckUiTests
             [new CheckPoint(CheckState.Ok, "Converting videos", "H.264, HEVC"), new CheckPoint(CheckState.Skipped, "Graphics card", "None")]) { Speeds = [new CheckSpeed("Processor", 55, "53 min", "≈ 3 h 30 min")] };
         string Json(CheckEvent e) => System.Text.Json.JsonSerializer.Serialize(e, CommandLine.EventJson);
         var script = Path.Combine(data, "fake.sh");
-        File.WriteAllText(script, $"echo '{Json(new CheckEvent("report", script))}'\necho '{Json(new CheckEvent("result", Result: new CheckResult("CPU", "HEVC", CheckState.Ok, "", 1)))}'\necho '{Json(new CheckEvent("result", Result: new CheckResult("Jobs", "Trim", CheckState.Failed, "broken pipe", 1)))}'\necho '{Json(new CheckEvent("done", Verdict: verdict))}'\n");
+        // Two made-up cards and the processor: the comparison is built from their results.
+        CheckResult Card(EncoderBackend? b, string device, VideoCodec codec, CheckState state = CheckState.Ok, int bits = 10) =>
+            new("Cards", $"{device} {codec}", state, "", 1) { Topic = CheckTopic.Convert, Backend = b, Device = device, Codec = codec, Bits = bits };
+        CheckResult Fast(EncoderBackend b, string device, double fps) => new("Cards", device + " speed", CheckState.Ok, "", 1) { Topic = CheckTopic.Speed, Backend = b, Device = device, Fps = fps };
+        CheckResult[] cards =
+        [
+            Card(EncoderBackend.Nvenc, "Sample Big Card", VideoCodec.H264, bits: 8), Card(EncoderBackend.Nvenc, "Sample Big Card", VideoCodec.HEVC), Card(EncoderBackend.Nvenc, "Sample Big Card", VideoCodec.AV1),
+            Fast(EncoderBackend.Nvenc, "Sample Big Card", 480), Card(EncoderBackend.Amf, "Sample Integrated Graphics", VideoCodec.H264, bits: 8), Card(EncoderBackend.Amf, "Sample Integrated Graphics", VideoCodec.HEVC, bits: 8),
+            Card(EncoderBackend.Amf, "Sample Integrated Graphics", VideoCodec.AV1, CheckState.Skipped), Fast(EncoderBackend.Amf, "Sample Integrated Graphics", 170),
+            Card(EncoderBackend.Software, "Sample Processor 9", VideoCodec.H264, bits: 8), Card(EncoderBackend.Software, "Sample Processor 9", VideoCodec.HEVC), Fast(EncoderBackend.Software, "Sample Processor 9", 50),
+            new("Health", "Memory", CheckState.Warning, "1.2 GB free of 16 GB", 0) { Topic = CheckTopic.Health, Advice = "Close other programs." },
+        ];
+        var lines = string.Concat(cards.Select(c => $"echo '{Json(new CheckEvent("result", Result: c))}'\n"));
+        File.WriteAllText(script, lines + $"echo '{Json(new CheckEvent("report", script))}'\necho '{Json(new CheckEvent("result", Result: new CheckResult("CPU", "HEVC", CheckState.Ok, "", 1)))}'\necho '{Json(new CheckEvent("result", Result: new CheckResult("Jobs", "Trim", CheckState.Failed, "broken pipe", 1)))}'\necho '{Json(new CheckEvent("done", Verdict: verdict))}'\n");
         using var host = new HardwareCheckHost(new SettingsStore(data), () => false) { Command = ("/bin/sh", [script]) };
         var w = new HardwareCheckWindow(host);
         w.Show();
@@ -55,10 +69,14 @@ public class HardwareCheckUiTests
         Assert.Contains(texts, t => t?.Contains("≈: 4K worked out from Full HD") == true);
         Assert.Contains("What did not work, and why", texts);
         Assert.Contains("broken pipe", texts);
-        Assert.Equal(2, w.GetVisualDescendants().OfType<Expander>().Count());
+        Assert.Contains("Component by component", texts);
+        Assert.Contains("Sample Integrated Graphics", texts);
+        Assert.Contains(texts, t => t?.Contains("AV1: yes with Sample Big Card; no with Sample Integrated Graphics.") == true);
+        Assert.Contains("Close other programs.", texts);
+        Assert.Equal(4, w.GetVisualDescendants().OfType<Expander>().Count());
         w.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content as string == "Only what did not go well").IsChecked = true;
         Dispatcher.UIThread.RunJobs();
-        Assert.Single(w.GetVisualDescendants().OfType<Expander>());
+        Assert.Equal(2, w.GetVisualDescendants().OfType<Expander>().Count());
         Assert.True(Named("Save the report…").IsVisible);
         Shot(w, "app-60-hardware-check.png");
         w.Close();

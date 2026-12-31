@@ -102,7 +102,7 @@ public sealed class HardwareCheckWindow : Window
     private static string Icon(CheckTopic t) => t switch
     {
         CheckTopic.Programs => "IconGear", CheckTopic.Hardware => "IconChip", CheckTopic.Convert => "IconFilm", CheckTopic.Speed => "IconClock",
-        CheckTopic.Hdr => "IconSun", CheckTopic.Sources => "IconPhone", CheckTopic.Filters => "IconWand", _ => "IconPlay",
+        CheckTopic.Hdr => "IconSun", CheckTopic.Health => "IconPulse", CheckTopic.Sources => "IconPhone", CheckTopic.Filters => "IconWand", _ => "IconPlay",
     };
 
     internal static string Time(double seconds) => TimeSpan.FromSeconds(seconds).ToString(seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss", CultureInfo.InvariantCulture);
@@ -175,6 +175,7 @@ public sealed class HardwareCheckWindow : Window
         if (s.Verdict is { } v)
         {
             _answer.Children.Add(Hero(s, v));
+            if (s.Comparison is { } parts) _answer.Children.Add(Comparison(parts));
             if (v.Speeds.Count > 0) _answer.Children.Add(Speeds(v));
             _answer.Children.Add(Pairs(v.Points.Where(p => p.Topic != CheckTopic.Speed || v.Speeds.Count == 0).Select(p =>
                 (Control)Card(TopicIcon(p.Topic), new StackPanel { Spacing = 3, Children = { Bold(p.Title), Plain(p.Text) } }, Badge(p.State, 24), p.State is CheckState.Ok or CheckState.Skipped ? null : p.State)).ToList()));
@@ -214,6 +215,40 @@ public sealed class HardwareCheckWindow : Window
         row.Children.Add(badge);
         row.Children.Add(text);
         return new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(18), BorderThickness = new Thickness(1), BorderBrush = Tint(state, 0.55), Background = Tint(state, 0.08), Child = row };
+    }
+
+    /// <summary>The cards and the processor side by side: what works with one and not with the other.</summary>
+    private Border Comparison(CheckComparison c)
+    {
+        var grid = new Grid { ColumnDefinitions = [new ColumnDefinition(1.3, GridUnitType.Star), .. c.Components.Select(_ => new ColumnDefinition(1, GridUnitType.Star))], ColumnSpacing = 14, RowSpacing = 8 };
+        void Cell(Control x, int row, int column)
+        {
+            while (grid.RowDefinitions.Count <= row) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            Grid.SetRow(x, row);
+            Grid.SetColumn(x, column);
+            grid.Children.Add(x);
+        }
+        for (int i = 0; i < c.Components.Count; i++)
+            Cell(new StackPanel { Children = { Bold(c.Components[i].Name), Ui.Muted(c.Components[i].Encoder) } }, 0, i + 1);
+        for (int r = 0; r < c.Rows.Count; r++)
+        {
+            Cell(Plain(c.Rows[r].Title), r + 1, 0);
+            for (int i = 0; i < c.Rows[r].Cells.Count; i++)
+            {
+                var x = c.Rows[r].Cells[i];
+                CheckState state = x.Can switch { CheckCan.Yes => CheckState.Ok, CheckCan.Failed => CheckState.Failed, _ => CheckState.Skipped };
+                var cell = new Grid { ColumnDefinitions = new ColumnDefinitions("16,*"), ColumnSpacing = 4 };
+                var text = x.Can is CheckCan.No or CheckCan.NotTried ? Ui.Muted(x.Text, 13) : Plain(x.Text);
+                Grid.SetColumn(text, 1);
+                cell.Children.Add(new TextBlock { Text = CheckComparison.Mark(x.Can), FontSize = 13, FontWeight = FontWeight.Bold, Foreground = Tint(state, 1) });
+                cell.Children.Add(text);
+                Cell(cell, r + 1, i + 1);
+            }
+        }
+        var body = new StackPanel { Spacing = 10, Children = { Bold(L.T("Component by component")), grid } };
+        if (c.Notes.Count > 0) body.Children.Add(Plain(string.Join("\n", c.Notes.Select(n => "• " + n))));
+        body.Children.Add(Ui.Muted(L.T("no: it is not made for it. Test failed: it should do it, and something went wrong. Not tried: this test did not get to it.")));
+        return Card(TopicIcon(CheckTopic.Hardware), body, null);
     }
 
     /// <summary>How fast each encoder is: one bar each, longer = faster, with a film's times beside it.</summary>

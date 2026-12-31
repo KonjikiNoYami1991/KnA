@@ -4,7 +4,7 @@ using KnA.Core.Localization;
 namespace KnA.Core.Queue;
 
 /// <summary>What a check proves, to group the results for a person. Technical ones are only for the developers.</summary>
-public enum CheckTopic { Technical, Programs, Hardware, Convert, Speed, Hdr, Filters, Flows, Sources }
+public enum CheckTopic { Technical, Programs, Hardware, Convert, Speed, Hdr, Filters, Flows, Sources, Health }
 
 public enum CheckAnswer { Yes, Partly, No }
 
@@ -45,12 +45,12 @@ public sealed record CheckVerdict(CheckAnswer Answer, string Title, IReadOnlyLis
         bool converts = codecs.Count > 0;
         points.Add(new CheckPoint(!converts ? CheckState.Failed : broken.Count > 0 ? CheckState.Warning : CheckState.Ok, L.T("Converting videos"),
             (converts ? L.T("{0}: converted here, then opened again and checked from start to end.", Names(codecs)) : L.T("No test video could be converted."))
-            + (converts && broken.Count > 0 ? " " + L.T("Did not work: {0}.", string.Join(", ", broken.Select(r => $"{r.Codec!.Value.Display()} ({Maker(r.Backend)})").Distinct())) : "")) { Topic = CheckTopic.Convert });
+            + (converts && broken.Count > 0 ? " " + L.T("Did not work: {0}.", string.Join(", ", broken.Select(r => $"{r.Codec!.Value.Display()} ({Named(r)})").Distinct())) : "")) { Topic = CheckTopic.Convert });
 
         var gpus = convert.Where(r => Works(r) && r.Backend is not (null or EncoderBackend.Software)).ToList();
         if (gpus.Count > 0)
             points.Add(new CheckPoint(CheckState.Ok, L.T("Graphics card"), L.T("KnA uses it for the heavy work: {0}.",
-                string.Join("; ", gpus.GroupBy(r => r.Backend).Select(g => $"{Maker(g.Key)} ({Names(g.Select(r => r.Codec!.Value).Distinct())})")))) { Topic = CheckTopic.Hardware });
+                string.Join("; ", gpus.GroupBy(r => r.Backend).Select(g => $"{Named(g.First())} ({Names(g.Select(r => r.Codec!.Value).Distinct())})")))) { Topic = CheckTopic.Hardware });
         else if (Of(CheckTopic.Hardware).Any(r => r.State == CheckState.Warning))
             points.Add(new CheckPoint(CheckState.Warning, L.T("Graphics card"), L.T("There is one, but its video encoder does not answer: updating its driver is the first thing to try. Meanwhile the processor does the work.")) { Topic = CheckTopic.Hardware });
         else if (converts)
@@ -67,8 +67,8 @@ public sealed record CheckVerdict(CheckAnswer Answer, string Title, IReadOnlyLis
         double best = speeds.Count > 0 ? speeds[0].Fps!.Value : 0;
         if (speeds.Count > 0)
             points.Add(new CheckPoint(best < SlowFps ? CheckState.Warning : CheckState.Ok, L.T("How long a film takes"),
-                string.Join(" ", speeds.Select(r => Uhd(r) is var uhd && uhd == "–" ? L.T("{0}: a two-hour film in about {1} in Full HD; a 4K one did not work.", Maker(r.Backend), About(r.Fps!.Value))
-                    : L.T("{0}: a two-hour film in about {1} in Full HD, about {2} in 4K.", Maker(r.Backend), About(r.Fps!.Value), uhd.Replace("≈ ", ""))))
+                string.Join(" ", speeds.Select(r => Uhd(r) is var uhd && uhd == "–" ? L.T("{0}: a two-hour film in about {1} in Full HD; a 4K one did not work.", Named(r), About(r.Fps!.Value))
+                    : L.T("{0}: a two-hour film in about {1} in Full HD, about {2} in 4K.", Named(r), About(r.Fps!.Value), uhd.Replace("≈ ", ""))))
                 + " " + L.T("An estimate from a short test video; a real film can take more or less.")) { Topic = CheckTopic.Speed });
 
         void Group(CheckTopic topic, string title, string ok)
@@ -89,13 +89,20 @@ public sealed record CheckVerdict(CheckAnswer Answer, string Title, IReadOnlyLis
         points.Add(new CheckPoint(programs.Count == 0 ? CheckState.Ok : CheckState.Failed, L.T("Programs KnA uses"),
             programs.Count == 0 ? L.T("All there, and they start.") : L.T("Missing, or not starting: {0}.", string.Join(", ", programs))) { Topic = CheckTopic.Programs });
 
+        // Never "it does not work": the tests above say that. This is what to look after.
+        var health = Of(CheckTopic.Health).Where(r => r.State != CheckState.Skipped).ToList();
+        var look = health.Where(r => r.State != CheckState.Ok).Select(r => r.Name).ToList();
+        if (health.Count > 0)
+            points.Add(new CheckPoint(look.Count == 0 ? CheckState.Ok : CheckState.Warning, L.T("Health of the computer"),
+                look.Count == 0 ? L.T("Nothing found that slows conversions down or puts them at risk, in what could be read.") : L.T("To look at: {0}. What to do is below.", string.Join(", ", look))) { Topic = CheckTopic.Health });
+
         bool problems = results.Any(r => r.State == CheckState.Failed && r.Topic != CheckTopic.Technical);
         bool slow = speeds.Count > 0 && best < SlowFps;
         var (answer, text) = !converts ? (CheckAnswer.No, L.T("KnA does not work on this device as it is"))
             : problems ? (CheckAnswer.Partly, L.T("KnA works on this device, but not everything does"))
             : slow ? (CheckAnswer.Partly, L.T("KnA works on this device, but converting a film takes a long time"))
             : (CheckAnswer.Yes, L.T("KnA suits this device"));
-        return new CheckVerdict(answer, text, points) { Speeds = speeds.Select(r => new CheckSpeed(Maker(r.Backend), r.Fps!.Value, About(r.Fps.Value), Uhd(r))).ToList() };
+        return new CheckVerdict(answer, text, points) { Speeds = speeds.Select(r => new CheckSpeed(Named(r), r.Fps!.Value, About(r.Fps.Value), Uhd(r))).ToList() };
     }
 
     /// <summary>The first names, a list of destinations by its first one: all of them are under "What did not work, and why".</summary>
@@ -104,6 +111,9 @@ public sealed record CheckVerdict(CheckAnswer Answer, string Title, IReadOnlyLis
     private static string Names(IEnumerable<VideoCodec> codecs) => string.Join(", ", codecs.Select(c => c.Display()));
 
     private static string Maker(EncoderBackend? b) => b is null or EncoderBackend.Software ? L.T("Processor") : b.Value.Display();
+
+    /// <summary>By the name on the box, when the system tells it.</summary>
+    private static string Named(CheckResult r) => r.Device ?? Maker(r.Backend);
 
     /// <summary>"12 min", "3 h 20 min": rounded, it is an estimate.</summary>
     internal static string About(double fps)

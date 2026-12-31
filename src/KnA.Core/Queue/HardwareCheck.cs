@@ -24,6 +24,12 @@ public sealed record CheckResult(string Area, string Name, CheckState State, str
     public VideoCodec? Codec { get; init; }
     /// <summary>Measured speed (topic Speed), at 1080p unless <see cref="Uhd"/>.</summary>
     public double? Fps { get; init; }
+    /// <summary>The card or processor behind <see cref="Backend"/>, by its own name.</summary>
+    public string? Device { get; init; }
+    /// <summary>Bits per colour the encoder was tried at.</summary>
+    public int? Bits { get; init; }
+    /// <summary>What the person can do about it.</summary>
+    public string? Advice { get; init; }
     /// <summary>The speed is that of a 4K film.</summary>
     public bool Uhd { get; init; }
 }
@@ -51,6 +57,7 @@ public sealed partial class HardwareCheck : IDisposable
     private readonly StringBuilder _machine = new();
     private readonly DateTimeOffset _started = DateTimeOffset.Now;
     private readonly Action<CheckEvent>? _events;
+    private readonly string? _outputFolder;
     private bool _finished;
 
     public IReadOnlyList<CheckResult> Results => _results;
@@ -64,6 +71,7 @@ public sealed partial class HardwareCheck : IDisposable
         _reportPath = Path.Combine(reportFolder, $"KnA-hardware-{DateTime.Now:yyyyMMdd-HHmm}.txt");
         _dir = Path.Combine(user.TempDirectory, WorkPrefix + Guid.NewGuid().ToString("N")[..8]);
         var mine = user.Load();
+        _outputFolder = mine.OutputDirectory;
         var tools = FfmpegLocator.Locate(mine.FfmpegPath, user.DataDirectory, mine.ToolPaths);
         var store = new SettingsStore(Path.Combine(_dir, "data"));
         var paths = new Dictionary<string, string>(mine.ToolPaths);
@@ -110,6 +118,7 @@ public sealed partial class HardwareCheck : IDisposable
     private async Task RunChecksAsync(EncoderBackend? only, IReadOnlyList<string> films, bool full, CancellationToken ct)
     {
         Stage(L.T("Programs and graphics card"));
+        _nvidiaSmi = await ComponentNames.NvidiaSmiAsync(ct);
         await DescribeMachineAsync(ct);
         if (_queue.Tools is not { } tools)
         {
@@ -128,11 +137,18 @@ public sealed partial class HardwareCheck : IDisposable
         // Linux without the makers' own runtimes (AMD above all): VA-API is what KnA encodes with there, also next to another
         // maker's card (integrated + dedicated). Not next to Quick Sync: that would be the same Intel card twice.
         if (only is null && !backends.Contains(EncoderBackend.Qsv) && caps.IsUsable(VideoCodec.H264, EncoderBackend.Vaapi, false)) backends.Add(EncoderBackend.Vaapi);
+        // A card none of whose encoders answers has its column in the comparison too.
+        if (only is null)
+            foreach (var (b, why) in BrokenBackends(MachineFingerprint.Makers(), caps, OperatingSystem.IsLinux()))
+                Add(new CheckResult(L.T("Hardware"), ComponentName(b) ?? b.Display(), CheckState.Skipped, L.T("its video encoder does not answer") + (why is null ? "" : $" ({why})"), 0) { Topic = CheckTopic.Hardware, Backend = b });
         if (backends.Count == 0) backends = [EncoderBackend.Software];
 
         // What the processor alone does, next to the graphics card.
         bool processorToo = only is null && !backends.Contains(EncoderBackend.Software);
-        _stages = 4 + backends.Count + (processorToo ? 1 : 0) + (full ? 1 : 0);
+        _stages = 5 + backends.Count + (processorToo ? 1 : 0) + (full ? 1 : 0);
+
+        Stage(L.T("Health of the computer"));
+        await HealthChecksAsync(caps, ct);
 
         Stage(L.T("Test clips"));
         string? sdr = null, interlaced = null, hdr = null;
@@ -161,7 +177,17 @@ public sealed partial class HardwareCheck : IDisposable
         Stage(L.T("Whole jobs"));
         await FlowChecksAsync(tools, backends[0], only, caps, sdr, full, ct);
         if (processorToo) Stage(L.T("Processor"));
-        if (processorToo && sdr is not null) await SpeedAsync(tools, EncoderBackend.Software, caps, sdr, ct);
+        if (processorToo && sdr is not null)
+        {
+            await SpeedAsync(tools, EncoderBackend.Software, caps, sdr, ct);
+            // What it does alone, next to the cards; a processor that would take minutes for these seconds is not kept busy.
+            if (_results.LastOrDefault(r => r is { Topic: CheckTopic.Speed, Backend: EncoderBackend.Software, Uhd: false })?.Fps >= LeastProcessorFps)
+            {
+                await SdrChecksAsync(EncoderBackend.Software, caps, sdr, interlaced!, false, ct);
+                if (hdr is not null) await HdrChecksAsync(tools, EncoderBackend.Software, caps, hdr, false, ct);
+            }
+        }
+        AmfDriver();
         if (!full) return;
         Stage(L.T("Technical details"));
         foreach (var b in RigayaEncoders.Installed.Except(backends))
@@ -248,13 +274,18 @@ public sealed partial class HardwareCheck : IDisposable
     /// <summary>The makers whose card is in the machine while none of its encoders passed the test, with the first reason.</summary>
     internal static List<string> Broken(IEnumerable<GpuMaker> makers, FfmpegCapabilities caps, bool linux)
     {
-        var broken = new List<string>();
+        return BrokenBackends(makers, caps, linux).Select(b => $"{b.Backend.Display()}: {b.Error}").ToList();
+    }
+
+    internal static List<(EncoderBackend Backend, string? Error)> BrokenBackends(IEnumerable<GpuMaker> makers, FfmpegCapabilities caps, bool linux)
+    {
+        var broken = new List<(EncoderBackend, string?)>();
         foreach (var maker in makers.Order())
         {
             var backends = BackendsOf(maker, linux);
             if (caps.Encoders.Any(e => backends.Contains(e.Backend) && e.Usable)) continue;
             var why = caps.Encoders.Where(e => backends.Contains(e.Backend) && e.Error is not null).OrderByDescending(e => e.Compiled).FirstOrDefault();
-            broken.Add($"{(why?.Backend ?? backends[0]).Display()}: {why?.Error}");
+            broken.Add((why?.Backend ?? backends[0], why?.Error));
         }
         return broken;
     }
@@ -404,6 +435,7 @@ public sealed partial class HardwareCheck : IDisposable
         {
             var job = await EncodeAsync(source, s, edit, (_results.Count + 1).ToString(CultureInfo.InvariantCulture), ct);
             _lastLog = job.Log;
+            _amf ??= ComponentHealth.ParseAmf(job.Log);
             if (job.Status is not (JobStatus.Done or JobStatus.Warning) || job.OutputPath is null) return (CheckState.Failed, job.Message ?? job.Status.ToString());
             var (state, detail) = await verify(job);
             // Encoded, but not by the path that should have: the GPU reader gave up and FFmpeg decoded instead.
@@ -414,7 +446,7 @@ public sealed partial class HardwareCheck : IDisposable
         }, ct, tag);
 
     /// <summary>What a check says to a person (<see cref="CheckVerdict"/>); without it, a technical detail.</summary>
-    private sealed record CheckTag(CheckTopic Topic, EncoderBackend? Backend = null, VideoCodec? Codec = null, bool Uhd = false);
+    private sealed record CheckTag(CheckTopic Topic, EncoderBackend? Backend = null, VideoCodec? Codec = null, bool Uhd = false, int? Bits = null);
 
     private string? _lastLog;
     private double? _lastFps;
@@ -471,7 +503,7 @@ public sealed partial class HardwareCheck : IDisposable
                 var r = await VerifyAsync(job.OutputPath!, codec, ten, frames, 1920, 1080, ct);
                 return rigaya && r.Item1 == CheckState.Ok && RigayaEncoders.Resolve(auto) != EncoderProgram.Rigaya
                     ? (CheckState.Warning, r.Item2 + "; " + L.T("{0} was not chosen", RigayaEncoders.DisplayName(b))) : r;
-            }, ct, new CheckTag(CheckTopic.Convert, b, codec));
+            }, ct, new CheckTag(CheckTopic.Convert, b, codec, Bits: ten ? 10 : 8));
             bool ffTen = ten && caps.Resolve(codec, b, true) is not null;
             if (rigaya && full)
                 await JobAsync(area, $"{codec.Display()} · FFmpeg", sdr, Settings(b, codec, ffTen, EncoderProgram.FFmpeg), new JobEdit(), false,
@@ -519,7 +551,7 @@ public sealed partial class HardwareCheck : IDisposable
             return r.Mode is not null
                 ? (CheckState.Ok, L.T("{0} makes it ({1}), FFmpeg does not ({2})", name, r.Found, why))
                 : (CheckState.Skipped, L.T("8 bit only here ({0})", $"FFmpeg: {why}; {name}: {r.Found}"));
-        }, ct);
+        }, ct, new CheckTag(CheckTopic.Technical, b, codec, Bits: 10));
 
     [GeneratedRegex(@"--vpp-(yadif|nnedi|decomb|afs|deinterlace)|bwdif\w*|yadif\w*|estdif|w3fdif|Bwdif|QTGMC|deinterlace", RegexOptions.IgnoreCase)]
     private static partial Regex DeinterlaceOption();
@@ -529,14 +561,16 @@ public sealed partial class HardwareCheck : IDisposable
     /// <summary>Length of the 4K clip, and the least a device must be expected to do (from its 1080p speed) to be tried with it.</summary>
     private const int UhdSeconds = 2;
     private const double UhdLeastFps = 1;
+    /// <summary>In Full HD, HEVC: under this the processor is only timed when a card does the work.</summary>
+    private const double LeastProcessorFps = 5;
 
-    private async Task SpeedAsync(FfmpegTools t, EncoderBackend b, FfmpegCapabilities caps, string sdr, CancellationToken ct)
+    private Task SpeedAsync(FfmpegTools t, EncoderBackend b, FfmpegCapabilities caps, string sdr, CancellationToken ct) => WatchedAsync(b, async () =>
     {
         await SpeedAsync(t, b, caps, L.T("Speed of a film at 1080p"), () => Task.FromResult(sdr), SdrSeconds, uhd: false, ct);
         // A processor that would take minutes for two seconds of 4K is not kept busy: its time stays an estimate.
         if (_results[^1].Fps / 4 >= UhdLeastFps)
             await SpeedAsync(t, b, caps, L.T("Speed of a film in 4K"), () => UhdClipAsync(t, ct), UhdSeconds, uhd: true, ct);
-    }
+    }, ct);
 
     /// <summary>HEVC at 10 bit, as 4K films are: reading it is part of the work.</summary>
     private async Task<string> UhdClipAsync(FfmpegTools t, CancellationToken ct)
@@ -868,7 +902,7 @@ public sealed partial class HardwareCheck : IDisposable
 
     private async Task StepAsync(string area, string name, Func<Task<(CheckState State, string Detail)>> run, CancellationToken ct, CheckTag? tag = null)
     {
-        CheckResult Tagged(CheckResult r) => tag is null ? r : r with { Topic = tag.Topic, Backend = tag.Backend, Codec = tag.Codec, Fps = _lastFps, Uhd = tag.Uhd };
+        CheckResult Tagged(CheckResult r) => tag is null ? r : r with { Topic = tag.Topic, Backend = tag.Backend, Codec = tag.Codec, Fps = _lastFps, Uhd = tag.Uhd, Bits = tag.Bits };
         _lastLog = null;
         _lastFps = null;
         _events?.Invoke(new CheckEvent("step", $"{area}: {name}"));
@@ -888,6 +922,7 @@ public sealed partial class HardwareCheck : IDisposable
 
     private void Add(CheckResult r)
     {
+        if (r is { Backend: { } b, Device: null }) r = r with { Device = ComponentName(b) };
         _results.Add(r);
         lock (_out) _out.WriteLine(Clean(Line(r)));
         _events?.Invoke(new CheckEvent("result", Result: r with { Detail = Clean(r.Detail) }));
@@ -907,6 +942,7 @@ public sealed partial class HardwareCheck : IDisposable
         var b = new StringBuilder();
         b.AppendLine($"{L.T("KnA hardware check")} · {_started:yyyy-MM-dd HH:mm} · {Summary}").AppendLine();
         b.AppendLine(_finished ? Verdict.Describe() : L.T("The test did not get to the end.") + "\n");
+        if (CheckComparison.From(_results) is { } parts) b.AppendLine(Clean(parts.Describe()));
         if (CheckCause.Describe(CheckCause.From(_results)) is { Length: > 0 } why) b.AppendLine(Clean(why));
         foreach (var r in _results) b.AppendLine(Line(r));
         b.AppendLine().AppendLine(_machine.ToString());

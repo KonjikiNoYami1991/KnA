@@ -32,6 +32,7 @@ public sealed record CheckStatus(bool Running, bool Full, string? Step, IReadOnl
     public IReadOnlyList<CheckTile> Tiles => CheckTile.From(Results);
     public IReadOnlyList<CheckGroup> Groups => CheckGroup.From(Results);
     public IReadOnlyList<CheckCause> Causes => CheckCause.From(Results);
+    public CheckComparison? Comparison => CheckComparison.From(Results);
 }
 
 /// <summary>
