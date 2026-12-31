@@ -13,6 +13,12 @@ public enum JobStatus { Ready, Running, Paused, Done, Warning, Error, Stopped }
 /// </summary>
 public sealed record WatchedSource(string FolderId, string Path, long Size, long Ticks);
 
+/// <summary>
+/// A file that came out over its maximum size is encoded again at <paramref name="Kbps"/>. Kept in the saved queue, so a stop
+/// during the new encode does not start from the first one; <paramref name="Key"/> (settings, edits and source) ends it when they change.
+/// </summary>
+internal sealed record SizeFix(string Key, int Kbps, int Retries);
+
 public sealed class QueueJob
 {
     private readonly StringBuilder _log = new();
@@ -70,6 +76,7 @@ public sealed class QueueJob
     public MediaInfo? Media { get; internal set; }
     /// <summary>A KnA server's job (desktop app in client mode): the server's one-line description of the media.</summary>
     public string? RemoteSummary { get; internal set; }
+    internal SizeFix? SizeFix { get; set; }
     public string? ProbeError { get; internal set; }
     public string? OutputPath { get; internal set; }
     public string? CommandLine { get; internal set; }
@@ -85,10 +92,13 @@ public sealed class QueueJob
     /// <summary>A step is running whose progress cannot be measured: the bar moves without a percentage.</summary>
     public bool StageIndeterminate => Status == JobStatus.Running && Stage is not null && Progress is null && StagePercent is null;
 
+    /// <summary>Said before every step while the job is encoded again (it was over its maximum size).</summary>
+    internal string? StagePrefix { get; set; }
+
     /// <summary>A new step of the job: its name, and progress starting from nothing (the bar follows each step).</summary>
     internal void BeginStage(string name, double? percent = null)
     {
-        Stage = name;
+        Stage = StagePrefix is { } prefix ? prefix + " · " + name : name;
         Progress = null;
         StagePercent = percent;
     }
@@ -111,7 +121,7 @@ public sealed class QueueJob
         Status = JobStatus.Ready;
         LostSomething = false;
         Message = null;
-        Stage = null;
+        Stage = StagePrefix = null;
         Progress = null;
         StagePercent = null;
         OutputPath = null;

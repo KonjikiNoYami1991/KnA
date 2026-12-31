@@ -96,6 +96,9 @@ public static partial class L
         ["Finding split points"] = "Ricerca dei punti di taglio",
         ["Encoding segments {0}/{1}"] = "Codifica segmenti {0}/{1}",
         ["Joining segments"] = "Unione dei segmenti",
+        ["Again, to fit the size"] = "Di nuovo, per stare nel limite",
+        ["The file is {0} MB, over the limit of {1} MB."] = "Il file è di {0} MB, oltre il limite di {1} MB.",
+        ["The file came out at {0} MB, over the limit of {1} MB: it is encoded again with the video at {2} kb/s instead of {3}."] = "Il file è venuto di {0} MB, oltre il limite di {1} MB: viene codificato di nuovo con il video a {2} kb/s invece di {3}.",
 
         // ------------------------------------------------------------ profiles / options
         ["Profile"] = "Profilo",

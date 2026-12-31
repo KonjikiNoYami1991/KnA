@@ -191,6 +191,8 @@ Nitro, a Story or a Reel, the phone app or the web…) and an optional maximum s
 - KnA picks the **GPU** that makes the codec (the CPU when none does), a container and codec the destination plays,
   the resolution worth sending and the **final size** as the target (audio, subtitles and the container counted). A
   sentence says what it will do and where the limit comes from.
+- **The limit is kept**: the finished file is measured; if the encoder went over, KnA encodes it again with less, by itself
+  (at most twice), and says so plainly when it still does not fit.
 - **The length must fit too**: once the file is analysed, KnA checks it against the app's size and length limits. If
   the picture would not be watchable it lowers the resolution (down to 480p); if that is not enough it **cuts the file
   into parts** ("part 1 of 5"…) that each fit — a 3-minute video becomes four Stories — and suggests a larger limit of

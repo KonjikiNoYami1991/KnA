@@ -273,7 +273,7 @@ public static class QuickMode
             TrackRules = baseline?.TrackRules ?? b.TrackRules,
             UseSidecarSubtitles = baseline?.UseSidecarSubtitles ?? b.UseSidecarSubtitles,
             Encoder = sizeMatters
-                ? new EncoderOverrides { RateControl = RateControl.TargetSize, TargetSizeMB = Math.Round(ToMiB(size!.Value), 2) }
+                ? new EncoderOverrides { RateControl = RateControl.TargetSize, TargetSizeMB = Math.Floor(ToMiB(size!.Value) * 100) / 100 }   // never rounded up: over the limit
                 : new EncoderOverrides(),
             PresetName = null,
             // A size to keep, or a length the app takes: KnA checks the file against them once it is analysed (QuickFit).

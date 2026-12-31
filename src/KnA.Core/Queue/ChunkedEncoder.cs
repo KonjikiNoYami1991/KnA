@@ -115,7 +115,7 @@ public static class ChunkedEncoder
                 running.Values.Sum(p => p.Fps), running.Values.Sum(p => p.Speed), size, 0, false);
             int finished;
             lock (lockObj) finished = manifest.Done.Count(d => d);
-            job.Stage = L.T("Encoding segments {0}/{1}", finished, count);
+            job.Stage = (job.StagePrefix is { } prefix ? prefix + " · " : "") + L.T("Encoding segments {0}/{1}", finished, count);
             ctx.Changed(job);
         }
 
@@ -394,8 +394,18 @@ public static class ChunkedEncoder
         return [.. found.Distinct().Order()];
     }
 
+    /// <summary>The bitrate a file over its maximum size is encoded again with; null when none, or made for other settings or another source.</summary>
+    internal static SizeFix? SizeFix(QueueJob job) => job.SizeFix is { } fix && fix.Key == PlainKey(job) ? fix : null;
+
     /// <summary>Everything that changes the encoded video must change the key.</summary>
     internal static string Key(QueueJob job)
+    {
+        var key = PlainKey(job);
+        return job.SizeFix is { } fix && fix.Key == key
+            ? Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"{key}|{fix.Kbps}")))).ToLowerInvariant() : key;
+    }
+
+    internal static string PlainKey(QueueJob job)
     {
         // Disc titles ("…::title=3") are not files: the disc folder/image identifies them.
         var real = KnA.Core.Media.Discs.DiscSource.ParseTitlePath(job.SourcePath) is { } t ? t.Disc.Root : job.SourcePath;

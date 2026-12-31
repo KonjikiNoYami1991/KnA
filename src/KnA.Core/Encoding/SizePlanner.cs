@@ -30,6 +30,23 @@ public static class SizePlanner
 
     public static double MiB(double mb) => mb * 1024 * 1024;
 
+    /// <summary>Times a file over its limit is encoded again before KnA gives up and says so.</summary>
+    public const int MaxRetries = 2;
+
+    /// <summary>
+    /// The video bitrate for another go at a file that came out over its limit, or null when a lower one can't be asked.
+    /// Hardware encoders in one pass miss the average by over 10 % on short clips, and no margin fixed beforehand covers
+    /// every encoder and film: the finished file says by how much this one missed, and the next aims lower by that.
+    /// </summary>
+    /// <param name="retry">1 for the first new encode, 2 for the second (which leaves more room).</param>
+    public static int? Lower(int kbps, long fileBytes, long videoBytes, long limitBytes, int retry)
+    {
+        if (videoBytes <= 0 || fileBytes <= limitBytes) return null;
+        double room = limitBytes * (1 - (retry <= 1 ? 0.02 : 0.05)) - Math.Max(0, fileBytes - videoBytes);
+        int next = Math.Max(MinimumVideoKbps, (int)Math.Floor(Math.Max(0, room) / videoBytes * kbps));
+        return next < kbps ? next : null;
+    }
+
     /// <summary>Kept duration of the output (trim and segments), seconds.</summary>
     public static double OutputSeconds(JobEdit edit, TimeSpan source)
     {
@@ -114,7 +131,7 @@ public static class SizePlanner
     {
         if (For(ctx) is not { } b) return ctx;
         var o = ctx.Settings.Encoder;
-        int kbps = b.EffectiveKbps;
+        int kbps = ctx.SizeKbps ?? b.EffectiveKbps;
         if (b.TooSmall)
             issues?.Add(Containers.Warning("{0} MB is too small for {1}: the video gets the minimum ({2} kb/s) and the file will be bigger.",
                 o.TargetSizeMB!.Value.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture), Format(b.Seconds), MinimumVideoKbps));

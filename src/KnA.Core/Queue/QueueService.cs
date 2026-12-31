@@ -931,7 +931,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
     // Id, FinishedAt and ForClient: a desktop app in client mode finds its results again after a restart of the server.
     private sealed record SavedJob(string SourcePath, JobSettings Settings, JobEdit Edit, JobStatus Status, string? OutputPath, string? Message, Guid? Owner = null,
         Guid? Id = null, DateTimeOffset? FinishedAt = null, bool ForClient = false, Music.MusicJob? Music = null,
-        bool ReturnPieces = false, WatchedSource? Watched = null, bool Held = false, bool LostSomething = false);
+        bool ReturnPieces = false, WatchedSource? Watched = null, bool Held = false, bool LostSomething = false, SizeFix? SizeFix = null);
 
     private string QueuePath => Path.Combine(Store.DataDirectory, "queue.json");
 
@@ -950,7 +950,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                     bool cut = j == _interrupted && j.Status == JobStatus.Stopped;
                     return new SavedJob(j.SourcePath, j.Settings, j.Edit,
                         cut || j.Status is JobStatus.Running or JobStatus.Paused ? JobStatus.Ready : j.Status, j.OutputPath, cut ? null : j.Message, j.Owner,
-                        j.Id, j.FinishedAt, j.ForClient, j.Music, j.ReturnPieces, j.Watched, held, j.LostSomething);
+                        j.Id, j.FinishedAt, j.ForClient, j.Music, j.ReturnPieces, j.Watched, held, j.LostSomething, j.SizeFix);
                 }).ToList();
                 var tmp = QueuePath + ".tmp";
                 File.WriteAllText(tmp, JsonSerializer.Serialize(data, SettingsStore.Json));
@@ -984,6 +984,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                     j.Status = s.Status;
                     j.FinishedAt = s.FinishedAt;
                     j.LostSomething = s.LostSomething;
+                    j.SizeFix = s.SizeFix;
                     j.OutputPath = s.OutputPath;
                     j.Message = s.Message;
                     _jobs.Add(j);

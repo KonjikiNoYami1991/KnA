@@ -138,7 +138,8 @@ public static class JobRunner
                 var preEncoded = await PreEncodeExternalAudioAsync(job, baseCtx, check, workDir, ctx, ct);
                 baseCtx = baseCtx with { PreEncodedAudio = preEncoded };
             }
-            var compiled = CommandBuilder.Compile(baseCtx with { Burn = subs, HdrFiles = sideFiles });
+            var full = baseCtx with { Burn = subs, HdrFiles = sideFiles };
+            var compiled = CommandBuilder.Compile(full);
             if (compiled.HasErrors) throw new InvalidOperationException(compiled.Issues.First(i => i.IsError).Message);
             if (job.ReturnPieces)
             {
@@ -168,41 +169,85 @@ public static class JobRunner
             job.BeginStage(p.IsRemux ? L.T("Remuxing") : p.IsImages ? L.T("Exporting images") : L.T("Encoding"));
             ctx.Changed(job);
             bool videoCopied = compiled.Tracks.FirstOrDefault(t => t.Include && t.Kind == "video")?.CopyVideo == true;
-            int exit = job.Received is { } got
-                ? await ChunkedEncoder.AssembleAsync(job, ctx, baseCtx, compiled, got.Folder, got.Files, got.Start, workDir, ct)
+            // What an encode writes in the working folder goes before the file is encoded again.
+            var prepared = Directory.EnumerateFileSystemEntries(workDir).ToHashSet();
+            Task<int> EncodeAsync() => job.Received is { } got
+                ? ChunkedEncoder.AssembleAsync(job, ctx, baseCtx, compiled, got.Folder, got.Files, got.Start, workDir, ct)
                 : job.Edit.IsMultiSegment
-                ? await RunSegmentsAsync(job, ctx, baseCtx with { Burn = subs, HdrFiles = sideFiles }, compiled, workDir, ct)
+                ? RunSegmentsAsync(job, ctx, full, compiled, workDir, ct)
                 : compiled.Rigaya is not null
-                ? await RigayaRunner.RunAsync(job, ctx, baseCtx with { Burn = subs, HdrFiles = sideFiles }, compiled, workDir, ct)
+                ? RigayaRunner.RunAsync(job, ctx, full, compiled, workDir, ct)
                 : ResumableEncoder.CanUse(job, compiled, ctx.Settings)
-                ? await ResumableEncoder.RunAsync(job, ctx, baseCtx with { Burn = subs, HdrFiles = sideFiles }, compiled, workDir, ct)
+                ? ResumableEncoder.RunAsync(job, ctx, full, compiled, workDir, ct)
                 : s.Chunks.Enabled && p.EncodesVideo && !videoCopied
-                ? await ChunkedEncoder.RunAsync(job, ctx, baseCtx with { Burn = subs, HdrFiles = sideFiles }, compiled, workDir, ct)
+                ? ChunkedEncoder.RunAsync(job, ctx, full, compiled, workDir, ct)
                 // The encoder can't write resumable pieces: the segment logic with one worker, one segment at a time,
                 // so a stop or a crash still only loses the segment being encoded.
                 : ChunkedEncoder.CanResumeOneByOne(job, compiled, ctx.Settings)
-                ? await ChunkedEncoder.RunAsync(job, ctx, baseCtx with { Burn = subs, HdrFiles = sideFiles }, compiled, workDir, ct,
+                ? ChunkedEncoder.RunAsync(job, ctx, full, compiled, workDir, ct,
                     s.Chunks with { Enabled = true, Workers = 1 })
-                : await RunFfmpegWithProgressAsync(job, compiled.Plan.Arguments, workDir, compiled.OutputDuration, ctx, ct, compiled.Pipe);
+                : RunFfmpegWithProgressAsync(job, compiled.Plan.Arguments, workDir, compiled.OutputDuration, ctx, ct, compiled.Pipe);
 
-            if (exit != 0)
-            {
-                Cleanup(job.OutputPath, createdFolder);
-                Complete(job, JobStatus.Error, LastError(job.Log) ?? L.T("FFmpeg exited with code {0}.", exit), ctx);
-                return;
-            }
-
-            if (KnA.Core.Remote.StreamRelay.StalledSince(job.SourcePath, job.StartedAt!.Value) is { } stalled)
-                throw new InvalidOperationException(stalled);   // FFmpeg took the client's absence for the end of the file
-
-            // Dolby Vision / HDR10+ the encoder couldn't take: injected into the finished HEVC; Dolby Vision's
-            // configuration record written with mkvmerge when the encoder left it out.
             var hdrWarnings = new List<string>();
-            if ((compiled.Hdr.NeedsInjection || compiled.Hdr.DolbyVision != HdrCarry.None) && File.Exists(job.OutputPath))
+            string? overLimit = null;
+            (long Video, int Kbps)? before = null;
+            while (true)
             {
-                hdrWarnings = await HdrMetadata.FinishAsync(job, compiled, sideFiles ?? new HdrSideFiles(null, null), workDir, ctx, ct);
-                foreach (var w in hdrWarnings) job.AppendLog("Warning: " + w);
+                int exit = await EncodeAsync();
+                if (exit != 0)
+                {
+                    Cleanup(job.OutputPath, createdFolder);
+                    Complete(job, JobStatus.Error, LastError(job.Log) ?? L.T("FFmpeg exited with code {0}.", exit), ctx);
+                    return;
+                }
+
+                if (KnA.Core.Remote.StreamRelay.StalledSince(job.SourcePath, job.StartedAt!.Value) is { } stalled)
+                    throw new InvalidOperationException(stalled);   // FFmpeg took the client's absence for the end of the file
+
+                // Dolby Vision / HDR10+ the encoder couldn't take: injected into the finished HEVC; Dolby Vision's
+                // configuration record written with mkvmerge when the encoder left it out.
+                if ((compiled.Hdr.NeedsInjection || compiled.Hdr.DolbyVision != HdrCarry.None) && File.Exists(job.OutputPath))
+                {
+                    hdrWarnings = await HdrMetadata.FinishAsync(job, compiled, sideFiles ?? new HdrSideFiles(null, null), workDir, ctx, ct);
+                    foreach (var w in hdrWarnings) job.AppendLog("Warning: " + w);
+                }
+
+                // The maximum size is a promise: an encoder that missed the bitrate it was given is asked again for less.
+                if (p.IsImages || SizePlanner.For(full) is not { } budget) break;
+                long limit = (long)SizePlanner.MiB(s.Encoder.TargetSizeMB!.Value);
+                long size = File.Exists(job.OutputPath) ? new FileInfo(job.OutputPath).Length : 0;
+                if (size <= limit) break;
+                int kbps = full.SizeKbps ?? budget.EffectiveKbps, retry = (ChunkedEncoder.SizeFix(job)?.Retries ?? 0) + 1;
+                bool again = job.Received is null && !videoCopied && retry <= SizePlanner.MaxRetries;
+                long video = again ? await VideoBytesAsync(ctx, job.OutputPath, ct) : 0;
+                // Less than half of the cut that was asked: this encoder does not follow the bitrate, a third go would change nothing.
+                if (before is { } b && video > b.Video * (1 + (double)kbps / b.Kbps) / 2) again = false;
+                int? lower = again ? SizePlanner.Lower(kbps, size, video, limit, retry) : null;
+                if (lower is not { } next)
+                {
+                    overLimit = L.T("The file is {0} MB, over the limit of {1} MB.", Megabytes(size, s, up: true), Megabytes(limit, s, up: false));
+                    job.AppendLog("Warning: " + overLimit);
+                    break;
+                }
+                job.AppendLog(L.T("The file came out at {0} MB, over the limit of {1} MB: it is encoded again with the video at {2} kb/s instead of {3}.",
+                    Megabytes(size, s, up: true), Megabytes(limit, s, up: false), next, kbps));
+                job.SizeFix = new SizeFix(ChunkedEncoder.PlainKey(job), next, retry);
+                job.StagePrefix = L.T("Again, to fit the size");
+                File.Delete(job.OutputPath);
+                foreach (var left in Directory.EnumerateFileSystemEntries(workDir).Where(x => !prepared.Contains(x)).ToList())
+                    if (Directory.Exists(left)) TryDeleteDirectory(left); else File.Delete(left);
+                hdrWarnings.Clear();
+                before = (video, kbps);
+                full = full with { SizeKbps = next };
+                compiled = CommandBuilder.Compile(full);
+                if (compiled.HasErrors) throw new InvalidOperationException(compiled.Issues.First(i => i.IsError).Message);
+                job.OutputPath = compiled.Plan.OutputPath;
+                job.CommandLine = compiled.Plan.CommandLine(ctx.Tools.Ffmpeg);
+                if (compiled.Rigaya is null) job.AppendLog("Command: " + job.CommandLine);
+                job.BeginStage(L.T("Encoding"));
+                ctx.Changed(job);
             }
+            job.StagePrefix = null;
 
             // ------------------------------------------------------------ verify
             job.BeginStage(L.T("Checking the result"));
@@ -220,6 +265,7 @@ public static class JobRunner
             if (job.Log.Contains("Glyph 0x", StringComparison.Ordinal)) warnings.Add(L.T("Some glyphs were missing from the fonts."));
             warnings.AddRange(compiled.Issues.Where(i => !i.IsError).Select(i => i.Message));
             warnings.AddRange(hdrWarnings);
+            if (overLimit is not null) warnings.Add(overLimit);
             job.LostSomething = hdrWarnings.Count > 0 || compiled.Issues.Any(i => i.Loss) || job.Log.Contains("Glyph 0x", StringComparison.Ordinal);
             Complete(job, warnings.Count == 0 ? JobStatus.Done : JobStatus.Warning, warnings.Count == 0 ? null : string.Join(" ", warnings.Distinct()), ctx);
         }
@@ -240,6 +286,24 @@ public static class JobRunner
             WorkFolders.TidyUp(job);
             WriteLogFile(job, ctx.Store);
         }
+    }
+
+    /// <summary>Bytes of the video in a finished file, without its container (0 = could not be read).</summary>
+    private static async Task<long> VideoBytesAsync(RunnerContext ctx, string file, CancellationToken ct)
+    {
+        var r = await ProcessRunner.RunAsync(ctx.Tools.Ffprobe, ["-v", "error", "-select_streams", "V:0", "-show_entries", "packet=size", "-of", "csv=p=0", file],
+            timeout: TimeSpan.FromMinutes(30), ct: ct);
+        long total = 0;
+        foreach (var line in r.StdOut.Split('\n'))
+            if (long.TryParse(line.Trim().TrimEnd(','), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)) total += n;
+        return total;
+    }
+
+    /// <summary>A size as the person set its limit: decimal megabytes in quick mode (as apps state them), else Windows' MB (MiB).</summary>
+    private static string Megabytes(long bytes, JobSettings s, bool up)
+    {
+        double mb = bytes / (s.Quick is { SizeMb: > 0 } ? 1e6 : 1024.0 * 1024.0);
+        return (up ? Math.Ceiling(mb * 100) / 100 : mb).ToString(up ? "0.##" : "0.#", System.Globalization.CultureInfo.CurrentCulture);
     }
 
     /// <summary>Room the server needs for the pieces of a job: the ones being written and waiting, never the whole result.</summary>
@@ -465,6 +529,7 @@ public static class JobRunner
             Settings = received ? job.Settings with { Upscale = new(), Encoder = job.Settings.Encoder with { Program = EncoderProgram.FFmpeg } } : job.Settings,
             Edit = edit,
             InPieces = job.ReturnPieces || received,
+            SizeKbps = ChunkedEncoder.SizeFix(job)?.Kbps,
             Options = new BuildOptions
             {
                 OutputDirectory = settings.OutputDirectory,
@@ -952,7 +1017,7 @@ public static class JobRunner
     {
         job.Status = status;
         job.Message = message;
-        job.Stage = null;
+        job.Stage = job.StagePrefix = null;
         job.FinishedAt = DateTimeOffset.Now;
         job.AppendLog($"Result: {status}{(message is null ? "" : " - " + message)}");
         ctx.Changed(job);

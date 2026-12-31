@@ -161,19 +161,21 @@ public class RigayaArgsTests
 public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
 {
     /// <summary>A stand-in for NVEncC (no NVIDIA GPU here): FFmpeg encodes what the real encoder would read.</summary>
-    internal static void WriteFakeEncoder(string data, string ffmpeg, bool failNative, double times = 0)
+    internal static void WriteFakeEncoder(string data, string ffmpeg, bool failNative, double times = 0, double misses = 0)
     {
         var dir = Path.Combine(AppPaths.Tools(data), "nvencc");
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "nvencc");
         // times: slowed down to that many times real time, so it can be stopped halfway; what is ready is written at once.
         var pace = times > 0 ? FormattableString.Invariant($"-readrate {times}") : "";
-        const string enc = "-c:v libx264 -preset ultrafast -bf 3 -g 48 -cluster_time_limit 1000 -flush_packets 1";
+        // misses: follows the bitrate it is given, but by this much too high (as a hardware encoder on a short clip).
+        var rate = misses > 0 ? "-b:v ${kb}k -minrate ${kb}k -maxrate ${kb}k -bufsize ${kb}k" : "";
+        var enc = $"-c:v libx264 -preset ultrafast -bf 3 -g 48 {rate} -cluster_time_limit 1000 -flush_packets 1";
         File.WriteAllText(path, $$"""
             #!/bin/sh
-            out=""; in=""; y4m=0; prev=""; trim=""
+            out=""; in=""; y4m=0; prev=""; trim=""; kb=1000
             for a in "$@"; do
-              case "$prev" in -o) out="$a";; -i) in="$a";; --trim) trim="$a";; esac
+              case "$prev" in -o) out="$a";; -i) in="$a";; --trim) trim="$a";; --vbr) kb=$((a * {{(int)(misses * 100)}} / 100));; esac
               [ "$a" = "--y4m" ] && y4m=1
               prev="$a"
             done
@@ -461,5 +463,94 @@ public class RigayaAssetTests
         Assert.Equal("nvencc_8.05_Ubuntu24.04_amd64.deb", ComponentManager.PickDeb(names, "nvencc", null));
         Assert.Equal("qsvencc_7.9_amd64.deb", ComponentManager.PickDeb(["qsvencc_7.9_amd64.deb"], "qsvencc", "24.04"));
         Assert.Null(ComponentManager.PickDeb(names, "vceencc", null));
+    }
+}
+
+public class SizeLimitTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
+{
+    /// <summary>Noise: a picture that takes all the bitrate it is given.</summary>
+    private async Task<string> NoiseAsync()
+    {
+        var src = Path.Combine(fx.Dir, "noise.mkv");
+        if (File.Exists(src)) return src;
+        var g = await ProcessRunner.RunAsync(fx.Tools!.Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=4,noise=alls=60:allf=t",
+            "-f", "lavfi", "-i", "sine=duration=4", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", src]);
+        Assert.Equal(0, g.ExitCode);
+        return src;
+    }
+
+    private static async Task<QueueJob> RunAsync(QueueService q, string src, JobSettings s, JobEdit? edit = null)
+    {
+        q.Settings.HardwareDecoding = HardwareDecoding.Off;
+        q.Settings.OutputDirectory = q.Store.DataDirectory;
+        q.SaveSettings();
+        var job = Assert.Single(q.AddPaths([src], s));
+        if (edit is not null) await q.SetEditAsync(job.Id, edit);
+        var done = new TaskCompletionSource();
+        q.QueueChanged += () => { if (!q.IsRunning) done.TrySetResult(); };
+        q.Start();
+        await done.Task.WaitAsync(TimeSpan.FromMinutes(3));
+        Assert.True(job.Status is JobStatus.Done or JobStatus.Warning, job.Message + "\n" + job.Log);
+        return job;
+    }
+
+    private static JobSettings Limited(EncoderBackend backend, EncoderProgram program, string? extra = null) => new()
+    {
+        Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.H264, Backend = backend, TenBit = false, Resolution = 0, Subtitles = SubtitleMode.None,
+        Encoder = new EncoderOverrides { Program = program, RateControl = RateControl.TargetSize, TargetSizeMB = 0.3, Extra = extra },
+    };
+
+    [FfmpegFact]
+    public async Task A_file_over_its_limit_is_encoded_again_until_it_fits()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var data = Path.Combine(fx.Dir, "data-size-again");
+        RigayaRunTests.WriteFakeEncoder(data, fx.Tools!.Ffmpeg, failNative: false, misses: 1.3);
+        var src = await NoiseAsync();
+        using var q = new QueueService(new SettingsStore(data), restoreQueue: false);
+        var job = await RunAsync(q, src, Limited(EncoderBackend.Nvenc, EncoderProgram.Rigaya));
+        Assert.True(job.Log.Contains("encoded again", StringComparison.Ordinal), job.Log);
+        Assert.InRange(new FileInfo(job.OutputPath!).Length, 0.85 * 0.3 * 1048576, 0.3 * 1048576);   // inside, and the room is used
+        Assert.DoesNotContain("over the limit", job.Message ?? "");
+        Assert.Single(Directory.GetFiles(data, "*.mkv"));   // the first file is gone, and the name is the usual one
+        Assert.NotNull(ChunkedEncoder.SizeFix(job));
+        Assert.NotEqual(ChunkedEncoder.PlainKey(job), ChunkedEncoder.Key(job));   // its pieces are never taken for the first encode's
+
+        // Kept with the queue: a stop in the middle of the second encode does not start again from the first.
+        q.SaveQueue();
+        using (var later = new QueueService(new SettingsStore(data)))
+            Assert.Equal(job.SizeFix, Assert.Single(later.Jobs).SizeFix);
+        job.Settings = job.Settings with { Encoder = job.Settings.Encoder with { TargetSizeMB = 2 } };
+        Assert.Null(ChunkedEncoder.SizeFix(job));   // other settings: planned from the start
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // kept parts joined: their files are made again too
+    public async Task When_the_encoder_will_not_obey_the_file_is_kept_and_the_job_says_it(bool parts)
+    {
+        if (fx.Tools is null) return;
+        var src = await NoiseAsync();
+        using var q = new QueueService(new SettingsStore(Path.Combine(fx.Dir, "data-size-said-" + parts)), restoreQueue: false);
+        var job = await RunAsync(q, src, Limited(EncoderBackend.Software, EncoderProgram.FFmpeg, "-b:v 1500k -maxrate 1500k -bufsize 1500k"),
+            parts ? new JobEdit { Segments = [new(0, 1.5), new(2, 4)] } : null);
+        Assert.Equal(JobStatus.Warning, job.Status);
+        Assert.Contains("over the limit of 0.3 MB", job.Message);
+        Assert.True(File.Exists(job.OutputPath));
+        Assert.True(job.Log.Split("encoded again").Length == 2, job.Log);   // no third go when the second changed nothing
+    }
+
+    [Fact]
+    public void The_next_bitrate_leaves_room_for_the_rest_of_the_file()
+    {
+        // An 8 s clip, 3 MB asked: 3,118,000 bytes, 3,043,000 of them video at 2744 kb/s.
+        int next = SizePlanner.Lower(2744, 3_118_000, 3_043_000, 3_000_000, 1)!.Value;
+        Assert.InRange(next, 2550, 2600);
+        Assert.True(3_043_000.0 * next / 2744 + 75_000 < 3_000_000);
+        Assert.True(SizePlanner.Lower(2744, 3_118_000, 3_043_000, 3_000_000, 2) < next);
+        Assert.Null(SizePlanner.Lower(2744, 2_900_000, 2_800_000, 3_000_000, 1));   // it fits
+        Assert.Null(SizePlanner.Lower(SizePlanner.MinimumVideoKbps, 200, 100, 90, 1));   // nothing less to ask
+        foreach (var mb in new[] { 3.0, 8, 10, 16, 20, 64 })
+            Assert.True(SizePlanner.MiB(QuickMode.Build(new QuickChoice { Destination = "tv", MaxSizeMb = mb }, null).Settings.Encoder.TargetSizeMB!.Value) <= mb * 1e6);
     }
 }

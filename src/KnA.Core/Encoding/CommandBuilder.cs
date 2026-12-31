@@ -58,6 +58,11 @@ public sealed record CompileContext
     public HdrEnvironment Hdr { get; init; } = HdrEnvironment.Unknown;
     public HdrSideFiles? HdrFiles { get; init; }
     public string? ForcedOutputPath { get; init; }
+    /// <summary>
+    /// With a maximum file size: the video bitrate to use instead of the planned one, because the file made with that came
+    /// out over the limit (<see cref="SizePlanner.Lower"/>).
+    /// </summary>
+    public int? SizeKbps { get; init; }
     /// <summary>Preview mode: render one frame (or a short clip) at this time instead of the whole job.</summary>
     public PreviewRequest? Preview { get; init; }
     /// <summary>Chunked encoding: encode only the video between these final-timeline times (one segment).</summary>
