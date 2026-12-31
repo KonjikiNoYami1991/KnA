@@ -34,6 +34,7 @@ export async function queuePaths(paths, targetJob = null) {
   if (!plan.hasWork) { toast(plan.items.map(describe).join(" · ") || t("Nothing to do."), "err"); return; }
   const r = await post("api/drop/apply", { paths, targetJob, settings: state.form, music: musicDefaults() });
   summary(r);
+  document.dispatchEvent(new Event("kna:queued"));
 }
 function describe(i) {
   return ({
@@ -178,6 +179,7 @@ $("#up-start").onclick = guard(async () => {
       const m = await post("api/music", { paths: music, settings: musicDefaults() });
       if (m.added) toast(t("{0} album(s) queued, {1} tracks", m.added, m.tracks), "ok");
     }
+    if (enqueue && up.items.some(i => i.state === "done")) document.dispatchEvent(new Event("kna:queued"));
     const ok = up.items.filter(i => i.state === "done").length, bad = up.items.filter(i => i.state === "error").length;
     toast(t("{0} uploaded", ok) + (bad ? " · " + t("{0} failed", bad) : ""), bad ? "err" : "ok");
     if (!bad) setTimeout(() => $("#dlg-upload").open && !up.running && $("#dlg-upload").close(), 1200);

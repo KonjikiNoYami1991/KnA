@@ -242,6 +242,28 @@ release when a package is built: nothing is pinned there.
   results are read from its JSON files, not from the console, which drops letters outside the system's code page.
   Still to try on real hardware: the CUDA build of PaddleOCR.
 
+Point 9 — a richer web page for the server (asked by the user, 2026-12-31: "a rich and functional web server"). Read as the page
+of kna-server, not its engine (Kestrel stays); the later slices are KnA's proposal, the user may reorder or drop them:
+- [x] **9.W1 Overview and phone** — `home.js`, `ServerOverview`, `MachineLoad`: the page opens on what is being encoded with its
+  picture, the time to the end of the queue, what needs attention, the latest results with what they saved, room on the disks
+  and, for administrators, the machine's load; the commands in a side bar, at the bottom on a phone, where the page was wider
+  than the screen (buttons and sign-in form cut off). Web only: on a desktop the queue is in front of the person and the disks
+  and load are the system's to show; the latest results come there with 9.W3. The load on Windows and macOS is read as their
+  documentation says but not tried there.
+- [ ] **9.W2 A safe first start** — the server listens on every interface and whoever opens the page first becomes the
+  administrator: from another machine ask for a one-time code written in the server's log (this machine, `KNA_PASSWORD` and SSO
+  as now); then three steps: folders, where files go, the compatibility test.
+- [ ] **9.W3 History and figures** — finished jobs kept after "Clear finished" (each account its own): search, encode again,
+  space saved, a chart by day or month. Desktop and web.
+- [ ] **9.W4 A handier queue** — drag to reorder (also by touch), search and filter by state, albums and seasons grouped.
+  Desktop and web.
+- [ ] **9.W5 Tell me when it is done** — browser notifications (they need HTTPS) and a webhook for ntfy / Gotify / Discord /
+  Telegram, for a finished queue or an error. Official docs of each to be checked first.
+- [ ] **9.W6 Watch the result in the page** — play it (converted on the fly when the browser cannot) and compare it with the
+  source on a slider.
+- [ ] **9.W7 The server from the page** — its log live, who is signed in, graphics card load and temperature, backup and restore of
+  settings and presets.
+
 ## 1. Web server: separate user accounts
 
 Done (see "Done" below): accounts, roles and permissions, security, migration from `KNA_PASSWORD`; each user's own

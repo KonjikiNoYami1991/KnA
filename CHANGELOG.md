@@ -25,6 +25,12 @@
   uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
   uploaded album once it is home.
 
+**Web page: overview** (server)
+- The page opens on an **overview**: the file being encoded with its picture, the time to the end of the queue, what needs
+  attention, the latest results with the space saved and their download, room on the disks, the machine's processor and memory
+  (administrators). The commands are in a side bar.
+- **Phone**: the page was wider than the screen, with buttons and sign-in form cut off; now it fits, with the bar at the bottom.
+
 **Fix the tags: MusicBrainz Autotagger** (desktop and web)
 - "Fix the tags…" in the music panel: KnA looks an album up on **MusicBrainz** by its tags and the tracks' lengths
   (the folder's name when it has no tags) and shows the releases that fit, the best first, with a score and ✓ when the
@@ -731,6 +737,12 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
 - **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
   altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
   server cancella l'album caricato quando è tornato a casa.
+
+**Pagina web: panoramica** (server)
+- La pagina si apre su una **panoramica**: il file in codifica con la sua immagine, il tempo alla fine della coda, cosa c'è da
+  controllare, gli ultimi risultati con lo spazio risparmiato e il download, lo spazio sui dischi, processore e memoria della
+  macchina (amministratori). I comandi stanno in una barra laterale.
+- **Telefono**: la pagina era più larga dello schermo, con pulsanti e accesso tagliati; ora ci sta, con la barra in basso.
 
 **Sistema i tag: Autotagger MusicBrainz** (desktop e web)
 - "Sistema i tag…" nel pannello musica: KnA cerca un album su **MusicBrainz** in base ai tag e alle durate delle tracce

@@ -192,7 +192,7 @@ $("#mu-add").onclick = guard(async () => {
   if (!paths?.length) return;
   const r = await post("api/music", { paths, settings });
   toast(r.added ? t("{0} album(s) queued, {1} tracks", r.added, r.tracks) : t("No music files found"), r.added ? "ok" : "err");
-  if (r.added) $("#dlg-music").close();
+  if (r.added) { $("#dlg-music").close(); document.dispatchEvent(new Event("kna:queued")); }
 });
 
 $("#mu-tagger").onclick = guard(() => openTagger());

@@ -310,6 +310,16 @@ app.MapGet("/api/version", () => new KnA.Core.Remote.ServerInfo("KnA", AppInfo.V
 
 app.MapGet("/api/i18n", () => new { lang = L.Language, table = L.IsItalian() ? L.ItalianTable : new Dictionary<string, string>() });
 
+// The overview page: what finished lately and the room on the disks of the account's folders. Asked when something ends
+// and once a minute, not more: it reads the disks (a sleeping NAS would never rest).
+app.MapGet("/api/overview", (HttpContext ctx) =>
+{
+    var u = ctx.CurrentUser();
+    return Results.Ok(new { recent = ServerOverview.Recent(queue.Jobs.Where(u.Sees), 8), disks = ServerOverview.Disks(B(ctx).Roots) });
+});
+var machine = new KnA.Core.Platform.MachineLoad();
+app.MapGet("/api/machine", () => Results.Ok(machine.Read())).AdminOnly();
+
 app.MapGet("/api/events", (HttpContext ctx, CancellationToken ct) => hub.StreamAsync(ctx, ct));
 
 app.MapGet("/api/frameserver/templates", () => KnA.Core.Media.Frameserver.Templates.Select(t => new { t.Name, Kind = t.Kind.ToString(), t.Body }));

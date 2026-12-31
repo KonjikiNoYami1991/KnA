@@ -10,6 +10,7 @@ import { renderOutbox } from "./outbox.js";
 import { openCheck, renderCheck } from "./check.js";
 import { loadSubsonic } from "./subsonic.js";
 import { loadFoobar2000 } from "./foobar2000.js";
+import { homeChanged, initHome } from "./home.js";
 import { loadArr } from "./arr.js";
 import { openMusic, musicJobHtml, musicDefaults, applyDestination, matchDestination } from "./music.js";
 
@@ -391,6 +392,7 @@ function renderControls() {
   $("#select-all").checked = state.jobs.size > 0 && state.selected.size === state.jobs.size;
   $("#settings-target").textContent = state.selected.size ? t("{0} selected", state.selected.size) : t("for new files");
   $("#btn-apply-sel").disabled = state.selected.size === 0;
+  homeChanged();
   $("#btn-apply-sel").textContent = state.selected.size ? t("Apply to {0} selected", state.selected.size) : t("Apply to selected");
 }
 
@@ -443,6 +445,7 @@ const addFromServer = guard(async () => {
   const paths = await openExplorer({ mode: "pick", pick: "both", filter: "video", title: t("Add from server"), label: t("Add selected"), folderLabel: t("Add this folder") });
   if (!paths?.length) return;
   const r = await post("api/jobs", { paths, settings: state.form, extensions: state.settings.folderExtensions });
+  if (r.added) document.dispatchEvent(new Event("kna:queued"));
   toast(r.added ? t("Added {0} file(s)", r.added) : t("No supported video files found"), r.added ? "ok" : "err");
 });
 $("#btn-add").onclick = addFromServer;
@@ -754,4 +757,5 @@ await loadI18n();
 translatePage();
 try { initUserUi(await signIn()); }
 catch (e) { toast(t("Cannot reach the KnA server: {0}", e.message), "err"); }
+initHome();
 load().then(connect).catch(e => toast(t("Cannot reach the KnA server: {0}", e.message), "err"));

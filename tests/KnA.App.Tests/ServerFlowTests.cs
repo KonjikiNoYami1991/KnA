@@ -241,4 +241,16 @@ public sealed class ServerFlowTests(KnaServer server) : IClassFixture<KnaServer>
         await c.SendJsonAsync<System.Text.Json.JsonElement>(HttpMethod.Put, "api/watch", Array.Empty<WatchFolder>(), CancellationToken.None);
         await c.RemoveAsync((await c.StateAsync()).Jobs.Select(j => j.Id));
     }
+
+    /// <summary>What the web page's overview asks: the disks for everybody, the machine's load for administrators only.</summary>
+    [Fact]
+    public async Task The_overview_says_disks_and_load()
+    {
+        using var admin = server.Client();
+        var o = await admin.GetAsync<System.Text.Json.JsonElement>("api/overview", default);
+        Assert.Contains(o.GetProperty("disks").EnumerateArray(), d => d.GetProperty("folders").EnumerateArray().Any(f => f.GetString() == server.Media));
+        Assert.True((await admin.GetAsync<System.Text.Json.JsonElement>("api/machine", default)).GetProperty("memoryTotal").GetInt64() > 0);
+        using var nobody = new KnA.Core.Remote.KnaClient(server.Url, null, null);
+        await Assert.ThrowsAnyAsync<Exception>(() => nobody.GetAsync<System.Text.Json.JsonElement>("api/overview", default));
+    }
 }
