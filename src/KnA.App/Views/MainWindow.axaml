@@ -170,7 +170,19 @@
                                    IsVisible="{Binding Stats, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                       </StackPanel>
                       <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Spacing="4">
-                        <TextBlock Text="{Binding Message}" Classes="jobmsg" Classes.err="{Binding IsError}"
+                        <ItemsControl ItemsSource="{Binding Causes}" IsVisible="{Binding IsExplained}" Margin="0,4,0,0">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:CauseRow">
+                              <StackPanel Spacing="2" Margin="0,0,0,4">
+                                <TextBlock Text="{Binding Title}" Classes="jobmsg" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"
+                                           Classes.err="{Binding $parent[ItemsControl].((vm:JobViewModel)DataContext).IsError}" />
+                                <TextBlock Text="{Binding Advice}" FontSize="12.5" TextWrapping="Wrap" />
+                              </StackPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button IsVisible="{Binding OffersLog}" Command="{Binding ShowLogCommand}" Content="{v:T 'Open the log'}" FontSize="12" Padding="10,4" />
+                        <TextBlock Text="{Binding Message}" Classes="jobmsg" Classes.err="{Binding IsError}" Classes.muted="{Binding IsExplained}"
                                    TextWrapping="Wrap" FontSize="12.5" Margin="0,4,0,0"
                                    IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                         <Expander IsVisible="{Binding IsMusic}" IsExpanded="{Binding TracksOpen}" Header="{Binding TracksHeader}" Margin="0,6,0,0"

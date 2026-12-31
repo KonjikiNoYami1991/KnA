@@ -112,3 +112,14 @@ export const advancedLocked = () => !!state.user && !state.user.advanced;
 const lockNote = () => `<small class="muted adv-note">🔒 ${esc(t("Advanced mode needed (hand-written code and arguments run on the server): ask an administrator, Settings → Accounts. What is already set keeps working."))}</small>`;
 /** `html` inside a disabled fieldset with the note when the account lacks advanced mode (its last element is the box). */
 export const advWrap = (html = "<div></div>") => advancedLocked() ? `${lockNote()}<fieldset class="adv-lock" disabled>${html}</fieldset>` : html;
+
+// ---------------------------------------------------------------- why a job failed or lost something
+/** The causes in words, each with its remedy; the server sends the English keys (KnownCauses.cs). No cause: KnA says it does not know. */
+export const causesOf = j => j.explanation.causes.length
+  ? j.explanation.causes.map(c => ({ title: c.machine ? t("On the server: {0}", t(c.title)) : t(c.title), advice: t(c.advice) }))
+  : [{ title: t("KnA does not recognise the cause"), advice: t("Below is what the program said. The log has all the rest.") }];
+/** A job's message: explained when it can be, with the original below and the log at hand. */
+export const messageHtml = (j, kind) => j.explanation ? `<div class="msg why ${kind}">${causesOf(j).map(c => `<b>${esc(c.title)}</b><p>${esc(c.advice)}</p>`).join("")}
+    ${j.explanation.detail ? `<button class="btn ghost sm" data-a="log"><svg><use href="#i-log"/></svg>${esc(t("Open the log"))}</button>
+    <small>${esc(j.explanation.detail)}</small>` : ""}</div>`
+  : j.message ? `<div class="msg ${kind}">${esc(j.message)}</div>` : "";

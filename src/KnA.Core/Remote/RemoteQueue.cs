@@ -285,6 +285,8 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         job.Edit = dto.Edit;
         job.Status = dto.Status;
         job.Message = dto.Message;
+        job.Causes = [];
+        job.ExplainedAs(dto.Explanation);
         job.Stage = dto.Stage;
         job.OutputPath = dto.OutputPath;
         job.ProbeError = dto.ProbeError;
@@ -864,6 +866,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                 job.Progress = l.Progress;
                 job.StagePercent = l.StagePercent;
                 job.Message = l.Message;
+                job.Causes = l.Causes;
                 JobChanged?.Invoke(job);
             }, _life.Token);
             _finishLogs[id] = local.Log;

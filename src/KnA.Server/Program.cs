@@ -310,7 +310,7 @@ app.MapGet("/api/state", (HttpContext ctx) =>
 {
     var u = ctx.CurrentUser();
     return new StateDto(AppInfo.Version, Platform(), L.Language, SettingsFor(u), OptionsDto.Create(),
-        Mapping.Tools(queue), Mapping.QueueState(queue, u.Sees), queue.Jobs.Where(u.Sees).Select(JobDto.From).ToList(), powerActionsAllowed, PresetsFor(u));
+        Mapping.Tools(queue), Mapping.QueueState(queue, u.Sees), queue.Jobs.Where(u.Sees).Select(j => JobDto.From(j, u.IsAdmin)).ToList(), powerActionsAllowed, PresetsFor(u));
 });
 
 // What this server is (the desktop app checks it before signing in: API version, name, platform).

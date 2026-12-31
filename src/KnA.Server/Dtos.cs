@@ -37,8 +37,15 @@ public sealed record JobDto(
     /// <summary>The outbox's deadline of a job (set by the server at start).</summary>
     public static Func<QueueJob, DateTimeOffset?> OutboxDeadline { get; set; } = _ => null;
 
-    public static JobDto From(QueueJob j) => new(
-        j.Id, j.FileName, j.Folder, j.SourcePath, j.Settings, j.Edit, j.Settings.Label, j.Status, j.Stage, j.Message,
+    /// <summary>Why it failed or what it lost, in plain words; null: the message says it all.</summary>
+    public JobExplanation? Explanation { get; init; }
+
+    /// <param name="admin">The account runs the server; the others read why their job failed without the details of the machine.</param>
+    public static JobDto From(QueueJob j, bool admin) => Made(j, admin, j.ExplanationFor(admin));
+
+    private static JobDto Made(QueueJob j, bool admin, JobExplanation? why) => new(
+        j.Id, j.FileName, j.Folder, j.SourcePath, j.Settings, j.Edit, j.Settings.Label, j.Status, j.Stage,
+        why is { Detail: null, Causes: [var first, ..] } ? L.T(first.Title) : j.Message,
         Math.Round(j.Percent, 2), j.Media?.Summary, j.ProbeError, j.OutputPath,
         j.Progress?.Fps, j.Progress?.Speed, j.Progress?.SizeBytes, j.Progress?.EstimatedFinalSize,
         j.Progress?.Remaining?.TotalSeconds, j.Elapsed?.TotalSeconds,
@@ -46,7 +53,7 @@ public sealed record JobDto(
         j.HdrSummary, j.Issues,
         j.Edit.Tracks is not null || j.Edit.IsTrimmed || j.Edit.ExternalFiles.Count > 0 || j.Edit.Chapters is not null,
         j.Progress is not null, j.StageIndeterminate, j.StagePercent is { } sp ? Math.Round(sp, 1) : null)
-    { Owner = j.Owner, OwnerName = j.Owner is { } o ? OwnerNames(o) : null, ForClient = j.ForClient, OutboxUntil = OutboxDeadline(j), Stream = Streams(j), ReturnPieces = j.ReturnPieces, Music = MusicDto.From(j.Music) };
+    { Owner = j.Owner, OwnerName = j.Owner is { } o ? OwnerNames(o) : null, ForClient = j.ForClient, OutboxUntil = OutboxDeadline(j), Stream = Streams(j), ReturnPieces = j.ReturnPieces, Music = MusicDto.From(j.Music, admin), Explanation = why };
 }
 
 /// <param name="OtherAccount">The file being encoded belongs to another account (a user's view).</param>
@@ -297,8 +304,8 @@ public sealed record SubsonicConvertRequest(string Kind, List<string> Ids, KnA.C
 public sealed record MusicDto(KnA.Core.Music.MusicSettings Settings, string Label, string Root, string? OutputRoot, IReadOnlyList<MusicTrackDto> Tracks, int Finished, int Failed,
     IReadOnlyList<string> Cues)
 {
-    public static MusicDto? From(KnA.Core.Music.MusicJob? m) => m is null ? null : new(m.Settings, m.Settings.Label, m.Root, m.OutputRoot,
-        m.Tracks.Select(t => new MusicTrackDto(t.Relative, t.Status, Math.Round(t.Percent, 1), t.Message, t.Summary, t.DurationSeconds, t.Output)).ToList(),
+    public static MusicDto? From(KnA.Core.Music.MusicJob? m, bool admin) => m is null ? null : new(m.Settings, m.Settings.Label, m.Root, m.OutputRoot,
+        m.Tracks.Select(t => new MusicTrackDto(t.Relative, t.Status, Math.Round(t.Percent, 1), t.MessageFor(admin), t.Summary, t.DurationSeconds, t.Output)).ToList(),
         m.Finished, m.Failed, m.CueSheets);
 }
 public sealed record MusicTrackDto(string Name, KnA.Core.Music.MusicTrackStatus Status, double Percent, string? Message, string? Summary, double Duration, string? Output);

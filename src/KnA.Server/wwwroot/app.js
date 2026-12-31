@@ -1,5 +1,5 @@
 // KnA web UI — no framework, no build step, no external requests.
-import { $, $$, esc, state, t, api, post, toast, guard, fmtTime, fmtSize, label, profileOf, fillSelect, showText, capability, loadI18n, translatePage, lang } from "./core.js";
+import { $, $$, esc, state, t, api, post, toast, guard, fmtTime, fmtSize, label, profileOf, fillSelect, showText, capability, loadI18n, translatePage, lang, messageHtml } from "./core.js";
 import { renderSettingsForm, cloneSettings } from "./form.js";
 import { openEditor, editorJobChanged } from "./editor.js";
 import { openFiles, pickFiles } from "./files.js";
@@ -334,7 +334,7 @@ function jobHtml(j) {
     <div class="meta">${chips.join("")}</div>
     ${j.mediaSummary ? `<div class="media">${esc(j.mediaSummary)}${j.hdrSummary && j.hdrSummary !== "SDR" ? " · " + esc(j.hdrSummary) : ""}</div>` : j.probeError ? `<div class="media err">${esc(j.probeError)}</div>` : `<div class="media">${esc(t("Analysing…"))}</div>`}
     ${showBar ? `<div class="progress"><div class="bar ${j.indeterminate ? "indet" : ""}"><i style="width:${j.indeterminate ? 30 : j.percent}%"></i></div>${stats}</div>` : stats ? `<div class="progress">${stats}</div>` : ""}
-    ${j.message ? `<div class="msg ${msgKind}">${esc(j.message)}</div>` : ""}`;
+    ${messageHtml(j, msgKind)}`;
 }
 
 function renderJob(j) {

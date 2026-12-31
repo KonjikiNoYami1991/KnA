@@ -1,5 +1,5 @@
 // The audio converter (point 7 of docs/TODO.md): its settings dialog and the music jobs in the queue.
-import { $, esc, state, t, api, post, toast, guard, fmtTime, fillSelect } from "./core.js";
+import { $, esc, state, t, api, post, toast, guard, fmtTime, fillSelect, messageHtml } from "./core.js";
 import { openExplorer } from "./explorer.js";
 import { openSubsonicBrowser, subsonicAccounts } from "./subsonic-browse.js";
 import { openTagger } from "./tagger.js";
@@ -244,7 +244,7 @@ export function musicJobHtml(j, statusText, statusClass) {
       <div class="stats"><span>${esc(j.stage ?? t("{0} of {1} tracks", m.finished, m.tracks.length))}</span><span><b>${Math.round(j.percent)}%</b></span>
       ${j.elapsedSeconds ? `<span>${esc(t("elapsed"))} <b>${fmtTime(j.elapsedSeconds)}</b></span>` : ""}
       ${done ? `<span title="${esc(j.outputPath)}">→ ${esc(j.outputPath.split(/[\\/]/).pop())}</span>` : ""}</div></div>` : ""}
-    ${j.message ? `<div class="msg ${j.status === "Error" || j.status === "Stopped" ? "err" : j.status === "Warning" ? "warn" : ""}">${esc(j.message)}</div>` : ""}
+    ${messageHtml(j, j.status === "Error" || j.status === "Stopped" ? "err" : j.status === "Warning" ? "warn" : "")}
     ${j.issues?.length ? `<div class="msg warn">${j.issues.map(i => esc(i.message)).join("<br>")}</div>` : ""}
     <details class="tracks" ${state.openTracks?.has(j.id) ? "open" : ""}><summary>${esc(t("Tracks"))} (${m.finished}/${m.tracks.length})</summary><ol>${rows}</ol></details>`;
 }

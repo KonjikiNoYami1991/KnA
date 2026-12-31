@@ -223,6 +223,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-2); width: 
 .stats b { color: var(--text); font-weight: 600; }
 .job .msg { grid-column: 2 / 4; font-size: 12.5px; margin-top: 6px; }
 .job .msg.err { color: var(--err); }
+.job .msg.why b { display: block; font-size: 13px; }
+.job .msg.why p { margin: 2px 0 4px; color: var(--text); }
+.job .msg.why small { display: block; color: var(--muted); margin-top: 4px; overflow-wrap: anywhere; }
 .job .msg.warn { color: var(--warn); }
 .job .actions { display: flex; gap: 2px; }
 .badge { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }

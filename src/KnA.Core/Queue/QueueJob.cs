@@ -70,6 +70,17 @@ public sealed class QueueJob
     internal IReadOnlyList<ValidationIssue> WithReaderIssue(IReadOnlyList<ValidationIssue> issues) => ReaderIssue is { } r ? [.. issues, r] : issues;
     public JobStatus Status { get; internal set; } = JobStatus.Ready;
     public string? Message { get; internal set; }
+    /// <summary>Why it failed or what its result lacks: ids of <see cref="KnownCauses"/>. Kept in the saved queue, the log is not.</summary>
+    internal IReadOnlyList<string> Causes { get; set; } = [];
+    private (JobExplanation Text, string? Of)? _explained;
+    /// <summary>The explanation came from the KnA server that runs the job: its causes are that machine's.</summary>
+    public bool ExplainedByServer => _explained is { } e && e.Of == Message;
+    /// <summary>In plain words, with the remedy; null when nothing went wrong or <see cref="Message"/> already says it all.</summary>
+    public JobExplanation? Explanation => ExplainedByServer ? _explained!.Value.Text : KnownCauses.Explain(this);
+    /// <summary>The same as an account of a server reads it: who does not run the server is not told about its machine.</summary>
+    public JobExplanation? ExplanationFor(bool admin) => admin ? Explanation : KnownCauses.ExplainToUser(this);
+    /// <summary>What a server says of this job (client mode), for as long as its message stands.</summary>
+    internal void ExplainedAs(JobExplanation? text) => _explained = text is null ? null : (text, Message);
     public string? Stage { get; internal set; }
     /// <summary>The finished result lacks something of the source (<see cref="Message"/> says what): a watch folder keeps the original.</summary>
     public bool LostSomething { get; internal set; }
@@ -121,6 +132,7 @@ public sealed class QueueJob
         Status = JobStatus.Ready;
         LostSomething = false;
         Message = null;
+        Causes = [];
         Stage = StagePrefix = null;
         Progress = null;
         StagePercent = null;

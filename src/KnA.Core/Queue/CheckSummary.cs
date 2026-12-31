@@ -63,26 +63,8 @@ public sealed partial record CheckCause(CheckState State, string Title, string? 
         })
         .OrderByDescending(c => c.State == CheckState.Failed).ThenByDescending(c => c.Tests.Count).ToList();
 
-    /// <summary>What a program's message means, for a person; null when it is not one of the known ones.</summary>
-    internal static (string Title, string Advice)? Known(string detail)
-    {
-        bool Has(string text) => detail.Contains(text, StringComparison.OrdinalIgnoreCase);
-        // FFmpeg's muxers and null output, the encoders' own muxers included.
-        if (Has("non monotonically increasing dts"))
-            return (L.T("The frames' times in the file are out of order"), L.T("Some players could stutter or stop. There is nothing to set on this computer: send the report to KnA's developers."));
-        if (Has(L.T("over the limit of {0} MB", "").Split("  ")[0]))
-            return (L.T("The file came out larger than the size asked for"), L.T("A site or an app with that limit could refuse it."));
-        if (Has(L.T("not in this package")))
-            return (L.T("A program is missing from this package"), L.T("Download KnA again and extract the whole package; an antivirus may also have removed the file."));
-        // FFmpeg, libavcodec/nvenc.c.
-        if (Has("minimum required Nvidia driver"))
-            return (L.T("The graphics card's driver is too old"), L.T("Update it from the maker's site, then test again."));
-        if (Has("no space left on device") || Has("not enough space on the disk"))
-            return (L.T("The disk is full"), L.T("Free some space, then test again."));
-        if (Has("the operation has timed out"))
-            return (L.T("An encoder or its driver stopped answering"), L.T("Update the graphics card's driver, restart the computer and test again."));
-        return null;
-    }
+    /// <summary>What a program's message means, for a person; null when it is not one of the known ones (<see cref="KnownCauses"/>).</summary>
+    internal static (string Title, string Advice)? Known(string detail) => KnownCauses.InTest(detail) is { } c ? (L.T(c.Title), L.T(c.Advice)) : null;
 
     /// <summary>The message without what changes each time: addresses, sizes, frame numbers.</summary>
     internal static string Signature(string detail) => Changing().Replace(detail, "#").Trim().ToLowerInvariant();

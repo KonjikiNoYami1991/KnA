@@ -281,7 +281,7 @@ public static class JobRunner
         {
             Cleanup(job.Status == JobStatus.Running ? job.OutputPath : null, createdFolder);
             job.AppendLog("ERROR: " + ex);
-            Complete(job, JobStatus.Error, ex.Message, ctx);
+            Complete(job, JobStatus.Error, ex.Message, ctx, ex);
         }
         finally
         {
@@ -1040,8 +1040,9 @@ public static class JobRunner
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or PlatformNotSupportedException) { }
     }
 
-    private static void Complete(QueueJob job, JobStatus status, string? message, RunnerContext ctx)
+    private static void Complete(QueueJob job, JobStatus status, string? message, RunnerContext ctx, Exception? error = null)
     {
+        job.Causes = KnownCauses.Of(status, message, job.Log, error, [job.SourcePath, job.OutputPath, .. job.Edit.ExternalFiles]);
         job.Status = status;
         job.Message = message;
         job.Stage = job.StagePrefix = null;

@@ -63,6 +63,8 @@ public sealed record RemoteJob
     public JobStatus Status { get; init; }
     public string? Stage { get; init; }
     public string? Message { get; init; }
+    /// <summary>Why it failed, in plain words (older servers: not said).</summary>
+    public Queue.JobExplanation? Explanation { get; init; }
     public double Percent { get; init; }
     public string? MediaSummary { get; init; }
     public string? ProbeError { get; init; }

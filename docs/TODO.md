@@ -267,8 +267,14 @@ which says so. Nothing is sent; nothing heavy while it converts.
   **Not run on a card, on Windows or on a Mac.**
 - [ ] **5.D2 Where else it is seen** — the desktop's system notification when the window is not in front; the notifications of a
   watched-folder server; a sign on the page's "Overview" button while the queue is open. (The notices themselves came with 5.D1.)
-- [ ] **5.D3 A failed job explains itself** — `CheckCause.Known` made common to jobs: the message in plain words with its remedy in the
-  queue, the original one below; more known causes, each from the program's source.
+- [x] **5.D3 A failed job explains itself** — `KnownCauses.cs`, one list for the test, the self-check and the jobs: what happened and what to do in the
+  queue (window, page, the page's overview), the original message and the log below. A job is read by its message, then by the last program's
+  lines in the log, then by the system's error number; the cause is kept in the saved queue. Not recognised: said, never guessed; KnA's own plain
+  sentences are left as they are. FFmpeg's messages checked in its source. An account that does not run the server reads the cause without
+  the machine's folders, programs and versions. What a finished file lacks is explained too. **Not seen on a real failure of a card.**
+- [ ] **5.D3b Left open by 5.D3** — NVEncC / QSVEncC / VCEEncC's own messages (only FFmpeg's and the system's are known); a file that
+  cannot be read explained as soon as it is added, not when it is converted; the reason also in notifications and Radarr / Sonarr's list;
+  a job's log, which its owner can open, still names the server's folders.
 - [ ] **5.D4 Safe remedies by itself** — a missing program restored from its official download, left-over temporary files removed
   when the disk is full, the detection repeated after a driver stops answering; each told, none that touches a person's files.
 - [ ] **5.D5 During a conversion** — much slower than that machine usually is, heat or a disk filling up noticed while it works, and said

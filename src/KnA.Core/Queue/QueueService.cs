@@ -836,6 +836,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                     Store.WriteCrashLog(ex, "queue");
                     next.Status = JobStatus.Error;
                     next.Message = ex.Message;
+                    next.Causes = KnownCauses.Of(JobStatus.Error, ex.Message, "", ex, next.SourcePath);
                     JobChanged?.Invoke(next);
                 }
                 finally { _jobCts = null; }
@@ -953,7 +954,8 @@ public sealed class QueueService : IDisposable, IQueueEngine
     // Id, FinishedAt and ForClient: a desktop app in client mode finds its results again after a restart of the server.
     private sealed record SavedJob(string SourcePath, JobSettings Settings, JobEdit Edit, JobStatus Status, string? OutputPath, string? Message, Guid? Owner = null,
         Guid? Id = null, DateTimeOffset? FinishedAt = null, bool ForClient = false, Music.MusicJob? Music = null,
-        bool ReturnPieces = false, WatchedSource? Watched = null, bool Held = false, bool LostSomething = false, SizeFix? SizeFix = null);
+        bool ReturnPieces = false, WatchedSource? Watched = null, bool Held = false, bool LostSomething = false, SizeFix? SizeFix = null,
+        IReadOnlyList<string>? Causes = null);
 
     private string QueuePath => Path.Combine(Store.DataDirectory, "queue.json");
 
@@ -972,7 +974,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                     bool cut = j == _interrupted && j.Status == JobStatus.Stopped;
                     return new SavedJob(j.SourcePath, j.Settings, j.Edit,
                         cut || j.Status is JobStatus.Running or JobStatus.Paused ? JobStatus.Ready : j.Status, j.OutputPath, cut ? null : j.Message, j.Owner,
-                        j.Id, j.FinishedAt, j.ForClient, j.Music, j.ReturnPieces, j.Watched, held, j.LostSomething, j.SizeFix);
+                        j.Id, j.FinishedAt, j.ForClient, j.Music, j.ReturnPieces, j.Watched, held, j.LostSomething, j.SizeFix, j.Causes.Count > 0 ? j.Causes : null);
                 }).ToList();
                 var tmp = QueuePath + ".tmp";
                 File.WriteAllText(tmp, JsonSerializer.Serialize(data, SettingsStore.Json));
@@ -1009,6 +1011,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
                     j.SizeFix = s.SizeFix;
                     j.OutputPath = s.OutputPath;
                     j.Message = s.Message;
+                    j.Causes = s.Causes ?? (s.Music is null ? KnownCauses.Of(s.Status, s.Message, "", null, s.SourcePath, s.OutputPath) : []);
                     _jobs.Add(j);
                 }
             }

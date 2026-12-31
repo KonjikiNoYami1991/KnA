@@ -32,6 +32,9 @@ public sealed class MusicTrack
 
     [JsonIgnore] public bool IsFinished => Status is MusicTrackStatus.Done or MusicTrackStatus.Warning or MusicTrackStatus.Skipped;
 
+    /// <summary><see cref="Message"/> as an account of a server reads it (see <see cref="QueueJob.ExplanationFor"/>).</summary>
+    public string? MessageFor(bool admin) => admin ? Message : Queue.KnownCauses.TrackMessageForUser(this);
+
     internal void Reset()
     {
         Status = MusicTrackStatus.Waiting;

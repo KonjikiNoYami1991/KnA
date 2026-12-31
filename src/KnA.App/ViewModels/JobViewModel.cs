@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KnA.Core.Encoding;
+using KnA.Core.Localization;
 using KnA.Core.Queue;
 
 namespace KnA.App.ViewModels;
@@ -18,6 +19,11 @@ public sealed partial class JobViewModel(QueueJob job, MainViewModel owner) : Ob
     [ObservableProperty] private string _media = KnA.Core.Localization.L.T("Analysing…");
     [ObservableProperty] private string _stats = "";
     [ObservableProperty] private string? _message;
+    /// <summary>Why it failed or what it lost, in plain words with the remedy; <see cref="Message"/> is then the original, below.</summary>
+    [ObservableProperty] private IReadOnlyList<CauseRow> _causes = [];
+    [ObservableProperty] private bool _isExplained;
+    /// <summary>The log is offered next to the original message (an account that may not read about the server's machine has neither).</summary>
+    [ObservableProperty] private bool _offersLog;
     [ObservableProperty] private IReadOnlyList<Chip> _chips = [];
     [ObservableProperty] private bool _isRunning;
     [ObservableProperty] private bool _isDone;
@@ -57,7 +63,12 @@ public sealed partial class JobViewModel(QueueJob job, MainViewModel owner) : Ob
         Percent = j.Percent;
         ShowProgress = IsRunning || IsPaused || j.Percent > 0;
         IsIndeterminate = j.StageIndeterminate;
-        Message = j.Message;
+        var why = j.Explanation;
+        IsExplained = why is not null;
+        OffersLog = why?.Detail is { Length: > 0 };
+        Causes = why is null ? [] : why.Causes.Count == 0 ? [new CauseRow(L.T(JobExplanation.UnknownTitle), L.T(JobExplanation.UnknownAdvice))]
+            : [.. why.Causes.Select(c => new CauseRow(c.Machine && j.ExplainedByServer ? L.T("On the server: {0}", L.T(c.Title)) : L.T(c.Title), L.T(c.Advice)))];
+        Message = why is null ? j.Message : why.Detail;
         Media = j.Media?.Summary ?? j.RemoteSummary ?? j.ProbeError ?? KnA.Core.Localization.L.T("Analysing…");
         Chips = BuildChips(j.Settings, j.Edit);
         if (j.Music is { } m)
@@ -148,6 +159,9 @@ public sealed partial class JobViewModel(QueueJob job, MainViewModel owner) : Ob
     [RelayCommand] private Task ShowCommand() => owner.ShowCommandAsync(this);
     [RelayCommand] private Task MusicSettings() => owner.OpenMusicAsync([Job]);
 }
+
+/// <summary>A cause of a job's trouble, and what to do.</summary>
+public sealed record CauseRow(string Title, string Advice);
 
 /// <summary>One track of a music job in the queue: its name, bar and note.</summary>
 public sealed class TrackRow(KnA.Core.Music.MusicTrack t)

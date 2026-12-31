@@ -21,8 +21,8 @@ public sealed class EventHub
     {
         queue.JobChanged += j =>
         {
-            var dto = JobDto.From(j);
-            BroadcastTo(u => u.Sees(j), "job", dto);
+            BroadcastTo(u => u.IsAdmin, "job", JobDto.From(j, admin: true));
+            BroadcastTo(u => !u.IsAdmin && u.Sees(j), "job", JobDto.From(j, admin: false));
         };
         queue.JobRemoved += id => Broadcast("removed", new { id });
         queue.QueueChanged += () =>

@@ -208,7 +208,7 @@ public static class MusicRunner
         catch (Exception ex)
         {
             job.AppendLog("ERROR: " + ex);
-            Complete(job, JobStatus.Error, ex.Message, ctx);
+            Complete(job, JobStatus.Error, ex.Message, ctx, ex, own: true);
         }
         finally
         {
@@ -1058,8 +1058,10 @@ public static class MusicRunner
 
     private static string FirstLine(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? text;
 
-    private static void Complete(QueueJob job, JobStatus status, string message, RunnerContext ctx)
+    private static void Complete(QueueJob job, JobStatus status, string message, RunnerContext ctx, Exception? error = null, bool own = false)
     {
+        // The album's own message only counts its tracks, each with its reason (KnownCauses.Explain).
+        job.Causes = own ? KnownCauses.Of(status, message, job.Log, error, job.SourcePath, job.OutputPath) : [];
         job.Status = status;
         job.Message = message;
         job.Stage = null;

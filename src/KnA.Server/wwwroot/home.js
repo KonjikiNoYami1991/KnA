@@ -1,6 +1,6 @@
 // The overview: what is being encoded, what needs a look, the latest results, the disks and the machine; and the
 // switch between the pages (side bar, at the bottom on a phone).
-import { $, $$, esc, state, t, api, post, guard, fmtTime, fmtSize, label, showText } from "./core.js";
+import { $, $$, esc, state, t, api, post, guard, fmtTime, fmtSize, label, showText, causesOf } from "./core.js";
 
 let view = "home", overview = null, machine = null, self = null, drawn = false, started = false, picture = "";
 const HOUR = 3600, DAY = 24 * HOUR;
@@ -167,7 +167,9 @@ function drawAttention(jobs) {
   for (const j of bad.slice(0, 4)) {
     const failed = j.status === "Error";
     rows.push(`<div class="home-row ${j.status === "Warning" ? "warn" : "err"}"><svg><use href="#i-info"/></svg>
-      <div><b title="${esc(j.sourcePath)}">${esc(j.fileName)}</b><small title="${esc(j.message ?? j.probeError ?? "")}">${esc(j.message ?? j.probeError ?? "")}</small></div>
+      <div><b title="${esc(j.sourcePath)}">${esc(j.fileName)}</b>${j.explanation
+        ? causesOf(j).map(c => `<small>${esc(c.title)}</small><p>${esc(j.explanation.causes.length ? c.advice : j.explanation.detail)}</p>`).join("")
+        : `<small title="${esc(j.message ?? j.probeError ?? "")}">${esc(j.message ?? j.probeError ?? "")}</small>`}</div>
       <span class="home-act">${failed ? button("retry", t("Retry"), "redo", "ghost sm", j.id) : ""}${button("log", t("Log"), "log", "ghost sm", j.id)}</span></div>`);
   }
   if (bad.length > 4) rows.push(button("queue", t("{0} more in the queue", bad.length - 4), "", "ghost sm"));
