@@ -10,6 +10,7 @@
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="KnA.App.Tests" />
     <AvaloniaResource Include="Assets/**" />
     <None Include="Assets/kna-256.png" Link="kna.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

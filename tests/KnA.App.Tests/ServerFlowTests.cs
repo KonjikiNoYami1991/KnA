@@ -224,6 +224,36 @@ public sealed class ServerFlowTests(KnaServer server) : IClassFixture<KnaServer>
         await vm.DisconnectAsync();
     }
 
+    /// <summary>Start pressed while the files are still on their way (or added after it): the server encodes each as it arrives.</summary>
+    [AvaloniaFfmpegFact]
+    public async Task Start_pressed_before_the_files_are_sent_is_not_forgotten()
+    {
+        string home = Path.Combine(_dir, "home"), film = await FilmAsync(Path.Combine(_dir, "films")), album = Directory.CreateDirectory(Path.Combine(_dir, "music", "Album")).FullName;
+        await Ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:a", "flac", Path.Combine(album, "01.flac"));
+        using var c = server.Client();
+        var vm = await server.DesktopAsync(Path.Combine(_dir, "app"), home);
+        vm.FormSettings = Light;
+        vm.AddPaths([film]);
+        vm.Remote!.Start();
+        Assert.True(vm.Remote.StartsWhenSent && vm.Remote.IsRunning);
+        Assert.Equal(1, vm.AddMusic([album], new MusicSettings { Format = MusicFormat.Opus }));
+        await Pump(() => Files(home).Length > 1 && !vm.Remote.Jobs.Any(vm.Remote.OnServer), "not home");
+        Assert.Equal([".mkv", ".opus"], Files(home).Select(Path.GetExtension).Order());
+        Assert.False(vm.Remote.StartsWhenSent);
+
+        // Stop takes it back.
+        await Pump(() => !vm.Remote.IsRunning, "still running");
+        vm.AddPaths([await FilmAsync(Path.Combine(_dir, "films"), "Second.mkv")]);
+        vm.Remote.Start();
+        vm.Remote.Stop();
+        Assert.False(vm.Remote.StartsWhenSent);
+        await vm.DisconnectAsync();
+        await Task.Delay(500);
+        await c.StopAsync();
+        await c.RemoveAsync((await c.StateAsync()).Jobs.Select(j => j.Id));
+        foreach (var f in Files(server.Uploads)) File.Delete(f);
+    }
+
     /// <summary>A folder the server watches, set through its API as the web page does.</summary>
     [AvaloniaFfmpegFact]
     public async Task A_film_put_into_a_folder_the_server_watches_is_converted()

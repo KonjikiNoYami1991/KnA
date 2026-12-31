@@ -467,15 +467,18 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateQueueStatus();
     }
 
-    private void OnQueueChanged()
+    internal void OnQueueChanged()
     {
-        // Mirror the service order (moves).
-        var order = Engine.Jobs.Select(j => j.Id).ToList();
-        for (int i = 0; i < order.Count; i++)
+        // Mirror the service order (moves). The engine may be ahead of this list: a job added on another thread whose
+        // own event has not arrived here yet is skipped, and takes no place.
+        int place = 0;
+        foreach (var id in Engine.Jobs.Select(j => j.Id))
         {
-            if (!_byId.TryGetValue(order[i], out var vm)) continue;
+            if (!_byId.TryGetValue(id, out var vm)) continue;
             int cur = Jobs.IndexOf(vm);
-            if (cur != i && cur >= 0) Jobs.Move(cur, i);
+            if (cur < 0) continue;
+            if (cur != place) Jobs.Move(cur, place);
+            place++;
         }
         IsRunning = Engine.IsRunning;
         IsPaused = Engine.IsPaused;
@@ -495,6 +498,7 @@ public sealed partial class MainViewModel : ObservableObject
         QueueStatus = Remote is { Connected: false } ? L.T("KnA server not reachable: retrying…")
             : Remote is { BusyWithOthers: true, IsPaused: false } ? L.T("The server is encoding another account's file") + (ready > 0 ? " · " + L.T("{0} ready · {1} done", ready, done) : "")
             : Engine.IsPaused ? L.T("Paused")
+            : Remote is { StartsWhenSent: true, ServerRunning: false } ? L.T("Sending to the server: the encode starts by itself")
             : Engine.IsRunning ? $"{L.T("Encoding")} {done + 1}/{all.Count}{(cur is null ? "" : $" · {cur.Percent:0}%")}"
             : all.Count > 0 ? L.T("{0} ready · {1} done", ready, done) + (failed > 0 ? " · " + L.T("{0} failed", failed) : "") : L.T("Idle");
         WindowTitle = Engine.IsRunning && cur is not null ? $"{cur.Percent:0}% · KnA" : "KnA - Konjiki no Autoencoder";

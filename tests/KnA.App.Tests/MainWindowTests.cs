@@ -46,6 +46,30 @@ public class MainWindowTests
         w.CaptureRenderedFrame()?.Save(Path.Combine(dir, name), PngBitmapEncoderOptions.Default);
     }
 
+    /// <summary>The queue told its new order before the list here had heard of a job in it: it used to close the app.</summary>
+    [AvaloniaFact]
+    public void The_list_follows_the_queue_also_when_the_queue_is_ahead()
+    {
+        var data = Directory.CreateTempSubdirectory("kna-order-").FullName;
+        using var queue = new QueueService(new SettingsStore(data), restoreQueue: false);
+        var vm = new MainViewModel(queue);
+        string Video(string name) { var p = Path.Combine(data, name); File.WriteAllText(p, "x"); return p; }
+        string[] Shown() => [.. vm.Jobs.Select(j => j.Job.FileName)];
+        queue.AddPaths([Video("a.mkv"), Video("b.mkv")], new JobSettings());
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["a.mkv", "b.mkv"], Shown());
+        queue.AddPaths([Video("c.mkv"), Video("d.mkv")], new JobSettings());   // their events wait for the UI thread
+        var ids = queue.Jobs.Select(j => j.Id).ToList();
+        queue.Move(ids[2], -2);
+        queue.Move(ids[3], -2);
+        queue.Move(ids[1], -1);
+        Assert.Equal(["c.mkv", "d.mkv", "b.mkv", "a.mkv"], queue.Jobs.Select(j => j.FileName));
+        vm.OnQueueChanged();
+        Assert.Equal(["b.mkv", "a.mkv"], Shown());
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["c.mkv", "d.mkv", "b.mkv", "a.mkv"], Shown());
+    }
+
     [AvaloniaFact]
     public async Task Ocr_window_reads_and_shows_picture_subtitles()
     {

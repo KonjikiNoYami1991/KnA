@@ -19,11 +19,11 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     /// <summary>What this computer remembers of a job it sent (remote-jobs.json in the data folder).</summary>
     private sealed record Tracked(string Server, string LocalSource, string OutputFolder, string? LocalResult = null, bool InPlace = false,
         string? Stream = null, int Block = StreamRelay.DefaultBlock, bool Pieces = false);
-    /// <summary>A local file waiting to be (or being) uploaded.</summary>
-    private sealed record Pending(Guid LocalId, string Server, string LocalSource, string OutputFolder, JobSettings Settings, string? UploadId);
+    /// <summary>A local file waiting to be (or being) uploaded; Start: the queue was started, so the server encodes it as soon as it has it.</summary>
+    private sealed record Pending(Guid LocalId, string Server, string LocalSource, string OutputFolder, JobSettings Settings, string? UploadId, bool Start = false);
     /// <summary>A music album of this computer waiting to be sent (not kept across restarts: dropped again, the server resumes its uploads).</summary>
     private sealed record AlbumUpload(Guid LocalId, string Root, IReadOnlyList<string> Files, Music.MusicSettings Settings, string OutputFolder,
-        IReadOnlyDictionary<string, List<int>>? Picked = null);
+        IReadOnlyDictionary<string, List<int>>? Picked = null, bool Start = false);
     private sealed record StateFile(Dictionary<Guid, Tracked> Jobs, List<Pending> Uploads);
 
     private readonly KnaClient _client;
@@ -62,7 +62,19 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     public bool IsAdmin { get; private set; }
     /// <summary>The account's outbox on the server as last read (policy and waiting results; Settings → KnA server).</summary>
     public OutboxView? Outbox { get; private set; }
-    public bool IsRunning { get; private set; }
+    public bool IsRunning => ServerRunning || StartsWhenSent;
+    /// <summary>The server's own queue is running.</summary>
+    public bool ServerRunning { get; private set; }
+    /// <summary>Start was asked while files were still on their way: the server starts when each has arrived.</summary>
+    public bool StartsWhenSent
+    {
+        get
+        {
+            lock (_lock)
+                return _pending.Any(p => p.Start && p.Server == _server && Going(p.LocalId)) || _albums.Any(a => a.Start && Going(a.LocalId));
+        }
+    }
+    private bool Going(Guid localId) => _jobs.Any(j => j.Id == localId && j.Status != JobStatus.Error);
     public bool IsPaused { get; private set; }
     /// <summary>The server is encoding another account's file.</summary>
     public bool BusyWithOthers { get; private set; }
@@ -115,13 +127,16 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
 
     private async Task SyncAsync(CancellationToken ct)
     {
+        // Only what was known before asking can be missing from the answer: a file sent meanwhile is newer than it.
+        HashSet<Guid> listed, sent;
+        lock (_lock) { listed = [.. _jobs.Select(j => j.Id)]; sent = [.. _tracked.Keys]; }
         var st = await _client.StateAsync(ct);
         Capabilities = st.Settings?.Capabilities;
         var seen = st.Jobs.Select(j => j.Id).ToHashSet();
         List<Guid> gone;
         lock (_lock)
         {
-            gone = _jobs.Where(IsServerJob).Select(j => j.Id).Where(id => !seen.Contains(id)).ToList();
+            gone = _jobs.Where(IsServerJob).Select(j => j.Id).Where(id => listed.Contains(id) && !seen.Contains(id)).ToList();
             _jobs.RemoveAll(j => gone.Contains(j.Id));
         }
         foreach (var id in gone) JobRemoved?.Invoke(id);
@@ -130,7 +145,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         // Jobs sent from here that the server no longer has (removed in the web page, or deleted by the outbox after
         // waiting too long): forgotten — the second kind said plainly, never a result that silently doesn't come.
         List<(Guid Id, Tracked T)> lost;
-        lock (_lock) lost = _tracked.Where(t => t.Value.Server == _server && !seen.Contains(t.Key)).Select(t => (t.Key, t.Value)).ToList();
+        lock (_lock) lost = _tracked.Where(t => t.Value.Server == _server && sent.Contains(t.Key) && !seen.Contains(t.Key)).Select(t => (t.Key, t.Value)).ToList();
         await RefreshOutboxAsync(ct);
         var told = new List<Guid>();
         foreach (var (id, t) in lost)
@@ -170,10 +185,18 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         {
             try
             {
-                if (failures > 0) await SyncAsync(_life.Token);
-                if (!Connected) { Connected = true; Notice?.Invoke(L.T("Connected again to the KnA server."), false); QueueChanged?.Invoke(); }
-                failures = 0;
-                await _client.ListenAsync(OnEvent, _life.Token);
+                // The state is read once the events are open: what happened in between is never missed.
+                await _client.ListenAsync(OnEvent, _life.Token, onOpen: async () =>
+                {
+                    await SyncAsync(_life.Token);
+                    failures = 0;
+                    if (Connected) return;
+                    Connected = true;
+                    Notice?.Invoke(L.T("Connected again to the KnA server."), false);
+                    QueueChanged?.Invoke();
+                    _ = Task.Run(UploadLoopAsync);   // files added while the server was away
+                    _ = Task.Run(AlbumLoopAsync);
+                });
             }
             catch (OperationCanceledException) when (_life.IsCancellationRequested) { return; }
             catch (Exception ex) when (ex is RemoteException or IOException or HttpRequestException or OperationCanceledException or JsonException)
@@ -220,6 +243,8 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
             job = _jobs.FirstOrDefault(j => j.Id == dto.Id) ?? new QueueJob { Id = dto.Id, SourcePath = dto.SourcePath };
             if (!_jobs.Contains(job)) _jobs.Insert(_jobs.Count(IsServerJob), job);
         }
+        // Stopped on the server (its web page): what is still on its way does not start it again.
+        if (dto.Status == JobStatus.Stopped && job.Status is JobStatus.Running or JobStatus.Paused) StartSent(false);
         TrackCopy(dto);
         bool finishing;
         lock (_lock) finishing = _finishing.Contains(dto.Id);
@@ -299,7 +324,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
 
     private void ApplyQueue(RemoteQueueState q, List<Guid> order)
     {
-        IsRunning = q.Running;
+        ServerRunning = q.Running;
         IsPaused = q.Paused;
         BusyWithOthers = q.OtherAccount;
         lock (_lock)
@@ -339,10 +364,11 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         var added = new List<QueueJob>();
+        bool start = IsRunning;   // added to a running queue: encoded with it, also if it ends before the file is there
         lock (_lock)
             foreach (var f in files)
             {
-                var p = new Pending(Guid.NewGuid(), _server, f, outputFolder ?? Path.GetDirectoryName(f) ?? ".", settings, null);
+                var p = new Pending(Guid.NewGuid(), _server, f, outputFolder ?? Path.GetDirectoryName(f) ?? ".", settings, null, start);
                 _pending.Add(p);
                 var job = Placeholder(p);
                 _jobs.Add(job);
@@ -367,14 +393,16 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         {
             while (!_life.IsCancellationRequested && Connected)
             {
-                Pending? p;
-                lock (_lock) p = _pending.FirstOrDefault(x => x.Server == _server && _jobs.Any(j => j.Id == x.LocalId && j.Status != JobStatus.Error));
-                if (p is null) return;
+                if (NextUpload() is not { } p) break;
                 await UploadOneAsync(p);
             }
         }
         finally { _uploadGate.Release(); }
+        // added after the last look and before the gate opened: its own call found the gate closed
+        if (!_life.IsCancellationRequested && Connected && NextUpload() is not null) _ = Task.Run(UploadLoopAsync);
     }
+
+    private Pending? NextUpload() { lock (_lock) return _pending.FirstOrDefault(x => x.Server == _server && Going(x.LocalId)); }
 
     private async Task UploadOneAsync(Pending p)
     {
@@ -418,7 +446,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
             }
             var id = await _client.UploadAsync(p.LocalSource, p.Settings, uploadId =>
             {
-                lock (_lock) { var i = _pending.IndexOf(p); if (i >= 0) _pending[i] = p = p with { UploadId = uploadId }; }
+                lock (_lock) { var i = _pending.FindIndex(x => x.LocalId == p.LocalId); if (i >= 0) _pending[i] = p = _pending[i] with { UploadId = uploadId }; }
                 Save();
             }, p.UploadId, progress, _life.Token);
             Sent(p, job, id, inPlace: false);
@@ -438,8 +466,10 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     /// <summary>The file is the server's job now: the placeholder goes, the job is remembered for its result.</summary>
     private void Sent(Pending p, QueueJob placeholder, Guid? id, bool inPlace, string? stream = null, int block = StreamRelay.DefaultBlock, bool pieces = false)
     {
+        bool start;
         lock (_lock)
         {
+            start = id is not null && _pending.Any(x => x.LocalId == p.LocalId && x.Start);
             _pending.RemoveAll(x => x.LocalId == p.LocalId);
             _jobs.Remove(placeholder);
             if (id is { } jid) _tracked[jid] = new Tracked(_server, p.LocalSource, p.OutputFolder, InPlace: inPlace, Stream: stream, Block: block, Pieces: pieces);
@@ -447,6 +477,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         Save();
         JobRemoved?.Invoke(placeholder.Id);
         QueueChanged?.Invoke();
+        if (start) Fire(() => _client.StartAsync());
         if (id is not null) _ = Task.Run(CollectFinishedAsync);   // a short file, or one sent before KnA was closed, may be done already
     }
 
@@ -461,6 +492,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
     public int AddLocalMusic(IEnumerable<string> paths, Music.MusicSettings settings, string? outputFolder, IReadOnlyDictionary<string, List<int>>? picked = null)
     {
         var added = new List<QueueJob>();
+        bool start = IsRunning;
         lock (_lock)
             foreach (var (root, found) in Music.MusicLibrary.Albums(paths))
             {
@@ -468,7 +500,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                 Music.MusicLibrary.KeepPicked(music, picked);
                 // a CUE sheet sent alone: the images it cuts go with it
                 var files = found.Concat(music.Tracks.Where(t => t.Cue is not null).Select(t => t.Source).Where(f => !found.Contains(f) && File.Exists(f)).Distinct()).ToList();
-                var a = new AlbumUpload(Guid.NewGuid(), root, files, music.Settings, outputFolder ?? Path.GetDirectoryName(root) ?? root, picked);
+                var a = new AlbumUpload(Guid.NewGuid(), root, files, music.Settings, outputFolder ?? Path.GetDirectoryName(root) ?? root, picked, start);
                 _albums.Add(a);
                 var job = new QueueJob
                 {
@@ -508,14 +540,15 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         {
             while (!_life.IsCancellationRequested && Connected)
             {
-                AlbumUpload? a;
-                lock (_lock) a = _albums.FirstOrDefault(x => _jobs.Any(j => j.Id == x.LocalId && j.Status != JobStatus.Error));
-                if (a is null) return;
+                if (NextAlbum() is not { } a) break;
                 await SendAlbumAsync(a);
             }
         }
         finally { _albumGate.Release(); }
+        if (!_life.IsCancellationRequested && Connected && NextAlbum() is not null) _ = Task.Run(AlbumLoopAsync);   // as in UploadLoopAsync
     }
+
+    private AlbumUpload? NextAlbum() { lock (_lock) return _albums.FirstOrDefault(x => Going(x.LocalId)); }
 
     private async Task SendAlbumAsync(AlbumUpload a)
     {
@@ -577,8 +610,10 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                 }
             }
             var ids = await _client.AddMusicAsync(serverPaths, settings, _life.Token, picked: picked.Count > 0 ? picked : null, request: a.LocalId);
+            bool start;
             lock (_lock)
             {
+                start = ids.Count > 0 && _albums.Any(x => x.LocalId == a.LocalId && x.Start);
                 _albums.RemoveAll(x => x.LocalId == a.LocalId);
                 _albumSent.Remove(a.LocalId);
                 _jobs.Remove(job);
@@ -587,6 +622,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
             Save();
             JobRemoved?.Invoke(job.Id);
             QueueChanged?.Invoke();
+            if (start) Fire(() => _client.StartAsync());
             _ = Task.Run(CollectFinishedAsync);   // a short album may be done already
             if (ids.Count == 0) Notice?.Invoke(L.T("{0} was uploaded but the server did not queue it (no music it can read?).", Path.GetFileName(a.Root)), true);
             else if (ids.Any(id => Jobs.All(j => j.Id != id))) await SyncAsync(_life.Token);
@@ -1010,8 +1046,30 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
 
     public void RemoveByStatus(params JobStatus[] statuses) => Remove(Jobs.Where(j => statuses.Contains(j.Status)).Select(j => j.Id));
 
-    public void Start() => Fire(() => _client.StartAsync());
-    public void Stop() => Fire(() => _client.StopAsync());
+    /// <summary>Starts the server's queue now, and again for each file still on its way when it arrives (an empty queue ends at once).</summary>
+    public void Start()
+    {
+        StartSent(true);
+        Fire(() => _client.StartAsync());
+    }
+
+    public void Stop()
+    {
+        StartSent(false);
+        Fire(() => _client.StopAsync());
+    }
+
+    private void StartSent(bool start)
+    {
+        lock (_lock)
+        {
+            for (int i = 0; i < _pending.Count; i++) if (_pending[i].Server == _server) _pending[i] = _pending[i] with { Start = start };
+            for (int i = 0; i < _albums.Count; i++) _albums[i] = _albums[i] with { Start = start };
+        }
+        Save();
+        QueueChanged?.Invoke();
+    }
+
     public void Pause() => Fire(() => _client.PauseAsync());
     public void Resume() => Fire(() => _client.ResumeAsync());
 

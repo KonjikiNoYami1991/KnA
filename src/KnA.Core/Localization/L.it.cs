@@ -1720,6 +1720,7 @@ public static partial class L
         ["This computer"] = "Questo computer",
         ["Editor"] = "Editor",
         ["KnA server not reachable: retrying…"] = "Server KnA non raggiungibile: nuovo tentativo…",
+        ["Sending to the server: the encode starts by itself"] = "Invio al server: la codifica parte da sola",
         ["The server is encoding another account's file"] = "Il server sta codificando il file di un altro account",
         ["Encoding on this computer: the password of the KnA server {0} is not in the system's keychain. Type it in Settings → KnA server."] = "Codifica su questo computer: la password del server KnA {0} non è nel portachiavi di sistema. Scrivila in Impostazioni → Server KnA.",
         ["Encoding on this computer meanwhile: {0}"] = "Intanto si codifica su questo computer: {0}",

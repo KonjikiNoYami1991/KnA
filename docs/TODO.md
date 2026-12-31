@@ -193,6 +193,12 @@ results and for people who want to know whether KnA is for them on their devices
   fixed: a film cut into parts lost its source after the first part, so the others failed; a share not mounted at the start
   lost what waited there, and what was done could be converted again. A shared file or an album whose answer from the server
   is lost is not queued twice (`UploadService.Once`).
+- [x] **5.R1 The queue's events** (2026-12-31, from two tests failing now and then in CI; both were real, not the load) — the desktop
+  app could close when the queue's order came before a new job's own event (`MainViewModel.OnQueueChanged`); Start pressed
+  while files were still being sent to a server was forgotten and they waited there for ever (`RemoteQueue.StartsWhenSent`,
+  kept across a restart for films; albums: see 5.C3c); a job removed during its analysis came back into the lists as a
+  ghost; what happened while the connection to the server was opening was missed; a file sent during a sync could lose its
+  way home. Checked with eight copies of the server tests at once.
 - [ ] **5.C3c Small things seen by 5.C3b** — with "restore the queue" off, files a watched folder had queued and not finished
   are forgotten at a restart (they are remembered as seen). An album waiting to be sent is not kept when the app is closed:
   dropped again, it is a new request and may be queued twice. Done: a result that lost something (`ValidationIssue.Loss`: Dolby Vision, HDR10+, HDR, a

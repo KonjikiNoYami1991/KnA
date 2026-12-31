@@ -25,6 +25,13 @@
   uploaded (with their cover images) and the converted album comes back into the output folder; the server deletes the
   uploaded album once it is home.
 
+**Queue and client mode: fixes**
+- The desktop app could close by itself when the queue changed while a new file was being added.
+- **Start pressed while files are still being sent** to the server is remembered: each is encoded as it arrives (Stop takes
+  it back). Before, they stayed on the server waiting for ever.
+- A job removed while it was being analysed no longer comes back into the list, and nothing that happens while the
+  connection to the server opens is missed.
+
 **Web page: overview** (server)
 - The page opens on an **overview**: the file being encoded with its picture, the time to the end of the queue, what needs
   attention, the latest results with the space saved and their download, room on the disks, the machine's processor and memory
@@ -737,6 +744,13 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
 - **Modalità client**: gli album del computer vengono convertiti dove sono se il server condivide la cartella,
   altrimenti caricati (con le immagini di copertina) e l'album convertito torna nella cartella di destinazione; il
   server cancella l'album caricato quando è tornato a casa.
+
+**Coda e modalità client: correzioni**
+- Il programma desktop poteva chiudersi da solo se la coda cambiava mentre si aggiungeva un file.
+- **Avvia premuto mentre i file sono ancora in viaggio** verso il server viene ricordato: ognuno è codificato appena arriva
+  (Ferma lo annulla). Prima restavano sul server ad aspettare per sempre.
+- Un lavoro rimosso durante la sua analisi non ricompare più nella lista, e non si perde più nulla di ciò che succede mentre
+  si apre il collegamento al server.
 
 **Pagina web: panoramica** (server)
 - La pagina si apre su una **panoramica**: il file in codifica con la sua immagine, il tempo alla fine della coda, cosa c'è da

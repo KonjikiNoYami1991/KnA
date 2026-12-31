@@ -192,7 +192,8 @@ public sealed class KnaClient : IDisposable
     public Task<RemoteState> StateAsync(CancellationToken ct = default) => GetAsync<RemoteState>("api/state", ct);
 
     /// <summary>Reads the server's live events until <paramref name="ct"/> or the connection ends.</summary>
-    public async Task ListenAsync(Action<string, JsonElement> onEvent, CancellationToken ct)
+    /// <param name="onOpen">Runs once the server is sending events, before the first is read: nothing after it is missed.</param>
+    public async Task ListenAsync(Action<string, JsonElement> onEvent, CancellationToken ct, Func<Task>? onOpen = null)
     {
         var req = new HttpRequestMessage(HttpMethod.Get, "api/events");
         req.Headers.Accept.ParseAdd("text/event-stream");
@@ -200,6 +201,7 @@ public sealed class KnaClient : IDisposable
         await using var stream = await res.Content.ReadAsStreamAsync(ct);
         using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
         var data = new StringBuilder();
+        if (onOpen is not null) await onOpen();
         while (!ct.IsCancellationRequested && await reader.ReadLineAsync(ct) is { } line)
         {
             if (line.StartsWith("data:", StringComparison.Ordinal)) { data.Append(line.AsSpan(5).TrimStart()); continue; }

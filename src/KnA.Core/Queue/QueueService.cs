@@ -440,8 +440,19 @@ public sealed class QueueService : IDisposable, IQueueEngine
         {
             _probeGate.Release();
         }
+        Probed(job);
+        if (Find(job.Id) is not null) ApplyQuickFit(job);
+    }
+
+    /// <summary>
+    /// The analysis of a job ended. Removed meanwhile, it must not come back into the lists that follow the events:
+    /// nothing is said, or the removal is said again when it happened at this very moment.
+    /// </summary>
+    private void Probed(QueueJob job)
+    {
+        if (Find(job.Id) is null) return;
         JobChanged?.Invoke(job);
-        ApplyQuickFit(job);
+        if (Find(job.Id) is null) JobRemoved?.Invoke(job.Id);
     }
 
     /// <summary>Each track's format and length, for the queue (the job probes them again when it runs).</summary>
@@ -464,7 +475,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
             }
         }
         finally { _probeGate.Release(); }
-        JobChanged?.Invoke(job);
+        Probed(job);
     }
 
     /// <summary>
@@ -779,12 +790,15 @@ public sealed class QueueService : IDisposable, IQueueEngine
             j.ResetForRun();
             JobChanged?.Invoke(j);
         }
-        if (IsRunning) return;
-        _runCts = new CancellationTokenSource();
-        _processes = new ProcessGroup();
-        IsPaused = false;
-        _held = false;
-        _running = true;
+        lock (_lock)   // with the end of the queue (RunLoopAsync): a job added before this is never left waiting
+        {
+            if (IsRunning) return;
+            _runCts = new CancellationTokenSource();
+            _processes = new ProcessGroup();
+            IsPaused = false;
+            _held = false;
+            _running = true;
+        }
         var ct = _runCts.Token;
         _runTask = Task.Run(() => RunLoopAsync(ct));
         QueueChanged?.Invoke();
@@ -793,13 +807,22 @@ public sealed class QueueService : IDisposable, IQueueEngine
     private async Task RunLoopAsync(CancellationToken ct)
     {
         bool completed = false;
+        void Ended()
+        {
+            CurrentJob = null;
+            IsPaused = false;
+            _running = false;
+        }
         try
         {
             while (!ct.IsCancellationRequested)
             {
                 QueueJob? next;
-                lock (_lock) next = _jobs.FirstOrDefault(j => j.Status == JobStatus.Ready);
-                if (next is null) { completed = true; break; }
+                lock (_lock)
+                {
+                    next = _jobs.FirstOrDefault(j => j.Status == JobStatus.Ready);
+                    if (next is null) { completed = true; Ended(); break; }   // from here a Start is a new run
+                }
                 CurrentJob = next;
                 QueueChanged?.Invoke();
                 var ctx = new RunnerContext(Tools!, Settings, Store, _processes!, j => JobChanged?.Invoke(j), SubsonicClients, SubsonicFolders, Fingerprints);
@@ -826,9 +849,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         }
         finally
         {
-            CurrentJob = null;
-            IsPaused = false;
-            _running = false;
+            if (!completed) Ended();
             QueueChanged?.Invoke();
             if (completed && !string.IsNullOrWhiteSpace(Settings.AfterQueueCommand))
             {
