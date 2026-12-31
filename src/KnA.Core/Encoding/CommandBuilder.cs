@@ -860,9 +860,10 @@ public static class CommandBuilder
                 L.T("Needed for: {0}. Frames go to {1} on a pipe.", why, RigayaEncoders.DisplayName(s.Backend))));
         }
 
+        bool nameProfile = ctx.Options.Capabilities?.RigayaOnly(encodeCodec, s.Backend) != "auto";
         var native = RigayaEncoders.EncoderArgs(s.Backend, encodeCodec, s.Quality, tenBit, s.Encoder, fr, hdr, video, why is null && !script,
-            ctx.HdrFiles is { DolbyVisionRpuUncut: { } uncut } hf ? hf with { DolbyVisionRpu = uncut } : ctx.HdrFiles);
-        var plan = new RigayaPlan(s.Backend, RigayaEncoders.EncoderArgs(s.Backend, encodeCodec, s.Quality, tenBit, s.Encoder, fr, hdr, video, false, ctx.HdrFiles))
+            ctx.HdrFiles is { DolbyVisionRpuUncut: { } uncut } hf ? hf with { DolbyVisionRpu = uncut } : ctx.HdrFiles, nameProfile);
+        var plan = new RigayaPlan(s.Backend, RigayaEncoders.EncoderArgs(s.Backend, encodeCodec, s.Quality, tenBit, s.Encoder, fr, hdr, video, false, ctx.HdrFiles, nameProfile))
         {
             PipeReason = why,
             TrimStart = t.TrimStart,

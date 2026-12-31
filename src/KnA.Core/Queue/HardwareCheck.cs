@@ -230,7 +230,7 @@ public sealed partial class HardwareCheck : IDisposable
     {
         var caps = _queue.Settings.Capabilities;
         if (caps is null) return (CheckState.Failed, "");
-        var found = caps.Encoders.Where(e => e.Usable && e.Backend != EncoderBackend.Software).Select(e => e.Encoder + (e.Works10Bit ? " (10 bit)" : "")).ToList();
+        var found = caps.Encoders.Where(e => e.Usable && e.Backend != EncoderBackend.Software).Select(e => e.Encoder + (e.Works10Bit ? " (10 bit)" : e.Rigaya10 is not null ? $" (10 bit: {RigayaEncoders.DisplayName(e.Backend)})" : "")).ToList();
         // A card of that maker is there but none of its encoders work: a driver problem, or ours.
         var broken = Broken(MachineFingerprint.Makers(), caps, OperatingSystem.IsLinux());
         var text = found.Count > 0 ? string.Join(", ", found) : L.T("no GPU encoder works here: the CPU is checked");
@@ -429,6 +429,7 @@ public sealed partial class HardwareCheck : IDisposable
         var wrong = new List<string>();
         if (v.CodecName != want) wrong.Add(want);
         if (v.BitDepth != (tenBit ? 10 : 8)) wrong.Add(tenBit ? "10 bit" : "8 bit");
+        else if (tenBit && !RigayaTenBit.Is10Bit(v)) wrong.Add("Main 10");
         if (v.Width != width || v.Height != height) wrong.Add($"{width}x{height}");
         if (Math.Abs(n - frames) > 1) wrong.Add($"{frames} frames");
         // Decoded from start to end without an error: a file that only looks right is not enough. In the file's own time base:
@@ -471,10 +472,11 @@ public sealed partial class HardwareCheck : IDisposable
                 return rigaya && r.Item1 == CheckState.Ok && RigayaEncoders.Resolve(auto) != EncoderProgram.Rigaya
                     ? (CheckState.Warning, r.Item2 + "; " + L.T("{0} was not chosen", RigayaEncoders.DisplayName(b))) : r;
             }, ct, new CheckTag(CheckTopic.Convert, b, codec));
+            bool ffTen = ten && caps.Resolve(codec, b, true) is not null;
             if (rigaya && full)
-                await JobAsync(area, $"{codec.Display()} · FFmpeg", sdr, Settings(b, codec, ten, EncoderProgram.FFmpeg), new JobEdit(), false,
-                    job => VerifyAsync(job.OutputPath!, codec, ten, frames, 1920, 1080, ct), ct);
-            if (!ten && VideoEncoders.Supports10Bit(codec, b)) await TenBitAsync(area, codec, b, caps, sdr, rigaya, ct);
+                await JobAsync(area, $"{codec.Display()} · FFmpeg", sdr, Settings(b, codec, ffTen, EncoderProgram.FFmpeg), new JobEdit(), false,
+                    job => VerifyAsync(job.OutputPath!, codec, ffTen, frames, 1920, 1080, ct), ct);
+            if (!ffTen && VideoEncoders.Supports10Bit(codec, b)) await TenBitAsync(area, codec, b, caps, ct);
         }
         if (TestDepth(caps, VideoCodec.HEVC, b) is not { } deep) return;
         // KnA's own filters, a trim and burned subtitles in one encode: with rigaya's encoders all of it stays on the GPU.
@@ -505,25 +507,18 @@ public sealed partial class HardwareCheck : IDisposable
     internal static bool? TestDepth(FfmpegCapabilities caps, VideoCodec codec, EncoderBackend b) =>
         codec != VideoCodec.H264 && caps.IsUsable(codec, b, true) ? true : caps.IsUsable(codec, b, false) ? false : null;
 
-    /// <summary>
-    /// 8 bit works, FFmpeg's 10 bit does not: its reason, and whether rigaya's encoder does it on the same card. A card's own
-    /// list is no proof (AMD's drivers can say "10bit depth: yes" and "max profile: main" together).
-    /// </summary>
-    private Task TenBitAsync(string area, VideoCodec codec, EncoderBackend b, FfmpegCapabilities caps, string sdr, bool rigaya, CancellationToken ct) =>
+    /// <summary>8 bit works, FFmpeg's 10 bit does not: its reason, and what rigaya's encoder makes on the same card, read back from the file.</summary>
+    private Task TenBitAsync(string area, VideoCodec codec, EncoderBackend b, FfmpegCapabilities caps, CancellationToken ct) =>
         StepAsync(area, codec.Display() + " · 10 bit", async () =>
         {
             var why = caps.Find(codec, b)?.Error10 ?? "?";
-            if (!rigaya || JobRunner.RigayaFor(_queue.Tools).GetValueOrDefault(b) is not { } exe) return (CheckState.Skipped, L.T("8 bit only here ({0})", why));
-            var output = Path.Combine(_dir, codec == VideoCodec.HEVC ? "ten.hevc" : "ten.ivf");
-            File.Delete(output);
-            List<string> args = ["--avhw", "-i", sdr, "--frames", "24", "-c", codec == VideoCodec.HEVC ? "hevc" : "av1", "--output-depth", "10", "-o", output];
-            var r = await ProcessRunner.RunAsync(exe, args, workingDirectory: _dir, timeout: TimeSpan.FromMinutes(2), ct: ct);
-            _machine.AppendLine().AppendLine($"== {codec.Display()} 10 bit · {b.Display()}").AppendLine("FFmpeg: " + why)
-                .AppendLine(new EncodePlan(args, output).CommandLine(RigayaEncoders.DisplayName(b))).AppendLine($"exit {r.ExitCode}").AppendLine((r.StdErr + r.StdOut).Trim());
-            var v = r.ExitCode == 0 && File.Exists(output) ? (await new MediaProber(_queue.Tools!.Ffprobe).ProbeAsync(output, ct)).PrimaryVideo : null;
-            return v is { BitDepth: 10 }
-                ? (CheckState.Warning, L.T("{0} encodes it, FFmpeg does not ({1}): a 10-bit job goes to another encoder", RigayaEncoders.DisplayName(b), why))
-                : (CheckState.Skipped, L.T("8 bit only here ({0})", why));
+            if (JobRunner.RigayaFor(_queue.Tools).GetValueOrDefault(b) is not { } exe) return (CheckState.Skipped, L.T("8 bit only here ({0})", why));
+            var r = await RigayaTenBit.TestAsync(_queue.Tools!, exe, b, codec, caps, ct);
+            _machine.AppendLine().AppendLine($"== {codec.Display()} 10 bit · {b.Display()}").AppendLine("FFmpeg: " + why).AppendLine(r.Log.Trim());
+            var name = RigayaEncoders.DisplayName(b);
+            return r.Mode is not null
+                ? (CheckState.Ok, L.T("{0} makes it ({1}), FFmpeg does not ({2})", name, r.Found, why))
+                : (CheckState.Skipped, L.T("8 bit only here ({0})", $"FFmpeg: {why}; {name}: {r.Found}"));
         }, ct);
 
     [GeneratedRegex(@"--vpp-(yadif|nnedi|decomb|afs|deinterlace)|bwdif\w*|yadif\w*|estdif|w3fdif|Bwdif|QTGMC|deinterlace", RegexOptions.IgnoreCase)]
@@ -606,7 +601,7 @@ public sealed partial class HardwareCheck : IDisposable
         {
             await JobAsync(area, $"HEVC · {L.T("Automatic")}", hdr, Settings(b, VideoCodec.HEVC, true, EncoderProgram.Auto), new JobEdit(), rigaya,
                 async job => { var r = await VerifyHdrAsync(t, job.OutputPath!, frames, 0, true, true, ct); return (r.State, r.Detail); }, ct, tag);
-            if (rigaya && full)
+            if (rigaya && full && caps.Resolve(VideoCodec.HEVC, b, true) is not null)
                 await JobAsync(area, "HEVC · FFmpeg", hdr, Settings(b, VideoCodec.HEVC, true, EncoderProgram.FFmpeg), new JobEdit(), false,
                     async job => { var r = await VerifyHdrAsync(t, job.OutputPath!, frames, 0, true, true, ct); return (r.State, r.Detail); }, ct, tag);
             // The metadata must follow a trim and a crop: the first kept frame keeps its own values.

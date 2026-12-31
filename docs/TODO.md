@@ -154,10 +154,13 @@ results and for people who want to know whether KnA is for them on their devices
   frames (right frame also in a long GOP). A failure brings the command and the encoder's whole output to the report.
   (3) "This GPU does not encode HEVC": the check only tried 10 bit; it now checks at 8 bit what works at 8 bit. Not run on a
   card: the next report confirms.
-- [ ] **5.G3b AMD HEVC at 10 bit** — FFmpeg's 10-bit test failed on that integrated card, while AMD's table lists 10-bit HEVC for
-  its generation (AMF wiki, "GPU and APU HW Features and Support"; the driver's "max profile: main" proves nothing, VCEEncC
-  ignores it on purpose). The next report has FFmpeg's reason and a 10-bit try of VCEEncC ("== H.265 / HEVC 10 bit"): if
-  VCEEncC does it, let a 10-bit job use it where FFmpeg refuses (`FfmpegCapabilities` knows only FFmpeg's answer).
+- [x] **5.G3b 10 bit that only rigaya's encoder makes** (2026-12-31) — on the integrated AMD card FFmpeg's `hevc_amf` fails at
+  Init with 10 bit, VCEEncC wrote 10-bit samples but announced the profile "Main" (it keeps Main when the driver does not list
+  Main 10: vce_core.cpp), which is not valid for 10 bit. The hardware test now asks rigaya's encoder too, with the options of a
+  real job (`--profile main10` named, then left to the encoder), opens the file again and accepts it only at 10 bit, with
+  the right profile and decoding clean (`RigayaTenBit`, `EncoderCapability.Rigaya10`). Then the job stays on the card;
+  otherwise it goes to another encoder as before. Every rigaya encode at 10 bit is checked again at the end. Size and quality
+  samples, made by FFmpeg, are measured at 8 bit on such a card (the quality check says so). The next report tells which case that card is.
 - [ ] **5.G2 What 5.G1 left open** — NVENC's tune "uhq" (HEVC, AV1) is offered for every FFmpeg, but FFmpeg has it from 7.1:
   with an older FFmpeg of the user's own the check warns; offer the tunes the installed encoder lists, desktop and web.
   Done (2026-12-28, the user: "fallo proseguire"): a job or preset that names a card which does not answer here goes on
@@ -397,7 +400,7 @@ and placebo.Deband, HDR10 / HDR10+ / Dolby Vision 8.1 with a trim and a crop (ev
 shifted RPU is seen). Not covered: real films (drop them), TVs and players, telecine, the keep-awake, driver updates.
 - [ ] **NVIDIA** (a recent desktop card): first report 2026-12-31, defects being fixed; a new one after them.
 - [ ] **AMD** (VCEEncC, AMF, VA-API on Linux): a card or an integrated one, Windows and Linux; an integrated one on Windows reported
-  2026-12-31 (5.G3, 5.G3b); Linux and dedicated cards not yet. Checked without
+  2026-12-31 (5.G3 confirmed there, 5.G3b to be); Linux and dedicated cards not yet. Checked without
   the card: see 5.G1 and the Intel line.
 - [ ] **Intel** (QSVEncC): the same Windows x64 package on a PC with Intel graphics; nobody with one yet. GitHub's runners have
   no Intel GPU. Checked without the card (2026-12-25): QSVEncC 8.41, NVEncC 9.44 and VCEEncC 9.25 accept every speed profile and

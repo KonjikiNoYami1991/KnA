@@ -5,6 +5,7 @@ using KnA.Core.Encoding;
 using KnA.Core.Localization;
 using KnA.Core.Media;
 using KnA.Core.Processing;
+using KnA.Core.Tools;
 
 namespace KnA.Core.Queue;
 
@@ -128,6 +129,10 @@ public static class RigayaRunner
                 try { await restTask; } catch (Exception) { /* the encode error is the one to report */ }
                 return exit != 0 ? exit : -1;
             }
+            // An encoder that ends well can still have written another depth than the one asked for: never in silence.
+            if (plan.EncoderArgs.ToList() is var asked && asked.IndexOf("--output-depth") is >= 0 and var od && asked[od + 1] == "10"
+                && await DepthAsync(ctx, video, ct) is { } wrote && !RigayaTenBit.Is10Bit(wrote))
+                job.AppendLog("Warning: " + L.T("10 bit was asked for, {0} wrote {1}.", name, $"{wrote.CodecName} {wrote.Profile}, {wrote.BitDepth} bit"));
             state = state with { Parts = [.. state.Parts, new Part(video, 0, null)], Complete = true };
             Save(statePath, state);
         }
@@ -147,6 +152,12 @@ public static class RigayaRunner
     /// The encoder keeps up to 8 MB (--output-buf, its default) before writing: lost at a stop, that is half a minute of a
     /// light encode. With 1 MB next to nothing is.
     /// </summary>
+    private static async Task<VideoStream?> DepthAsync(RunnerContext ctx, string file, CancellationToken ct)
+    {
+        try { return (await new MediaProber(ctx.Tools.Ffprobe).ProbeAsync(file, ct)).PrimaryVideo; }
+        catch (InvalidOperationException) { return null; }
+    }
+
     private static void SmallBuffer(List<string> args)
     {
         if (!args.Contains("--output-buf")) args.InsertRange(args.Count - 2, ["--output-buf", "1"]);

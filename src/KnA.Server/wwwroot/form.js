@@ -11,11 +11,13 @@ function backendStatus(codec, backend, tenBit) {
   if (!c) return { ok: false, text: t("not available for this codec") };
   if (tenBit ? c.works10Bit : c.works8Bit) return { ok: true, text: "" };
   const rig = state.options.rigayaEncoders?.[`${codec}|${backend}`];
+  // 8 bit works, FFmpeg's 10 bit does not: the hardware test asked rigaya's encoder too.
+  if (tenBit && c.works8Bit) return rig && c.rigaya10 && state.tools?.rigaya?.includes(backend) ? { ok: true, text: t("only with {0}", rig.name) } : { ok: false, text: t("8-bit only") };
   // Not for AV1: a GPU whose AV1 test failed has no AV1 encoder (only Ada/Blackwell, Arc, RDNA 3 and newer have one).
   if (rig && gpuPresent && codec !== "AV1" && state.tools?.rigaya?.includes(backend)) return { ok: true, text: t("only with {0}", rig.name) };
   if (!gpuPresent) return { ok: false, text: t("no such GPU in this computer") };
   if (!c.compiled) return { ok: false, text: t("not in this FFmpeg build") };
-  return { ok: false, text: tenBit && c.works8Bit ? t("8-bit only") : t("no compatible GPU/driver") };
+  return { ok: false, text: t("no compatible GPU/driver") };
 }
 
 /**

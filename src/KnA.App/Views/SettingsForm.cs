@@ -152,10 +152,10 @@ public sealed class SettingsForm : StackPanel
                 if (VideoEncoders.EncoderName(codec, b) is null) continue;
                 // A GPU encoder only when the hardware detection found that GPU (a test encode worked on it).
                 bool gpuPresent = b == EncoderBackend.Software || caps?.Encoders.Any(e => e.Backend == b && e.Usable) == true;
-                bool ok = b == EncoderBackend.Software ? caps is null || caps.IsUsable(codec, b, tenBit) : caps is not null && caps.IsUsable(codec, b, tenBit);
+                bool ok = b == EncoderBackend.Software ? caps is null || caps.IsUsable(codec, b, tenBit) : caps?.Resolve(codec, b, tenBit) is not null;
                 // The FFmpeg encoder may fail (old driver, missing SDK) where rigaya's encoder works.
                 // Not for AV1: a GPU whose AV1 test failed has no AV1 encoder (only Ada/Blackwell, Arc, RDNA 3 and newer have one).
-                bool rigayaOnly = !ok && gpuPresent && codec != VideoCodec.AV1 && RigayaEncoders.Supports(codec, b) && _tools is not null && KnA.Core.Queue.JobRunner.RigayaFor(_tools()).ContainsKey(b);
+                bool rigayaOnly = !ok && gpuPresent && (tenBit && caps!.Resolve(codec, b, false) is not null ? caps.RigayaOnly(codec, b) is not null : codec != VideoCodec.AV1) && RigayaEncoders.Supports(codec, b) && _tools is not null && KnA.Core.Queue.JobRunner.RigayaFor(_tools()).ContainsKey(b);
                 string note = ok ? "" : rigayaOnly ? L.T("only with {0}", RigayaEncoders.DisplayName(b))
                     : caps is null ? L.T("hardware not detected yet")
                     : !gpuPresent ? L.T("no such GPU in this computer")

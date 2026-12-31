@@ -22,6 +22,8 @@ public static class EncoderFallback
         bool ten = s.EffectiveTenBit;
         // Never tested here (an encoder this FFmpeg does not know) is not "does not answer": nothing to conclude.
         if (caps.Resolve(codec, s.Backend, ten) is not null || caps.Find(codec, s.Backend) is not { } failed) return (s, null);
+        // FFmpeg refuses the depth, rigaya's encoder of the same card makes it, and it is the one this job uses.
+        if (ten && caps.RigayaOnly(codec, s.Backend) is not null && RigayaEncoders.Wanted(s, caps: caps)) return (s, null);
         EncoderBackend? other = VideoEncoders.GpuOrder.Where(b => b != s.Backend && caps.IsUsable(codec, b, ten)).Cast<EncoderBackend?>().FirstOrDefault()
                                 ?? (caps.IsUsable(codec, EncoderBackend.Software, ten) ? EncoderBackend.Software : null);
         if (other is not { } backend) return (s, null);

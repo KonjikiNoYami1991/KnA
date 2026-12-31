@@ -674,9 +674,10 @@ public sealed partial class MainViewModel : ObservableObject
             if (e is null) return new HardwareCell { Text = "—", Ok = false };
             return new HardwareCell
             {
-                Text = e.Works10Bit ? "10-bit" : e.Works8Bit ? "8-bit" : "✕",
+                Text = caps.IsUsable(c, b, true) ? "10-bit" : e.Works8Bit ? "8-bit" : "✕",
                 Ok = e.Usable,
-                Tooltip = e.Encoder + (e.Error is null ? "" : ": " + e.Error),
+                Tooltip = e.Encoder + (e.Error is null ? "" : ": " + e.Error)
+                    + (caps.RigayaOnly(c, b) is null ? "" : "\n10-bit: " + L.T("only with {0}", RigayaEncoders.DisplayName(b))),
             };
         }
         foreach (var b in VideoEncoders.AllBackends)

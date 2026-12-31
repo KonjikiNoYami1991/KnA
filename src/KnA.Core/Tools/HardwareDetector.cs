@@ -10,6 +10,8 @@ public sealed record EncoderCapability(VideoCodec Codec, EncoderBackend Backend,
     public string? Ffmpeg { get; init; }
     /// <summary>What FFmpeg said when only the 10-bit test failed (8 bit works): the card, or its driver.</summary>
     public string? Error10 { get; init; }
+    /// <summary>FFmpeg's encoder refuses 10 bit, rigaya's encoder of the same card makes it: how (<see cref="RigayaTenBitResult.Mode"/>); null = no.</summary>
+    public string? Rigaya10 { get; init; }
     public bool Usable => Works8Bit || Works10Bit;
 }
 
@@ -32,7 +34,7 @@ public sealed record FfmpegCapabilities(string Version, IReadOnlyList<EncoderCap
     bool HasLibass, DateTimeOffset DetectedAt)
 {
     /// <summary>Format of this record; older detections are redone automatically.</summary>
-    public const int CurrentSchema = 4;
+    public const int CurrentSchema = 5;
     public int Schema { get; init; }
     public bool HasZscale { get; init; } = true;
     public bool HasLibplacebo { get; init; }
@@ -58,7 +60,12 @@ public sealed record FfmpegCapabilities(string Version, IReadOnlyList<EncoderCap
     public EncoderCapability? Resolve(VideoCodec c, EncoderBackend b, bool tenBit) =>
         Encoders.FirstOrDefault(e => e.Codec == c && e.Backend == b && (tenBit ? e.Works10Bit : e.Works8Bit));
 
-    public bool IsUsable(VideoCodec c, EncoderBackend b, bool tenBit) => Resolve(c, b, tenBit) is not null;
+    /// <summary>This GPU makes the codec at this depth, with FFmpeg's encoder or, for 10 bit, only with rigaya's.</summary>
+    public bool IsUsable(VideoCodec c, EncoderBackend b, bool tenBit) => Resolve(c, b, tenBit) is not null || tenBit && RigayaOnly(c, b) is not null;
+
+    /// <summary>10 bit that only rigaya's encoder makes on this card (<see cref="EncoderCapability.Rigaya10"/>), else null.</summary>
+    public string? RigayaOnly(VideoCodec c, EncoderBackend b) =>
+        Resolve(c, b, true) is null ? Encoders.FirstOrDefault(e => e.Codec == c && e.Backend == b && e.Rigaya10 is not null)?.Rigaya10 : null;
 
     /// <summary>The build an encoder belongs to (main build when unknown).</summary>
     public FfmpegBuild? BuildOf(EncoderCapability? cap) =>

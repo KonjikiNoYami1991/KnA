@@ -78,10 +78,13 @@ public static class SizeEstimator
     /// with FFmpeg's encoder of the same GPU (same hardware, same quality level; rigaya's own options are not applied).
     /// </summary>
     internal static (JobSettings Settings, string? Note) ForSamples(JobSettings s) =>
-        RigayaEncoders.Wanted(s)
-            ? (s with { Encoder = s.Encoder with { Program = EncoderProgram.FFmpeg, GpuFilters = null } },
-               L.T("Measured with FFmpeg's encoder of the same GPU ({0} itself cannot encode a piece of the file).", RigayaEncoders.DisplayName(s.Backend)))
-            : (s, null);
+        !RigayaEncoders.Wanted(s) ? (s, null)
+            // 10 bit that FFmpeg's encoder does not make on this card: the nearest measure is the same GPU at 8 bit.
+            : s.EffectiveTenBit && RigayaEncoders.HostCapabilities?.RigayaOnly(s.EffectiveCodec, s.Backend) is not null
+            ? (s with { TenBit = false, Encoder = s.Encoder with { Program = EncoderProgram.FFmpeg, GpuFilters = null } },
+               L.T("Measured at 8 bit with FFmpeg's encoder of the same GPU: only {0} makes 10 bit on it, and it cannot encode a piece of the file.", RigayaEncoders.DisplayName(s.Backend)))
+            : (s with { Encoder = s.Encoder with { Program = EncoderProgram.FFmpeg, GpuFilters = null } },
+               L.T("Measured with FFmpeg's encoder of the same GPU ({0} itself cannot encode a piece of the file).", RigayaEncoders.DisplayName(s.Backend)));
 
     /// <summary>Source time of a position on the kept timeline (segments joined).</summary>
     internal static double At(IReadOnlyList<(double Start, double End)> parts, double t)

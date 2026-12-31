@@ -234,8 +234,8 @@ function renderHardware() {
       const e = list.find(x => x.works8Bit || x.works10Bit) ?? list[0];
       if (!e) { html += `<div class="hw-cell na">—</div>`; continue; }
       const pro = ["ProRes", "DNxHR", "CineForm", "FFV1", "UtVideo", "FFVHuff", "JPEG2000", "Uncompressed"].includes(c);
-      const txt = e.works10Bit && !pro ? "10-bit" : e.works8Bit ? (pro ? "✓" : "8-bit") : "✕";
-      const tip = list.map(x => `${x.encoder}${x.ffmpeg ? " (" + x.ffmpeg + ")" : ""}: ${x.works8Bit || x.works10Bit ? "OK" : x.error ?? "no"}`).join("\n");
+      const txt = (e.works10Bit || e.rigaya10) && !pro ? "10-bit" : e.works8Bit ? (pro ? "✓" : "8-bit") : "✕";
+      const tip = list.map(x => `${x.encoder}${x.ffmpeg ? " (" + x.ffmpeg + ")" : ""}: ${x.works8Bit || x.works10Bit ? "OK" : x.error ?? "no"}${x.rigaya10 ? ` · 10-bit: ${t("only with {0}", state.options.rigayaEncoders?.[`${c}|${b}`]?.name ?? "rigaya")}` : ""}`).join("\n");
       html += `<div class="hw-cell ${e.works8Bit || e.works10Bit ? "ok" : ""}" title="${esc(tip)}">${txt}</div>`;
     }
   }

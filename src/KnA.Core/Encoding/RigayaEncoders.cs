@@ -159,8 +159,9 @@ public static class RigayaEncoders
         || name.StartsWith("--vpp-", StringComparison.Ordinal);
 
     /// <summary>Encoding options (codec, rate control, speed, depth, GOP, colour and static HDR).</summary>
+    /// <param name="nameProfile">False where the driver takes 10-bit HEVC only with the profile left to the encoder (<see cref="Tools.RigayaTenBit"/>).</param>
     public static List<string> EncoderArgs(EncoderBackend backend, VideoCodec codec, QualityLevel quality, bool tenBit,
-        EncoderOverrides o, double frameRate, HdrPlan hdr, VideoStream video, bool native, HdrSideFiles? files = null)
+        EncoderOverrides o, double frameRate, HdrPlan hdr, VideoStream video, bool native, HdrSideFiles? files = null, bool nameProfile = true)
     {
         var enc = ToolId(backend) ?? throw new NotSupportedException(backend.Display());
         int q = (int)quality;
@@ -202,7 +203,7 @@ public static class RigayaEncoders
 
         // ---------------------------------------------------------------- structure
         a.AddRange(["--output-depth", tenBit ? "10" : "8"]);
-        if (tenBit && codec == VideoCodec.HEVC) a.AddRange(["--profile", "main10"]);
+        if (tenBit && codec == VideoCodec.HEVC && nameProfile) a.AddRange(["--profile", "main10"]);
         if (o.KeyframeSeconds is > 0 and var ks)
             a.AddRange(["--gop-len", Math.Max(1, (int)Math.Round(ks * (frameRate > 0 ? frameRate : 25))).ToString(CultureInfo.InvariantCulture)]);
         if (o.BFrames is >= 0 and var bf) a.AddRange(["-b", bf.ToString(CultureInfo.InvariantCulture)]);

@@ -251,6 +251,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         if (RefreshTools() is not { } tools) return null;
         var caps = await HardwareDetector.DetectAsync(tools.Ffmpeg, Settings.CustomFfmpegBuilds.Select(ResolveFfmpegExe).ToList(),
             Settings.VaapiDevice, log, ct);
+        caps = await RigayaTenBit.CompleteAsync(caps, tools, JobRunner.RigayaFor(tools), log, ct);
         caps = caps with { Fingerprint = CurrentFingerprint(tools) };
         Settings.Capabilities = caps;
         RigayaEncoders.HostCapabilities = caps;

@@ -1,4 +1,5 @@
 using KnA.Core.Encoding;
+using KnA.Core.Media;
 using KnA.Core.Queue;
 using KnA.Core.Settings;
 using KnA.Core.Tools;
@@ -48,6 +49,69 @@ public class GpuMakersTests
         var (moved, said) = EncoderFallback.Apply(new JobSettings { Codec = VideoCodec.HEVC, Backend = EncoderBackend.Amf, TenBit = true }, caps);
         Assert.Equal(EncoderBackend.Nvenc, moved.Backend);
         Assert.Contains("no Main10", said!.Message);
+    }
+
+    // ---------------------------------------------------------------- 10 bit that only rigaya's encoder makes
+
+    private static FfmpegCapabilities AmdTen(string? mode, params EncoderCapability[] more) =>
+        Caps([Works(VideoCodec.HEVC, EncoderBackend.Amf, ten: false) with { Error10 = "Init() failed", Rigaya10 = mode }, .. more]);
+
+    [Fact]
+    public void Ten_bit_that_only_rigaya_makes_stays_on_the_card()
+    {
+        var ten = new JobSettings { Codec = VideoCodec.HEVC, Backend = EncoderBackend.Amf, TenBit = true, Encoder = new EncoderOverrides { Program = EncoderProgram.Rigaya } };
+        var cpu = Works(VideoCodec.HEVC, EncoderBackend.Software);
+        var caps = AmdTen("main10", cpu);
+        Assert.True(caps.IsUsable(VideoCodec.HEVC, EncoderBackend.Amf, true));
+        Assert.Null(caps.Resolve(VideoCodec.HEVC, EncoderBackend.Amf, true));   // FFmpeg's encoder still does not
+        Assert.Null(EncoderFallback.Apply(ten, caps).Said);
+        Assert.Equal((EncoderBackend.Amf, true), QuickMode.PickEncoder(VideoCodec.HEVC, true, caps));
+        // With FFmpeg as the program, or a VCEEncC that does not make it either, the job goes on elsewhere, and says why.
+        var ffmpeg = EncoderFallback.Apply(ten with { Encoder = new EncoderOverrides { Program = EncoderProgram.FFmpeg } }, caps);
+        Assert.Equal(EncoderBackend.Software, ffmpeg.Settings.Backend);
+        Assert.Contains("Init() failed", ffmpeg.Said!.Message);
+        Assert.Equal(EncoderBackend.Software, EncoderFallback.Apply(ten, AmdTen(null, cpu)).Settings.Backend);
+        // 8 bit is not touched.
+        Assert.Null(EncoderFallback.Apply(ten with { TenBit = false }, caps).Said);
+    }
+
+    [Fact]
+    public void Ten_bit_needs_the_profile_that_says_so()
+    {
+        static VideoStream V(string codec, int depth, string profile) => new() { Index = 0, Kind = "video", CodecName = codec, BitDepth = depth, Profile = profile };
+        Assert.True(RigayaTenBit.Is10Bit(V("hevc", 10, "Main 10")));
+        Assert.False(RigayaTenBit.Is10Bit(V("hevc", 10, "Main")));   // players that trust the profile show a broken picture
+        Assert.False(RigayaTenBit.Is10Bit(V("hevc", 8, "Main 10")));
+        Assert.True(RigayaTenBit.Is10Bit(V("av1", 10, "Main")));
+    }
+
+    /// <summary>A stand-in VCEEncC: refuses the named profile, or writes 8 bit and ends well, or does what it is asked.</summary>
+    [Theory]
+    [InlineData("good", "main10")]
+    [InlineData("noprofile", "auto")]
+    [InlineData("eight", null)]
+    [InlineData("dead", null)]
+    public async Task What_rigaya_wrote_is_read_back_not_believed(string kind, string? mode)
+    {
+        if (!OperatingSystem.IsLinux() || FfmpegLocator.Locate(null, Path.GetTempPath()) is not { } tools) return;
+        var dir = Directory.CreateTempSubdirectory("kna-fake-").FullName;
+        try
+        {
+            var exe = Path.Combine(dir, "vceencc");
+            File.WriteAllText(exe, $$"""
+                #!/bin/sh
+                for a in "$@"; do case "$prev" in -o) out="$a";; -i) in="$a";; esac; prev="$a"; done
+                case "{{kind}} $*" in dead*|noprofile*main10*) echo "encoder->Init() failed: invalid param." >&2; exit 1;; esac
+                exec "{{tools.Ffmpeg}}" -v error -y -i "$in" -c:v libx265 -preset ultrafast -x265-params log-level=none -pix_fmt {{(kind == "eight" ? "yuv420p" : "yuv420p10le")}} "$out"
+                """.Replace("\r", ""));
+            File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var caps = await RigayaTenBit.CompleteAsync(AmdTen(null), tools, new Dictionary<EncoderBackend, string> { [EncoderBackend.Amf] = exe }, null, CancellationToken.None);
+            Assert.Equal(mode, caps.RigayaOnly(VideoCodec.HEVC, EncoderBackend.Amf));
+            var r = await RigayaTenBit.TestAsync(tools, exe, EncoderBackend.Amf, VideoCodec.HEVC, caps, CancellationToken.None);
+            Assert.Contains(kind switch { "eight" => "8 bit, Main", "dead" => "Init() failed", _ => "10 bit, Main 10" }, r.Found);
+            Assert.Contains("--output-depth 10", r.Log);
+        }
+        finally { Directory.Delete(dir, true); }
     }
 
     [Fact]
