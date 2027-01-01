@@ -796,8 +796,8 @@ public sealed partial class HardwareCheck : IDisposable
             var exe = JobRunner.RigayaFor(t)[b];
             async Task<(bool Refused, string All, bool Stopped)> Run(IEnumerable<string> options, int number = 0)
             {
-                // Without its driver VCEEncC, and QSVEncC on some computers, can hang at the end: the command line was read long before,
-                // and what it said about it is kept.
+                // Without its driver VCEEncC sometimes hangs at the end: the command line was read long before, and what it said about
+                // it is kept. QSVEncC does not hang, but can take half a second a command.
                 var r = await ProcessRunner.RunAsync(exe, ["--avhw", "-i", sdr, "--frames", "2", .. options, "-o", Path.Combine(_dir, $"syntax-{number}.264")],
                     workingDirectory: _dir, timeout: TimeSpan.FromSeconds(5), ct: ct);
                 var all = (r.TimedOut ? r.Partial : r.StdErr + "\n" + r.StdOut).Trim();
@@ -820,7 +820,7 @@ public sealed partial class HardwareCheck : IDisposable
 
             var refused = new List<string>();
             var log = new StringBuilder();
-            // Several at a time: nothing is encoded, and the ones that hang (half a minute in all, minutes with VCEEncC) wait together.
+            // Several at a time: nothing is encoded, and the slow ones (half a minute in all with QSVEncC, minutes with VCEEncC) wait together.
             var answers = new (bool Refused, string All, bool Stopped)[tries.Count];
             await Parallel.ForEachAsync(Enumerable.Range(0, tries.Count), new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8), CancellationToken = ct },
                 async (k, _) => answers[k] = await Run(tries[k].Options, k + 1));

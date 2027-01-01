@@ -267,7 +267,8 @@ nicer"). 5.C4 stays apart: it is about where the test runs, these are about what
 - [x] **5.E2j The commands of an encoder without its card, tried together** (2027-01-01) — QSVEncC's 71 took 43 s instead of 3 in two
   reports. The commands and the program were the same as before; on GitHub's Windows they always took 30-40 s (VCEEncC 120-290), so
   it is the program without its card, why is not known. Now up to eight at a time, the report says how many never ended, and what
-  those wrote is read: before, a refusal followed by a hang would have passed for accepted.
+  those wrote is read: before, a refusal followed by a hang would have passed for accepted. **Measured on GitHub's Windows** (four
+  threads): QSVEncC 34 → 6.5 s, none hung (half a second a command, each of them), VCEEncC 216 → 31 s with 24 stopped, NVEncC 1.6 → 0.8 s.
 - [ ] **5.E2i Left open by 5.E2h** — CineForm only takes widths that are multiples of 16 (FFmpeg's cfhd encoder stops: 1366 or 854 wide
   videos fail); a VapourSynth chain of the user's on an odd 4:2:0 video stops, because VapourSynth refuses the size (KnA's own
   standard script already leaves those to FFmpeg): say it, or hand it over even.
