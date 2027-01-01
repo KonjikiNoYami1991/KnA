@@ -139,9 +139,8 @@ public sealed class SettingsForm : StackPanel
         Children.Clear();
         var s = _s;
         var p = s.ProfileDefinition;
-        var codec = p.Kind == ProfileKind.RemuxMp4 ? VideoCodec.H264 : s.EffectiveCodec;
-        bool tenBitPossible = VideoEncoders.Supports10Bit(codec, EncoderBackend.Software) && !codec.IsProfessional()
-                              && p.Kind is ProfileKind.UniversalMkv or ProfileKind.Streaming;
+        var codec = FormCodec(s);
+        bool tenBitPossible = TenBitPossible(p, codec);
         bool pro = p.Kind == ProfileKind.Professional;
 
         switch (_section)
@@ -162,6 +161,48 @@ public sealed class SettingsForm : StackPanel
         if (In(FormSection.Output) && On(QuickTab.Other)) OutputBlock(s, p);
     }
 
+    private static VideoCodec FormCodec(JobSettings s) => s.Profile == ProfileKind.RemuxMp4 ? VideoCodec.H264 : s.EffectiveCodec;
+    private static bool TenBitPossible(ProfileDefinition p, VideoCodec codec) => VideoEncoders.Supports10Bit(codec, EncoderBackend.Software) && !codec.IsProfessional()
+                                                                                && p.Kind is ProfileKind.UniversalMkv or ProfileKind.Streaming;
+
+    /// <summary>The encoders that make the codec: each with what stops it here, and whether it can be used.</summary>
+    private static List<(EncoderBackend Backend, string Text, bool Ok)> Encoders(JobSettings s, FfmpegCapabilities? caps, FfmpegTools? tools)
+    {
+        var p = s.ProfileDefinition;
+        var codec = FormCodec(s);
+        bool tenBit = s.TenBit && TenBitPossible(p, codec);
+        var items = new List<(EncoderBackend, string, bool)>();
+        foreach (var b in VideoEncoders.AllBackends)
+        {
+            if (!p.AllowsHardware && b != EncoderBackend.Software) continue;
+            if (VideoEncoders.EncoderName(codec, b) is null) continue;
+            // A GPU encoder only when the hardware detection found that GPU (a test encode worked on it).
+            bool gpuPresent = b == EncoderBackend.Software || caps?.Encoders.Any(e => e.Backend == b && e.Usable) == true;
+            bool ok = b == EncoderBackend.Software ? caps is null || caps.IsUsable(codec, b, tenBit) : caps?.Resolve(codec, b, tenBit) is not null;
+            // The FFmpeg encoder may fail (old driver, missing SDK) where rigaya's encoder works.
+            // Not for AV1: a GPU whose AV1 test failed has no AV1 encoder (only Ada/Blackwell, Arc, RDNA 3 and newer have one).
+            bool rigayaOnly = !ok && gpuPresent && (tenBit && caps!.Resolve(codec, b, false) is not null ? caps.RigayaOnly(codec, b) is not null : codec != VideoCodec.AV1) && RigayaEncoders.Supports(codec, b) && tools is not null && KnA.Core.Queue.JobRunner.RigayaFor(tools).ContainsKey(b);
+            string note = ok ? "" : rigayaOnly ? L.T("only with {0}", RigayaEncoders.DisplayName(b))
+                : caps is null ? L.T("hardware not detected yet")
+                : !gpuPresent ? L.T("no such GPU in this computer")
+                : caps.Find(codec, b) is { Compiled: false } ? L.T("not in this FFmpeg build")
+                : tenBit && caps.IsUsable(codec, b, false) ? L.T("8-bit only") : L.T("no compatible GPU/driver");
+            ok |= rigayaOnly;
+            items.Add((b, b.Display() + (note.Length == 0 ? "" : " — " + note), ok));
+        }
+        return items;
+    }
+
+    private static EncoderBackend Usable(List<(EncoderBackend Backend, string Text, bool Ok)> items, EncoderBackend wanted) =>
+        items.Any(i => i.Backend == wanted && i.Ok) ? wanted : items.FirstOrDefault(i => i.Ok).Backend;
+
+    /// <summary>
+    /// The settings as the form shows them on this machine: an encoder that is not here becomes the one used in its place.
+    /// Done to both sides of a comparison, KnA's own correction is not a change made by the person.
+    /// </summary>
+    public static JobSettings Fit(JobSettings s, FfmpegCapabilities? caps, FfmpegTools? tools) =>
+        s.ProfileDefinition.EncodesVideo || s.Profile == ProfileKind.RemuxMp4 ? s with { Backend = Usable(Encoders(s, caps, tools), s.Backend) } : s;
+
     private void VideoBlock(JobSettings s, ProfileDefinition p, VideoCodec codec, bool tenBitPossible, bool pro)
     {
         if (On(QuickTab.Video)) Children.Add(Ui.Field("Profile",
@@ -174,33 +215,9 @@ public sealed class SettingsForm : StackPanel
 
         if (p.EncodesVideo || p.Kind == ProfileKind.RemuxMp4)
         {
-            var caps = _caps();
-            bool tenBit = s.TenBit && tenBitPossible;
-            var items = new List<(EncoderBackend, string, bool)>();
-            foreach (var b in VideoEncoders.AllBackends)
-            {
-                if (!p.AllowsHardware && b != EncoderBackend.Software) continue;
-                if (VideoEncoders.EncoderName(codec, b) is null) continue;
-                // A GPU encoder only when the hardware detection found that GPU (a test encode worked on it).
-                bool gpuPresent = b == EncoderBackend.Software || caps?.Encoders.Any(e => e.Backend == b && e.Usable) == true;
-                bool ok = b == EncoderBackend.Software ? caps is null || caps.IsUsable(codec, b, tenBit) : caps?.Resolve(codec, b, tenBit) is not null;
-                // The FFmpeg encoder may fail (old driver, missing SDK) where rigaya's encoder works.
-                // Not for AV1: a GPU whose AV1 test failed has no AV1 encoder (only Ada/Blackwell, Arc, RDNA 3 and newer have one).
-                bool rigayaOnly = !ok && gpuPresent && (tenBit && caps!.Resolve(codec, b, false) is not null ? caps.RigayaOnly(codec, b) is not null : codec != VideoCodec.AV1) && RigayaEncoders.Supports(codec, b) && _tools is not null && KnA.Core.Queue.JobRunner.RigayaFor(_tools()).ContainsKey(b);
-                string note = ok ? "" : rigayaOnly ? L.T("only with {0}", RigayaEncoders.DisplayName(b))
-                    : caps is null ? L.T("hardware not detected yet")
-                    : !gpuPresent ? L.T("no such GPU in this computer")
-                    : caps.Find(codec, b) is { Compiled: false } ? L.T("not in this FFmpeg build")
-                    : tenBit && caps.IsUsable(codec, b, false) ? L.T("8-bit only") : L.T("no compatible GPU/driver");
-                ok |= rigayaOnly;
-                items.Add((b, b.Display() + (note.Length == 0 ? "" : " — " + note), ok));
-            }
-            var current = items.FirstOrDefault(i => i.Item1 == s.Backend && i.Item3).Item1;
-            if (!items.Any(i => i.Item1 == s.Backend && i.Item3))
-            {
-                current = items.FirstOrDefault(i => i.Item3).Item1;
-                _s = s = s with { Backend = current };
-            }
+            var items = Encoders(s, _caps(), _tools?.Invoke());
+            var current = Usable(items, s.Backend);
+            if (current != s.Backend) _s = s = s with { Backend = current };
             var hint = !p.AllowsHardware ? L.T("This profile is CPU only.")
                 : current == EncoderBackend.Software ? L.T("CPU encoding: slowest, best compression.")
                 : L.T("Hardware encoding: much faster, slightly bigger files.");

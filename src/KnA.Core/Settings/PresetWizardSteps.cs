@@ -326,6 +326,15 @@ public static partial class PresetWizard
         };
     }
 
+    /// <summary>"AAC, 192 kb/s, stereo".</summary>
+    internal static string AudioText(JobSettings s)
+    {
+        var a = s.AudioCodec.Display() + (s.AudioBitrate is { } b ? $", {b} kb/s" : "");
+        if (s.AudioFilters.DownmixStereo) a += ", " + L.T("Stereo").ToLowerInvariant();
+        if (s.AudioFilters.Normalize) a += ", " + L.T("Normalize loudness").ToLowerInvariant();
+        return a;
+    }
+
     /// <summary>What a preset made from these settings will do, one line per part (the wizard's last page).</summary>
     public static IReadOnlyList<string> Summary(JobSettings s)
     {
@@ -354,13 +363,7 @@ public static partial class PresetWizard
             l.Add(L.T("Filters: {0}", f.Count > 0 ? string.Join(", ", f) : L.T("none")));
         }
         if (p.EncodesVideo || p.IsRemux) l.Add(L.T("Container: {0}", Containers.Display(s.EffectiveContainer)));
-        if (p.UsesAudio)
-        {
-            var a = s.AudioCodec.Display() + (s.AudioBitrate is { } b ? $", {b} kb/s" : "");
-            if (s.AudioFilters.DownmixStereo) a += ", " + L.T("Stereo").ToLowerInvariant();
-            if (s.AudioFilters.Normalize) a += ", " + L.T("Normalize loudness").ToLowerInvariant();
-            l.Add(L.T("Audio: {0}", a));
-        }
+        if (p.UsesAudio) l.Add(L.T("Audio: {0}", AudioText(s)));
         if (p.UsesSubtitleMode) l.Add(L.T("Subtitles: {0}", s.Subtitles.Display() + (s.OcrPictureSubtitles ? " + OCR" : "")));
         if (!s.TrackRules.IsEmpty)
         {

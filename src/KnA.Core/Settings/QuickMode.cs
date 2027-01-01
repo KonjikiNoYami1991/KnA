@@ -225,6 +225,9 @@ public static class QuickMode
     public static QuickDestination Find(string? id) =>
         Catalog.Destinations.FirstOrDefault(d => d.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? Catalog.Destinations[0];
 
+    /// <summary>Only a size or length limit can be too small for a long file: whether cutting into parts is offered.</summary>
+    public static bool CanSplit(QuickDestination d, QuickChoice choice) => d.Limits.Any(l => l.Mb <= 4000 || l.Seconds is > 0) || choice.MaxSizeMb is > 0;
+
     /// <summary>Megabytes (decimal, as apps state them) → the MiB of <see cref="EncoderOverrides.TargetSizeMB"/>.</summary>
     public static double ToMiB(double mb) => mb * 1_000_000 / (1024.0 * 1024.0);
 

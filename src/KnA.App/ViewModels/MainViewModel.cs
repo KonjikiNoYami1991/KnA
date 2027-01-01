@@ -62,6 +62,14 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Settings of the side panel form (used for new files and "apply to selected").</summary>
     public JobSettings FormSettings { get; set; }
 
+    /// <summary>
+    /// What the side panel's settings are compared with (the gold dots): the preset picked last, or the person's own defaults
+    /// when none was picked since. Kept by value: a preset fitted again by the computer's test changes nothing here.
+    /// </summary>
+    public (JobSettings Settings, string? Preset) FormStart { get; private set; }
+
+    private void StartFromDefaults() => FormStart = (Queue.Settings.Defaults, null);
+
     /// <summary>The presets of the side panel: this computer's, or the server's (shared and the account's own).</summary>
     public IReadOnlyList<Preset> Presets => Editor.Presets;
 
@@ -106,7 +114,7 @@ public sealed partial class MainViewModel : ObservableObject
         Queue.Settings.Pro = pro;
         Queue.SaveSettings();
         foreach (var j in Jobs) j.IsPro = pro;
-        if (pro) FormSettings = Queue.Settings.Defaults;
+        if (pro) { FormSettings = Queue.Settings.Defaults; StartFromDefaults(); }
         else RefreshQuick();
         OnPropertyChanged(nameof(IsPro));
         FormReloaded?.Invoke();
@@ -170,6 +178,7 @@ public sealed partial class MainViewModel : ObservableObject
         Jobs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
 
         FormSettings = queue.Settings.Defaults;
+        StartFromDefaults();
         KnA.Core.Settings.QuickMode.LoadCached(queue.Store.DataDirectory);
         RefreshQuick();
         Watch = new WatchFolderService(queue);
@@ -187,6 +196,7 @@ public sealed partial class MainViewModel : ObservableObject
     public void ApplyPreset(Preset p)
     {
         FormSettings = p.Settings with { PresetName = p.Name };
+        FormStart = (p.Settings, p.Name);
         FormReloaded?.Invoke();
     }
 
@@ -203,6 +213,7 @@ public sealed partial class MainViewModel : ObservableObject
         try { await Editor.DeletePresetAsync(p.Name); }
         catch (RemoteException ex) { await Dialogs.ShowTextAsync(L.T("Error"), ex.Message); return; }
         FormSettings = FormSettings with { PresetName = null };
+        if (FormStart.Preset == p.Name) StartFromDefaults();
         OnPropertyChanged(nameof(Presets));
         FormReloaded?.Invoke();
     }
@@ -243,6 +254,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Queue.Settings.Defaults = CurrentSettings();
         Queue.SaveSettings();
+        StartFromDefaults();
+        FormReloaded?.Invoke();
     }
 
     public bool HasSelection => SelectedCount > 0;

@@ -42,6 +42,8 @@
 - The long column of settings on the right is now **one group at a time**: where it goes, limits and music in quick mode; preset,
   video, quality, audio and subtitles, other in Pro. What KnA will do and the buttons are always in sight at the bottom.
 - The hardware, the compatibility test and KnA's own check are behind **"This computer"** in the top bar ("Hardware" on the web page).
+- A **gold dot** marks the tabs where something was changed from the preset picked last, or from your own defaults when none was
+  picked; a line at the bottom names what. In Pro KnA now also **says in a sentence what will come out**, as quick mode does.
 
 **KnA checks itself** (desktop and web)
 - A little after the start and once a day KnA looks at its programs (missing, or not starting), its folders, the room and health of the
@@ -790,6 +792,8 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
 - La lunga colonna di impostazioni a destra ora mostra **un gruppo alla volta**: dove va, limiti e musica in modalità rapida; preset,
   video, qualità, audio e sottotitoli, altro in Pro. Cosa farà KnA e i pulsanti restano sempre in vista in fondo.
 - L'hardware, il test di compatibilità e l'autocontrollo sono dietro **"Questo computer"** nella barra in alto ("Hardware" nella pagina web).
+- Un **puntino d'oro** segna le schede in cui qualcosa è cambiato rispetto al preset scelto per ultimo, o ai tuoi predefiniti se non
+  ne hai scelto uno; una riga in fondo dice che cosa. In Pro KnA ora **dice in una frase che cosa uscirà**, come in modalità rapida.
 
 **KnA si controlla da sé** (desktop e web)
 - Poco dopo l'avvio e una volta al giorno KnA guarda i suoi programmi (mancanti, o che non si avviano), le sue cartelle, lo spazio e

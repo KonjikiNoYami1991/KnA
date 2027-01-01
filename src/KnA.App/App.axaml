@@ -12,6 +12,7 @@
           <SolidColorBrush x:Key="CardBackground2" Color="#201C2B" />
           <SolidColorBrush x:Key="CardBorder" Color="#2F2A3C" />
           <SolidColorBrush x:Key="MutedText" Color="#8D95A8" />
+          <SolidColorBrush x:Key="ChangedDot" Color="#F5C242" />
         </ResourceDictionary>
         <!-- Golden Darkness: a theme of its own (black, gold, deep crimson), built on the dark one. Colours only. -->
         <ResourceDictionary x:Key="{x:Static local:App.GoldenDarkness}">
@@ -24,6 +25,7 @@
           <SolidColorBrush x:Key="CardBackground2" Color="#1C1317" />
           <SolidColorBrush x:Key="CardBorder" Color="#5C2229" />
           <SolidColorBrush x:Key="MutedText" Color="#B39D7F" />
+          <SolidColorBrush x:Key="ChangedDot" Color="#F5C242" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="AppBackground" Color="#F4F5FA" />
@@ -31,6 +33,7 @@
           <SolidColorBrush x:Key="CardBackground2" Color="#F3F4F9" />
           <SolidColorBrush x:Key="CardBorder" Color="#DDE1EC" />
           <SolidColorBrush x:Key="MutedText" Color="#646D82" />
+          <SolidColorBrush x:Key="ChangedDot" Color="#C28100" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
       <LinearGradientBrush x:Key="AccentGradient" StartPoint="0%,0%" EndPoint="100%,100%">

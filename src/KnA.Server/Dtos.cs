@@ -272,6 +272,7 @@ public static class QuickDto
     };
 }
 
+public sealed record OverviewRequest(JobSettings Settings, JobSettings Start, string? Preset);
 public sealed record MusicPresetRequest(string? Name, KnA.Core.Music.MusicSettings Settings);
 public sealed record PathsRequest(List<string> Paths);
 public sealed record RenameRequest(string Path, string Name);

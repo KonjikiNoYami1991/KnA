@@ -1,6 +1,6 @@
 // KnA web UI — no framework, no build step, no external requests.
 import { $, $$, esc, state, t, api, post, toast, guard, fmtTime, fmtSize, label, profileOf, fillSelect, showText, capability, loadI18n, translatePage, lang, messageHtml } from "./core.js";
-import { renderSettingsForm, cloneSettings, hasTab } from "./form.js";
+import { renderSettingsForm, cloneSettings, fitSettings, hasTab } from "./form.js";
 import { openEditor, editorJobChanged } from "./editor.js";
 import { openFiles, pickFiles } from "./files.js";
 import { openExplorer, setUploadDir } from "./explorer.js";
@@ -57,7 +57,7 @@ function renderPresets() {
 }
 $("#f-preset").onchange = e => {
   const p = state.presets.find(x => x.name === e.target.value);
-  if (p) state.form = { ...cloneSettings(p.settings), presetName: p.name };
+  if (p) { state.form = { ...cloneSettings(p.settings), presetName: p.name }; startFrom(p.settings, p.name); }
   else state.form.presetName = null;
   renderForm();
 };
@@ -69,6 +69,8 @@ $("#btn-save-preset").onclick = guard(async () => {
   if (!name) return;
   const p = await post("api/presets", { name, description: null, settings: state.form });
   state.form.presetName = p.name;
+  startFrom(p.settings, p.name);
+  renderOverview();
   toast(t("Preset \"{0}\" saved", p.name), "ok");
 });
 $("#btn-delete-preset").onclick = guard(async () => {
@@ -76,6 +78,8 @@ $("#btn-delete-preset").onclick = guard(async () => {
   if (!name || !confirm(t("Delete the preset \"{0}\"?", name))) return;
   await api("DELETE", "api/presets/" + encodeURIComponent(name));
   state.form.presetName = null;
+  if (formStart?.preset === name) startFrom(state.settings.defaults);
+  renderOverview();
 });
 
 $("#btn-files").onclick = () => openFiles();
@@ -84,7 +88,37 @@ $("#btn-ai").onclick = () => openAssistant(s => { state.form = { ...s, presetNam
 
 // The side column shows one group of settings at a time: presets and the form's parts (Pro), or the destinations (quick mode).
 const sideTab = { pro: "preset", quick: "dest" };
-const quickForm = { tab: "video", onChange: () => { state.form.presetName = null; renderPresets(); renderSideTabs(); } };
+const quickForm = { tab: "video", onChange: () => { state.form.presetName = null; renderPresets(); renderSideTabs(); renderOverview(); } };
+// What the form is compared with (the gold dots): the preset picked last, or the person's defaults when none was picked since.
+let formStart = null;
+const startFrom = (settings, preset = null) => { formStart = { settings: cloneSettings(settings), preset }; };
+let sideChanged = {}, overviewTimer = 0, overviewTurn = 0;
+/** Under every tab: what KnA will do, and what was changed; the tabs it was changed in get their dot. */
+function showSummary(sentence, changed) {
+  sideChanged = changed.tabs;
+  $("#quick-summary").innerHTML = esc(sentence) + (changed.note ? `<div class="changed-note"><i class="changed-dot"></i><span class="muted">${esc(changed.note)}</span></div>` : "");
+  markTabs();
+}
+function markTabs() {
+  $$("#side-tabs [data-tab]").forEach(b => {
+    const what = sideChanged[b.dataset.tab];
+    $(".changed-dot", b).hidden = !what;
+    b.title = what ? t("Changed: {0}", what.join(", ")) : "";
+  });
+}
+function renderOverview() {
+  if (!isPro() || !formStart) return;
+  clearTimeout(overviewTimer);
+  overviewTimer = setTimeout(async () => {
+    const turn = ++overviewTurn, start = cloneSettings(formStart.settings);
+    fitSettings(start);
+    try {
+      const r = await post("api/settings/overview", { settings: state.form, start, preset: formStart.preset });
+      // An older answer, or quick mode chosen meanwhile, says nothing about what is shown now.
+      if (turn === overviewTurn && isPro()) showSummary(r.summary, r.changed);
+    } catch { /* the connection's own notice says it */ }
+  }, 60);
+}
 function renderSideTabs() {
   const mode = isPro() ? "pro" : "quick";
   const tabs = mode === "quick" ? [["dest", "Where is it going?"], ["limit", "Limits"], ["music", "Music"]]
@@ -92,7 +126,8 @@ function renderSideTabs() {
   const on = tabs.some(([id]) => id === sideTab[mode]) ? sideTab[mode] : tabs[0][0];
   const nav = $("#side-tabs");
   const focused = nav.contains(document.activeElement);
-  nav.innerHTML = tabs.map(([id, text]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === on}" tabindex="${id === on ? 0 : -1}" class="${id === on ? "on" : ""}">${esc(t(text))}</button>`).join("");
+  nav.innerHTML = tabs.map(([id, text]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === on}" tabindex="${id === on ? 0 : -1}" class="${id === on ? "on" : ""}">${esc(t(text))}<i class="changed-dot" hidden></i></button>`).join("");
+  markTabs();
   if (focused) $(".on", nav).focus();
   const pane = mode === "quick" || on === "preset" ? on : "form";
   $$("#side-body > [data-side]").forEach(x => { x.hidden = x.dataset.side !== pane; });
@@ -117,10 +152,13 @@ function renderForm() {
   renderSideTabs();
   renderPresets();
   renderControls();
+  renderOverview();
 }
 $("#btn-save-defaults").onclick = guard(async () => {
   const r = await api("PUT", "api/settings", { defaults: state.form });
   state.settings = r.settings; toast(t("Saved as default"), "ok");
+  startFrom(state.settings.defaults);
+  renderOverview();
 });
 $("#btn-apply-sel").onclick = guard(async () => {
   await post("api/jobs/settings", { ids: [...state.selected], settings: state.form });
@@ -136,14 +174,13 @@ function applyPro() {
   const pro = isPro();
   document.body.classList.toggle("quick", !pro);
   $("#btn-pro").setAttribute("aria-pressed", String(pro));
-  $("#quick-summary").hidden = pro;
   if (state.form) renderSideTabs();
 }
 $("#btn-pro").onclick = guard(async () => {
   const pro = !isPro();
   state.settings.pro = pro;
   applyPro();
-  if (pro) { state.form = cloneSettings(state.settings.defaults); renderForm(); }
+  if (pro) { state.form = cloneSettings(state.settings.defaults); startFrom(state.form); renderForm(); }
   else await renderQuick();
   await api("PUT", "api/settings", { pro });
 });
@@ -195,8 +232,9 @@ async function renderQuick() {
     const r = await api("PUT", "api/settings", { music: next });
     state.settings = r?.settings ?? { ...state.settings, music: next };
     $("#quick-music-help").textContent = x.description;
+    await renderQuick();
   });
-  $("#quick-summary").textContent = plan.summary;
+  if (!isPro()) showSummary(plan.summary, plan.changed);
   $("#quick-source").textContent = plan.limitSource ?? "";
   renderControls();
 }
@@ -244,6 +282,7 @@ $("#wiz-next").onclick = guard(async () => {
   const settings = await post("api/presets/wizard", wiz.view.answers);
   const p = await post("api/presets", { name: wiz.given.name, description: wiz.given.description || null, settings });
   state.form = { ...cloneSettings(p.settings), presetName: p.name };
+  startFrom(p.settings, p.name);
   $("#dlg-wizard").close();
   renderForm();
   toast(t("Preset \"{0}\" saved", p.name), "ok");
@@ -776,7 +815,7 @@ async function load(first = true) {
   state.powerActionsAllowed = s.powerActionsAllowed; state.presets = s.presets;
   state.jobs = new Map(s.jobs.map(j => [j.id, j]));
   state.order = s.jobs.map(j => j.id);
-  if (!state.form) state.form = cloneSettings(s.settings.defaults);
+  if (!state.form) { state.form = cloneSettings(s.settings.defaults); startFrom(state.form); }
   $("#platform").textContent = `v${s.version} · ${s.platform}`;
   applyTheme(s.settings.theme ?? "System");
   $("#jobs").innerHTML = "";

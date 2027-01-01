@@ -1,12 +1,14 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using KnA.App.ViewModels;
+using KnA.Core.Encoding;
 using KnA.Core.Localization;
 using KnA.Core.Queue;
 using KnA.Core.Settings;
@@ -100,6 +102,44 @@ public partial class MainWindow : Window, IDialogService
     private bool _fillingTabs;
     private Action<string>? _showTab;
 
+    /// <summary>A tab's name with its gold dot, shown when something in it was changed (beside the name: no tab moves).</summary>
+    private static Panel TabHeader(string text)
+    {
+        var dot = new Ellipse { Width = 7, Height = 7, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, -8, 0), IsVisible = false };
+        dot.Bind(Shape.FillProperty, dot.GetResourceObservable("ChangedDot"));
+        return new Panel { Children = { new TextBlock { Text = text }, dot } };
+    }
+
+    /// <summary>Under every tab: what KnA will do, and what was changed from the preset or the defaults.</summary>
+    private void ShowSummary(string sentence, ChangedSettings changed)
+    {
+        foreach (var tab in SideTabs.Items.OfType<TabStripItem>())
+        {
+            var what = changed.On(((string)tab.Tag!).ToLowerInvariant());
+            var (text, dot) = ((TextBlock)((Panel)tab.Content!).Children[0], ((Panel)tab.Content!).Children[1]);
+            dot.IsVisible = what.Count > 0;
+            var tip = what.Count > 0 ? L.T("Changed: {0}", string.Join(", ", what)) : null;
+            ToolTip.SetTip(tab, tip);
+            Avalonia.Automation.AutomationProperties.SetName(tab, tip is null ? text.Text! : text.Text + ". " + tip);
+        }
+        var lines = new StackPanel { Spacing = 6, Children = { new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Text = sentence } } };
+        if (changed.Note is { } note)
+        {
+            var dot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 8, 0) };
+            dot.Bind(Shape.FillProperty, dot.GetResourceObservable("ChangedDot"));
+            var row = new DockPanel { Name = "ChangedNote" };
+            DockPanel.SetDock(dot, Dock.Left);
+            row.Children.Add(dot);
+            row.Children.Add(Ui.Muted(note));
+            lines.Children.Add(row);
+        }
+        SideSummary.Content = new Border
+        {
+            Child = lines, Padding = new Thickness(12, 10), CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1),
+            Background = new SolidColorBrush(Color.Parse("#1AF5C242")), BorderBrush = new SolidColorBrush(Color.Parse("#4DF5C242")),
+        };
+    }
+
     /// <summary>Fills the side column's tabs (the chosen one is kept, the first one takes its place when it is gone) and shows it.</summary>
     private void SetSideTabs(IReadOnlyList<(string Tag, string Text)> tabs, string current, Action<string> show)
     {
@@ -112,7 +152,7 @@ public partial class MainWindow : Window, IDialogService
             if (!SideTabs.Items.OfType<TabStripItem>().Select(t => (string)t.Tag!).SequenceEqual(tabs.Select(t => t.Tag)))
             {
                 SideTabs.Items.Clear();
-                foreach (var (tag, text) in tabs) SideTabs.Items.Add(new TabStripItem { Content = text, Tag = tag });
+                foreach (var (tag, text) in tabs) SideTabs.Items.Add(new TabStripItem { Content = TabHeader(text), Tag = tag });
             }
             SideTabs.SelectedItem = SideTabs.Items.OfType<TabStripItem>().First(t => (string)t.Tag! == current);
         }
@@ -134,6 +174,7 @@ public partial class MainWindow : Window, IDialogService
     private void BuildDestinationPanel(MainViewModel vm)
     {
         vm.RefreshQuick();
+        var destinations = vm.MusicDestinations;
         var choice = vm.Queue.Settings.Quick;
         var catalog = QuickMode.Catalog;
         var d = QuickMode.Find(choice.Destination);
@@ -173,32 +214,23 @@ public partial class MainWindow : Window, IDialogService
             Minimum = 0, Maximum = 10_000_000, Increment = 1, FormatString = "0", PlaceholderText = L.T("no limit"),
             Value = choice.MaxSizeMb is { } mb ? (decimal)mb : null, HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        var summary = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Text = vm.QuickPlan?.Summary ?? "" };
         var source = Ui.Muted(QuickMode.LimitSource(vm.QuickPlan?.Limit) ?? "");
         size.ValueChanged += (_, e) =>
         {
             vm.SetQuick(vm.Queue.Settings.Quick with { MaxSizeMb = e.NewValue is > 0 and var v ? (double)v : null });
-            summary.Text = vm.QuickPlan?.Summary ?? "";
+            Summary();
         };
         panel.Children.Add(Ui.Field("Maximum size (MB, optional)", size));
-        // Only a size limit can be too small for a long file.
-        if (d.Limits.Any(l => l.Mb <= 4000 || l.Seconds is > 0) || choice.MaxSizeMb is > 0)
+        if (QuickMode.CanSplit(d, choice))
         {
             var split = new CheckBox { Content = L.T("If it is too long for the limit, cut it into parts"), IsChecked = choice.Split };
             ToolTip.SetTip(split, L.T("Otherwise KnA lowers the resolution down to 480p, then only warns."));
-            split.IsCheckedChanged += (_, _) => vm.SetQuick(vm.Queue.Settings.Quick with { Split = split.IsChecked == true });
+            split.IsCheckedChanged += (_, _) => { vm.SetQuick(vm.Queue.Settings.Quick with { Split = split.IsChecked == true }); Summary(); };
             panel.Children.Add(split);
         }
-        // What KnA will do stays in sight under every tab.
-        SideSummary.Content = new Border
-        {
-            Child = summary, Padding = new Thickness(12, 10), CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1),
-            Background = new SolidColorBrush(Color.Parse("#1AF5C242")), BorderBrush = new SolidColorBrush(Color.Parse("#4DF5C242")),
-        };
         panel.Children.Add(source);
         // Music dropped in quick mode: where it is going too (phone, car stereo…), or the user's own music settings.
         var music = vm.Queue.Settings.Music;
-        var destinations = vm.MusicDestinations;
         var musicHelp = Ui.Muted(KnA.Core.Music.MusicPresets.Match(destinations, music)?.DisplayDescription ?? L.T("The settings of the Music window."));
         var musicCombo = Ui.Combo(new List<(string, string)> { ("", L.T("My own settings")) }
                 .Concat(destinations.Select(m => (m.Id, m.DisplayName))),
@@ -208,17 +240,20 @@ public partial class MainWindow : Window, IDialogService
                 vm.Queue.Settings.Music = m.Apply(vm.Queue.Settings.Music);
                 vm.Queue.SaveSettings();
                 musicHelp.Text = m.DisplayDescription;
+                Summary();
             });
         var musicPanel = Ui.Field("Music goes to", new StackPanel { Spacing = 4, Children = { musicCombo, musicHelp } });
         SetSideTabs([("dest", L.T("Where is it going?")), ("limit", L.T("Limits")), ("music", L.T("Music"))], _quickTab,
             tab => QuickPanel.Content = tab switch { "limit" => panel, "music" => musicPanel, _ => where });
+        Summary();
+
+        void Summary() => ShowSummary(vm.QuickPlan?.Summary ?? "", SettingsOverview.Compare(vm.Queue.Settings.Quick, vm.Queue.Settings.Music, destinations));
     }
 
     /// <summary>Side column: presets and the shared settings form, one tab each group (Pro), or the destinations (quick mode).</summary>
     private void BuildQuickPanel(MainViewModel vm)
     {
         if (!vm.IsPro) { BuildDestinationPanel(vm); return; }
-        SideSummary.Content = null;
         var presets = vm.Presets;
         var items = new List<(string?, string)> { (null, L.T("— custom —")) };
         items.AddRange(presets.Select(p => ((string?)p.Name, (p.BuiltIn ? "" : "★ ") + p.Name)));
@@ -299,7 +334,11 @@ public partial class MainWindow : Window, IDialogService
                 if (Enum.TryParse<QuickTab>(tab, out var part)) form.Tab = part;
                 QuickPanel.Content = tab == "preset" ? presetPage : form;
             });
+            var now = Fit(form.Settings);
+            ShowSummary(SettingsOverview.Sentence(now), SettingsOverview.Compare(now, Fit(vm.FormStart.Settings), vm.FormStart.Preset));
         }
+
+        JobSettings Fit(JobSettings s) => SettingsForm.Fit(s, vm.Queue.Settings.Capabilities, vm.Queue.Tools);
     }
 
     private Button PresetButton(string icon, string text) => new()

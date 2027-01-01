@@ -32,6 +32,24 @@ export function hasTab(settings, tab) {
     : tab === "other" ? p.encodesVideo || p.isDemux : true;
 }
 
+/**
+ * Makes `s` what this server can do (changed in place, as the form shows it): a codec the profile has, an encoder that is
+ * here. Done to both sides of a comparison, KnA's own correction is not a change made by the person (desktop: SettingsForm.Fit).
+ */
+export function fitSettings(s) {
+  const o = state.options, p = profileOf(s.profile);
+  if (!p.codecs.includes(s.codec) && p.codecs.length) s.codec = p.codecs[0];
+  const codec = p.value === "RemuxMp4" ? "H264" : s.codec;
+  const tenBitPossible = o.tenBitCodecs.includes(codec) && ["UniversalMkv", "Streaming"].includes(p.value);
+  if (!p.allowsHardware) s.backend = "Software";
+  const backends = o.backends.map(b => {
+    const st = backendStatus(codec, b.value, s.tenBit && tenBitPossible);
+    return { value: b.value, label: b.label + (st.text ? " — " + st.text : ""), disabled: !st.ok };
+  });
+  if (backends.find(b => b.value === s.backend)?.disabled) s.backend = backends.find(b => !b.disabled)?.value ?? "Software";
+  return { codec, tenBitPossible, backends };
+}
+
 /** opts.tab (side column): only the settings of that tab. */
 export function renderSettingsForm(root, s, opts = {}) {
   const o = state.options, p = profileOf(s.profile);
@@ -39,16 +57,8 @@ export function renderSettingsForm(root, s, opts = {}) {
   const sec = full ? opts.section ?? null : null;
   const In = x => !sec || sec === x;
   s.encoder ??= {}; s.arguments ??= {};
-  const codec = p.value === "RemuxMp4" ? "H264" : s.codec;
-  const tenBitPossible = o.tenBitCodecs.includes(codec) && ["UniversalMkv", "Streaming"].includes(p.value);
+  const { codec, tenBitPossible, backends } = fitSettings(s);
   const pro = p.value === "Professional";
-  if (!p.codecs.includes(s.codec) && p.codecs.length) s.codec = p.codecs[0];
-  if (!p.allowsHardware) s.backend = "Software";
-  const backends = o.backends.map(b => {
-    const st = backendStatus(codec, b.value, s.tenBit && tenBitPossible);
-    return { value: b.value, label: b.label + (st.text ? " — " + st.text : ""), disabled: !st.ok };
-  });
-  if (backends.find(b => b.value === s.backend)?.disabled) s.backend = backends.find(b => !b.disabled)?.value ?? "Software";
 
   const V = In("video"), On = x => !opts.tab || opts.tab === x;
   if (sec === "videoRate") { root.innerHTML = p.encodesVideo && p.usesQuality && !p.isImages ? editorRate(s, codec) : `<p class="muted small">${esc(t("This profile does not encode the video."))}</p>`; bindForm(root, s, opts, codec); return; }

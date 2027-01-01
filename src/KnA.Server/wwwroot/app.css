@@ -806,6 +806,12 @@ body.quick .pro-only, body.quick .job [data-a="edit"], body.quick .job [data-a="
 .dest-grid button:hover { border-color: color-mix(in srgb, var(--accent-2) 55%, var(--border)); }
 .dest-grid button.on { background: var(--accent-grad); color: var(--on-accent); border-color: transparent; }
 .quick-summary { padding: 10px 12px; border-radius: 11px; background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); font-size: 12.5px; }
+.changed-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+.changed-dot[hidden] { display: none; }
+.side-card .tabs button { position: relative; }
+.side-card .tabs .changed-dot { position: absolute; top: 11px; right: 1px; }
+.changed-note { display: flex; gap: 8px; margin-top: 6px; font-size: 12px; }
+.changed-note .changed-dot { margin-top: 5px; }
 
 /* ---------------------------------------------------------------- music jobs */
 .job .tracks { grid-column: 2 / 4; margin-top: 6px; }

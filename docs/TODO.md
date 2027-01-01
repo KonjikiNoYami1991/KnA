@@ -368,8 +368,11 @@ of two drawings they chose the column in tabs). Desktop and web:
   subtitles, other (Pro; a tab the profile has nothing for is not shown). What KnA will do and the buttons stay in sight at the
   bottom; the hardware, the compatibility test and KnA's own check are behind "This computer" (web: "Hardware") in the top bar.
   At 1320x840 no tab scrolls with the default settings; before, the column was 1448 px (quick) and 1286 px (Pro) in 743.
-- [ ] **10.H2 What was changed, at a glance** — a gold dot on the tabs that differ from the preset or the defaults, and in Pro a
-  sentence at the bottom saying what will come out, as quick mode has (one text for both, from KnA.Core).
+- [x] **10.H2 What was changed, at a glance** — `SettingsOverview` (KnA.Core, desktop and web; the page asks
+  `/api/settings/overview`): a gold dot on the changed tabs, a line naming what, and in Pro a sentence saying what will come out.
+  Compared with the preset picked last, else the person's own defaults; "Save as default" and "Save as preset" start again from
+  there. An encoder KnA replaced because it is not here, or a value without effect, is not a change. Quick mode: limits other than
+  the destination's first one, and a music destination. A new `JobSettings` property needs a tab there (a test checks it).
 - [ ] **10.H3 Fewer menus to open** — the quality profiles made from the computer's test (`Preset.Machine`) as cards at the top of the
   preset tab: a card needs a one-line description, which they do not have yet; short
   lists (codec, quality, resolution) as buttons instead of drop-downs; new pictures in docs/screenshots.

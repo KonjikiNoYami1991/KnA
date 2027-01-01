@@ -302,8 +302,15 @@ app.MapGet("/api/quick", (HttpContext ctx) => Results.Ok(QuickDto.Catalog(QuickM
 app.MapPost("/api/quick/plan", (QuickChoice choice, HttpContext ctx) =>
 {
     var plan = QuickMode.Build(choice, queue.Settings.Capabilities, DefaultsFor(ctx.CurrentUser()));
-    return Results.Ok(new { settings = plan.Settings, summary = plan.Summary, sizeMb = plan.SizeMb, limitSource = QuickMode.LimitSource(plan.Limit) });
+    var u = ctx.CurrentUser();
+    return Results.Ok(new { settings = plan.Settings, summary = plan.Summary, sizeMb = plan.SizeMb, limitSource = QuickMode.LimitSource(plan.Limit),
+        changed = SettingsOverview.Compare(choice, MusicFor(u), MusicDestinationsOf(u)) });
 });
+// The side column in Pro: what will come out, and what differs from the preset (or the defaults) the page started from.
+app.MapPost("/api/settings/overview", (OverviewRequest r) => Results.Ok(new
+{
+    summary = SettingsOverview.Sentence(r.Settings), changed = SettingsOverview.Compare(r.Settings, r.Start, r.Preset),
+}));
 // Corrected limits come from the repository's copy of the file (at most once a week), without a new release.
 _ = Task.Run(() => QuickMode.RefreshAsync(store.DataDirectory));
 
