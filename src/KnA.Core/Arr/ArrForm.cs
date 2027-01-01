@@ -57,7 +57,7 @@ public static class ArrForm
             return [new("copy", L.T("Split into tracks, audio copied")), .. MusicPresets.Destinations(queue.Settings.MusicPresets).Select(d => new ArrOption("music:" + d.Id, d.DisplayName))];
         List<ArrOption> all =
         [
-            new("quick:archive", ""), new(ArrRules.AnimeTarget, L.T("Anime: {0}", PresetStore.BuiltIns[0].Name)),
+            new("quick:archive", ""), new(ArrRules.AnimeTarget, L.T("Anime: {0}", PresetStore.AnimeArchive.Name)),
             .. QuickMode.Catalog.Destinations.Where(d => d.Id != "archive").Select(d => new ArrOption("quick:" + d.Id, d.DisplayName)),
             .. queue.Presets.All.Select(p => new ArrOption("preset:" + p.Name, L.T("Preset: {0}", p.Name))),
             new("", L.T("The settings for new files")),

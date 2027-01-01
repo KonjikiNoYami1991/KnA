@@ -125,6 +125,8 @@ public sealed class AppSettings
     public FfmpegCapabilities? Capabilities { get; set; }
     /// <summary>Speeds measured by the optional GPU mini benchmark (rigaya encoders, one per profile).</summary>
     public List<Encoding.GpuBenchmarkResult> GpuBenchmarks { get; set; } = [];
+    /// <summary>Speeds of the three quality profiles measured by the compatibility test (<see cref="MachineProfiles"/>).</summary>
+    public MachineSpeeds? ProfileSpeeds { get; set; }
     public bool CheckUpdatesOnStart { get; set; } = true;
     /// <summary>Install a new version by itself (when the program folder may be written; otherwise only tell).</summary>
     public bool AutoInstallUpdates { get; set; } = true;

@@ -53,7 +53,7 @@ function renderPresets() {
   const deletable = preset && !preset.builtIn && (!ownData || preset.scope === "own");
   $("#btn-delete-preset").disabled = !deletable;
   $("#btn-delete-preset").title = preset && !preset.builtIn && !deletable ? t("A shared preset: only an administrator can delete it.") : "";
-  sel.title = preset?.description ?? "";
+  sel.title = $("#f-preset-about").textContent = preset?.description ?? "";
 }
 $("#f-preset").onchange = e => {
   const p = state.presets.find(x => x.name === e.target.value);

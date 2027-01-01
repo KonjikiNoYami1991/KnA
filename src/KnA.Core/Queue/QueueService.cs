@@ -119,6 +119,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         // GPU first: what "Auto" can pick.
         RigayaEncoders.Installed = JobRunner.RigayaFor(Tools).Keys.ToList();
         RigayaEncoders.HostCapabilities = Settings.Capabilities;
+        MachineProfiles.Measured = Settings.ProfileSpeeds is { } speeds && speeds.Parts == MachineFingerprint.Parts() ? speeds : null;
         // Which catalogue filters the VapourSynth here can run (editors), read in the background.
         var vspipe = Tools?.VsPipe;
         _ = Task.Run(() => VapourSynthRuntime.ProbeAsync(vspipe, Store.TempDirectory));
@@ -258,6 +259,15 @@ public sealed class QueueService : IDisposable, IQueueEngine
         SaveSettings();
         RefreshTools();
         return caps;
+    }
+
+    /// <summary>The compatibility test has ended: the speeds it measured fit the quality profiles. Nothing else is taken from it.</summary>
+    public bool KeepProfileSpeeds(IReadOnlyList<CheckResult> results)
+    {
+        if (MachineProfiles.From(results) is not { Count: > 0 } measured) return false;
+        MachineProfiles.Measured = Settings.ProfileSpeeds = MachineProfiles.Merge(Settings.ProfileSpeeds, measured, MachineFingerprint.Parts());
+        SaveSettings();
+        return true;
     }
 
     private string CurrentFingerprint(FfmpegTools? tools) =>

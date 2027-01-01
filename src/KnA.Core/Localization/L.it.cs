@@ -3293,6 +3293,18 @@ public static partial class L
         ["tracks"] = "tracce",
         ["audio"] = "audio",
         ["subtitles"] = "sottotitoli",
+        // quality profiles fitted to the machine (MachineProfiles)
+        ["This computer — Fast"] = "Questo computer — Veloce",
+        ["This computer — Balanced"] = "Questo computer — Equilibrato",
+        ["This computer — Best quality"] = "Questo computer — Qualità massima",
+        ["HEVC {0}, all tracks kept, made by: {1}."] = "HEVC {0}, tutte le tracce conservate, codifica con: {1}.",
+        ["The graphics card has not been looked for yet."] = "La scheda grafica non è ancora stata cercata.",
+        ["A two-hour film in Full HD: about {0}, estimated from this computer's test."] = "Un film di due ore in Full HD: circa {0}, stima ricavata dal test di questo computer.",
+        ["Not timed on this computer yet: start the compatibility test to fit it better."] = "Tempi non ancora misurati su questo computer: avvia il test di compatibilità per adattarlo meglio.",
+        ["Here the encoder's quicker setting saves almost no time, so the more careful one is used."] = "Qui l'impostazione più rapida dell'encoder non fa risparmiare quasi nulla, quindi si usa quella più accurata.",
+        ["Here the encoder's slowest setting would take more than twelve hours, so a quicker one is used."] = "Qui l'impostazione più lenta dell'encoder richiederebbe più di dodici ore, quindi se ne usa una più rapida.",
+        ["Quality profiles for this computer"] = "Profili qualità per questo computer",
+        ["They are in the preset list, ready to use. The test measures their speed; which encoder looks better at the same file size is not measured yet."] = "Li trovi nell'elenco dei preset, pronti da usare. Il test ne misura la velocità; quale encoder renda meglio a parità di dimensione del file non è ancora misurato.",
         // component by component, and their health (CheckComparison, HardwareCheckHealth)
         ["Health of the computer"] = "Salute del computer",
         ["Memory, disks, heat, drivers"] = "Memoria, dischi, calore, driver",

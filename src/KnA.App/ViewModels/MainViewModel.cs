@@ -150,6 +150,8 @@ public sealed partial class MainViewModel : ObservableObject
                 queue.Settings.Subsonic.FirstOrDefault(a => a.Id == r.AccountId), queue.Settings.Music, MusicDestinations)).ToList(),
             (_, a) => KnA.App.Views.SubsonicKeychain.Client(a));
         HardwareCheck = new HardwareCheckHost(queue.Store, () => queue.IsRunning);
+        // The quality profiles follow what the test measured; the settings in the form stay as the person left them.
+        HardwareCheck.Ended += results => Dispatcher.UIThread.Post(() => { if (queue.KeepProfileSpeeds(results) && !IsRemote) { ReloadPresets(); FormReloaded?.Invoke(); } });
         SelfCheck = new SelfCheck(queue, () => HardwareCheck.Status.Running);
         SelfCheck.Changed += () => Dispatcher.UIThread.Post(() =>
         {

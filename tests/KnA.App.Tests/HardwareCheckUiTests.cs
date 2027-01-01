@@ -47,11 +47,14 @@ public class HardwareCheckUiTests
             Fast(EncoderBackend.Nvenc, "Sample Big Card", 480), Card(EncoderBackend.Amf, "Sample Integrated Graphics", VideoCodec.H264, bits: 8), Card(EncoderBackend.Amf, "Sample Integrated Graphics", VideoCodec.HEVC, bits: 8),
             Card(EncoderBackend.Amf, "Sample Integrated Graphics", VideoCodec.AV1, CheckState.Skipped), Fast(EncoderBackend.Amf, "Sample Integrated Graphics", 170),
             Card(EncoderBackend.Software, "Sample Processor 9", VideoCodec.H264, bits: 8), Card(EncoderBackend.Software, "Sample Processor 9", VideoCodec.HEVC), Fast(EncoderBackend.Software, "Sample Processor 9", 50),
+            .. new[] { ("fast", 127.0), ("balanced", 126.0), ("best", 116.0) }.Select(p => new CheckResult("Cards", "Profile " + p.Item1, CheckState.Ok, "", 1) { Backend = EncoderBackend.Software, Profile = p.Item1, Fps = p.Item2 }),
             new("Health", "Memory", CheckState.Warning, "1.2 GB free of 16 GB", 0) { Topic = CheckTopic.Health, Advice = "Close other programs." },
         ];
         var lines = string.Concat(cards.Select(c => $"echo '{Json(new CheckEvent("result", Result: c))}'\n"));
         File.WriteAllText(script, lines + $"echo '{Json(new CheckEvent("report", script))}'\necho '{Json(new CheckEvent("result", Result: new CheckResult("CPU", "HEVC", CheckState.Ok, "", 1)))}'\necho '{Json(new CheckEvent("result", Result: new CheckResult("Jobs", "Trim", CheckState.Failed, "broken pipe", 1)))}'\necho '{Json(new CheckEvent("done", Verdict: verdict))}'\n");
         using var host = new HardwareCheckHost(new SettingsStore(data), () => false) { Command = ("/bin/sh", [script]) };
+        IReadOnlyList<CheckResult>? ended = null;
+        host.Ended += r => ended = r;
         var w = new HardwareCheckWindow(host);
         w.Show();
         // Before the test: what it looks at.
@@ -73,6 +76,10 @@ public class HardwareCheckUiTests
         Assert.Contains("Sample Integrated Graphics", texts);
         Assert.Contains(texts, t => t?.Contains("AV1: yes with Sample Big Card; no with Sample Integrated Graphics.") == true);
         Assert.Contains("Close other programs.", texts);
+        // The quality profiles, fitted to what was just timed, and the same results handed to the queue.
+        Assert.Contains("Quality profiles for this computer", texts);
+        Assert.Contains("This computer — Best quality", texts);
+        Assert.Contains(ended!, r => r.Profile == "best");
         Assert.Equal(4, w.GetVisualDescendants().OfType<Expander>().Count());
         w.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content as string == "Only what did not go well").IsChecked = true;
         Dispatcher.UIThread.RunJobs();

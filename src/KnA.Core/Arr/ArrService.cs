@@ -731,7 +731,7 @@ public sealed class ArrService : IDisposable
                     ? MusicPresets.Destinations(_queue.Settings.MusicPresets).FirstOrDefault(d => d.Id == name)?.Apply(new MusicSettings()) : null;
         JobSettings? s;
         if (string.IsNullOrEmpty(target)) s = _queue.Settings.Defaults;
-        else if (target == ArrRules.AnimeTarget) s = PresetStore.BuiltIns[0].Settings with { PresetName = PresetStore.BuiltIns[0].Name };
+        else if (target == ArrRules.AnimeTarget) s = PresetStore.AnimeArchive.Settings with { PresetName = PresetStore.AnimeArchive.Name };
         else if (target.StartsWith("preset:", StringComparison.Ordinal)) s = _queue.Presets.Get(name) is { } p ? p.Settings with { PresetName = p.Name } : null;
         else if (target.StartsWith("quick:", StringComparison.Ordinal))
             s = QuickMode.Catalog.Destinations.Any(d => d.Id == name)

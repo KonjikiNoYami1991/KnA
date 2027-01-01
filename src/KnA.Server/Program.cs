@@ -93,6 +93,8 @@ List<KnA.Core.Music.MusicPreset> MusicPresetsOf(AppUser u) => u.HasOwnData ? use
 IReadOnlyList<MusicDestination> MusicDestinationsOf(AppUser u) =>
     KnA.Core.Music.MusicPresets.Destinations(MusicPresetsOf(u), u.HasOwnData ? queue.Settings.MusicPresets : null);
 void PresetsChanged() => hub.BroadcastEach("presets", PresetsFor);
+// The quality profiles follow what the compatibility test measured.
+check.Ended += results => { if (queue.KeepProfileSpeeds(results)) PresetsChanged(); };
 // The server's settings as an account sees them: a user's own quick-form defaults and theme in place of the shared ones.
 System.Text.Json.Nodes.JsonNode? SettingsFor(AppUser u)
 {

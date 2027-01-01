@@ -42,6 +42,11 @@ function speeds(v) {
     <p class="muted small">${esc(t("Times of a two-hour film."))} ${v.speeds.some(x => x.uhd.startsWith("≈")) ? esc(t("≈: 4K worked out from Full HD, not measured: it would have kept this device busy for minutes.")) + " " : ""}${esc(t("An estimate from a short test video; a real film can take more or less."))}</p></div></div>`;
 }
 
+// The three presets this test has just fitted to the computer.
+const profiles = list => !list?.length ? "" : `<div class="chk-card chk-profiles">${symbol("Filters")}<div><b>${esc(t("Quality profiles for this computer"))}</b>${
+  list.map(p => `<p>${esc(p.name)}<br><span class="muted">${esc(p.text)}</span></p>`).join("")}
+  <p class="muted small">${esc(t("They are in the preset list, ready to use. The test measures their speed; which encoder looks better at the same file size is not measured yet."))}</p></div></div>`;
+
 const causes = list => !list.length ? "" : `<h4>${esc(t("What did not work, and why"))}</h4>` + list.map(c =>
   `<div class="chk-card ${esc(c.state.toLowerCase())}">${badge(c.state)}<div><b>${esc(c.title)}</b>${c.advice ? `<p>${esc(c.advice)}</p>` : ""}${
     c.tests.length > 1 || c.tests[0] !== c.title ? `<ul class="muted">${c.tests.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${
@@ -73,7 +78,7 @@ export function renderCheck(s) {
   }
   const v = s.verdict;
   $("#chk-answer").innerHTML = (v
-    ? hero(s) + comparison(s.comparison) + (v.speeds.length ? speeds(v) : "") + `<div class="chk-grid">${v.points.filter(p => p.topic !== "Speed" || !v.speeds.length).map(p => card(p.topic, p.title, p.text, p.state)).join("")}</div>`
+    ? hero(s) + comparison(s.comparison) + (v.speeds.length ? speeds(v) : "") + profiles(s.profiles) + `<div class="chk-grid">${v.points.filter(p => p.topic !== "Speed" || !v.speeds.length).map(p => card(p.topic, p.title, p.text, p.state)).join("")}</div>`
     : `<div class="chk-grid">${s.tiles.map(x => card(x.topic, x.title, x.tried ? t("{0} of {1} tests passed", x.passed, x.tried) : x.what, x.state, true)).join("")}</div>`) + causes(s.causes);
   $("#chk-details").hidden = !s.results.length;
   $("#chk-lines").innerHTML = groups(s);

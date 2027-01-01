@@ -1,0 +1,97 @@
+using KnA.Core.Encoding;
+using KnA.Core.Queue;
+using KnA.Core.Settings;
+using KnA.Core.Tools;
+
+namespace KnA.Core.Tests;
+
+/// <summary>The quality profiles fitted to the machine: which card, which steps, what is said about the time.</summary>
+public class MachineProfilesTests
+{
+    private static FfmpegCapabilities Caps(params (EncoderBackend Backend, bool Ten)[] cards) => new("x",
+        [.. cards.Append((Backend: EncoderBackend.Software, Ten: true)).Select(c => new EncoderCapability(VideoCodec.HEVC, c.Backend, "hevc", true, true, c.Ten, null))], false, DateTimeOffset.UnixEpoch);
+
+    private static ProfileSpeed[] Speeds(EncoderBackend b, double fast, double balanced, double best) => [new(b, "fast", fast), new(b, "balanced", balanced), new(b, "best", best)];
+
+    [Fact]
+    public void Without_a_test_they_work_and_say_that_nothing_was_timed()
+    {
+        var none = MachineProfiles.Build(null, []);
+        Assert.Equal(["fast", "balanced", "best"], none.Select(p => p.Machine));
+        Assert.All(none, p => { Assert.True(p.BuiltIn); Assert.Equal(EncoderBackend.Software, p.Settings.Backend); Assert.True(p.Settings.TenBit); });
+        var card = MachineProfiles.Build(Caps((EncoderBackend.Qsv, true)), []);
+        Assert.All(card, p => { Assert.Equal(EncoderBackend.Qsv, p.Settings.Backend); Assert.Contains("Not timed on this computer yet", p.Description); });
+    }
+
+    [Fact]
+    public void The_measured_speed_chooses_the_card_not_the_order_of_the_makers()
+    {
+        var caps = Caps((EncoderBackend.Qsv, true), (EncoderBackend.Amf, true));
+        var p = MachineProfiles.Build(caps, [.. Speeds(EncoderBackend.Qsv, 150, 120, 80), .. Speeds(EncoderBackend.Amf, 400, 300, 200)]);
+        Assert.All(p, x => Assert.Equal(EncoderBackend.Amf, x.Settings.Backend));
+        // A card that is gone is not chosen, however fast it was.
+        Assert.All(MachineProfiles.Build(Caps((EncoderBackend.Qsv, true)), Speeds(EncoderBackend.Amf, 400, 300, 200)), x => Assert.Equal(EncoderBackend.Qsv, x.Settings.Backend));
+    }
+
+    [Fact]
+    public void A_card_with_8_bit_only_is_not_best_quality()
+    {
+        var caps = Caps((EncoderBackend.Amf, false));
+        Assert.Equal((EncoderBackend.Amf, false), MachineProfiles.Pick("fast", caps, []));
+        Assert.Equal((EncoderBackend.Software, true), MachineProfiles.Pick("best", caps, []));
+        // Next to one that makes 10 bit, it is not chosen even when it is faster.
+        Assert.Equal((EncoderBackend.Nvenc, true), MachineProfiles.Pick("fast", Caps((EncoderBackend.Nvenc, true), (EncoderBackend.Amf, false)), [new(EncoderBackend.Amf, "fast", 900)]));
+    }
+
+    [Fact]
+    public void Steps_that_are_not_worth_it_give_way_to_balanced()
+    {
+        Assert.Equal("balanced", MachineProfiles.Steps("fast", EncoderBackend.Amf, Speeds(EncoderBackend.Amf, 127, 126, 116)));
+        Assert.Equal("fast", MachineProfiles.Steps("fast", EncoderBackend.Nvenc, Speeds(EncoderBackend.Nvenc, 220, 164, 97)));
+        Assert.Equal("best", MachineProfiles.Steps("best", EncoderBackend.Nvenc, Speeds(EncoderBackend.Nvenc, 220, 164, 97)));
+        Assert.Equal("balanced", MachineProfiles.Steps("best", EncoderBackend.Software, Speeds(EncoderBackend.Software, 20, 9, 1.5)));
+        var slow = MachineProfiles.Build(Caps(), Speeds(EncoderBackend.Software, 20, 9, 1.5))[2];
+        Assert.Equal("medium", slow.Settings.Encoder.Speed);
+        Assert.Equal(QualityLevel.VeryHigh, slow.Settings.Quality);
+        Assert.Contains("more than twelve hours", slow.Description);
+        Assert.Contains(CheckVerdict.About(9), slow.Description);
+    }
+
+    [Fact]
+    public void A_new_test_replaces_only_what_it_timed_and_another_machine_starts_again()
+    {
+        var old = new MachineSpeeds("card + cpu", [.. Speeds(EncoderBackend.Nvenc, 3, 2, 1), .. Speeds(EncoderBackend.Amf, 3, 2, 1)]);
+        var again = MachineProfiles.Merge(old, [.. Speeds(EncoderBackend.Amf, 30, 20, 10)], "card + cpu")!;
+        Assert.Equal(6, again.Speeds.Count);
+        Assert.Equal(30, again.Speeds.Single(s => s is { Backend: EncoderBackend.Amf, Profile: "fast" }).Fps);
+        Assert.Equal(3, MachineProfiles.Merge(old, [.. Speeds(EncoderBackend.Amf, 30, 20, 10)], "other card + cpu")!.Speeds.Count);
+        Assert.Same(old, MachineProfiles.Merge(old, [], "other"));
+    }
+
+    [Fact]
+    public void A_driver_update_keeps_the_speeds_another_card_does_not()
+    {
+        string P(string gpu) => MachineFingerprint.Parts([gpu, "/usr/lib/x/iHD_drv_video.so|1|2"], "Cpu");
+        Assert.Equal(P(@"Sample Card|1.0|PCI\VEN_10DE&DEV_1"), P(@"Sample Card|2.0|PCI\VEN_10DE&DEV_1"));
+        Assert.NotEqual(P(@"Sample Card|1.0|PCI\VEN_10DE&DEV_1"), P(@"Other Card|1.0|PCI\VEN_10DE&DEV_2"));
+        Assert.Equal(P("0x1002:0x1:amdgpu:6.1"), P("0x1002:0x1:amdgpu:6.2"));
+    }
+
+    [Fact]
+    public void The_speeds_are_kept_with_the_settings_and_nothing_else_changes()
+    {
+        var store = new SettingsStore(Directory.CreateTempSubdirectory("kna-profiles-").FullName);
+        using var q = new QueueService(store, restoreQueue: false);
+        var defaults = q.Settings.Defaults;
+        Assert.False(q.KeepProfileSpeeds([new CheckResult("a", "b", CheckState.Ok, "", 1) { Backend = EncoderBackend.Software, Fps = 50 }]));
+        Assert.True(q.KeepProfileSpeeds([new CheckResult("a", "b", CheckState.Ok, "", 1) { Backend = EncoderBackend.Software, Fps = 50, Profile = "fast" },
+            new CheckResult("a", "c", CheckState.Failed, "", 1) { Backend = EncoderBackend.Software, Fps = 9, Profile = "best" }]));
+        var saved = store.Load();
+        Assert.Equal(new ProfileSpeed(EncoderBackend.Software, "fast", 50), Assert.Single(saved.ProfileSpeeds!.Speeds));
+        Assert.Equal(defaults, saved.Defaults);
+        MachineProfiles.Measured = null;
+    }
+
+    [Fact]
+    public void The_anime_rule_keeps_its_preset() => Assert.Equal(QualityLevel.High, PresetStore.AnimeArchive.Settings.Quality);
+}

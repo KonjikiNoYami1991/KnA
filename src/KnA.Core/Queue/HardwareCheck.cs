@@ -32,6 +32,8 @@ public sealed record CheckResult(string Area, string Name, CheckState State, str
     public string? Advice { get; init; }
     /// <summary>The speed is that of a 4K film.</summary>
     public bool Uhd { get; init; }
+    /// <summary>The speed is that of a quality profile (<see cref="MachineProfiles"/>).</summary>
+    public string? Profile { get; init; }
 }
 
 /// <summary>
@@ -142,6 +144,8 @@ public sealed partial class HardwareCheck : IDisposable
             foreach (var (b, why) in BrokenBackends(MachineFingerprint.Makers(), caps, OperatingSystem.IsLinux()))
                 Add(new CheckResult(L.T("Hardware"), ComponentName(b) ?? b.Display(), CheckState.Skipped, L.T("its video encoder does not answer") + (why is null ? "" : $" ({why})"), 0) { Topic = CheckTopic.Hardware, Backend = b });
         if (backends.Count == 0) backends = [EncoderBackend.Software];
+
+        _processorAlone = backends is [EncoderBackend.Software];
 
         // What the processor alone does, next to the graphics card.
         bool processorToo = only is null && !backends.Contains(EncoderBackend.Software);
@@ -426,7 +430,7 @@ public sealed partial class HardwareCheck : IDisposable
         }, ct, tag);
 
     /// <summary>What a check says to a person (<see cref="CheckVerdict"/>); without it, a technical detail.</summary>
-    private sealed record CheckTag(CheckTopic Topic, EncoderBackend? Backend = null, VideoCodec? Codec = null, bool Uhd = false, int? Bits = null);
+    private sealed record CheckTag(CheckTopic Topic, EncoderBackend? Backend = null, VideoCodec? Codec = null, bool Uhd = false, int? Bits = null, string? Profile = null);
 
     private string? _lastLog;
     private double? _lastFps;
@@ -547,10 +551,28 @@ public sealed partial class HardwareCheck : IDisposable
     private Task SpeedAsync(FfmpegTools t, EncoderBackend b, FfmpegCapabilities caps, string sdr, CancellationToken ct) => WatchedAsync(b, async () =>
     {
         await SpeedAsync(t, b, caps, L.T("Speed of a film at 1080p"), () => Task.FromResult(sdr), SdrSeconds, uhd: false, ct);
+        var normal = _results[^1].Fps ?? 0;
         // A processor that would take minutes for two seconds of 4K is not kept busy: its time stays an estimate.
-        if (_results[^1].Fps / 4 >= UhdLeastFps)
+        if (normal / 4 >= UhdLeastFps)
             await SpeedAsync(t, b, caps, L.T("Speed of a film in 4K"), () => UhdClipAsync(t, ct), UhdSeconds, uhd: true, ct);
+        // The quality profiles: on a card, or on a processor that works alone and would not be kept busy for minutes.
+        if (normal < LeastProcessorFps || b == EncoderBackend.Software && !_processorAlone) return;
+        foreach (var id in MachineProfiles.Ids)
+            await SpeedAsync(t, b, caps, MachineProfiles.Name(id), () => b == EncoderBackend.Software ? ShortClipAsync(t, sdr, ct) : Task.FromResult(sdr),
+                b == EncoderBackend.Software ? ShortSeconds : SdrSeconds, uhd: false, ct, id);
     }, ct);
+
+    private const int ShortSeconds = 1;
+    private bool _processorAlone;
+
+    /// <summary>The beginning of the clip, for the slow steps of a processor.</summary>
+    private async Task<string> ShortClipAsync(FfmpegTools t, string sdr, CancellationToken ct)
+    {
+        var path = Path.Combine(_dir, "short.mkv");
+        if (!File.Exists(path))
+            await FfmpegAsync(t, ["-i", sdr, "-t", ShortSeconds.ToString(CultureInfo.InvariantCulture), "-map", "0:v", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-c:a", "copy", path], ct);
+        return path;
+    }
 
     /// <summary>HEVC at 10 bit, as 4K films are: reading it is part of the work.</summary>
     private async Task<string> UhdClipAsync(FfmpegTools t, CancellationToken ct)
@@ -567,14 +589,15 @@ public sealed partial class HardwareCheck : IDisposable
     /// Frames per second of KnA's own encode (HEVC, or what this encoder has). Two lengths of the same clip: their
     /// difference leaves out the start of the programs, which weighs a lot on a clip of seconds and nothing on a film.
     /// </summary>
-    private Task SpeedAsync(FfmpegTools t, EncoderBackend b, FfmpegCapabilities caps, string name, Func<Task<string>> source, int seconds, bool uhd, CancellationToken ct) =>
+    private Task SpeedAsync(FfmpegTools t, EncoderBackend b, FfmpegCapabilities caps, string name, Func<Task<string>> source, int seconds, bool uhd, CancellationToken ct, string? profile = null) =>
         StepAsync(b.Display(), name, async () =>
         {
             var options = new[] { (Codec: VideoCodec.HEVC, Ten: true), (Codec: VideoCodec.HEVC, Ten: false), (Codec: VideoCodec.H264, Ten: false) }
-                .Where(o => caps.IsUsable(o.Codec, b, o.Ten)).ToList();
+                .Where(o => caps.IsUsable(o.Codec, b, o.Ten) && (profile is null || o.Codec == VideoCodec.HEVC)).ToList();
             if (options.Count == 0) return (CheckState.Skipped, L.T("this GPU does not encode it"));
             var (codec, ten) = options[0];
-            var s = Settings(b, codec, ten, EncoderProgram.Auto);
+            var s = profile is null ? Settings(b, codec, ten, EncoderProgram.Auto)
+                : MachineProfiles.Settings(profile, b, ten) with { Subtitles = SubtitleMode.None, VideoFilters = new VideoFilterSettings { AutoCrop = false } };
             var sample = await source();
             string? made = null;
             async Task<double> Time(string clip)
@@ -590,10 +613,10 @@ public sealed partial class HardwareCheck : IDisposable
             // The first 4K of the whole test: also right, not only fast.
             if (uhd && await VerifyAsync(made!, codec, ten, frames, 3840, 2160, ct) is { Item1: not CheckState.Ok } bad) return bad;
             // About fifteen seconds of work: enough to be right, and a slow processor is not kept busy for minutes.
-            int times = Math.Clamp((int)Math.Round(15 / Math.Max(0.1, shortTime)), 1, 12);
+            int times = Math.Clamp((int)Math.Round((profile is null ? 15 : b == EncoderBackend.Software ? 5 : 12) / Math.Max(0.1, shortTime)), 1, 12);
             if (times > 1)
             {
-                var clip = Path.Combine(_dir, $"long-{(uhd ? "4k-" : "")}{times}.mkv");
+                var clip = Path.Combine(_dir, $"long-{Path.GetFileNameWithoutExtension(sample)}-{times}.mkv");
                 if (!File.Exists(clip))
                     await FfmpegAsync(t, ["-stream_loop", (times - 1).ToString(CultureInfo.InvariantCulture), "-i", sample, "-map", "0:v", "-map", "0:a", "-c", "copy", clip], ct);
                 double longTime = await Time(clip);
@@ -601,7 +624,7 @@ public sealed partial class HardwareCheck : IDisposable
             }
             _lastFps = fps;
             return (CheckState.Ok, $"{codec.Display()}{(ten ? " 10 bit" : "")}: {fps.ToString("0.0", CultureInfo.InvariantCulture)} fps");
-        }, ct, new CheckTag(CheckTopic.Speed, b, Uhd: uhd));
+        }, ct, new CheckTag(profile is null ? CheckTopic.Speed : CheckTopic.Technical, b, Uhd: uhd, Profile: profile));
 
     // ---------------------------------------------------------------- HDR10+ / Dolby Vision
 
@@ -882,7 +905,7 @@ public sealed partial class HardwareCheck : IDisposable
 
     private async Task StepAsync(string area, string name, Func<Task<(CheckState State, string Detail)>> run, CancellationToken ct, CheckTag? tag = null)
     {
-        CheckResult Tagged(CheckResult r) => tag is null ? r : r with { Topic = tag.Topic, Backend = tag.Backend, Codec = tag.Codec, Fps = _lastFps, Uhd = tag.Uhd, Bits = tag.Bits };
+        CheckResult Tagged(CheckResult r) => tag is null ? r : r with { Topic = tag.Topic, Backend = tag.Backend, Codec = tag.Codec, Fps = _lastFps, Uhd = tag.Uhd, Bits = tag.Bits, Profile = tag.Profile };
         _lastLog = null;
         _lastFps = null;
         _events?.Invoke(new CheckEvent("step", $"{area}: {name}"));
@@ -923,6 +946,8 @@ public sealed partial class HardwareCheck : IDisposable
         b.AppendLine($"{L.T("KnA hardware check")} · {_started:yyyy-MM-dd HH:mm} · {Summary}").AppendLine();
         b.AppendLine(_finished ? Verdict.Describe() : L.T("The test did not get to the end.") + "\n");
         if (CheckComparison.From(_results) is { } parts) b.AppendLine(Clean(parts.Describe()));
+        if (_finished && MachineProfiles.From(_results) is { Count: > 0 } speeds)
+            b.AppendLine(L.T("Quality profiles for this computer")).AppendLine(string.Concat(MachineProfiles.Build(_queue.Settings.Capabilities, speeds).Select(p => $"  {p.Name}: {p.Description}\n")));
         if (CheckCause.Describe(CheckCause.From(_results)) is { Length: > 0 } why) b.AppendLine(Clean(why));
         foreach (var r in _results) b.AppendLine(Line(r));
         b.AppendLine().AppendLine(_machine.ToString());

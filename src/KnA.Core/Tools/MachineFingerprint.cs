@@ -46,6 +46,17 @@ public static partial class MachineFingerprint
         .Where(x => x.Name.Length > 0)
         .GroupBy(x => x.Name).ToDictionary(g => g.Key, g => string.Join(" / ", g.Select(x => x.Driver).Distinct()));
 
+    /// <summary>
+    /// The cards and the processor without their driver: what the measured speeds belong to. A driver or an encoder that was
+    /// updated leaves them good enough for an estimate, another card does not.
+    /// </summary>
+    public static string Parts() => Parts(Gpus(), Cpu());
+
+    internal static string Parts(IEnumerable<string> gpus, string cpu) => string.Join(" + ", gpus
+        .Where(line => MakerOf(line) is not null && !line.StartsWith("NVRM", StringComparison.Ordinal))
+        .Select(line => line.Split('|') is { Length: >= 2 } w ? w[0].Trim() : string.Join(':', line.Split(':').Take(2)))
+        .Order(StringComparer.Ordinal).Append(cpu));
+
     internal static string MakerName(GpuMaker m) => m switch { GpuMaker.Nvidia => "NVIDIA", GpuMaker.Intel => "Intel", _ => "AMD" };
 
     [GeneratedRegex(@"(?:^0x|VEN_)([0-9a-f]{4})", RegexOptions.IgnoreCase)] private static partial Regex PciVendor();

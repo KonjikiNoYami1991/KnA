@@ -13,6 +13,10 @@ public sealed record Preset(string Name, string? Description, JobSettings Settin
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Scope { get; init; }
+
+    /// <summary>"fast", "balanced" or "best": one of the three fitted to this machine (<see cref="MachineProfiles"/>). Never stored.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Machine { get; init; }
 }
 
 /// <summary>Built-in presets plus the user's own (presets.json in the data folder).</summary>
@@ -21,7 +25,13 @@ public sealed class PresetStore(string dataDirectory)
     private readonly object _lock = new();
     private string FilePath => Path.Combine(dataDirectory, "presets.json");
 
-    public static IReadOnlyList<Preset> BuiltIns => [
+    /// <summary>KnA's own presets: three fitted to this machine (<see cref="MachineProfiles"/>), then the ones that are the same everywhere.</summary>
+    public static IReadOnlyList<Preset> BuiltIns => [.. MachineProfiles.Current, .. Everywhere];
+
+    /// <summary>What an automatic rule converts anime with.</summary>
+    public static Preset AnimeArchive => Everywhere[0];
+
+    private static IReadOnlyList<Preset> Everywhere => [
         new(L.T("Anime archive — HEVC 10-bit"), L.T("MKV, HEVC 10-bit on the CPU, subtitles and fonts kept."),
             new JobSettings { Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.HEVC, TenBit = true, Quality = QualityLevel.High, Resolution = 0, Subtitles = SubtitleMode.Softsub }, true),
         new(L.T("Anime archive — AV1 10-bit"), L.T("MKV, SVT-AV1 10-bit, smallest files, subtitles and fonts kept."),
@@ -70,7 +80,7 @@ public sealed class PresetStore(string dataDirectory)
         if (string.IsNullOrWhiteSpace(preset.Name)) throw new ArgumentException(L.T("The preset needs a name."));
         if (BuiltIns.Any(b => b.Name.Equals(preset.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException(L.T("A built-in preset already has this name."));
-        var p = preset with { Name = preset.Name.Trim(), BuiltIn = false, Scope = null, Settings = preset.Settings with { PresetName = preset.Name.Trim() } };
+        var p = preset with { Name = preset.Name.Trim(), BuiltIn = false, Scope = null, Machine = null, Settings = preset.Settings with { PresetName = preset.Name.Trim() } };
         lock (_lock)
         {
             var list = User.Where(u => !u.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase)).Append(p).OrderBy(u => u.Name).ToList();

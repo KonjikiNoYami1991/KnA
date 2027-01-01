@@ -244,6 +244,8 @@ public partial class MainWindow : Window, IDialogService
         DockPanel.SetDock(buttons, Dock.Right);
         row.Children.Add(buttons);
         row.Children.Add(combo);
+        var about = Ui.Muted(current?.Description ?? "");
+        about.IsVisible = current?.Description is { Length: > 0 };
 
         var form = new SettingsForm(vm.FormSettings, () => vm.Queue.Settings.Capabilities, full: false, () => vm.Queue.Tools);
         form.Changed += s =>
@@ -251,9 +253,9 @@ public partial class MainWindow : Window, IDialogService
             // Any manual change detaches the form from its preset.
             vm.FormSettings = s with { PresetName = null };
             if (combo.SelectedIndex != 0) combo.SelectedIndex = 0;
-            delete.IsEnabled = false;
+            delete.IsEnabled = about.IsVisible = false;
         };
-        QuickPanel.Content = new StackPanel { Spacing = 12, Children = { Ui.Field("Preset", row), form } };
+        QuickPanel.Content = new StackPanel { Spacing = 12, Children = { Ui.Field("Preset", new StackPanel { Spacing = 4, Children = { row, about } }), form } };
     }
 
     private Button IconButton(string key) => new()

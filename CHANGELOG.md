@@ -83,6 +83,9 @@ sent: the report is a file you may share.
 - **Videos of every kind**: a DVD, an old Blu-ray (VC-1), a phone's turned video, a screen recording, VP9 and AV1 from the web, ProRes
   and 10-bit H.264 are converted and seen next to their source: same picture, right way up, same shape, in time. **4K is measured**,
   no longer worked out from Full HD (only a slow processor still gets an estimate, marked "≈").
+- **Three quality profiles for your computer**: "This computer — Fast", "Balanced" and "Best quality" are ready among the presets. The test
+  times each one on every graphics card, so they use the quickest card and leave out encoder settings that save no time; without the
+  test they still work. Each says how long a two-hour film takes. Your own settings and presets are not touched.
 
 - **Fixed** (found by these tests): converting on the processor lost the end of videos whose times do not start at zero: half a second
   of a DVD's file, 1.4 seconds or more of a TV recording; encoded in segments, each segment lost some. A video that begins after its
@@ -825,6 +828,10 @@ Non viene inviato nulla: il rapporto è un file che puoi condividere tu.
 - **Video di ogni tipo**: un DVD, un vecchio Blu-ray (VC-1), un video ruotato del telefono, una registrazione dello schermo, VP9 e AV1 dal
   web, ProRes e H.264 a 10 bit vengono convertiti e guardati accanto al loro originale: stessa immagine, dritta, stesse proporzioni, a
   tempo. **Il 4K è misurato**, non più ricavato dal Full HD (solo un processore lento riceve ancora una stima, segnata "≈").
+- **Tre profili qualità per il tuo computer**: "Questo computer — Veloce", "Equilibrato" e "Qualità massima" sono pronti tra i preset. Il
+  test ne misura la velocità su ogni scheda grafica: così usano la scheda più rapida e lasciano da parte le impostazioni dell'encoder
+  che non fanno risparmiare tempo; senza test funzionano lo stesso. Ognuno dice quanto dura un film di due ore. Le tue impostazioni e i tuoi
+  preset non vengono toccati.
 
 - **Corretto** (scoperto da queste prove): la conversione con il processore perdeva la fine dei video i cui tempi non partono da zero:
   mezzo secondo del file di un DVD, 1,4 secondi o più di una registrazione TV; codificando a segmenti, un pezzo per ogni segmento. Un

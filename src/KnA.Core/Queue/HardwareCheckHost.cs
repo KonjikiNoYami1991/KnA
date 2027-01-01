@@ -16,6 +16,9 @@ public sealed record CheckEvent(string Event, string? Text = null, CheckResult? 
     public int Stages { get; init; }
 }
 
+/// <summary>A quality profile as the answer shows it.</summary>
+public sealed record CheckProfile(string Name, string Text);
+
 /// <summary>What a window or web page shows of the check.</summary>
 public sealed record CheckStatus(bool Running, bool Full, string? Step, IReadOnlyList<CheckResult> Results, CheckVerdict? Verdict, string? Message, bool HasReport)
 {
@@ -33,6 +36,9 @@ public sealed record CheckStatus(bool Running, bool Full, string? Step, IReadOnl
     public IReadOnlyList<CheckGroup> Groups => CheckGroup.From(Results);
     public IReadOnlyList<CheckCause> Causes => CheckCause.From(Results);
     public CheckComparison? Comparison => CheckComparison.From(Results);
+    /// <summary>The quality profiles as this test fits them, once it has ended and timed them.</summary>
+    public IReadOnlyList<CheckProfile> Profiles => Verdict is not null && MachineProfiles.From(Results) is { Count: > 0 } speeds
+        ? MachineProfiles.Build(Encoding.RigayaEncoders.HostCapabilities, speeds).Select(p => new CheckProfile(p.Name, p.Description ?? "")).ToList() : [];
 }
 
 /// <summary>
@@ -50,6 +56,8 @@ public sealed class HardwareCheckHost(SettingsStore store, Func<bool> busy) : ID
     public string? ReportPath { get; private set; }
     /// <summary>The status changed (raised on a background thread).</summary>
     public event Action? Changed;
+    /// <summary>The test is over, also when it was stopped: what it found until then (background thread, before <see cref="Changed"/>).</summary>
+    public event Action<IReadOnlyList<CheckResult>>? Ended;
 
     public static string Folder(SettingsStore store) => Path.Combine(store.DataDirectory, "hardware-check");
 
@@ -135,6 +143,7 @@ public sealed class HardwareCheckHost(SettingsStore store, Func<bool> busy) : ID
             _process = null;
         }
         p.Dispose();
+        Ended?.Invoke(Status.Results);
         // A killed check cannot remove its clips.
         try { foreach (var d in Directory.GetDirectories(store.TempDirectory, HardwareCheck.WorkPrefix + "*")) Directory.Delete(d, true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }

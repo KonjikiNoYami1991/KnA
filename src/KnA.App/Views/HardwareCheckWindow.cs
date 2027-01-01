@@ -177,6 +177,7 @@ public sealed class HardwareCheckWindow : Window
             _answer.Children.Add(Hero(s, v));
             if (s.Comparison is { } parts) _answer.Children.Add(Comparison(parts));
             if (v.Speeds.Count > 0) _answer.Children.Add(Speeds(v));
+            if (s.Profiles is { Count: > 0 } profiles) _answer.Children.Add(Profiles(profiles));
             _answer.Children.Add(Pairs(v.Points.Where(p => p.Topic != CheckTopic.Speed || v.Speeds.Count == 0).Select(p =>
                 (Control)Card(TopicIcon(p.Topic), new StackPanel { Spacing = 3, Children = { Bold(p.Title), Plain(p.Text) } }, Badge(p.State, 24), p.State is CheckState.Ok or CheckState.Skipped ? null : p.State)).ToList()));
         }
@@ -281,6 +282,15 @@ public sealed class HardwareCheckWindow : Window
         body.Children.Add(grid);
         body.Children.Add(Ui.Muted(L.T("Times of a two-hour film.") + " " + (v.Speeds.Any(x => x.Uhd.StartsWith('≈')) ? L.T("≈: 4K worked out from Full HD, not measured: it would have kept this device busy for minutes.") + " " : "") + L.T("An estimate from a short test video; a real film can take more or less.")));
         return Card(TopicIcon(CheckTopic.Speed), body, null);
+    }
+
+    /// <summary>The three presets this test has just fitted to the computer.</summary>
+    private Border Profiles(IReadOnlyList<CheckProfile> profiles)
+    {
+        var body = new StackPanel { Spacing = 8, Children = { Bold(L.T("Quality profiles for this computer")) } };
+        foreach (var p in profiles) body.Children.Add(new StackPanel { Children = { Plain(p.Name), Ui.Muted(p.Text) } });
+        body.Children.Add(Ui.Muted(L.T("They are in the preset list, ready to use. The test measures their speed; which encoder looks better at the same file size is not measured yet.")));
+        return Card(TopicIcon(CheckTopic.Filters), body, null);
     }
 
     private static StackPanel Causes(IReadOnlyList<CheckCause> causes)

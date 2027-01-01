@@ -515,6 +515,7 @@ input[type=range] { width: 100%; accent-color: var(--accent-2); }
 #chk-answer h4 ~ .chk-card { margin-bottom: 8px; }
 .chk-icon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--accent-2); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .chk-icon svg { width: 18px; height: 18px; }
+.chk-profiles { margin: 10px 0; } .chk-profiles p { margin-top: 8px; }
 .chk-speeds { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 13px; }
 .chk-speeds th, .chk-speeds td { padding: 4px 12px 4px 0; text-align: left; font-weight: 400; white-space: nowrap; }
 .chk-speeds thead th { font-size: 12px; color: var(--muted); }

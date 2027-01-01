@@ -296,6 +296,24 @@ which says so. Nothing is sent; nothing heavy while it converts.
 - [ ] **5.D5 During a conversion** — much slower than that machine usually is, heat or a disk filling up noticed while it works, and said
   before it fails.
 
+Quality profiles out of the test (asked by the user, 2027-01-01: "from these tests you could also draw quality profiles, without upsetting the
+program"). Ordinary built-in presets, no new screen, nobody's settings changed; they must fit any computer, tested or not.
+- [x] **5.Q1 Three profiles fitted to the machine** (2027-01-01) — `MachineProfiles.cs`: "This computer — Fast / Balanced / Best quality", first among the
+  presets (window, page, command line, watched folders), marked `Preset.Machine`. HEVC 10 bit on the card the test timed fastest, else
+  in the usual order; a card with 8 bit only is not "Best quality". The test times each profile with the encoder KnA really uses (about a
+  minute more with two cards); "Fast" takes Balanced's steps where its own save under 10 %, "Best" where its own would take over twelve hours.
+  The speeds are kept with the cards' names (`AppSettings.ProfileSpeeds`), not with the driver. The times are said to be estimates, or
+  missing. **Not run on a card.** Only from the button: `--check-hardware` by hand writes the profiles in the report and keeps nothing.
+- [ ] **5.Q2 Quality at the same size** — today's VMAF is one point for each encoder, each at its own bitrate, on a drawn clip, through FFmpeg's
+  encoder (8 bit on some cards): it says nothing about which one is better. Encode whole short clips with the real encoder (so
+  NVEncC / QSVEncC / VCEEncC at 10 bit can be measured: output against the clip, no piece of a file needed) at three quality levels, on pictures
+  closer to a film (grain, dark gradients, motion; made here or freely licensed), and compare VMAF at equal kb/s. Then the quality level
+  of each profile aims at the same VMAF on every card, and "Best quality" moves to the processor only where it is measured better and
+  the time is bearable. Keep it under about a minute for each card. VMAF's limits said (banding, film grain).
+- [ ] **5.Q3 Where else the measures serve** — quick mode: Fast / Balanced / Best for "TV" and "Archive", and its card chosen by the measured
+  speed, not by the makers' order (`QuickMode.PickEncoder`, `EncoderFallback`); AV1 offered where the card makes it and the
+  measure says it is smaller; 4K times in the profiles' line.
+
 Dependencies ("update the dependencies of everything", asked by the user on 2026-12-28). FFmpeg on Windows / Linux, NVEncC, QSVEncC,
 VCEEncC, dovi_tool, hdr10plus_tool, qaac, mkvmerge (Windows, Linux x64) and the portable Python are always the newest
 release when a package is built: nothing is pinned there.
