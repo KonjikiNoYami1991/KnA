@@ -158,6 +158,8 @@ public sealed partial class MainViewModel : ObservableObject
             Self = SelfCheck.Status;
             OnPropertyChanged(nameof(SelfLine));
             OnPropertyChanged(nameof(SelfTip));
+            OnPropertyChanged(nameof(SelfWell));
+            OnPropertyChanged(nameof(SelfToLookAt));
             OnPropertyChanged(nameof(HiddenLabel));
             // It may have repeated the detection.
             if (!Self.Running && !IsDetecting && !IsRemote) RefreshHardware();
@@ -630,6 +632,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string SelfLine => L.T("KnA checked itself") + ": " + (Self.Running ? L.T("Checking…") : Self.Checked is not { } at ? L.T("in a moment")
         : (Self.Notices.Count(n => n.State != CheckState.Ok) is > 0 and var n ? L.T("{0} to look at", n) : L.T("all well")) + " · " + at.ToLocalTime().ToString(at.ToLocalTime().Date == DateTime.Today ? "t" : "d"));
+    /// <summary>The dot beside this computer's name: green when the last check found nothing, yellow when something is to look at.</summary>
+    public bool SelfWell => Self.Checked is not null && !SelfToLookAt;
+    public bool SelfToLookAt => Self.Notices.Any(n => n.State != CheckState.Ok);
     public string SelfTip => string.Join("\n", Self.Unread.Prepend(L.T("At the start and once a day KnA checks its programs, its folders, the disks and the graphics card. Nothing is sent.")));
     public string? HiddenLabel => Self.Hidden > 0 ? L.T("Show the hidden ones ({0})", Self.Hidden) : null;
 

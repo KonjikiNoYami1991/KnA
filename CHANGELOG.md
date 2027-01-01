@@ -38,6 +38,11 @@
 - A variable frame rate on AMD and Windows' VC-1 on NVIDIA keep their length, and the length of every video made by these encoders
   is checked against the source: if it is wrong KnA encodes it again another way, or says so.
 
+**The main window in tabs** (desktop and web)
+- The long column of settings on the right is now **one group at a time**: where it goes, limits and music in quick mode; preset,
+  video, quality, audio and subtitles, other in Pro. What KnA will do and the buttons are always in sight at the bottom.
+- The hardware, the compatibility test and KnA's own check are behind **"This computer"** in the top bar ("Hardware" on the web page).
+
 **KnA checks itself** (desktop and web)
 - A little after the start and once a day KnA looks at its programs (missing, or not starting), its folders, the room and health of the
   disks, the graphics card and its driver, and **says what is wrong, why and what to do**: in the main window, in the web page's
@@ -780,6 +785,11 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
   prima erano indovinati dalle dimensioni e potevano uscire leggermente sbagliati.
 - I fotogrammi al secondo variabili su AMD e il VC-1 di Windows su NVIDIA mantengono la durata, e la durata di ogni video fatto da
   questi encoder è confrontata con la sorgente: se è sbagliata KnA ricodifica per un'altra via, oppure lo dice.
+
+**La finestra principale a schede** (desktop e web)
+- La lunga colonna di impostazioni a destra ora mostra **un gruppo alla volta**: dove va, limiti e musica in modalità rapida; preset,
+  video, qualità, audio e sottotitoli, altro in Pro. Cosa farà KnA e i pulsanti restano sempre in vista in fondo.
+- L'hardware, il test di compatibilità e l'autocontrollo sono dietro **"Questo computer"** nella barra in alto ("Hardware" nella pagina web).
 
 **KnA si controlla da sé** (desktop e web)
 - Poco dopo l'avvio e una volta al giorno KnA guarda i suoi programmi (mancanti, o che non si avviano), le sue cartelle, lo spazio e

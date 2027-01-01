@@ -206,6 +206,19 @@
     <Style Selector="Button">
       <Setter Property="CornerRadius" Value="9" />
     </Style>
+    <Style Selector="FlyoutPresenter">
+      <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <!-- the side column's tabs: five fit in 400 px, in both languages -->
+    <Style Selector="TabStrip.side TabStripItem">
+      <Setter Property="FontSize" Value="13.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="MinHeight" Value="44" />
+    </Style>
     <Style Selector="PathIcon">
       <Setter Property="Width" Value="16" />
       <Setter Property="Height" Value="16" />

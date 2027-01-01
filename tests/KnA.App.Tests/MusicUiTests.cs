@@ -85,7 +85,9 @@ public class MusicUiTests
         vm.Dialogs = w;
         w.Show();
         await Pump(300);
-        // Quick mode's side panel: "Music goes to" → car stereo.
+        // Quick mode's side panel, music tab: "Music goes to" → car stereo.
+        w.FindControl<Avalonia.Controls.Primitives.TabStrip>("SideTabs")!.SelectedIndex = 2;
+        await Pump(100);
         var label = KnA.Core.Localization.L.T("Car stereo / USB stick");
         var quick = w.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Items.OfType<object>().Any(i => i.ToString()?.Contains(label) == true || (i as ComboBoxItem)?.Content?.ToString() == label));
         quick.SelectedIndex = 2;

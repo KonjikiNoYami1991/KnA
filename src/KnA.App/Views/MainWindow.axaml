@@ -30,8 +30,59 @@
           </StackPanel>
         </Border>
         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
-          <Button Classes="ghost" Command="{Binding OpenServerSettingsCommand}" ToolTip.Tip="{v:T 'Where the files are encoded: this computer or a KnA server'}">
-            <TextBlock Text="{Binding EngineLabel}" FontSize="12.5" />
+          <!-- this computer (or the KnA server): what it can do, the test, KnA's own check -->
+          <Button x:Name="ComputerButton" Classes="ghost" ToolTip.Tip="{Binding SelfLine}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{StaticResource OkBrush}" IsVisible="{Binding SelfWell}" />
+              <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{StaticResource WarnBrush}" IsVisible="{Binding SelfToLookAt}" />
+              <TextBlock Text="{Binding EngineLabel}" FontSize="12.5" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel Spacing="10" Width="360">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="h2" Text="{v:T 'Hardware'}" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="ghost" Content="{v:T 'Detect again'}" Command="{Binding DetectHardwareCommand}" IsEnabled="{Binding !IsDetecting}" />
+                  </Grid>
+                  <Button x:Name="TestComputer" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="{v:T 'Does KnA suit this computer? Test it'}" Click="OnTestComputer" />
+                  <Grid ColumnDefinitions="70,*,*,*">
+                    <TextBlock Grid.Column="1" Text="H.264" Classes="muted" FontSize="12" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="HEVC" Classes="muted" FontSize="12" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Text="AV1" Classes="muted" FontSize="12" HorizontalAlignment="Center" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Hardware}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:HardwareRow">
+                        <Grid ColumnDefinitions="70,*,*,*" Margin="0,2">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                          <ContentControl Grid.Column="1" Content="{Binding H264}" />
+                          <ContentControl Grid.Column="2" Content="{Binding Hevc}" />
+                          <ContentControl Grid.Column="3" Content="{Binding Av1}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                    <ItemsControl.DataTemplates>
+                      <DataTemplate x:DataType="vm:HardwareCell">
+                        <Border Margin="2,0" CornerRadius="6" Padding="0,5" Background="{DynamicResource CardBackground2}"
+                                Opacity="{Binding CellOpacity}" ToolTip.Tip="{Binding Tooltip}">
+                          <TextBlock Text="{Binding Text}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center"
+                                     Foreground="{Binding Ok, Converter={x:Static vm:Converters.OkBrush}}" />
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.DataTemplates>
+                  </ItemsControl>
+                  <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding HardwareInfo}" />
+                  <Grid ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding SelfTip}">
+                    <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding SelfLine}" />
+                    <Button Grid.Column="1" Classes="ghost" FontSize="12" Content="{v:T 'Check now'}" Command="{Binding CheckSelfCommand}" />
+                  </Grid>
+                  <Button Classes="ghost" FontSize="12" Content="{Binding HiddenLabel}" Command="{Binding ShowHiddenNoticesCommand}"
+                          IsVisible="{Binding HiddenLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="OnWhereEncoded"
+                          Content="{v:T 'Choose who encodes: this computer or a server'}" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
           </Button>
           <Button Click="OnFiles" ToolTip.Tip="{v:T 'File manager: this computer, or the folders of the KnA server in client mode'}">
             <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource IconFolder}" /><TextBlock Text="{v:T 'Explore'}" /></StackPanel>
@@ -63,7 +114,7 @@
       </Grid>
     </Border>
 
-    <Grid ColumnDefinitions="*,370" Margin="20,16,20,16">
+    <Grid ColumnDefinitions="*,400" Margin="20,16,20,16">
       <!-- ======================= queue -->
       <DockPanel Grid.Column="0" Margin="0,0,20,0">
         <Button DockPanel.Dock="Top" Classes="primary" HorizontalAlignment="Stretch" Margin="0,0,0,12" Command="{Binding OpenUpdatesCommand}"
@@ -229,67 +280,27 @@
         </Panel>
       </DockPanel>
 
-      <!-- ======================= side panel -->
-      <ScrollViewer Grid.Column="1">
-        <StackPanel Spacing="16">
-          <Border Classes="card">
+      <!-- ======================= side panel: one group of settings at a time, the buttons always in sight -->
+      <Border Grid.Column="1" Classes="card" Padding="0">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="6,0">
+            <TabStrip x:Name="SideTabs" Classes="side" />
+          </Border>
+          <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Padding="16,12">
             <StackPanel Spacing="10">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Classes="h2" Text="{v:T 'Encode settings'}" />
-                <TextBlock Grid.Column="1" Classes="muted" FontSize="12" Text="{Binding SettingsTarget}" VerticalAlignment="Center" />
-              </Grid>
-              <ContentControl x:Name="QuickPanel" />
-              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,4,0,0">
+              <ContentControl x:Name="SideSummary" />
+              <TextBlock Classes="muted" FontSize="12" Text="{Binding SettingsTarget}" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button Content="{v:T 'Save as default'}" Command="{Binding SaveDefaultsCommand}" IsVisible="{Binding IsPro}" />
                 <Button Content="{Binding ApplyLabel}" Command="{Binding ApplyToSelectedCommand}" />
               </StackPanel>
             </StackPanel>
           </Border>
-
-          <Border Classes="card">
-            <StackPanel Spacing="10">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Classes="h2" Text="{v:T 'Hardware'}" />
-                <Button Grid.Column="1" Classes="ghost" Content="{v:T 'Detect again'}" Command="{Binding DetectHardwareCommand}" IsEnabled="{Binding !IsDetecting}" />
-              </Grid>
-              <Button x:Name="TestComputer" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="{v:T 'Does KnA suit this computer? Test it'}" Click="OnTestComputer" />
-              <Grid ColumnDefinitions="70,*,*,*">
-                <TextBlock Grid.Column="1" Text="H.264" Classes="muted" FontSize="12" HorizontalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="HEVC" Classes="muted" FontSize="12" HorizontalAlignment="Center" />
-                <TextBlock Grid.Column="3" Text="AV1" Classes="muted" FontSize="12" HorizontalAlignment="Center" />
-              </Grid>
-              <ItemsControl ItemsSource="{Binding Hardware}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:HardwareRow">
-                    <Grid ColumnDefinitions="70,*,*,*" Margin="0,2">
-                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
-                      <ContentControl Grid.Column="1" Content="{Binding H264}" />
-                      <ContentControl Grid.Column="2" Content="{Binding Hevc}" />
-                      <ContentControl Grid.Column="3" Content="{Binding Av1}" />
-                    </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-                <ItemsControl.DataTemplates>
-                  <DataTemplate x:DataType="vm:HardwareCell">
-                    <Border Margin="2,0" CornerRadius="6" Padding="0,5" Background="{DynamicResource CardBackground2}"
-                            Opacity="{Binding CellOpacity}" ToolTip.Tip="{Binding Tooltip}">
-                      <TextBlock Text="{Binding Text}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center"
-                                 Foreground="{Binding Ok, Converter={x:Static vm:Converters.OkBrush}}" />
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.DataTemplates>
-              </ItemsControl>
-              <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding HardwareInfo}" />
-              <Grid ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding SelfTip}">
-                <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding SelfLine}" />
-                <Button Grid.Column="1" Classes="ghost" FontSize="12" Content="{v:T 'Check now'}" Command="{Binding CheckSelfCommand}" />
-              </Grid>
-              <Button Classes="ghost" FontSize="12" Content="{Binding HiddenLabel}" Command="{Binding ShowHiddenNoticesCommand}"
-                      IsVisible="{Binding HiddenLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            </StackPanel>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
+          <ScrollViewer x:Name="SideScroll">
+            <ContentControl x:Name="QuickPanel" Margin="16" />
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
     </Grid>
   </DockPanel>
     <!-- ======================= drop overlay -->

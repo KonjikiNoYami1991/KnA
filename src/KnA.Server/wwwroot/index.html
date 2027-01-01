@@ -84,6 +84,7 @@
   <div class="top-actions">
     <button class="btn primary" id="btn-start"><svg><use href="#i-play"/></svg><span data-i18n>Start</span></button>
     <button class="btn" id="btn-pause" disabled><svg><use href="#i-pause"/></svg><span data-i18n>Pause</span></button>
+    <button class="btn" id="btn-machine" data-i18n-title="What this server can do"><svg><use href="#i-chip"/></svg><span data-i18n>Hardware</span></button>
     <button class="btn" id="btn-user" hidden><svg><use href="#i-user"/></svg><span id="user-name"></span></button>
     <button class="btn pro-toggle" id="btn-pro" aria-pressed="false" data-i18n-title="Pro: the full editor, parameter pages and filters. Off: quick mode (where it goes, Start)"><span class="switch"></span><span>Pro</span></button>
     <button class="btn icon" id="btn-theme" data-i18n-title="Light / dark"><svg><use href="#i-moon"/></svg></button>
@@ -154,48 +155,41 @@
   </section>
 
   <aside class="side-col">
-    <section class="card" id="settings-card">
-      <div class="card-head">
-        <h2 data-i18n>Encode settings</h2>
-        <span class="muted small" id="settings-target"></span>
-      </div>
-      <div id="quick-panel" hidden>
-        <span class="muted small" data-i18n>Where is it going?</span>
-        <div class="dest-groups" id="quick-dests"></div>
-        <p class="muted small" id="quick-desc"></p>
-        <label class="field" id="quick-limit-row"><span data-i18n>Account or way of sending</span><select id="quick-limit"></select></label>
-        <label class="field"><span data-i18n>Maximum size (MB, optional)</span><input id="quick-size" type="number" min="1" step="1" inputmode="numeric" data-i18n-ph="no limit"></label>
-        <label class="check" id="quick-split-row"><input type="checkbox" id="quick-split"><span data-i18n>If it is too long for the limit, cut it into parts</span></label>
-        <div class="quick-summary" id="quick-summary"></div>
-        <p class="muted small" id="quick-source"></p>
-        <label class="field"><span data-i18n>Music goes to</span><select id="quick-music"></select><small class="muted" id="quick-music-help"></small></label>
-      </div>
-      <div class="field pro-only">
-        <span data-i18n>Preset</span>
-        <div class="row">
-          <select id="f-preset"></select>
-          <button class="btn icon sm" id="btn-wizard" data-i18n-title="Preset wizard"><svg><use href="#i-wand"/></svg></button>
-          <button class="btn icon sm" id="btn-ai" data-i18n-title="Ask the AI assistant"><svg><use href="#i-spark"/></svg></button>
-          <button class="btn icon sm" id="btn-save-preset" data-i18n-title="Save as preset"><svg><use href="#i-save"/></svg></button>
-          <button class="btn icon sm" id="btn-delete-preset" data-i18n-title="Delete preset"><svg><use href="#i-trash"/></svg></button>
+    <section class="card side-card" id="settings-card">
+      <nav class="tabs" id="side-tabs" role="tablist" data-i18n-label="Groups of settings"></nav>
+      <div class="side-body" id="side-body">
+        <div data-side="dest">
+          <div class="dest-groups" id="quick-dests"></div>
+          <p class="muted small" id="quick-desc"></p>
         </div>
-        <small class="muted" id="f-preset-about"></small>
+        <div data-side="limit">
+          <label class="field" id="quick-limit-row"><span data-i18n>Account or way of sending</span><select id="quick-limit"></select></label>
+          <label class="field"><span data-i18n>Maximum size (MB, optional)</span><input id="quick-size" type="number" min="1" step="1" inputmode="numeric" data-i18n-ph="no limit"></label>
+          <label class="check" id="quick-split-row"><input type="checkbox" id="quick-split"><span data-i18n>If it is too long for the limit, cut it into parts</span></label>
+          <p class="muted small" id="quick-source"></p>
+        </div>
+        <div data-side="music">
+          <label class="field"><span data-i18n>Music goes to</span><select id="quick-music"></select><small class="muted" id="quick-music-help"></small></label>
+        </div>
+        <div data-side="preset">
+          <label class="field"><span data-i18n>Preset</span><select id="f-preset"></select><small class="muted" id="preset-desc"></small></label>
+          <div class="preset-tools">
+            <button class="btn sm" id="btn-wizard"><svg><use href="#i-wand"/></svg><span data-i18n>Preset wizard</span></button>
+            <button class="btn sm" id="btn-ai"><svg><use href="#i-spark"/></svg><span data-i18n>Ask the AI assistant</span></button>
+            <button class="btn sm" id="btn-save-preset"><svg><use href="#i-save"/></svg><span data-i18n>Save as preset</span></button>
+            <button class="btn sm" id="btn-delete-preset"><svg><use href="#i-trash"/></svg><span data-i18n>Delete preset</span></button>
+          </div>
+        </div>
+        <div data-side="form" id="quick-form"></div>
       </div>
-      <div id="quick-form" class="pro-only"></div>
-      <div class="card-actions">
-        <button class="btn sm pro-only" id="btn-save-defaults" data-i18n>Save as default</button>
-        <button class="btn sm accent" id="btn-apply-sel" disabled data-i18n>Apply to selected</button>
+      <div class="side-foot">
+        <div class="quick-summary" id="quick-summary"></div>
+        <span class="muted small" id="settings-target"></span>
+        <div class="card-actions">
+          <button class="btn sm pro-only" id="btn-save-defaults" data-i18n>Save as default</button>
+          <button class="btn sm accent" id="btn-apply-sel" disabled data-i18n>Apply to selected</button>
+        </div>
       </div>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <h2><svg class="h-icon"><use href="#i-chip"/></svg><span data-i18n>Hardware</span></h2>
-        <button class="btn ghost sm" id="btn-detect" data-i18n>Detect again</button>
-      </div>
-      <button class="btn sm wide-btn" id="btn-check" data-i18n>Does KnA suit this server? Test it</button>
-      <div id="hw-table" class="hw-table"></div>
-      <p class="muted small" id="hw-info"></p>
     </section>
   </aside>
 </main>
@@ -433,6 +427,24 @@
 </dialog>
 
 <!-- Does KnA suit this device? -->
+<!-- What this server can do: the encoders found, the compatibility test -->
+<dialog id="dlg-machine" class="dialog">
+  <form method="dialog" class="dialog-inner">
+    <header class="dialog-head">
+      <h2 data-i18n>Hardware</h2>
+      <button class="btn icon ghost" value="cancel" data-i18n-title="Close"><svg><use href="#i-x"/></svg></button>
+    </header>
+    <div class="dialog-body">
+      <div id="hw-table" class="hw-table"></div>
+      <p class="muted small" id="hw-info"></p>
+      <div class="card-actions">
+        <button class="btn sm" type="button" id="btn-detect" data-i18n>Detect again</button>
+        <button class="btn sm" type="button" id="btn-check" data-i18n>Does KnA suit this server? Test it</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlg-check" class="dialog wide">
   <form method="dialog" class="dialog-inner">
     <header class="dialog-head">

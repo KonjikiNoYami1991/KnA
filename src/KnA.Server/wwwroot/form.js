@@ -24,6 +24,15 @@ function backendStatus(codec, backend, tenBit) {
  * Renders the form into `root` for the settings object `s` (mutated in place).
  * opts: { full: bool, section: "video"|"audio"|"subtitles"|"output", allowedContainers: [], onChange(s), sizeInfo(s) → Promise<text> }
  */
+/** The quick form's tabs (the desktop's SettingsForm.HasTab): whether the profile has anything to set on one. */
+export function hasTab(settings, tab) {
+  const p = profileOf(settings.profile);
+  return tab === "quality" ? p.usesResolution || p.usesQuality
+    : tab === "tracks" ? p.usesSubtitleMode || p.usesAudio
+    : tab === "other" ? p.encodesVideo || p.isDemux : true;
+}
+
+/** opts.tab (side column): only the settings of that tab. */
 export function renderSettingsForm(root, s, opts = {}) {
   const o = state.options, p = profileOf(s.profile);
   const full = !!opts.full;
@@ -41,27 +50,28 @@ export function renderSettingsForm(root, s, opts = {}) {
   });
   if (backends.find(b => b.value === s.backend)?.disabled) s.backend = backends.find(b => !b.disabled)?.value ?? "Software";
 
-  const V = In("video");
+  const V = In("video"), On = x => !opts.tab || opts.tab === x;
   if (sec === "videoRate") { root.innerHTML = p.encodesVideo && p.usesQuality && !p.isImages ? editorRate(s, codec) : `<p class="muted small">${esc(t("This profile does not encode the video."))}</p>`; bindForm(root, s, opts, codec); return; }
   if (sec === "presetRules") { root.innerHTML = presetRules(s, p); bindForm(root, s, opts, codec); return; }
   const rcHand = (s.encoder?.rateControl ?? "Auto") !== "Auto";
   const show = {
-    profile: V,
-    codec: V && p.codecs.length > 1,
+    profile: V && On("video"),
+    codec: V && On("video") && p.codecs.length > 1,
     codecSelect: p.codecs.length > 4,
-    encoder: V && (p.encodesVideo || p.value === "RemuxMp4"),
-    tenBit: V && p.encodesVideo,
-    res: V && p.usesResolution,
+    encoder: V && On("video") && (p.encodesVideo || p.value === "RemuxMp4"),
+    tenBit: V && On("video") && p.encodesVideo,
+    res: V && On("quality") && p.usesResolution,
     // one place decides the quality: the level in the quick panel (unless set by hand), the rate control in the editor
-    quality: V && p.usesQuality && !full && !rcHand,
-    qualityHand: V && p.usesQuality && !full && rcHand,
+    quality: V && On("quality") && p.usesQuality && !full && !rcHand,
+    qualityHand: V && On("quality") && p.usesQuality && !full && rcHand,
     rate: V && full && !sec && p.encodesVideo && p.usesQuality,
-    subs: In("subtitles") && p.usesSubtitleMode,
-    hdr: V && p.usesVideoFilters, images: V && p.isImages, demux: In("output") && p.isDemux,
+    subs: In("subtitles") && On("tracks") && p.usesSubtitleMode,
+    hdr: V && p.usesVideoFilters, images: V && On("video") && p.isImages, demux: In("output") && On("other") && p.isDemux,
     container: In("output") && full && (opts.allowedContainers?.length ?? 0) > 1,
-    audio: In("audio") && p.usesAudio,
-    upscale: V && p.usesVideoFilters && p.usesResolution,
-    chunks: V && p.encodesVideo,
+    audio: In("audio") && On("tracks") && p.usesAudio,
+    upscale: V && On("quality") && p.usesVideoFilters && p.usesResolution,
+    pro: V && On("video") && pro,
+    chunks: V && On("other") && p.encodesVideo,
   };
   root.innerHTML = `
     ${show.profile ? `<label class="field"><span>${esc(t("Profile"))}</span><select data-k="profile"></select>
@@ -74,7 +84,7 @@ export function renderSettingsForm(root, s, opts = {}) {
       <small class="muted">${esc(!p.allowsHardware ? t("This profile is CPU only.") : s.backend === "Software" ? t("CPU encoding: slowest, best compression.") : t("Hardware encoding: much faster, slightly bigger files."))}</small></label>` : ""}
     ${show.tenBit && !pro ? `<label class="toggle ${tenBitPossible ? "" : "disabled"}"><input type="checkbox" data-k="tenBit" ${s.tenBit && tenBitPossible ? "checked" : ""} ${tenBitPossible ? "" : "disabled"}>
       <span class="switch"></span><span>${esc(t("10-bit output"))} <small class="muted">(HEVC / AV1 / VP9 / VVC)</small></span></label>` : ""}
-    ${V && pro ? `<div class="grid2">
+    ${show.pro ? `<div class="grid2">
       ${s.codec === "ProRes" ? `<label class="field"><span>ProRes</span><select data-k="pro.proRes"></select></label>` : ""}
       ${s.codec === "DNxHR" ? `<label class="field"><span>DNxHR</span><select data-k="pro.dnxhr"></select></label>` : ""}
       <label class="field"><span>${esc(t("Chroma"))}</span><select data-k="pro.chroma"></select></label>
@@ -150,7 +160,7 @@ export function renderSettingsForm(root, s, opts = {}) {
   if (show.subs) fillSelect(sel("subtitles"), o.subtitleModes, s.subtitles);
   if (show.container) fillSelect(sel("container"), o.containers.filter(c => opts.allowedContainers.includes(c.value)), s.container ?? p.container);
   if (show.codec && show.codecSelect) fillSelect(sel("codec"), p.codecs.map(c => ({ value: c, label: label(o.codecs, c) })), s.codec);
-  if (V && pro) {
+  if (show.pro) {
     s.pro ??= { proRes: "Auto", dnxhr: "Auto", chroma: "Auto", bitDepth: 0 };
     if (sel("pro.proRes")) fillSelect(sel("pro.proRes"), o.proResProfiles, s.pro.proRes);
     if (sel("pro.dnxhr")) fillSelect(sel("pro.dnxhr"), o.dnxhrProfiles, s.pro.dnxhr);

@@ -30,6 +30,7 @@ export function t(text, ...args) {
 }
 export function translatePage(root = document) {
   $$("[data-i18n]", root).forEach(el => { el.dataset.i18nKey ??= el.textContent.trim(); el.textContent = t(el.dataset.i18nKey); });
+  $$("[data-i18n-label]", root).forEach(el => { el.setAttribute("aria-label", t(el.dataset.i18nLabel)); });
   $$("[data-i18n-title]", root).forEach(el => { el.title = t(el.dataset.i18nTitle); });
   $$("[data-i18n-ph]", root).forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
 }

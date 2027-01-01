@@ -17,6 +17,19 @@ public enum FormSection
     PresetRules,
 }
 
+/// <summary>Part of the quick form shown by one tab of the main window's side column (the web page has the same tabs).</summary>
+public enum QuickTab
+{
+    /// <summary>What comes out: profile, codec, encoder, colour depth, image format.</summary>
+    Video,
+    /// <summary>Resolution, quality level, upscaling.</summary>
+    Quality,
+    /// <summary>Audio and subtitles.</summary>
+    Tracks,
+    /// <summary>Segmented encoding, what a demux extracts.</summary>
+    Other,
+}
+
 /// <summary>
 /// Encode settings form, shared by the side panel ("quick") and the editor tabs ("full", one <see cref="FormSection"/> each).
 /// Mirrors wwwroot/form.js: same fields, same visibility rules.
@@ -31,6 +44,23 @@ public sealed class SettingsForm : StackPanel
     public event Action<JobSettings>? Changed;
 
     private readonly FormSection? _section;
+    private QuickTab? _tab;
+
+    /// <summary>Side column only: the tab shown (null: every block, one under the other).</summary>
+    public QuickTab? Tab
+    {
+        get => _tab;
+        set { if (_tab != value) { _tab = value; Rebuild(); } }
+    }
+
+    /// <summary>Whether the profile has anything to set on a tab of the side column (an empty tab is not shown).</summary>
+    public static bool HasTab(ProfileDefinition p, QuickTab tab) => tab switch
+    {
+        QuickTab.Quality => p.UsesResolution || p.UsesQuality,
+        QuickTab.Tracks => p.UsesSubtitleMode || p.UsesAudio,
+        QuickTab.Other => p.EncodesVideo || p.IsDemux,
+        _ => true,
+    };
 
     /// <summary>Text describing what a target size leaves for each stream (editor: depends on the file).</summary>
     public Func<JobSettings, string?>? SizeInfo { get; init; }
@@ -102,6 +132,7 @@ public sealed class SettingsForm : StackPanel
 
     /// <summary>The block belongs to the section shown (the quick panel and a sectionless full form show everything).</summary>
     private bool In(FormSection sec) => _section is null || _section == sec;
+    private bool On(QuickTab tab) => _tab is null || _tab == tab;
 
     public void Rebuild()
     {
@@ -126,18 +157,18 @@ public sealed class SettingsForm : StackPanel
                 return;
         }
         if (In(FormSection.Video)) VideoBlock(s, p, codec, tenBitPossible, pro);
-        if (In(FormSection.Subtitles)) SubtitleBlock(s, p);
-        if (In(FormSection.Audio)) AudioBlock(s, p);
-        if (In(FormSection.Output)) OutputBlock(s, p);
+        if (In(FormSection.Subtitles) && On(QuickTab.Tracks)) SubtitleBlock(s, p);
+        if (In(FormSection.Audio) && On(QuickTab.Tracks)) AudioBlock(s, p);
+        if (In(FormSection.Output) && On(QuickTab.Other)) OutputBlock(s, p);
     }
 
     private void VideoBlock(JobSettings s, ProfileDefinition p, VideoCodec codec, bool tenBitPossible, bool pro)
     {
-        Children.Add(Ui.Field("Profile",
+        if (On(QuickTab.Video)) Children.Add(Ui.Field("Profile",
             Ui.Combo(Profiles.All.Select(x => (x.Kind, x.Name)), s.Profile, v => Set(s with { Profile = v, Container = null })),
             p.Description));
 
-        if (p.Codecs.Count > 1)
+        if (On(QuickTab.Video) && p.Codecs.Count > 1)
             Children.Add(Ui.Field("Video codec",
                 Ui.Combo(p.Codecs.Select(c => (c, c.Display())), s.EffectiveCodec, v => Set(s with { Codec = v }))));
 
@@ -175,12 +206,12 @@ public sealed class SettingsForm : StackPanel
                 : L.T("Hardware encoding: much faster, slightly bigger files.");
             var combo = Ui.Combo(items, current, v => Set(s with { Backend = v }));
             combo.IsEnabled = p.AllowsHardware;
-            Children.Add(Ui.Field("Encoder", combo, hint));
+            if (On(QuickTab.Video)) Children.Add(Ui.Field("Encoder", combo, hint));
         }
 
-        if (p.EncodesVideo && !pro)
+        if (On(QuickTab.Video) && p.EncodesVideo && !pro)
             Children.Add(Ui.Toggle(L.T("10-bit output") + " (HEVC / AV1 / VP9 / VVC)", s.TenBit && tenBitPossible, v => Set(s with { TenBit = v }), tenBitPossible));
-        if (pro)
+        if (On(QuickTab.Video) && pro)
         {
             var proCtl = new List<Control>();
             if (codec == VideoCodec.ProRes)
@@ -194,9 +225,9 @@ public sealed class SettingsForm : StackPanel
         }
 
         var resQ = new List<Control>();
-        if (p.UsesResolution)
+        if (On(QuickTab.Quality) && p.UsesResolution)
             resQ.Add(Ui.Field("Resolution", Ui.Combo(Resolutions.All.Select(r => (r, Resolutions.Display(r))), s.Resolution, v => Set(s with { Resolution = v }))));
-        if (p.UsesQuality && !_full)
+        if (On(QuickTab.Quality) && p.UsesQuality && !_full)
         {
             // One place decides the quality: when the editor sets it by hand, the quick panel says so instead of
             // showing a level that would be ignored.
@@ -221,7 +252,7 @@ public sealed class SettingsForm : StackPanel
             }
         }
 
-        if (p.UsesVideoFilters && p.UsesResolution)
+        if (On(QuickTab.Quality) && p.UsesVideoFilters && p.UsesResolution)
         {
             var up = s.Upscale;
             var exp = new Expander { Header = L.T("Upscaling / AI"), IsExpanded = up.Method != UpscaleMethod.Standard, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
@@ -265,7 +296,7 @@ public sealed class SettingsForm : StackPanel
             Children.Add(exp);
         }
 
-        if (p.EncodesVideo)
+        if (On(QuickTab.Other) && p.EncodesVideo)
         {
             Children.Add(Ui.Toggle(L.T("Segmented encoding (resumable, parallel)"), s.Chunks.Enabled, v => Set(s with { Chunks = s.Chunks with { Enabled = v } })));
             if (s.Chunks.Enabled)
@@ -278,7 +309,7 @@ public sealed class SettingsForm : StackPanel
         }
 
         if (_full && _section is null && p.EncodesVideo) Children.Add(AdvancedEncoder(s, codec));
-        if (p.IsImages)
+        if (On(QuickTab.Video) && p.IsImages)
         {
             var im = s.Images;
             Children.Add(Ui.Columns(

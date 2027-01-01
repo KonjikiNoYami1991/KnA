@@ -18,6 +18,13 @@ public partial class MainWindow : Window, IDialogService
     public MainWindow()
     {
         InitializeComponent();
+        SideTabs.SelectionChanged += (_, _) =>
+        {
+            if (_fillingTabs || SideTabs.SelectedItem is not TabStripItem { Tag: string tag } || DataContext is not MainViewModel vm) return;
+            if (vm.IsPro) _proTab = tag; else _quickTab = tag;
+            _showTab?.Invoke(tag);
+            SideScroll.Offset = default;
+        };
         // Smart drag & drop: overlay while dragging, a job under the pointer receives subtitles/audio/fonts.
         AddHandler(DragDrop.DragEnterEvent, (_, e) => DropOverlay.IsVisible = e.DataTransfer.Contains(DataFormat.File));
         AddHandler(DragDrop.DragLeaveEvent, (_, _) => DropOverlay.IsVisible = false);
@@ -87,6 +94,32 @@ public partial class MainWindow : Window, IDialogService
 
     private bool _closeConfirmed;
 
+    // ------------------------------------------------------------------ side column: tabs
+
+    private string _proTab = "preset", _quickTab = "dest";
+    private bool _fillingTabs;
+    private Action<string>? _showTab;
+
+    /// <summary>Fills the side column's tabs (the chosen one is kept, the first one takes its place when it is gone) and shows it.</summary>
+    private void SetSideTabs(IReadOnlyList<(string Tag, string Text)> tabs, string current, Action<string> show)
+    {
+        _showTab = show;
+        if (tabs.All(t => t.Tag != current)) current = tabs[0].Tag;
+        _fillingTabs = true;
+        try
+        {
+            // The same tabs are left alone: rebuilding them would take the keyboard focus away.
+            if (!SideTabs.Items.OfType<TabStripItem>().Select(t => (string)t.Tag!).SequenceEqual(tabs.Select(t => t.Tag)))
+            {
+                SideTabs.Items.Clear();
+                foreach (var (tag, text) in tabs) SideTabs.Items.Add(new TabStripItem { Content = text, Tag = tag });
+            }
+            SideTabs.SelectedItem = SideTabs.Items.OfType<TabStripItem>().First(t => (string)t.Tag! == current);
+        }
+        finally { _fillingTabs = false; }
+        show(current);
+    }
+
     private static JobViewModel? JobUnder(object? source)
     {
         for (var c = source as Control; c is not null; c = c.Parent as Control)
@@ -126,10 +159,8 @@ public partial class MainWindow : Window, IDialogService
                 grid.Children.Add(b);
             }
         }
+        var where = new StackPanel { Spacing = 10, Children = { groups, Ui.Muted(d.DisplayDescription) } };
         var panel = new StackPanel { Spacing = 10 };
-        panel.Children.Add(Ui.Muted(L.T("Where is it going?")));
-        panel.Children.Add(groups);
-        panel.Children.Add(Ui.Muted(d.DisplayDescription));
         if (d.Limits.Count > 1)
         {
             var current = d.Limits.FirstOrDefault(l => l.Id == choice.Limit) ?? d.Limits[0];
@@ -158,11 +189,12 @@ public partial class MainWindow : Window, IDialogService
             split.IsCheckedChanged += (_, _) => vm.SetQuick(vm.Queue.Settings.Quick with { Split = split.IsChecked == true });
             panel.Children.Add(split);
         }
-        panel.Children.Add(new Border
+        // What KnA will do stays in sight under every tab.
+        SideSummary.Content = new Border
         {
             Child = summary, Padding = new Thickness(12, 10), CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1),
             Background = new SolidColorBrush(Color.Parse("#1AF5C242")), BorderBrush = new SolidColorBrush(Color.Parse("#4DF5C242")),
-        });
+        };
         panel.Children.Add(source);
         // Music dropped in quick mode: where it is going too (phone, car stereo…), or the user's own music settings.
         var music = vm.Queue.Settings.Music;
@@ -177,14 +209,16 @@ public partial class MainWindow : Window, IDialogService
                 vm.Queue.SaveSettings();
                 musicHelp.Text = m.DisplayDescription;
             });
-        panel.Children.Add(Ui.Field("Music goes to", new StackPanel { Spacing = 4, Children = { musicCombo, musicHelp } }));
-        QuickPanel.Content = panel;
+        var musicPanel = Ui.Field("Music goes to", new StackPanel { Spacing = 4, Children = { musicCombo, musicHelp } });
+        SetSideTabs([("dest", L.T("Where is it going?")), ("limit", L.T("Limits")), ("music", L.T("Music"))], _quickTab,
+            tab => QuickPanel.Content = tab switch { "limit" => panel, "music" => musicPanel, _ => where });
     }
 
-    /// <summary>Side panel: preset picker + wizard, then the shared settings form (Pro), or the destinations (quick mode).</summary>
+    /// <summary>Side column: presets and the shared settings form, one tab each group (Pro), or the destinations (quick mode).</summary>
     private void BuildQuickPanel(MainViewModel vm)
     {
         if (!vm.IsPro) { BuildDestinationPanel(vm); return; }
+        SideSummary.Content = null;
         var presets = vm.Presets;
         var items = new List<(string?, string)> { (null, L.T("— custom —")) };
         items.AddRange(presets.Select(p => ((string?)p.Name, (p.BuiltIn ? "" : "★ ") + p.Name)));
@@ -192,20 +226,16 @@ public partial class MainWindow : Window, IDialogService
         {
             if (name is not null && presets.FirstOrDefault(p => p.Name == name) is { } p) vm.ApplyPreset(p);
         });
-        var wizard = IconButton("IconWand");
-        ToolTip.SetTip(wizard, L.T("Preset wizard"));
+        var wizard = PresetButton("IconWand", L.T("Preset wizard"));
         wizard.Click += async (_, _) => await vm.RunWizardAsync();
-        var aiButton = IconButton("IconWand");
-        aiButton.Content = new TextBlock { Text = "AI", FontWeight = Avalonia.Media.FontWeight.Bold, FontSize = 12 };
-        ToolTip.SetTip(aiButton, L.T("Ask the AI assistant"));
+        var aiButton = PresetButton("IconWand", L.T("Ask the AI assistant"));
         aiButton.Click += async (_, _) =>
         {
             var w = new AiAssistantWindow(vm.Editor, vm.FormSettings) { Icon = Icon };
             await w.ShowDialog(this);
             if (w.Accepted is { } s) { vm.FormSettings = s with { PresetName = null }; BuildQuickPanel(vm); }
         };
-        var saveAs = IconButton("IconSave");
-        ToolTip.SetTip(saveAs, L.T("Save as preset"));
+        var saveAs = PresetButton("IconSave", L.T("Save as preset"));
         saveAs.Click += async (_, _) =>
         {
             if (await PromptAsync(L.T("Save as preset"), L.T("Preset name"), vm.FormSettings.PresetName ?? "") is { Length: > 0 } name)
@@ -215,12 +245,11 @@ public partial class MainWindow : Window, IDialogService
             }
         };
         var current = presets.FirstOrDefault(p => p.Name == vm.FormSettings.PresetName);
-        var delete = IconButton("IconTrash");
+        var delete = PresetButton("IconTrash", L.T("Delete preset"));
         delete.IsEnabled = current is { BuiltIn: false };
-        ToolTip.SetTip(delete, L.T("Delete preset"));
         delete.Click += async (_, _) => { if (current is not null) await vm.DeletePresetAsync(current); };
 
-        var manage = IconButton("IconList");
+        var manage = PresetButton("IconList", L.T("Manage presets"));
         ToolTip.SetTip(manage, L.T("Manage presets: edit everything, apply parts to the selected files, import/export"));
         manage.Click += async (_, _) =>
         {
@@ -238,14 +267,13 @@ public partial class MainWindow : Window, IDialogService
             else if (w.Changed) vm.ReloadPresets();
             BuildQuickPanel(vm);
         };
-        var row = new DockPanel();
-        var buttons = Ui.Row(4, wizard, aiButton, manage, saveAs, delete);
-        buttons.Margin = new Thickness(6, 0, 0, 0);
-        DockPanel.SetDock(buttons, Dock.Right);
-        row.Children.Add(buttons);
-        row.Children.Add(combo);
-        var about = Ui.Muted(current?.Description ?? "");
-        about.IsVisible = current?.Description is { Length: > 0 };
+        var description = Ui.Muted(current?.Description ?? "");
+        description.IsVisible = description.Text is { Length: > 0 };
+        var presetPage = new StackPanel
+        {
+            Spacing = 12,
+            Children = { Ui.Field("Preset", new StackPanel { Spacing = 6, Children = { combo, description } }), new StackPanel { Spacing = 6, Children = { wizard, aiButton, manage, saveAs, delete } } },
+        };
 
         var form = new SettingsForm(vm.FormSettings, () => vm.Queue.Settings.Capabilities, full: false, () => vm.Queue.Tools);
         form.Changed += s =>
@@ -253,15 +281,31 @@ public partial class MainWindow : Window, IDialogService
             // Any manual change detaches the form from its preset.
             vm.FormSettings = s with { PresetName = null };
             if (combo.SelectedIndex != 0) combo.SelectedIndex = 0;
-            delete.IsEnabled = about.IsVisible = false;
+            delete.IsEnabled = false;
+            description.IsVisible = false;
+            Tabs();   // another profile can have other tabs
         };
-        QuickPanel.Content = new StackPanel { Spacing = 12, Children = { Ui.Field("Preset", new StackPanel { Spacing = 4, Children = { row, about } }), form } };
+        Tabs();
+
+        void Tabs()
+        {
+            var p = form.Settings.ProfileDefinition;
+            List<(string, string)> tabs = [("preset", L.T("Preset")), (nameof(QuickTab.Video), L.T("Video"))];
+            if (SettingsForm.HasTab(p, QuickTab.Quality)) tabs.Add((nameof(QuickTab.Quality), L.T("Quality")));
+            if (SettingsForm.HasTab(p, QuickTab.Tracks)) tabs.Add((nameof(QuickTab.Tracks), L.T("Audio and subs")));
+            if (SettingsForm.HasTab(p, QuickTab.Other)) tabs.Add((nameof(QuickTab.Other), L.T("Other")));
+            SetSideTabs(tabs, _proTab, tab =>
+            {
+                if (Enum.TryParse<QuickTab>(tab, out var part)) form.Tab = part;
+                QuickPanel.Content = tab == "preset" ? presetPage : form;
+            });
+        }
     }
 
-    private Button IconButton(string key) => new()
+    private Button PresetButton(string icon, string text) => new()
     {
-        Padding = new Thickness(9, 6),
-        Content = new PathIcon { Data = this.FindResource(key) as Geometry, Width = 16, Height = 16 },
+        HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 8),
+        Content = Ui.Row(9, new PathIcon { Data = this.FindResource(icon) as Geometry, Width = 16, Height = 16 }, new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center }),
     };
 
     private Task<string?> PromptAsync(string title, string label, string value) => Ui.PromptAsync(this, title, label, value);
@@ -331,7 +375,14 @@ public partial class MainWindow : Window, IDialogService
 
     private async void OnTestComputer(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
+        ComputerButton.Flyout?.Hide();
         if (DataContext is MainViewModel vm) await new HardwareCheckWindow(vm.HardwareCheck) { Icon = Icon }.ShowDialog(this);
+    }
+
+    private void OnWhereEncoded(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ComputerButton.Flyout?.Hide();
+        if (DataContext is MainViewModel vm) vm.OpenServerSettingsCommand.Execute(null);
     }
 
     public Task ShowMusicAsync(MainViewModel vm, IReadOnlyList<QueueJob> jobs) => new MusicWindow(vm, jobs) { Icon = Icon }.ShowDialog(this);

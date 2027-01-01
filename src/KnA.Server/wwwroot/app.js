@@ -1,6 +1,6 @@
 // KnA web UI — no framework, no build step, no external requests.
 import { $, $$, esc, state, t, api, post, toast, guard, fmtTime, fmtSize, label, profileOf, fillSelect, showText, capability, loadI18n, translatePage, lang, messageHtml } from "./core.js";
-import { renderSettingsForm, cloneSettings } from "./form.js";
+import { renderSettingsForm, cloneSettings, hasTab } from "./form.js";
 import { openEditor, editorJobChanged } from "./editor.js";
 import { openFiles, pickFiles } from "./files.js";
 import { openExplorer, setUploadDir } from "./explorer.js";
@@ -53,7 +53,7 @@ function renderPresets() {
   const deletable = preset && !preset.builtIn && (!ownData || preset.scope === "own");
   $("#btn-delete-preset").disabled = !deletable;
   $("#btn-delete-preset").title = preset && !preset.builtIn && !deletable ? t("A shared preset: only an administrator can delete it.") : "";
-  sel.title = $("#f-preset-about").textContent = preset?.description ?? "";
+  $("#preset-desc").textContent = preset?.description ?? "";
 }
 $("#f-preset").onchange = e => {
   const p = state.presets.find(x => x.name === e.target.value);
@@ -82,8 +82,39 @@ $("#btn-files").onclick = () => openFiles();
 $("#btn-upload").onclick = () => pickFiles();
 $("#btn-ai").onclick = () => openAssistant(s => { state.form = { ...s, presetName: null }; renderForm(); });
 
+// The side column shows one group of settings at a time: presets and the form's parts (Pro), or the destinations (quick mode).
+const sideTab = { pro: "preset", quick: "dest" };
+const quickForm = { tab: "video", onChange: () => { state.form.presetName = null; renderPresets(); renderSideTabs(); } };
+function renderSideTabs() {
+  const mode = isPro() ? "pro" : "quick";
+  const tabs = mode === "quick" ? [["dest", "Where is it going?"], ["limit", "Limits"], ["music", "Music"]]
+    : [["preset", "Preset"], ["video", "Video"], ["quality", "Quality"], ["tracks", "Audio and subs"], ["other", "Other"]].filter(([id]) => hasTab(state.form, id));
+  const on = tabs.some(([id]) => id === sideTab[mode]) ? sideTab[mode] : tabs[0][0];
+  const nav = $("#side-tabs");
+  const focused = nav.contains(document.activeElement);
+  nav.innerHTML = tabs.map(([id, text]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === on}" tabindex="${id === on ? 0 : -1}" class="${id === on ? "on" : ""}">${esc(t(text))}</button>`).join("");
+  if (focused) $(".on", nav).focus();
+  const pane = mode === "quick" || on === "preset" ? on : "form";
+  $$("#side-body > [data-side]").forEach(x => { x.hidden = x.dataset.side !== pane; });
+  if (pane === "form" && quickForm.tab !== on) { quickForm.tab = on; renderSettingsForm($("#quick-form"), state.form, quickForm); }
+}
+function pickSideTab(id) {
+  sideTab[isPro() ? "pro" : "quick"] = id;
+  renderSideTabs();
+  $("#side-body").scrollTop = 0;
+}
+$("#side-tabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) pickSideTab(b.dataset.tab); };
+$("#side-tabs").onkeydown = e => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key], all = $$("#side-tabs [data-tab]");
+  if (!step) return;
+  e.preventDefault();
+  pickSideTab(all[(all.findIndex(b => b.classList.contains("on")) + step + all.length) % all.length].dataset.tab);
+  $("#side-tabs .on").focus();
+};
+
 function renderForm() {
-  renderSettingsForm($("#quick-form"), state.form, { onChange: () => { state.form.presetName = null; renderPresets(); } });
+  renderSettingsForm($("#quick-form"), state.form, quickForm);
+  renderSideTabs();
   renderPresets();
   renderControls();
 }
@@ -105,7 +136,8 @@ function applyPro() {
   const pro = isPro();
   document.body.classList.toggle("quick", !pro);
   $("#btn-pro").setAttribute("aria-pressed", String(pro));
-  $("#quick-panel").hidden = pro;
+  $("#quick-summary").hidden = pro;
+  if (state.form) renderSideTabs();
 }
 $("#btn-pro").onclick = guard(async () => {
   const pro = !isPro();
@@ -259,6 +291,7 @@ $("#btn-detect").onclick = guard(async () => {
   } finally { b.disabled = false; b.textContent = t("Detect again"); }
 });
 
+$("#btn-machine").onclick = () => $("#dlg-machine").showModal();
 $("#btn-check").onclick = $("#btn-check-empty").onclick = $("#s-check").onclick = openCheck;
 
 // ---------------------------------------------------------------- queue rendering

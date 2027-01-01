@@ -1,5 +1,6 @@
 using Avalonia.Media.Imaging;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
@@ -63,6 +64,69 @@ public class QuickModeUiTests
         Assert.True(new SettingsStore(data).Load().IsPro);
         w.Close();
         queue.Dispose();
+    }
+
+    [AvaloniaFact]
+    public async Task The_side_column_shows_one_group_at_a_time_and_only_the_tabs_the_profile_has()
+    {
+        var data = Directory.CreateTempSubdirectory("kna-side-").FullName;
+        using var queue = new QueueService(new SettingsStore(data), restoreQueue: false);
+        var vm = new MainViewModel(queue);
+        var w = new MainWindow { DataContext = vm, Width = 1320, Height = 840 };
+        vm.Dialogs = w;
+        w.Show();
+        await Pump(400);
+        var strip = w.FindControl<TabStrip>("SideTabs")!;
+        string[] Tabs() => [.. strip.Items.OfType<TabStripItem>().Select(t => (string)t.Tag!)];
+        string? Current() => (strip.SelectedItem as TabStripItem)?.Tag as string;
+        void Pick(string tag) => strip.SelectedItem = strip.Items.OfType<TabStripItem>().First(t => (string?)t.Tag == tag);
+        List<string?> Labels() => [.. w.FindControl<ContentControl>("QuickPanel")!.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("label")).Select(t => t.Text)];
+        string Label(string text) => KnA.Core.Localization.L.T(text).ToUpper(System.Globalization.CultureInfo.CurrentCulture);
+
+        Assert.Equal(["dest", "limit", "music"], Tabs());
+        Pick("limit");
+        await Pump(100);
+        Assert.Contains(Label("Maximum size (MB, optional)"), Labels());
+
+        vm.IsPro = true;
+        await Pump(200);
+        Assert.Equal(["preset", "Video", "Quality", "Tracks", "Other"], Tabs());
+        Pick("Quality");
+        await Pump(100);
+        Assert.Contains(Label("Resolution"), Labels());
+        Assert.DoesNotContain(Label("Profile"), Labels());
+
+        // a preset keeps the tab; a profile without it goes back to the first one
+        vm.ApplyPreset(vm.Presets.First(p => p.Settings.Profile == ProfileKind.UniversalMkv));
+        await Pump(200);
+        Assert.Equal("Quality", Current());
+        vm.ApplyPreset(vm.Presets.First(p => p.Settings.Profile == ProfileKind.Demux));
+        await Pump(200);
+        Assert.Equal(["preset", "Video", "Other"], Tabs());
+        Assert.Equal("preset", Current());
+
+        vm.IsPro = false;
+        await Pump(200);
+        Assert.Equal("limit", Current());
+        w.Close();
+    }
+
+    /// <summary>Every setting of the long form is on one tab, and on one only, whatever the profile; no tab is empty.</summary>
+    [AvaloniaFact]
+    public void The_tabs_together_hold_every_setting_of_the_form()
+    {
+        foreach (var profile in Profiles.All)
+        {
+            var form = new SettingsForm(new JobSettings { Profile = profile.Kind }, () => null, full: false);
+            int all = form.Children.Count, sum = 0;
+            foreach (var tab in Enum.GetValues<QuickTab>())
+            {
+                form.Tab = tab;
+                Assert.Equal(SettingsForm.HasTab(profile, tab), form.Children.Count > 0);
+                sum += form.Children.Count;
+            }
+            Assert.Equal(all, sum);
+        }
     }
 
     [AvaloniaFact]
