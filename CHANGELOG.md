@@ -43,6 +43,9 @@
 - The long column of settings on the right is now **one group at a time**: where it goes, limits and music in quick mode; preset,
   video, quality, audio and subtitles, other in Pro. What KnA will do and the buttons are always in sight at the bottom.
 - The hardware, the compatibility test and KnA's own check are behind **"This computer"** in the top bar ("Hardware" on the web page).
+- **Music in Pro like video**: a Video / Music switch on top of the side column. Format (codec, VBR / CBR, sample rate, bit depth, channels),
+  sound, tags and folders by hand, one tab each, with the sentence saying what will come out and the gold dots; saved as a preset or as
+  the default. With films and albums in the same queue each takes only its own settings.
 - A **gold dot** marks the tabs where something was changed from the preset picked last, or from your own defaults when none was
   picked; a line at the bottom names what. In Pro KnA now also **says in a sentence what will come out**, as quick mode does.
 - The three profiles made for your computer are **cards** at the top of the preset tab, with how long a two-hour film takes (or that
@@ -797,6 +800,9 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
 - La lunga colonna di impostazioni a destra ora mostra **un gruppo alla volta**: dove va, limiti e musica in modalità rapida; preset,
   video, qualità, audio e sottotitoli, altro in Pro. Cosa farà KnA e i pulsanti restano sempre in vista in fondo.
 - L'hardware, il test di compatibilità e l'autocontrollo sono dietro **"Questo computer"** nella barra in alto ("Hardware" nella pagina web).
+- **La musica in Pro come i video**: in cima alla colonna si passa da Video a Musica. Formato (codec, VBR / CBR, frequenza, bit, canali),
+  suono, tag e cartelle a mano, una scheda ciascuno, con la frase che dice cosa uscirà e i puntini d'oro; si salva come preset o come
+  predefinito. Con film e album nella stessa coda ognuno prende solo le sue impostazioni.
 - Un **puntino d'oro** segna le schede in cui qualcosa è cambiato rispetto al preset scelto per ultimo, o ai tuoi predefiniti se non
   ne hai scelto uno; una riga in fondo dice che cosa. In Pro KnA ora **dice in una frase che cosa uscirà**, come in modalità rapida.
 - I tre profili fatti per il tuo computer sono **riquadri** in cima alla scheda dei preset, con quanto dura un film di due ore (o che

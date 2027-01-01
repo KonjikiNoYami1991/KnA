@@ -156,6 +156,10 @@
 
   <aside class="side-col">
     <section class="card side-card" id="settings-card">
+      <div class="side-kind pro-only" id="side-kind" role="group" data-i18n-label="Settings of">
+        <button type="button" data-kind="video"><svg><use href="#i-film"/></svg><span data-i18n>Video</span></button>
+        <button type="button" data-kind="music"><svg><use href="#i-music"/></svg><span data-i18n>Music</span></button>
+      </div>
       <nav class="tabs" id="side-tabs" role="tablist" data-i18n-label="Groups of settings"></nav>
       <div class="side-body" id="side-body">
         <div data-side="dest">
@@ -185,6 +189,7 @@
           </div>
         </div>
         <div data-side="form" id="quick-form"></div>
+        <div data-side="music-form" id="music-form"></div>
       </div>
       <div class="side-foot">
         <div class="quick-summary" id="quick-summary"></div>
@@ -297,43 +302,7 @@
     </header>
     <div class="dialog-body">
       <p class="muted small" data-i18n>Drop an album, a folder or a whole discography: each album becomes one job, its tracks converted side by side. Tags and covers are carried over; KnA resamples, adds dither or mixes down only when the format needs it.</p>
-      <label class="field"><span data-i18n>Where is it going?</span><select id="mu-dest"></select><small class="muted" id="mu-dest-help"></small></label>
-      <div class="row" style="margin-bottom:12px"><button class="btn sm" type="button" id="mu-preset-save"></button><button class="btn sm" type="button" id="mu-preset-delete" data-i18n hidden>Delete preset</button></div>
-      <div class="grid2">
-        <label class="field"><span data-i18n>Format</span><select id="mu-format"></select><small class="muted" id="mu-format-help"></small></label>
-        <label class="field" id="mu-q-flac"><span data-i18n>FLAC compression level</span><input id="mu-flac" type="number" min="0" max="12">
-          <small class="muted" data-i18n>Higher = smaller files, slower; the sound is the same at every level.</small></label>
-        <label class="field" id="mu-q-mp3"><span data-i18n>MP3 quality</span><select id="mu-mp3"></select></label>
-        <label class="field" id="mu-q-kbps"><span data-i18n>Bitrate (kbps, stereo)</span><input id="mu-kbps" type="number" min="32" max="512" step="8">
-          <small class="muted" id="mu-kbps-help"></small></label>
-        <label class="field" id="mu-q-vorbis"><span data-i18n>Vorbis quality (0–10)</span><input id="mu-vorbis" type="number" min="0" max="10" step="0.5"></label>
-      </div>
-      <div class="grid2">
-        <label class="field"><span data-i18n>Highest sample rate</span><select id="mu-rate"></select></label>
-        <label class="field"><span data-i18n>Highest bit depth</span><select id="mu-bits"></select></label>
-        <label class="field"><span data-i18n>Channels</span><select id="mu-ch"></select></label>
-        <label class="field"><span data-i18n>Cover art</span><select id="mu-cover"></select></label>
-        <label class="field"><span data-i18n>Largest cover size</span><select id="mu-coversize"></select></label>
-        <label class="field"><span data-i18n>SACD discs</span><select id="mu-sacd"></select>
-          <small class="muted" data-i18n>Which area is converted; a disc without it gives the other one.</small></label>
-        <label class="field"><span data-i18n>DSD (SACD, DSF, DFF) as PCM</span><select id="mu-dsd"></select>
-          <small class="muted" data-i18n>24-bit, its level unchanged. With Copy DSD stays DSD (.dsf).</small></label>
-        <span></span>
-        <label class="field"><span data-i18n>Volume tags (ReplayGain)</span><select id="mu-gain"></select></label>
-        <label class="field"><span data-i18n>Normalise the volume</span><select id="mu-norm"></select></label>
-        <label class="field" id="mu-q-lufs"><span data-i18n>Target loudness</span><select id="mu-lufs"></select></label>
-      </div>
-      <label class="field"><span data-i18n>Names and folders</span>
-        <div class="row"><input id="mu-template" class="mono" data-i18n-ph="Keep the source's folders and names"><select id="mu-template-pick" class="sm"></select></div>
-        <small class="muted" data-i18n>Placeholders: {albumartist} · {artist} · {album} · {year} · {disc} (e.g. “2-”, only for albums with several discs) · {track} · {title} · {genre}. Names are made safe for FAT32 / exFAT sticks.</small></label>
-      <label class="field"><span data-i18n>Output folder</span>
-        <div class="row"><input id="mu-out" class="mono" data-i18n-ph="Next to the album, as “Album [FLAC]”"><button class="btn sm" type="button" id="mu-out-pick" data-i18n>Change…</button></div></label>
-      <label class="toggle"><input type="checkbox" id="mu-verify"><span class="switch"></span><span data-i18n>Check lossless outputs sample by sample</span></label>
-      <label class="toggle"><input type="checkbox" id="mu-overwrite"><span class="switch"></span><span data-i18n>Replace files that are already there</span></label>
-      <label class="toggle"><input type="checkbox" id="mu-autotag"><span class="switch"></span><span data-i18n>Fix the tags from MusicBrainz when the match is sure</span></label>
-      <label class="field" id="mu-fb2k-field" hidden><span data-i18n>foobar2000 DSP on the way</span>
-        <input id="mu-fb2k-dsp" list="mu-fb2k-presets" data-i18n-ph="None"><datalist id="mu-fb2k-presets"></datalist>
-        <small class="muted" data-i18n>“playback” = the chain foobar2000 plays with; or the name of one of your DSP presets. Every track is then decoded by foobar2000.</small></label>
+      <div id="mu-form"></div>
     </div>
     <footer class="dialog-foot">
       <span class="muted small" id="mu-target"></span>

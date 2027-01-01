@@ -70,6 +70,41 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void StartFromDefaults() => FormStart = (Queue.Settings.Defaults, null);
 
+    /// <summary>Pro: the side column holds the music's settings instead of the video's.</summary>
+    [ObservableProperty] private bool _musicColumn;
+    /// <summary>The music's settings in the side column (Pro), for new albums and "apply to selected".</summary>
+    public KnA.Core.Music.MusicSettings FormMusic { get; set; }
+    /// <summary>What they are compared with: the destination or preset picked last, or the person's own defaults.</summary>
+    public (KnA.Core.Music.MusicSettings Settings, string? Preset) FormMusicStart { get; private set; }
+    /// <summary>The settings of music added now: the column's in Pro, the saved ones in quick mode (its "Music goes to").</summary>
+    public KnA.Core.Music.MusicSettings CurrentMusic => IsPro ? FormMusic : Queue.Settings.Music;
+
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(FormMusic))]
+    private void StartMusicFromDefaults() { FormMusic = Queue.Settings.Music; FormMusicStart = (FormMusic, null); }
+
+    /// <summary>A destination or a saved preset in the music column: the output folder and "replace" stay as they are.</summary>
+    public void ApplyMusicPreset(MusicDestination d)
+    {
+        FormMusic = d.Apply(FormMusic);
+        FormMusicStart = (d.Apply(Queue.Settings.Music), d.DisplayName);
+    }
+
+    /// <summary>The side column is filled again from the settings (saved or changed elsewhere).</summary>
+    public void ReloadForm() => FormReloaded?.Invoke();
+
+    public void SaveMusicDefaults(KnA.Core.Music.MusicSettings settings)
+    {
+        Queue.Settings.Music = settings;
+        Queue.SaveSettings();
+        StartMusicFromDefaults();
+    }
+
+    partial void OnMusicColumnChanged(bool value)
+    {
+        OnSelectionChanged();
+        FormReloaded?.Invoke();
+    }
+
     /// <summary>The presets of the side panel: this computer's, or the server's (shared and the account's own).</summary>
     public IReadOnlyList<Preset> Presets => Editor.Presets;
 
@@ -91,7 +126,18 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsEmpty => Jobs.Count == 0;
     public string StartLabel => IsRunning ? L.T("Stop") : L.T("Start");
     public string PauseLabel => IsPaused ? L.T("Resume") : L.T("Pause");
-    public string SettingsTarget => SelectedCount > 0 ? L.T("{0} selected", SelectedCount) : L.T("for new files");
+    /// <summary>The selected jobs the side column's settings are for: in Pro, only the videos or only the albums.</summary>
+    private List<JobViewModel> Targets => Jobs.Where(j => j.IsSelected && (!IsPro || j.IsMusic == MusicColumn)).ToList();
+    public string SettingsTarget
+    {
+        get
+        {
+            bool music = IsPro && MusicColumn;
+            int others = Jobs.Count(j => j.IsSelected) - SelectedCount;
+            var target = SelectedCount == 0 ? L.T(music ? "for new music" : "for new files") : music ? L.T("{0} album(s) selected", SelectedCount) : L.T("{0} selected", SelectedCount);
+            return others == 0 ? target : target + " · " + L.T(music ? "the selected videos ({0}) stay as they are" : "the selected albums ({0}) stay as they are", others);
+        }
+    }
     public string ApplyLabel => SelectedCount > 0 ? L.T("Apply to {0} selected", SelectedCount) : L.T("Apply to selected");
 
     /// <summary>Raised when the side panel must reload <see cref="FormSettings"/> (preset picked, wizard).</summary>
@@ -114,8 +160,9 @@ public sealed partial class MainViewModel : ObservableObject
         Queue.Settings.Pro = pro;
         Queue.SaveSettings();
         foreach (var j in Jobs) j.IsPro = pro;
-        if (pro) { FormSettings = Queue.Settings.Defaults; StartFromDefaults(); }
+        if (pro) { FormSettings = Queue.Settings.Defaults; StartFromDefaults(); StartMusicFromDefaults(); }
         else RefreshQuick();
+        OnSelectionChanged();
         OnPropertyChanged(nameof(IsPro));
         FormReloaded?.Invoke();
     }
@@ -179,6 +226,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         FormSettings = queue.Settings.Defaults;
         StartFromDefaults();
+        StartMusicFromDefaults();
         KnA.Core.Settings.QuickMode.LoadCached(queue.Store.DataDirectory);
         RefreshQuick();
         Watch = new WatchFolderService(queue);
@@ -236,7 +284,11 @@ public sealed partial class MainViewModel : ObservableObject
         return saved;
     }
 
-    public void DeleteMusicPreset(string id) => SetMusicPresets(Queue.Settings.MusicPresets.Where(p => p.Id != id).ToList());
+    public void DeleteMusicPreset(string id)
+    {
+        if (Queue.Settings.MusicPresets.Any(p => p.Id == id && p.Name == FormMusicStart.Preset)) FormMusicStart = (Queue.Settings.Music, null);
+        SetMusicPresets(Queue.Settings.MusicPresets.Where(p => p.Id != id).ToList());
+    }
 
     public void SetMusicPresets(List<KnA.Core.Music.MusicPreset> list)
     {
@@ -252,6 +304,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void SaveDefaults()
     {
+        if (IsPro && MusicColumn) { SaveMusicDefaults(FormMusic); FormReloaded?.Invoke(); return; }
         Queue.Settings.Defaults = CurrentSettings();
         Queue.SaveSettings();
         StartFromDefaults();
@@ -263,8 +316,11 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void ApplyToSelected()
     {
+        // In quick mode one choice holds both: each job takes the settings of its own kind.
         var s = CurrentSettings();
-        Engine.UpdateSettings(Jobs.Where(j => j.IsSelected).Select(j => j.Id), _ => s);
+        var (albums, videos) = (Targets.Where(j => j.IsMusic).Select(j => j.Id).ToList(), Targets.Where(j => !j.IsMusic).Select(j => j.Id).ToList());
+        if (videos.Count > 0) Engine.UpdateSettings(videos, _ => s);
+        if (albums.Count > 0) UpdateMusic(albums, CurrentMusic);
     }
 
     // ------------------------------------------------------------------ queue
@@ -291,7 +347,7 @@ public sealed partial class MainViewModel : ObservableObject
         var said = new List<string>();
         if (music.Count > 0)
         {
-            var settings = Queue.Settings.Music;
+            var settings = CurrentMusic;
             if (MusicDestinations.FirstOrDefault(d => d.Id == a.Music) is { } destination) settings = destination.Apply(settings);
             else if (a.Music is { Length: > 0 }) said.Add(L.T("KnA no longer has the destination asked for ({0}): your music settings are used. Restart foobar2000 to refresh its menu.", a.Music));
             if (AddMusic(music, settings, a.Picked) == 0) said.Add(L.T("These tracks are already waiting in the queue with the same settings."));
@@ -314,7 +370,7 @@ public sealed partial class MainViewModel : ObservableObject
             // the job they were dropped on (or the server's video with the same name).
             // Music (folders with audio and no video, audio files that belong to no video) is converted album by album.
             var music = paths.Where(p => IsRemoteMusic(remote, p, paths, targetJob)).ToList();
-            if (music.Count > 0) AddMusic(music, Queue.Settings.Music);
+            if (music.Count > 0) AddMusic(music, CurrentMusic);
             var externals = paths.Except(music).Where(DropClassifier.IsExternal).ToList();
             AddPaths(paths.Except(music).Where(p => Directory.Exists(p) || MediaExtensions.IsVideo(p)));
             if (externals.Count == 0) return;
@@ -345,7 +401,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (!plan.HasWork) { await Dialogs.ShowTextAsync(L.T("Nothing to do."), lines); return; }
             if (!await Dialogs.ConfirmAsync("KnA", L.T("KnA will do this:") + "\n\n" + lines + "\n\n" + L.T("Continue?"))) return;
         }
-        var r = await DropClassifier.ApplyAsync(plan, Queue, CurrentSettings());
+        var r = await DropClassifier.ApplyAsync(plan, Queue, CurrentSettings(), music: CurrentMusic);
         if (r.Presets > 0) { OnPropertyChanged(nameof(Presets)); FormReloaded?.Invoke(); }
         if (r.Messages.Count > 0 && Dialogs is not null) await Dialogs.ShowTextAsync("KnA", string.Join("\n", r.Messages));
     }
@@ -357,7 +413,13 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task OpenMusic() => OpenMusicAsync(Jobs.Where(j => j.IsSelected && j.Job.IsMusic).Select(j => j.Job).ToList());
+    private Task OpenMusic()
+    {
+        // Pro: the music's settings are in the side column, like the video's (an album's own open from its card).
+        if (!IsPro) return OpenMusicAsync(Jobs.Where(j => j.IsSelected && j.Job.IsMusic).Select(j => j.Job).ToList());
+        if (MusicColumn) FormReloaded?.Invoke(); else MusicColumn = true;
+        return Task.CompletedTask;
+    }
 
     /// <summary>Music (albums, folders, discographies) queued with <paramref name="settings"/>: one job per album.</summary>
     public int AddMusic(IReadOnlyList<string> paths, KnA.Core.Music.MusicSettings settings, IReadOnlyDictionary<string, List<int>>? picked = null) =>
@@ -451,7 +513,10 @@ public sealed partial class MainViewModel : ObservableObject
     private void SelectAll()
     {
         bool all = Jobs.Count > 0 && Jobs.All(j => j.IsSelected);
-        foreach (var j in Jobs) j.IsSelected = !all;
+        _selecting = true;
+        try { foreach (var j in Jobs) j.IsSelected = !all; }
+        finally { _selecting = false; }
+        OnSelectionChanged();
     }
 
     public async Task ShowLogAsync(JobViewModel j)
@@ -472,9 +537,23 @@ public sealed partial class MainViewModel : ObservableObject
         await Dialogs.ShowTextAsync(L.T("FFmpeg command"), cmd);
     }
 
+    private bool _selecting;
+    /// <summary>How many were selected when the column last followed: switching it by hand with the same selection is the person's choice.</summary>
+    private int _followed;
+
     internal void OnSelectionChanged()
     {
-        SelectedCount = Jobs.Count(j => j.IsSelected);
+        if (_selecting) return;
+        // Only albums selected, or only videos: the column shows the settings that are for them.
+        var picked = Jobs.Where(j => j.IsSelected).ToList();
+        if (IsPro && _followed != picked.Count && picked.Count > 0 && picked.All(j => j.IsMusic != MusicColumn))
+        {
+            _followed = picked.Count;
+            MusicColumn = !MusicColumn;
+            return;
+        }
+        _followed = picked.Count;
+        SelectedCount = Targets.Count;
         OnPropertyChanged(nameof(SettingsTarget));
         OnPropertyChanged(nameof(ApplyLabel));
         ApplyToSelectedCommand.NotifyCanExecuteChanged();

@@ -122,10 +122,66 @@ public class SettingsOverviewTests
     }
 
     [Fact]
+    public void Music_is_compared_setting_by_setting()
+    {
+        var start = new MusicSettings();
+        foreach (var d in QuickMode.MusicDestinations.Select(d => d.Settings).Append(start))
+        {
+            Assert.Same(ChangedSettings.None, SettingsOverview.Compare(d with { }, d, "x"));
+            Assert.NotEmpty(SettingsOverview.Sentence(d));
+        }
+        var mp3 = start with { Format = MusicFormat.Mp3 };
+        var opus = start with { Format = MusicFormat.Opus };
+        var changed = new Dictionary<string, (MusicSettings Now, MusicSettings Start, string Tab)>
+        {
+            ["Format"] = (mp3, start, "format"), ["FlacLevel"] = (start with { FlacLevel = 5 }, start, "format"), ["Mp3Vbr"] = (mp3 with { Mp3Vbr = 2 }, mp3, "format"),
+            ["Kbps"] = (opus with { Kbps = 96 }, opus, "format"), ["VorbisQuality"] = (start with { Format = MusicFormat.Vorbis, VorbisQuality = 4 }, start with { Format = MusicFormat.Vorbis }, "format"),
+            ["MaxSampleRate"] = (start with { MaxSampleRate = 48000 }, start, "format"), ["MaxBitDepth"] = (start with { MaxBitDepth = 16 }, start, "format"),
+            ["Channels"] = (start with { Channels = 2 }, start, "format"), ["Verify"] = (start with { Verify = false }, start, "format"),
+            ["DsdRate"] = (start with { DsdRate = 176400 }, start, "sound"), ["SacdArea"] = (start with { SacdArea = SacdArea.Multichannel }, start, "sound"),
+            ["ReplayGain"] = (start with { ReplayGain = MusicGain.Compute }, start, "sound"), ["Normalize"] = (start with { Normalize = MusicNormalize.Album }, start, "sound"),
+            ["TargetLufs"] = (start with { Normalize = MusicNormalize.Album, TargetLufs = -14 }, start with { Normalize = MusicNormalize.Album }, "sound"),
+            ["Foobar2000Dsp"] = (start with { Foobar2000Dsp = "playback" }, start, "sound"),
+            ["Cover"] = (start with { Cover = MusicCover.None }, start, "tags"), ["CoverMaxSize"] = (start with { CoverMaxSize = 500 }, start, "tags"), ["AutoTag"] = (start with { AutoTag = true }, start, "tags"),
+            ["NameTemplate"] = (start with { NameTemplate = "{title}" }, start, "folders"), ["OutputFolder"] = (start with { OutputFolder = "/music" }, start, "folders"),
+            ["Overwrite"] = (start with { Overwrite = true }, start, "folders"),
+        };
+        // how many tracks at once is not in the forms
+        Assert.Equal(typeof(MusicSettings).GetProperties().Where(p => p.SetMethod is not null).Select(p => p.Name).Except(["Parallel"]).Order(), changed.Keys.Order());
+        Assert.All(changed, c => Assert.Equal([c.Value.Tab], SettingsOverview.Compare(c.Value.Now, c.Value.Start, null).Tabs.Keys));
+        Assert.All(changed, c => Assert.Single(SettingsOverview.Compare(c.Value.Now, c.Value.Start, null).On(c.Value.Tab)));
+    }
+
+    [Fact]
+    public void Music_values_another_format_left_behind_count_for_nothing()
+    {
+        var hires = new MusicSettings { MaxSampleRate = 96000, MaxBitDepth = 16, FlacLevel = 5 };
+        var opus = hires with { Format = MusicFormat.Opus };
+        Assert.Equal("Opus 160k", opus.Label);
+        Assert.DoesNotContain("96", SettingsOverview.Sentence(opus));
+        Assert.Equal([L.T("Format")], SettingsOverview.Compare(opus, hires, null).On("format"));
+        var copy = hires with { Format = MusicFormat.Copy, Normalize = MusicNormalize.Track, Channels = 1 };
+        Assert.Equal(L.T("Copy"), copy.Label);
+        Assert.Empty(MusicFormats.RateLimits(MusicFormat.Opus));
+        Assert.Equal([48000, 44100], MusicFormats.RateLimits(MusicFormat.Mp3));
+        Assert.Equal("MP3 320k", (new MusicSettings { Format = MusicFormat.Mp3, Mp3Vbr = null, Kbps = 512 }).Label);
+    }
+
+    [Fact]
+    public void The_music_sentence_says_what_comes_out_and_where()
+    {
+        var s = SettingsOverview.Sentence(new MusicSettings { Format = MusicFormat.Mp3, MaxSampleRate = 48000, Channels = 2, Normalize = MusicNormalize.Album, OutputFolder = "/music" });
+        Assert.Contains("MP3 V0", s);
+        Assert.Contains(L.T("up to {0} kHz", "48"), s);
+        Assert.Contains(L.T("Volume: every album to {0} LUFS.", "-18"), s);
+        Assert.Contains("/music", s);
+    }
+
+    [Fact]
     public void Every_text_is_translated()
     {
         var source = File.ReadAllText(Path.Combine(Root(), "src", "KnA.Core", "Settings", "SettingsOverview.cs"));
-        var keys = System.Text.RegularExpressions.Regex.Matches(source, "L\\.T\\(\"([^\"]+)\"|, \"([A-Z][^\"]+)\"\\);").Select(m => m.Groups[1].Value + m.Groups[2].Value).Distinct().ToList();
+        var keys = System.Text.RegularExpressions.Regex.Matches(source, "L\\.T\\(\"([^\"]+)\"|, \"([A-Z][^\"]+)\"\\);|[?:] \"([a-zA-Z][^\"]+)\"(?=[,): ])").Select(m => m.Groups[1].Value + m.Groups[2].Value + m.Groups[3].Value).Distinct().ToList();
         Assert.True(keys.Count > 30);
         Assert.All(keys, k => Assert.True(L.ItalianTable.ContainsKey(k), "Italian missing: " + k));
     }

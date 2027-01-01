@@ -117,21 +117,59 @@ public sealed record MusicSettings
     /// </summary>
     public string? Foobar2000Dsp { get; init; }
 
-    /// <summary>A short description for the queue, e.g. "FLAC 8", "Opus 160k", "MP3 V0".</summary>
+    /// <summary>The format and its quality, e.g. "FLAC 8", "Opus 160k", "MP3 V0".</summary>
     [JsonIgnore]
-    public string Label => Format switch
+    public string FormatLabel => Format switch
     {
         MusicFormat.Flac => $"FLAC {FlacLevel}",
         MusicFormat.Opus or MusicFormat.Aac => $"{MusicFormats.Name(Format)} {MusicPlanner.StereoKbps(this)}k",
-        MusicFormat.Mp3 => Mp3Vbr is { } v ? $"MP3 V{v}" : $"MP3 {MusicPlanner.StereoKbps(this)}k",
+        MusicFormat.Mp3 => Mp3Vbr is { } v ? $"MP3 V{v}" : $"MP3 {Math.Min(320, MusicPlanner.StereoKbps(this))}k",
         MusicFormat.Vorbis => $"Vorbis q{VorbisQuality.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}",
         MusicFormat.Copy => L.T("Copy"),
         _ => MusicFormats.Name(Format),
-    } + (MaxSampleRate > 0 || MaxBitDepth > 0 ? " · " + Limits() : "") + (Channels is 1 or 2 ? " · " + (Channels == 1 ? "mono" : "stereo") : "")
+    };
+
+    /// <summary>
+    /// The same settings without the values that change nothing: a limit the format does not have (bit depth of a lossy
+    /// one, sample rate of Opus, anything of the audio with Copy), the quality of another format, a loudness with the
+    /// normalisation off. What the forms show and what is compared.
+    /// </summary>
+    [JsonIgnore]
+    public MusicSettings Effective
+    {
+        get
+        {
+            bool copy = Format == MusicFormat.Copy, lossless = MusicFormats.Of(Format).Lossless && !copy;
+            bool kbps = Format is MusicFormat.Opus or MusicFormat.Aac || (Format == MusicFormat.Mp3 && Mp3Vbr is null);
+            var usual = new MusicSettings();
+            return this with
+            {
+                FlacLevel = Format == MusicFormat.Flac ? FlacLevel : usual.FlacLevel,
+                Kbps = !kbps ? 0 : Format == MusicFormat.Mp3 ? Math.Min(320, MusicPlanner.StereoKbps(this)) : MusicPlanner.StereoKbps(this),
+                Mp3Vbr = Format == MusicFormat.Mp3 ? Mp3Vbr : usual.Mp3Vbr,
+                VorbisQuality = Format == MusicFormat.Vorbis ? VorbisQuality : usual.VorbisQuality,
+                MaxSampleRate = MusicFormats.RateLimits(Format).Contains(MaxSampleRate) ? MaxSampleRate : 0,
+                MaxBitDepth = lossless ? MaxBitDepth : 0,
+                Channels = copy ? 0 : Channels,
+                DsdRate = copy ? usual.DsdRate : DsdRate,
+                CoverMaxSize = Cover == MusicCover.None ? 0 : CoverMaxSize,
+                Normalize = copy ? MusicNormalize.Off : Normalize,
+                TargetLufs = copy || Normalize == MusicNormalize.Off ? usual.TargetLufs : TargetLufs,
+                Verify = !lossless || Verify,
+            };
+        }
+    }
+
+    /// <summary>A short description for the queue, e.g. "FLAC 8", "Opus 160k", "MP3 V0".</summary>
+    [JsonIgnore]
+    public string Label => Effective.Describe();
+
+    private string Describe() => FormatLabel
+      + (MaxSampleRate > 0 || MaxBitDepth > 0 ? " · " + Limits() : "") + (Channels is 1 or 2 ? " · " + (Channels == 1 ? "mono" : "stereo") : "")
       + (ReplayGain == MusicGain.Compute ? " · ReplayGain" : "")
       + (SacdArea == SacdArea.Multichannel ? " · SACD " + L.T("multichannel") : "")
-      + (DsdRate == 176400 && Format != MusicFormat.Copy ? " · DSD 176.4 kHz" : "")
-      + (Normalize != MusicNormalize.Off && Format != MusicFormat.Copy
+      + (DsdRate == 176400 ? " · DSD 176.4 kHz" : "")
+      + (Normalize != MusicNormalize.Off
           ? " · " + TargetLufs.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " LUFS" : "");
 
     private string Limits() =>
@@ -165,6 +203,19 @@ public static class MusicFormats
         new(MusicFormat.Vorbis, "Vorbis", ".ogg", false, 8, 0, null, false, true),
         new(MusicFormat.Copy, "Copy", "", true, 0, 0, null, true, false),
     ];
+
+    private static readonly int[] Limits = [192000, 176400, 96000, 88200, 48000, 44100];
+
+    /// <summary>
+    /// The highest sample rates worth offering for a format, from the largest: none for Copy (the audio stays as it is)
+    /// and for Opus, which KnA always encodes at 48 kHz, the rate players decode it at (RFC 7845, section 5.1); nothing above what the encoder takes.
+    /// </summary>
+    public static IReadOnlyList<int> RateLimits(MusicFormat f) => f switch
+    {
+        MusicFormat.Copy or MusicFormat.Opus => [],
+        _ when Of(f).Rates is { } rates => [.. Limits.Where(rates.Contains)],
+        _ => Limits,
+    };
 
     public static MusicFormatInfo Of(MusicFormat f) => All.First(i => i.Format == f);
 

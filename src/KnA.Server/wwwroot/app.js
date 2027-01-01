@@ -10,9 +10,9 @@ import { renderOutbox } from "./outbox.js";
 import { openCheck, renderCheck } from "./check.js";
 import { loadSubsonic } from "./subsonic.js";
 import { loadFoobar2000 } from "./foobar2000.js";
-import { homeChanged, initHome, selfChanged } from "./home.js";
+import { homeChanged, initHome, selfChanged, setView } from "./home.js";
 import { loadArr } from "./arr.js";
-import { openMusic, musicJobHtml, musicDefaults, applyDestination, matchDestination } from "./music.js";
+import { openMusic, musicJobHtml, musicDefaults, currentMusic, applyDestination, matchDestination, loadMusicDestinations, renderMusicForm, saveMusicDefaults, MUSIC_TABS } from "./music.js";
 
 // ---------------------------------------------------------------- theme
 function applyTheme(theme) {
@@ -101,11 +101,39 @@ $("#btn-upload").onclick = () => pickFiles();
 $("#btn-ai").onclick = () => openAssistant(s => { state.form = { ...s, presetName: null }; renderForm(); });
 
 // The side column shows one group of settings at a time: presets and the form's parts (Pro), or the destinations (quick mode).
-const sideTab = { pro: "preset", quick: "dest" };
+const sideTab = { pro: "preset", quick: "dest", music: "m-preset" };
+const sideMode = () => !isPro() ? "quick" : musicColumn ? "music" : "pro";
 const quickForm = { tab: "video", onChange: () => { state.form.presetName = null; renderPresets(); renderSideTabs(); renderOverview(); } };
 // What the form is compared with (the gold dots): the preset picked last, or the person's defaults when none was picked since.
 let formStart = null;
 const startFrom = (settings, preset = null) => { formStart = { settings: cloneSettings(settings), preset }; };
+// Pro: the column holds the video's settings or the music's (the same switch as the desktop's).
+let musicColumn = false, musicStart = null;
+const musicForm = {
+  tab: null, preset: null,
+  onChange: () => renderOverview(),
+  onPick: d => { musicStart = { settings: applyDestination(d, musicDefaults()), preset: d.name }; renderOverview(); },
+  onDeleted: d => { if (musicStart.preset === d.name) musicStart = { settings: musicDefaults(), preset: null }; renderOverview(); },
+};
+function startMusic() { state.musicForm = musicDefaults(); musicStart = { settings: musicDefaults(), preset: null }; musicForm.tab = null; }
+async function setMusicColumn(on) {
+  musicColumn = on;
+  if (!state.musicForm) startMusic();
+  if (on) await loadMusicDestinations();
+  musicForm.tab = null;
+  renderSideTabs();
+  renderControls();
+  renderOverview();
+}
+$("#side-kind").onclick = guard(async e => { const b = e.target.closest("[data-kind]"); if (b) await setMusicColumn(b.dataset.kind === "music"); });
+document.addEventListener("kna:music-defaults", () => { startMusic(); renderSideTabs(); renderOverview(); });
+/** Only albums selected, or only videos: the column shows the settings that are for them. */
+function followSelection() {
+  const picked = [...state.selected].map(id => state.jobs.get(id)).filter(Boolean);
+  if (isPro() && picked.length && picked.every(j => !!j.music !== musicColumn)) setMusicColumn(!musicColumn).catch(e => toast(e.message, "err"));
+}
+/** The selected jobs the column's settings are for: in Pro, only the videos or only the albums. */
+const settingsTargets = () => [...state.selected].filter(id => state.jobs.has(id) && (!isPro() || !!state.jobs.get(id).music === musicColumn));
 let sideChanged = {}, overviewTimer = 0, overviewTurn = 0;
 /** Under every tab: what KnA will do, and what was changed; the tabs it was changed in get their dot. */
 function showSummary(sentence, changed) {
@@ -124,18 +152,21 @@ function renderOverview() {
   if (!isPro() || !formStart) return;
   clearTimeout(overviewTimer);
   overviewTimer = setTimeout(async () => {
-    const turn = ++overviewTurn, start = cloneSettings(formStart.settings);
+    const turn = ++overviewTurn, music = musicColumn, start = cloneSettings(formStart.settings);
     fitSettings(start);
     try {
-      const r = await post("api/settings/overview", { settings: state.form, start, preset: formStart.preset });
-      // An older answer, or quick mode chosen meanwhile, says nothing about what is shown now.
-      if (turn === overviewTurn && isPro()) showSummary(r.summary, r.changed);
+      const r = music ? await post("api/music/overview", { settings: state.musicForm, start: musicStart.settings, preset: musicStart.preset })
+        : await post("api/settings/overview", { settings: state.form, start, preset: formStart.preset });
+      if (music) r.changed.tabs = Object.fromEntries(Object.entries(r.changed.tabs).map(([k, v]) => ["m-" + k, v]));
+      // An older answer, or another column chosen meanwhile, says nothing about what is shown now.
+      if (turn === overviewTurn && isPro() && music === musicColumn) showSummary(r.summary, r.changed);
     } catch { /* the connection's own notice says it */ }
   }, 60);
 }
 function renderSideTabs() {
-  const mode = isPro() ? "pro" : "quick";
-  const tabs = mode === "quick" ? [["dest", "Where is it going?"], ["limit", "Limits"], ["music", "Music"]]
+  const mode = sideMode();
+  $$("#side-kind button").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.kind === "music") === musicColumn)));
+  const tabs = mode === "music" ? MUSIC_TABS : mode === "quick" ? [["dest", "Where is it going?"], ["limit", "Limits"], ["music", "Music"]]
     : [["preset", "Preset"], ["video", "Video"], ["quality", "Quality"], ["tracks", "Audio and subs"], ["other", "Other"]].filter(([id]) => hasTab(state.form, id));
   const on = tabs.some(([id]) => id === sideTab[mode]) ? sideTab[mode] : tabs[0][0];
   const nav = $("#side-tabs");
@@ -143,12 +174,13 @@ function renderSideTabs() {
   nav.innerHTML = tabs.map(([id, text]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === on}" tabindex="${id === on ? 0 : -1}" class="${id === on ? "on" : ""}">${esc(t(text))}<i class="changed-dot" hidden></i></button>`).join("");
   markTabs();
   if (focused) $(".on", nav).focus();
-  const pane = mode === "quick" || on === "preset" ? on : "form";
+  const pane = mode === "music" ? "music-form" : mode === "quick" || on === "preset" ? on : "form";
   $$("#side-body > [data-side]").forEach(x => { x.hidden = x.dataset.side !== pane; });
+  if (mode === "music" && musicForm.tab !== on) { musicForm.tab = on; renderMusicForm($("#music-form"), state.musicForm, musicForm); }
   if (pane === "form" && quickForm.tab !== on) { quickForm.tab = on; renderSettingsForm($("#quick-form"), state.form, quickForm); }
 }
 function pickSideTab(id) {
-  sideTab[isPro() ? "pro" : "quick"] = id;
+  sideTab[sideMode()] = id;
   renderSideTabs();
   $("#side-body").scrollTop = 0;
 }
@@ -169,14 +201,18 @@ function renderForm() {
   renderOverview();
 }
 $("#btn-save-defaults").onclick = guard(async () => {
+  if (musicColumn) { await saveMusicDefaults(currentMusic()); startMusic(); renderSideTabs(); renderOverview(); return; }
   const r = await api("PUT", "api/settings", { defaults: state.form });
   state.settings = r.settings; toast(t("Saved as default"), "ok");
   startFrom(state.settings.defaults);
   renderOverview();
 });
 $("#btn-apply-sel").onclick = guard(async () => {
-  await post("api/jobs/settings", { ids: [...state.selected], settings: state.form });
-  toast(t("Updated {0} file(s)", state.selected.size), "ok");
+  // In quick mode one choice holds both: each job takes the settings of its own kind.
+  const ids = settingsTargets(), albums = ids.filter(id => state.jobs.get(id).music), videos = ids.filter(id => !state.jobs.get(id).music);
+  if (videos.length) await post("api/jobs/settings", { ids: videos, settings: state.form });
+  if (albums.length) await post("api/music/settings", { ids: albums, settings: currentMusic() });
+  toast(videos.length ? t("Updated {0} file(s)", ids.length) : t("Applied to {0} album(s)", albums.length), "ok");
 });
 
 // ---------------------------------------------------------------- quick mode / Pro switch
@@ -194,7 +230,7 @@ $("#btn-pro").onclick = guard(async () => {
   const pro = !isPro();
   state.settings.pro = pro;
   applyPro();
-  if (pro) { state.form = cloneSettings(state.settings.defaults); startFrom(state.form); renderForm(); }
+  if (pro) { state.form = cloneSettings(state.settings.defaults); startFrom(state.form); startMusic(); renderForm(); }
   else await renderQuick();
   await api("PUT", "api/settings", { pro });
 });
@@ -478,10 +514,12 @@ function renderControls() {
   pause.title = q.otherAccount ? t("The file being encoded belongs to another account: only an administrator can pause it.") : "";
   pause.innerHTML = q.paused ? `<svg><use href="#i-play"/></svg><span>${esc(t("Resume"))}</span>` : `<svg><use href="#i-pause"/></svg><span>${esc(t("Pause"))}</span>`;
   $("#select-all").checked = state.jobs.size > 0 && state.selected.size === state.jobs.size;
-  $("#settings-target").textContent = state.selected.size ? t("{0} selected", state.selected.size) : t("for new files");
-  $("#btn-apply-sel").disabled = state.selected.size === 0;
+  const count = settingsTargets().length, others = state.selected.size - count, music = isPro() && musicColumn;
+  $("#settings-target").textContent = (count ? t(music ? "{0} album(s) selected" : "{0} selected", count) : t(music ? "for new music" : "for new files"))
+    + (others ? " · " + t(music ? "the selected videos ({0}) stay as they are" : "the selected albums ({0}) stay as they are", others) : "");
+  $("#btn-apply-sel").disabled = count === 0;
   homeChanged();
-  $("#btn-apply-sel").textContent = state.selected.size ? t("Apply to {0} selected", state.selected.size) : t("Apply to selected");
+  $("#btn-apply-sel").textContent = count ? t("Apply to {0} selected", count) : t("Apply to selected");
 }
 
 $("#jobs").addEventListener("click", guard(async e => {
@@ -490,6 +528,7 @@ $("#jobs").addEventListener("click", guard(async e => {
   if (e.target.classList.contains("sel")) {
     e.target.checked ? state.selected.add(id) : state.selected.delete(id);
     card.classList.toggle("selected", e.target.checked);
+    followSelection();
     renderControls();
     return;
   }
@@ -537,7 +576,8 @@ const addFromServer = guard(async () => {
   toast(r.added ? t("Added {0} file(s)", r.added) : t("No supported video files found"), r.added ? "ok" : "err");
 });
 $("#btn-add").onclick = addFromServer;
-$("#btn-music").onclick = () => openMusic();
+// Pro: the music's settings are in the side column, like the video's (an album's own open from its card).
+$("#btn-music").onclick = guard(async () => { if (!isPro()) return openMusic(); setView("queue"); await setMusicColumn(true); });
 // A music job's track list stays open while its card is redrawn.
 state.openTracks = new Set();
 $("#jobs").addEventListener("toggle", e => {
@@ -832,6 +872,7 @@ async function load(first = true) {
   state.jobs = new Map(s.jobs.map(j => [j.id, j]));
   state.order = s.jobs.map(j => j.id);
   if (!state.form) { state.form = cloneSettings(s.settings.defaults); startFrom(state.form); }
+  if (!state.musicForm) startMusic();
   $("#platform").textContent = `v${s.version} · ${s.platform}`;
   applyTheme(s.settings.theme ?? "System");
   $("#jobs").innerHTML = "";

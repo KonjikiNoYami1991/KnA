@@ -23,7 +23,7 @@ public partial class MainWindow : Window, IDialogService
         SideTabs.SelectionChanged += (_, _) =>
         {
             if (_fillingTabs || SideTabs.SelectedItem is not TabStripItem { Tag: string tag } || DataContext is not MainViewModel vm) return;
-            if (vm.IsPro) _proTab = tag; else _quickTab = tag;
+            if (!vm.IsPro) _quickTab = tag; else if (vm.MusicColumn) _musicTab = tag; else _proTab = tag;
             _showTab?.Invoke(tag);
             SideScroll.Offset = default;
         };
@@ -98,7 +98,7 @@ public partial class MainWindow : Window, IDialogService
 
     // ------------------------------------------------------------------ side column: tabs
 
-    private string _proTab = "preset", _quickTab = "dest";
+    private string _proTab = "preset", _quickTab = "dest", _musicTab = nameof(MusicTab.Preset);
     private bool _fillingTabs;
     private Action<string>? _showTab;
 
@@ -250,10 +250,38 @@ public partial class MainWindow : Window, IDialogService
         void Summary() => ShowSummary(vm.QuickPlan?.Summary ?? "", SettingsOverview.Compare(vm.Queue.Settings.Quick, vm.Queue.Settings.Music, destinations));
     }
 
+    private void OnKind(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm) return;
+        vm.MusicColumn = sender == KindMusic;
+        KindVideo.IsChecked = !vm.MusicColumn;   // pressed again, the one in use stays pressed
+        KindMusic.IsChecked = vm.MusicColumn;
+    }
+
+    /// <summary>Side column in Pro for music: destinations and presets, format, sound, tags, folders.</summary>
+    private void BuildMusicPanel(MainViewModel vm)
+    {
+        var form = new MusicForm(vm, vm.FormMusic, Enum.Parse<MusicTab>(_musicTab));
+        form.Changed += s => { vm.FormMusic = s; Summary(); };
+        form.Picked += d => { vm.ApplyMusicPreset(d); Summary(); };
+        SetSideTabs([(nameof(MusicTab.Preset), L.T("Preset")), (nameof(MusicTab.Format), L.T("Format")), (nameof(MusicTab.Sound), L.T("Sound")),
+            (nameof(MusicTab.Tags), L.T("Tags")), (nameof(MusicTab.Folders), L.T("Folders"))], _musicTab, tab =>
+        {
+            form.Tab = Enum.Parse<MusicTab>(tab);
+            QuickPanel.Content = form;
+        });
+        Summary();
+
+        void Summary() => ShowSummary(SettingsOverview.Sentence(vm.FormMusic), SettingsOverview.Compare(vm.FormMusic, vm.FormMusicStart.Settings, vm.FormMusicStart.Preset));
+    }
+
     /// <summary>Side column: presets and the shared settings form, one tab each group (Pro), or the destinations (quick mode).</summary>
     private void BuildQuickPanel(MainViewModel vm)
     {
+        KindVideo.IsChecked = !vm.MusicColumn;
+        KindMusic.IsChecked = vm.MusicColumn;
         if (!vm.IsPro) { BuildDestinationPanel(vm); return; }
+        if (vm.MusicColumn) { BuildMusicPanel(vm); return; }
         var presets = vm.Presets;
         var current = presets.FirstOrDefault(p => p.Name == vm.FormSettings.PresetName);
         // The profiles made for the machine that encodes are cards; the other presets, as many as one likes, are a list.

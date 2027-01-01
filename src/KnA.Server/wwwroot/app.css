@@ -154,6 +154,18 @@ h3 { margin: 8px 0 4px; }
 .card.side-card { display: flex; flex-direction: column; padding: 0; height: calc(100vh - 104px); overflow: hidden; }
 .side-card .tabs { padding: 0 6px; }
 .side-card .tabs button { flex: 1 0 auto; padding: 13px 9px; font-size: 13px; }
+.side-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 16px 0; }
+.side-kind button {
+  display: flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 10px; font: 600 13px var(--font);
+  color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; cursor: pointer;
+}
+.side-kind button svg { width: 15px; height: 15px; }
+.side-kind button:hover { border-color: color-mix(in srgb, var(--accent-2) 55%, var(--border)); }
+.side-kind button[aria-pressed="true"] { background: var(--accent-grad); color: var(--on-accent); border-color: transparent; }
+.side-kind button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.music-tools { margin-bottom: 12px; }
+#music-form .grid2 { grid-template-columns: 1fr; }
+#music-form .grid2.pair { grid-template-columns: 1fr 1fr; }
 .side-body { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
 .side-foot { display: grid; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--border); }
 .side-foot .card-actions { margin: 0; justify-content: flex-start; }

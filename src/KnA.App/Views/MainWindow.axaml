@@ -284,12 +284,23 @@
       <Border Grid.Column="1" Classes="card" Padding="0">
         <DockPanel>
           <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="6,0">
-            <TabStrip x:Name="SideTabs" Classes="side" />
+            <StackPanel>
+              <!-- Pro: whose settings the column holds -->
+              <Grid x:Name="SideKind" ColumnDefinitions="*,*" ColumnSpacing="6" Margin="10,10,10,0" IsVisible="{Binding IsPro}">
+                <ToggleButton x:Name="KindVideo" Classes="choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="OnKind">
+                  <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource IconFilm}" /><TextBlock Text="{v:T 'Video'}" /></StackPanel>
+                </ToggleButton>
+                <ToggleButton x:Name="KindMusic" Grid.Column="1" Classes="choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="OnKind">
+                  <StackPanel Orientation="Horizontal" Spacing="7"><PathIcon Data="{StaticResource IconMusic}" /><TextBlock Text="{v:T 'Music'}" /></StackPanel>
+                </ToggleButton>
+              </Grid>
+              <TabStrip x:Name="SideTabs" Classes="side" />
+            </StackPanel>
           </Border>
           <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Padding="16,12">
             <StackPanel Spacing="10">
               <ContentControl x:Name="SideSummary" />
-              <TextBlock Classes="muted" FontSize="12" Text="{Binding SettingsTarget}" />
+              <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding SettingsTarget}" />
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button Content="{v:T 'Save as default'}" Command="{Binding SaveDefaultsCommand}" IsVisible="{Binding IsPro}" />
                 <Button Content="{Binding ApplyLabel}" Command="{Binding ApplyToSelectedCommand}" />

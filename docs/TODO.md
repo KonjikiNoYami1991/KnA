@@ -390,6 +390,25 @@ of two drawings they chose the column in tabs). Desktop and web:
   other presets, profile, audio codec, editing codecs and music destinations (too many, or as many as one likes). Encoders that do not work here are named with the
   reason under the buttons. No tab scrolls at 1320x840, nor at the window's first size 1280x800 (a test checks the desktop).
 
+Point 11 — music in Pro with the same control as video, besides the presets (asked by the user, 2027-01-01). The engine (point 7)
+already had nearly everything, but behind the Music window. Desktop and web:
+- [x] **11.M1 The music's own side column** — in Pro a Video / Music switch on top of the side column: preset (destinations, saved
+  presets, adding music), format (codec, quality, CBR / VBR, sample rate, bit depth, channels), sound (loudness, ReplayGain, SACD /
+  DSD, foobar2000's DSP), tags, folders; only what the format has (`MusicSettings.Effective`, `MusicFormats.RateLimits`). Sentence and
+  gold dots (`SettingsOverview`, `/api/music/overview`). Albums added take the column's settings; "apply" touches only the jobs of
+  that kind, and the column follows a selection of one kind. An album's own settings still open from its card (`MusicForm` /
+  `renderMusicForm`, the same form). No tab scrolls at 1280x800 (a test checks the desktop). Column and defaults are two things, as for video.
+- [ ] **11.M2 The encoders' finer options** — Opus: VBR / constrained VBR / CBR (FFmpeg's `-vbr on|constrained|off`), music or speech
+  (`-application`), complexity (`-compression_level` 0-10); MP3: ABR (`-abr 1`) besides CBR and V0-V9; AAC: VBR 1-5 with fdkaac / libfdk_aac
+  (qaac's `--tvbr` to be checked in its own docs) and which encoder makes it; WavPack's level; free loudness target and cover size.
+  Options read on 2027-01-01 from ffmpeg.org/ffmpeg-codecs.html (libopus, libmp3lame, libfdk_aac) and `ffmpeg -h encoder=`; the
+  effect of WavPack's `-compression_level` is still to be read there. Only what the encoder found on the machine takes is offered.
+- [ ] **11.M3 Say it before Start** — lossy to lossy, a lossless copy of a lossy source, a bitrate above the source's: today the planner
+  says the first two only when the job runs (`MusicPlanner` warnings). To show on the album's card and in the column as soon as the files
+  are read, with the better choice one click away (Copy).
+- [ ] **11.M4 An editor for the album** — the music's equivalent of the video editor: which tracks, tags by hand, the cover, a name preview
+  from the template, the FFmpeg command, listening to some seconds of the result next to the source.
+
 ## 1. Web server: separate user accounts
 
 Done (see "Done" below): accounts, roles and permissions, security, migration from `KNA_PASSWORD`; each user's own

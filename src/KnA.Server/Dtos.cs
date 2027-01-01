@@ -75,6 +75,9 @@ public sealed record OptionsDto(
     /// <summary>The audio converter's output formats.</summary>
     public IReadOnlyList<OptionDto> MusicFormats { get; init; } = KnA.Core.Music.MusicFormats.All
         .Select(f => new OptionDto(f.Format.ToString(), f.Format == KnA.Core.Music.MusicFormat.Copy ? L.T("Copy") : f.Name, KnA.Core.Music.MusicFormats.Describe(f.Format))).ToList();
+    /// <summary>The sample rate limits each format can have (none: Copy, Opus).</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<int>> MusicRates { get; init; } = KnA.Core.Music.MusicFormats.All
+        .ToDictionary(f => f.Format.ToString(), f => KnA.Core.Music.MusicFormats.RateLimits(f.Format));
     /// <summary>Extensions the audio converter reads.</summary>
     public IReadOnlyList<string> MusicExtensions { get; init; } = [.. KnA.Core.Music.MusicFormats.InputExtensions, ".cue"];
     public IReadOnlyList<OptionDto> AudioCodecs { get; init; } = Enum.GetValues<AudioCodec>().Select(a => new OptionDto(a.ToString(), a.Display())).ToList();
@@ -273,6 +276,7 @@ public static class QuickDto
 }
 
 public sealed record OverviewRequest(JobSettings Settings, JobSettings Start, string? Preset);
+public sealed record MusicOverviewRequest(KnA.Core.Music.MusicSettings Settings, KnA.Core.Music.MusicSettings Start, string? Preset);
 public sealed record MusicPresetRequest(string? Name, KnA.Core.Music.MusicSettings Settings);
 public sealed record PathsRequest(List<string> Paths);
 public sealed record RenameRequest(string Path, string Name);

@@ -1,7 +1,7 @@
 // File manager (browse / download / upload on the server), resumable uploads and smart drag & drop.
 import { $, $$, esc, state, t, api, post, toast, guard, fmtSize, fillSelect } from "./core.js";
 import { openExplorer } from "./explorer.js";
-import { musicDefaults } from "./music.js";
+import { currentMusic } from "./music.js";
 
 const SUB = [".ass", ".ssa", ".srt", ".vtt", ".sup", ".sub", ".idx", ".smi", ".ttml", ".mks"];
 const AUDIO = [".mka", ".aac", ".ac3", ".eac3", ".ec3", ".dts", ".dtshd", ".thd", ".mlp", ".flac", ".opus", ".ogg", ".mp3", ".wav", ".w64", ".m4a", ".wv", ".mp2", ".aiff", ".aif"];
@@ -32,7 +32,7 @@ export async function queuePaths(paths, targetJob = null) {
     if (!confirm(t("KnA will do this:") + "\n\n" + lines + (plan.items.length > 25 ? "\n…" : "") + "\n\n" + t("Continue?"))) return;
   }
   if (!plan.hasWork) { toast(plan.items.map(describe).join(" · ") || t("Nothing to do."), "err"); return; }
-  const r = await post("api/drop/apply", { paths, targetJob, settings: state.form, music: musicDefaults() });
+  const r = await post("api/drop/apply", { paths, targetJob, settings: state.form, music: currentMusic() });
   summary(r);
   document.dispatchEvent(new Event("kna:queued"));
 }
@@ -176,7 +176,7 @@ $("#up-start").onclick = guard(async () => {
       renderUpload();
     }
     if (music.length) {
-      const m = await post("api/music", { paths: music, settings: musicDefaults() });
+      const m = await post("api/music", { paths: music, settings: currentMusic() });
       if (m.added) toast(t("{0} album(s) queued, {1} tracks", m.added, m.tracks), "ok");
     }
     if (enqueue && up.items.some(i => i.state === "done")) document.dispatchEvent(new Event("kna:queued"));

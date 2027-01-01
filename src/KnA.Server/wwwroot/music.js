@@ -1,5 +1,6 @@
 // The audio converter (point 7 of docs/TODO.md): its settings dialog and the music jobs in the queue.
-import { $, esc, state, t, api, post, toast, guard, fmtTime, fillSelect, messageHtml } from "./core.js";
+import { $, esc, state, t, api, post, toast, guard, fmtTime, messageHtml } from "./core.js";
+import { choices } from "./form.js";
 import { openExplorer } from "./explorer.js";
 import { openSubsonicBrowser, subsonicAccounts } from "./subsonic-browse.js";
 import { openTagger } from "./tagger.js";
@@ -33,105 +34,187 @@ export const matchDestination = (dests, s) => {
 };
 
 let dests = [];
-/** The saved preset last chosen: its name is proposed when saving, also after a field changed. */
-let preset = null;
-function fillDestination(s) {
-  const m = matchDestination(dests, s);
-  if (m) preset = m.own ? m : null;
-  $("#mu-preset-save").textContent = t("Save as preset") + "…";
-  $("#mu-preset-delete").hidden = !preset || preset.shared;
-  fillSelect($("#mu-dest"), [{ value: "", label: t("My own settings (below)") }, ...dests.map(d => ({ value: d.id, label: d.name }))], m?.id ?? "");
-  $("#mu-dest-help").textContent = m?.description ?? "";
+export async function loadMusicDestinations() { try { dests = await musicDestinations(); } catch { dests = []; } return dests; }
+
+// ---------------------------------------------------------------- the form (side column in Pro, and the dialog)
+const LUFS = [[-14, "−14 LUFS (Spotify, YouTube)"], [-16, "−16 LUFS (Apple Music)"], [-18, "−18 LUFS (ReplayGain)"], [-23, "−23 LUFS (EBU R128)"]];
+const MP3_RATES = [320, 256, 224, 192, 160, 128];
+export const MUSIC_TABS = [["m-preset", "Preset"], ["m-format", "Format"], ["m-sound", "Sound"], ["m-tags", "Tags"], ["m-folders", "Folders"]];
+/** Fields whose choice changes which others are shown. */
+const REDRAWS = ["format", "mp3Vbr", "normalize", "cover"];
+
+/**
+ * The music settings in `root` (the desktop's MusicForm): only the fields the format uses. `s` is changed in place.
+ * opts.tab: one tab of the side column (short lists as buttons); without it everything, for the dialog.
+ * opts.preset: the saved preset last chosen; opts.onChange(): a field changed; opts.onPick(d, settings): a destination
+ * or preset was chosen; opts.onAdded(): music was queued.
+ */
+export function renderMusicForm(root, s, opts = {}) {
+  const on = x => !opts.tab || opts.tab === "m-" + x, column = !!opts.tab;
+  const copy = s.format === "Copy", lossless = !LOSSY.includes(s.format) && !copy, info = state.options.musicFormats.find(f => f.value === s.format);
+  const option = (i, v) => `<option value="${esc(i[0])}" ${String(i[0]) === String(v ?? "") ? "selected" : ""}>${esc(i[1])}</option>`;
+  const hint = text => text ? `<small class="muted">${esc(text)}</small>` : "";
+  const list = (k, name, items, v, help) => `<label class="field"><span>${esc(t(name))}</span><select data-k="${k}">${items.map(i => option(i, v)).join("")}</select>${hint(help)}</label>`;
+  const pick = (k, name, items, v, help) => column ? choices(k, name, items.map(([value, label]) => ({ value, label })), v) + hint(help) + "</div>" : list(k, name, items, v, help);
+  const num = (k, name, v, attrs, help) => `<label class="field"><span>${esc(t(name))}</span><input data-k="${k}" type="number" ${attrs} value="${esc(v)}">${hint(help)}</label>`;
+  const check = (k, name, v) => `<label class="toggle"><input type="checkbox" data-k="${k}" ${v ? "checked" : ""}><span class="switch"></span><span>${esc(t(name))}</span></label>`;
+  const row = (...x) => column ? x.join("") : `<div class="grid2">${x.join("")}</div>`;
+  const src = [0, t("As the source")];
+  let html = "";
+  if (on("preset")) {
+    const m = matchDestination(dests, s);
+    if (m) opts.preset = m.own ? m : null;
+    html += `<label class="field"><span>${esc(t("Where is it going?"))}</span><select data-dest>${[["", t(column ? "My own settings" : "My own settings (below)")], ...dests.map(d => [d.id, d.name])].map(i => option(i, m?.id)).join("")}</select>
+        <small class="muted" data-dest-help>${esc(m?.description ?? "")}</small></label>
+      <div class="preset-tools music-tools"><button class="btn sm" type="button" data-do="save">${esc(t("Save as preset"))}…</button>
+        <button class="btn sm" type="button" data-do="delete" ${!opts.preset || opts.preset.shared ? "hidden" : ""}>${esc(t("Delete preset"))}</button></div>`;
+    if (column) html += `<div class="field"><span>${esc(t("Add music"))}</span><div class="preset-tools">
+        <button class="btn sm primary" type="button" data-do="add">${esc(t("Add music from server"))}</button><button class="btn sm" type="button" data-do="upload">${esc(t("Upload"))}</button>
+        <button class="btn sm" type="button" data-do="subsonic" hidden>${esc(t("From a Subsonic library…"))}</button><button class="btn sm" type="button" data-do="tagger">${esc(t("Fix the tags…"))}</button></div>
+        ${hint(t("Or upload albums from this device: each album becomes one job."))}</div>`;
+  }
+  if (on("format")) {
+    const rates = state.options.musicRates[s.format] ?? [], usual = { Opus: 160, Aac: 256 }[s.format];
+    let quality = "";
+    if (s.format === "Flac") quality = num("flacLevel", "FLAC compression level", s.flacLevel ?? 8, 'min="0" max="12"', t("Higher = smaller files, slower; the sound is the same at every level."));
+    else if (s.format === "Vorbis") quality = num("vorbisQuality", "Vorbis quality (0–10)", s.vorbisQuality ?? 6, 'min="0" max="10" step="0.5"');
+    else if (usual) quality = num("kbps", "Bitrate (kbps, stereo)", s.kbps || "", `min="32" max="512" step="8" placeholder="${usual}"`, t("Empty = KnA's default ({0} kbps); more channels get more.", usual));
+    else if (s.format === "Mp3") {
+      quality = list("mp3Vbr", "MP3 quality", [...Array.from({ length: 10 }, (_, v) => [v, v ? "VBR V" + v : t("VBR V0 (best)")]), ["cbr", t("Constant bitrate (CBR)")]], s.mp3Vbr ?? "cbr",
+        s.mp3Vbr == null ? "" : t("V0 is the best and the largest, V9 the smallest."));
+      const k = Math.min(320, s.kbps || 320);
+      if (s.mp3Vbr == null) quality += pick("kbps", "Bitrate (kbps, stereo)", (MP3_RATES.includes(k) ? MP3_RATES : [k, ...MP3_RATES]).map(v => [v, v]), k);
+    }
+    const rate = rates.length ? list("maxSampleRate", column ? "Sample rate up to" : "Highest sample rate", [src, ...rates.map(r => [r, r === 44100 ? t("44.1 kHz (CD)") : r / 1000 + " kHz"])], rates.includes(s.maxSampleRate) ? s.maxSampleRate : 0) : "";
+    const bits = lossless ? list("maxBitDepth", column ? "Bit depth up to" : "Highest bit depth", [src, [24, "24-bit"], [16, t("16-bit (CD)")]], s.maxBitDepth ?? 0) : "";
+    html += row(pick("format", "Format", state.options.musicFormats.map(f => [f.value, f.label]), s.format, info?.description), quality)
+      + `<div class="grid2 ${rate && bits ? "pair" : ""}">${rate}${bits}</div>`
+      + (copy ? "" : row(pick("channels", "Channels", [src, [2, t("Stereo")], [1, t("Mono")]], s.channels ?? 0)))
+      + (lossless ? check("verify", "Check lossless outputs sample by sample", s.verify !== false) : "");
+  }
+  if (on("sound")) {
+    html += copy ? "" : row(list("normalize", "Normalise the volume", [["Off", t("No: the audio stays as it is")], ["Track", t("Every track to the same loudness")],
+      ["Album", t("Every album to the same loudness (keeps the differences between its tracks)")]], s.normalize ?? "Off"),
+      (s.normalize ?? "Off") === "Off" ? "" : list("targetLufs", "Target loudness", LUFS.map(([v, l]) => [v, t(l)]), s.targetLufs ?? -18));
+    html += row(list("replayGain", "Volume tags (ReplayGain)", [["Keep", t("Keep the source's tags")], ["Compute", t("Compute ReplayGain (track and album)")], ["Remove", t("Remove them")]], s.replayGain ?? "Keep"));
+    html += row(pick("sacdArea", "SACD discs", [["Stereo", t("Stereo area")], ["Multichannel", t("Multichannel area (5.1)")]], s.sacdArea ?? "Stereo", t("Which area is converted; a disc without it gives the other one.")),
+      copy ? "" : list("dsdRate", "DSD (SACD, DSF, DFF) as PCM", [[88200, t("88.2 kHz (recommended)")], [176400, t("176.4 kHz (the whole band up to 50 kHz)")]], s.dsdRate || 88200,
+        t("24-bit, its level unchanged. With Copy DSD stays DSD (.dsf).")));
+    html += `<label class="field" data-dsp ${s.foobar2000Dsp ? "" : "hidden"}><span>${esc(t("foobar2000 DSP on the way"))}</span>
+      <input data-k="foobar2000Dsp" list="${root.id}-dsp" value="${esc(s.foobar2000Dsp ?? "")}" placeholder="${esc(t("None"))}"><datalist id="${root.id}-dsp"></datalist>
+      ${hint(t("“playback” = the chain foobar2000 plays with; or the name of one of your DSP presets. Every track is then decoded by foobar2000."))}</label>`;
+  }
+  if (on("tags")) html += row(list("cover", "Cover art", [["Auto", t("Embedded, or the folder's picture")], ["Embedded", t("Only the embedded one")], ["None", t("None")]], s.cover ?? "Auto"),
+      s.cover === "None" ? "" : pick("coverMaxSize", "Largest cover size", [[0, t("As it is")], [1000, "1000 px"], [500, t("500 px (car stereos)")]], s.coverMaxSize ?? 0))
+    + (column ? `<p class="muted small">${esc(t("The source's tags are always carried over."))}</p>` : "") + check("autoTag", "Fix the tags from MusicBrainz when the match is sure", s.autoTag);
+  if (on("folders")) {
+    const template = `<input data-k="nameTemplate" class="mono" value="${esc(s.nameTemplate ?? "")}" placeholder="${esc(t("Keep the source's folders and names"))}">`;
+    const models = `<select data-template class="${column ? "" : "sm"}">${TEMPLATES.map(v => option([v, v || t("Keep the source's folders and names")], s.nameTemplate)).join("")}</select>`;
+    html += `<div class="field"><span>${esc(t("Names and folders"))}</span>${column ? models + template : `<div class="row">${template}${models}</div>`}
+        ${hint(t("Placeholders: {albumartist} · {artist} · {album} · {year} · {disc} (e.g. “2-”, only for albums with several discs) · {track} · {title} · {genre}. Names are made safe for FAT32 / exFAT sticks."))}</div>
+      <div class="field"><span>${esc(t("Output folder"))}</span><div class="row"><input data-k="outputFolder" class="mono" value="${esc(s.outputFolder ?? "")}" placeholder="${esc(t("Next to the album, as “Album [FLAC]”"))}">
+        <button class="btn sm" type="button" data-do="folder">${esc(t("Change…"))}</button></div></div>` + check("overwrite", "Replace files that are already there", s.overwrite);
+  }
+  root.innerHTML = html;
+  bindMusicForm(root, s, opts);
 }
 
-const selectedMusic = () => [...state.selected].map(id => state.jobs.get(id)).filter(j => j?.music);
-let targets = [];
-
-function fill(s) {
-  fillSelect($("#mu-format"), state.options.musicFormats.map(f => ({ value: f.value, label: f.label })), s.format);
-  fillSelect($("#mu-mp3"), [
-    ...[0, 1, 2, 3, 4, 5].map(v => ({ value: "v" + v, label: v === 0 ? t("VBR V0 (best)") : "VBR V" + v })),
-    { value: "cbr", label: t("Constant bitrate (CBR)") },
-  ], s.mp3Vbr == null ? "cbr" : "v" + s.mp3Vbr);
-  fillSelect($("#mu-rate"), [
-    { value: "0", label: t("As the source") }, { value: "192000", label: "192 kHz" }, { value: "96000", label: "96 kHz" },
-    { value: "48000", label: "48 kHz" }, { value: "44100", label: t("44.1 kHz (CD)") },
-  ], String(s.maxSampleRate ?? 0));
-  fillSelect($("#mu-bits"), [{ value: "0", label: t("As the source") }, { value: "24", label: "24-bit" }, { value: "16", label: t("16-bit (CD)") }], String(s.maxBitDepth ?? 0));
-  fillSelect($("#mu-ch"), [{ value: "0", label: t("As the source") }, { value: "2", label: t("Stereo") }, { value: "1", label: t("Mono") }], String(s.channels ?? 0));
-  fillSelect($("#mu-sacd"), [{ value: "Stereo", label: t("Stereo area") }, { value: "Multichannel", label: t("Multichannel area (5.1)") }], s.sacdArea ?? "Stereo");
-  fillSelect($("#mu-dsd"), [{ value: "88200", label: t("88.2 kHz (recommended)") }, { value: "176400", label: t("176.4 kHz (the whole band up to 50 kHz)") }],
-    String(s.dsdRate || 88200));
-  fillSelect($("#mu-cover"), [
-    { value: "Auto", label: t("Embedded, or the folder's picture") }, { value: "Embedded", label: t("Only the embedded one") }, { value: "None", label: t("None") },
-  ], s.cover ?? "Auto");
-  fillSelect($("#mu-coversize"), [{ value: "0", label: t("As it is") }, { value: "1000", label: "1000 px" }, { value: "500", label: t("500 px (car stereos)") }],
-    String(s.coverMaxSize ?? 0));
-  fillSelect($("#mu-gain"), [
-    { value: "Keep", label: t("Keep the source's tags") }, { value: "Compute", label: t("Compute ReplayGain (track and album)") }, { value: "Remove", label: t("Remove them") },
-  ], s.replayGain ?? "Keep");
-  fillSelect($("#mu-norm"), [
-    { value: "Off", label: t("No: the audio stays as it is") }, { value: "Track", label: t("Every track to the same loudness") },
-    { value: "Album", label: t("Every album to the same loudness (keeps the differences between its tracks)") },
-  ], s.normalize ?? "Off");
-  fillSelect($("#mu-lufs"), [
-    { value: "-14", label: t("−14 LUFS (Spotify, YouTube)") }, { value: "-16", label: t("−16 LUFS (Apple Music)") },
-    { value: "-18", label: t("−18 LUFS (ReplayGain)") }, { value: "-23", label: t("−23 LUFS (EBU R128)") },
-  ], String(s.targetLufs ?? -18));
-  fillSelect($("#mu-template-pick"), TEMPLATES.map(v => ({ value: v, label: v || t("Keep the source's folders and names") })), TEMPLATES.includes(s.nameTemplate ?? "") ? s.nameTemplate ?? "" : "");
-  $("#mu-flac").value = s.flacLevel ?? 8;
-  $("#mu-kbps").value = s.kbps || "";
-  $("#mu-vorbis").value = s.vorbisQuality ?? 6;
-  $("#mu-template").value = s.nameTemplate ?? "";
-  $("#mu-out").value = s.outputFolder ?? "";
-  $("#mu-verify").checked = s.verify !== false;
-  $("#mu-autotag").checked = !!s.autoTag;
-  $("#mu-fb2k-dsp").value = s.foobar2000Dsp ?? "";
-  loadFoobarDsp(s);
-  $("#mu-overwrite").checked = !!s.overwrite;
-  fillDestination(s);
-  showFields();
+/** What a field holds, as the settings keep it. */
+function fieldValue(k, el) {
+  if (el.type === "checkbox") return el.checked;
+  const v = el.dataset.v ?? el.value;
+  if (k === "mp3Vbr") return v === "cbr" ? null : +v;
+  if (k === "flacLevel" || k === "vorbisQuality") return Math.min(k === "flacLevel" ? 12 : 10, Math.max(0, v === "" ? musicDefaults()[k] : +v));
+  if (k === "kbps") return +v > 0 ? Math.min(512, Math.max(32, Math.round(+v))) : 0;
+  if (["maxSampleRate", "maxBitDepth", "channels", "targetLufs", "dsdRate", "coverMaxSize"].includes(k)) return +v;
+  return ["nameTemplate", "outputFolder", "foobar2000Dsp"].includes(k) ? v.trim() || null : v;
 }
 
-function showFields() {
-  const f = $("#mu-format").value;
-  $("#mu-format-help").textContent = state.options.musicFormats.find(x => x.value === f)?.description ?? "";
-  $("#mu-q-flac").hidden = f !== "Flac";
-  $("#mu-q-mp3").hidden = f !== "Mp3";
-  $("#mu-q-vorbis").hidden = f !== "Vorbis";
-  const cbr = f === "Mp3" && $("#mu-mp3").value === "cbr";
-  $("#mu-q-kbps").hidden = !(f === "Opus" || f === "Aac" || cbr);
-  $("#mu-kbps").placeholder = f === "Opus" ? "160" : f === "Aac" ? "256" : "320";
-  $("#mu-kbps-help").textContent = t("Empty = KnA's default ({0} kbps); more channels get more.", $("#mu-kbps").placeholder);
-  const lossless = !LOSSY.includes(f) && f !== "Copy";
-  $("#mu-bits").disabled = !lossless;
-  for (const id of ["#mu-rate", "#mu-ch", "#mu-dsd"]) $(id).disabled = f === "Copy";
-  $("#mu-verify").closest("label").hidden = !lossless;
-  $("#mu-q-lufs").hidden = $("#mu-norm").value === "Off" || f === "Copy";
-}
-
-function read() {
-  const f = $("#mu-format").value, mp3 = $("#mu-mp3").value;
-  return {
-    format: f, flacLevel: +$("#mu-flac").value || 0, kbps: +$("#mu-kbps").value || 0,
-    mp3Vbr: mp3 === "cbr" ? null : +mp3.slice(1), vorbisQuality: +$("#mu-vorbis").value || 6,
-    maxSampleRate: +$("#mu-rate").value, maxBitDepth: +$("#mu-bits").value, channels: +$("#mu-ch").value, cover: $("#mu-cover").value,
-    dsdRate: +$("#mu-dsd").value, sacdArea: $("#mu-sacd").value,
-    coverMaxSize: +$("#mu-coversize").value,
-    replayGain: $("#mu-gain").value, normalize: $("#mu-norm").value, targetLufs: +$("#mu-lufs").value,
-    nameTemplate: $("#mu-template").value.trim() || null, outputFolder: $("#mu-out").value.trim() || null,
-    verify: $("#mu-verify").checked, parallel: 0, overwrite: $("#mu-overwrite").checked, autoTag: $("#mu-autotag").checked,
-    foobar2000Dsp: $("#mu-fb2k-dsp").value.trim() || null,
+function bindMusicForm(root, s, opts) {
+  const again = () => renderMusicForm(root, s, opts);
+  const set = (k, v, redraw) => {
+    if (s[k] === v) return;
+    s[k] = v;
+    // A new format starts from its own usual bitrate: 192 kbps are not the same thing for MP3 and Opus.
+    if (k === "format") s.kbps = 0;
+    if (redraw) {
+      const at = document.activeElement?.closest?.("[data-k]")?.dataset.k;
+      again();
+      if (at) (root.querySelector(`[data-k="${at}"] [aria-pressed=true]`) ?? root.querySelector(`[data-k="${at}"]`))?.focus();
+    } else showDestination();
+    opts.onChange?.();
   };
+  // After a change by hand: the destination the settings still are, or "my own settings".
+  const showDestination = () => {
+    const sel = $("[data-dest]", root); if (!sel) return;
+    const m = matchDestination(dests, s);
+    sel.value = m?.id ?? "";
+    $("[data-dest-help]", root).textContent = m?.description ?? "";
+  };
+  root.onclick = guard(async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.v != null) return set(b.parentElement.dataset.k, fieldValue(b.parentElement.dataset.k, b), true);
+    const act = b.dataset.do;
+    if (act === "save") {
+      const name = prompt(t("Preset name"), opts.preset?.title ?? "")?.trim(); if (!name) return;
+      const p = await post("api/music/presets", { name, settings: s });
+      await loadMusicDestinations();
+      const d = dests.find(x => x.id === p.id);
+      if (d) choose(d); else again();
+      toast(t("Preset \"{0}\" saved", p.name), "ok");
+    } else if (act === "delete") {
+      if (!opts.preset || !confirm(t("Delete the preset \"{0}\"?", opts.preset.title))) return;
+      const gone = opts.preset;
+      await api("DELETE", "api/music/presets/" + encodeURIComponent(gone.id));
+      opts.preset = null;
+      await loadMusicDestinations();
+      again();
+      opts.onDeleted?.(gone);
+    } else if (act === "folder") {
+      const picked = await openExplorer({ mode: "pick", pick: "folder", title: t("Output folder"), label: t("Choose this folder"), needWritable: true });
+      if (picked?.[0]) { $("[data-k=outputFolder]", root).value = picked[0]; set("outputFolder", picked[0]); }
+    } else if (act === "add") await addFromServer(s, opts.onAdded);
+    else if (act === "upload") $("#btn-upload").click();
+    else if (act === "subsonic") await openSubsonicBrowser({ ...s }, () => opts.onAdded?.());
+    else if (act === "tagger") openTagger();
+  });
+  const choose = d => {
+    Object.assign(s, applyDestination(d, s));
+    opts.preset = d.own ? d : null;
+    again();
+    opts.onPick?.(d);
+  };
+  root.onchange = e => {
+    if (e.target.matches("[data-dest]")) { const d = dests.find(x => x.id === e.target.value); if (d) choose(d); else showDestination(); return; }
+    if (e.target.matches("[data-template]")) { $("[data-k=nameTemplate]", root).value = e.target.value; set("nameTemplate", e.target.value || null); return; }
+    const k = e.target.dataset.k;
+    if (k) set(k, fieldValue(k, e.target), REDRAWS.includes(k));
+  };
+  root.oninput = e => { const k = e.target.dataset.k; if (["nameTemplate", "outputFolder", "foobar2000Dsp"].includes(k)) set(k, fieldValue(k, e.target)); };
+  const subsonic = $("[data-do=subsonic]", root);
+  if (subsonic) subsonicAccounts().then(a => { subsonic.hidden = !a.length; }).catch(() => {});
+  if ($("[data-dsp]", root)) loadFoobarDsp(root, s);
 }
 
-/** Opens the music panel: the settings of the selected music jobs, or those of new ones. */
+async function addFromServer(settings, added) {
+  const paths = await openExplorer({ mode: "pick", pick: "both", filter: "all", title: t("Add music from server"), label: t("Add selected"), folderLabel: t("Add this folder") });
+  if (!paths?.length) return;
+  const r = await post("api/music", { paths, settings });
+  toast(r.added ? t("{0} album(s) queued, {1} tracks", r.added, r.tracks) : t("No music files found"), r.added ? "ok" : "err");
+  if (r.added) { added?.(); document.dispatchEvent(new Event("kna:queued")); }
+}
+
+// ---------------------------------------------------------------- the dialog: albums of the queue, and new music in quick mode
+const selectedMusic = () => [...state.selected].map(id => state.jobs.get(id)).filter(j => j?.music);
+let targets = [], edited = {};
+
+/** Opens the music dialog: the settings of these (or the selected) music jobs, or those of new ones. */
 export async function openMusic(ids = null) {
-  try { dests = await musicDestinations(); } catch { dests = []; }
-  preset = null;
+  await loadMusicDestinations();
   const sel = ids ? ids.map(id => state.jobs.get(id)).filter(j => j?.music) : selectedMusic();
   targets = sel.map(j => j.id);
-  fill(sel[0]?.music.settings ?? musicDefaults());
+  edited = { ...(sel[0]?.music.settings ?? currentMusic()) };
+  renderMusicForm($("#mu-form"), edited);
   $("#mu-apply").disabled = sel.length === 0;
   $("#mu-apply").textContent = sel.length ? t("Apply to {0} selected", sel.length) : t("Apply to selected");
   $("#mu-target").textContent = sel.length ? t("{0} album(s) selected", sel.length) : t("for new music");
@@ -141,64 +224,29 @@ export async function openMusic(ids = null) {
   $("#mu-subsonic").hidden = !(await subsonicAccounts()).length;
 }
 
-$("#mu-dest").onchange = () => {
-  const d = dests.find(x => x.id === $("#mu-dest").value);
-  if (d) fill(applyDestination(d, read()));
-  else $("#mu-dest-help").textContent = "";
-};
-$("#mu-preset-save").onclick = guard(async () => {
-  const name = prompt(t("Preset name"), preset?.title ?? "")?.trim();
-  if (!name) return;
-  const settings = read();
-  const p = await post("api/music/presets", { name, settings });
-  dests = await musicDestinations();
-  preset = dests.find(d => d.id === p.id) ?? null;
-  fillDestination(settings);
-  toast(t("Preset \"{0}\" saved", p.name), "ok");
-});
-$("#mu-preset-delete").onclick = guard(async () => {
-  if (!preset || !confirm(t("Delete the preset \"{0}\"?", preset.title))) return;
-  await api("DELETE", "api/music/presets/" + encodeURIComponent(preset.id));
-  preset = null;
-  dests = await musicDestinations();
-  fillDestination(read());
-});
-// Any change of a field: the destination shown is the one the settings still are (or "my own settings").
-$("#dlg-music").addEventListener("change", e => { if (e.target.id !== "mu-dest" && e.target.id !== "mu-template-pick") fillDestination(read()); });
-$("#mu-template").addEventListener("input", () => fillDestination(read()));
-$("#mu-format").onchange = showFields;
-$("#mu-mp3").onchange = showFields;
-$("#mu-norm").onchange = showFields;
-$("#mu-template-pick").onchange = () => { $("#mu-template").value = $("#mu-template-pick").value; };
-$("#mu-out-pick").onclick = guard(async () => {
-  const picked = await openExplorer({ mode: "pick", pick: "folder", title: t("Output folder"), label: t("Choose this folder"), needWritable: true });
-  if (picked?.[0]) $("#mu-out").value = picked[0];
-});
-$("#mu-save").onclick = guard(async () => {
-  const music = read();
+/** The settings of music added now: the side column's in Pro, the saved ones in quick mode. */
+export const currentMusic = () => state.settings?.pro !== false && state.musicForm ? { ...state.musicForm } : musicDefaults();
+export async function saveMusicDefaults(music) {
   const r = await api("PUT", "api/settings", { music });
   state.settings = r?.settings ?? { ...state.settings, music };
-  toast(t("Saved"), "ok");
+  toast(t("Saved as default"), "ok");
+}
+
+$("#mu-save").onclick = guard(async () => {
+  await saveMusicDefaults({ ...edited });
+  document.dispatchEvent(new Event("kna:music-defaults"));
 });
 $("#mu-apply").onclick = guard(async () => {
   const ids = targets;
-  await post("api/music/settings", { ids, settings: read() });
+  await post("api/music/settings", { ids, settings: edited });
   toast(t("Applied to {0} album(s)", ids.length), "ok");
   $("#dlg-music").close();
 });
-$("#mu-add").onclick = guard(async () => {
-  const settings = read();
-  const paths = await openExplorer({ mode: "pick", pick: "both", filter: "all", title: t("Add music from server"), label: t("Add selected"), folderLabel: t("Add this folder") });
-  if (!paths?.length) return;
-  const r = await post("api/music", { paths, settings });
-  toast(r.added ? t("{0} album(s) queued, {1} tracks", r.added, r.tracks) : t("No music files found"), r.added ? "ok" : "err");
-  if (r.added) { $("#dlg-music").close(); document.dispatchEvent(new Event("kna:queued")); }
-});
+$("#mu-add").onclick = guard(() => addFromServer(edited, () => $("#dlg-music").close()));
 
 $("#mu-tagger").onclick = guard(() => openTagger());
 $("#mu-subsonic").onclick = guard(async () => {
-  const s = read();
-  await openSubsonicBrowser(s, () => $("#dlg-music").close());
+  await openSubsonicBrowser({ ...edited }, () => $("#dlg-music").close());
 });
 
 // ---------------------------------------------------------------- the queue's music jobs
@@ -250,9 +298,11 @@ export function musicJobHtml(j, statusText, statusClass) {
 }
 
 // foobar2000's DSP (slice 7.F3b): shown when foo_kna answers on the server's machine, or when a job already asks for it
-async function loadFoobarDsp(s) {
+async function loadFoobarDsp(root, s) {
   let d = null;
   try { d = await api("GET", "api/foobar2000/dsp"); } catch { /* older server or no foobar2000 */ }
-  $("#mu-fb2k-field").hidden = !(d?.available || s.foobar2000Dsp);
-  $("#mu-fb2k-presets").innerHTML = ["playback", ...(d?.presets ?? [])].map(p => `<option value="${esc(p)}">`).join("");
+  const field = $("[data-dsp]", root);
+  if (!field) return;   // another tab was opened meanwhile
+  field.hidden = !(d?.available || s.foobar2000Dsp);
+  $("datalist", field).innerHTML = ["playback", ...(d?.presets ?? [])].map(p => `<option value="${esc(p)}">`).join("");
 }

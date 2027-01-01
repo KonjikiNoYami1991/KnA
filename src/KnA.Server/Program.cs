@@ -311,6 +311,10 @@ app.MapPost("/api/settings/overview", (OverviewRequest r) => Results.Ok(new
 {
     summary = SettingsOverview.Sentence(r.Settings), changed = SettingsOverview.Compare(r.Settings, r.Start, r.Preset),
 }));
+app.MapPost("/api/music/overview", (MusicOverviewRequest r) => Results.Ok(new
+{
+    summary = SettingsOverview.Sentence(r.Settings), changed = SettingsOverview.Compare(r.Settings, r.Start, r.Preset),
+}));
 // Corrected limits come from the repository's copy of the file (at most once a week), without a new release.
 _ = Task.Run(() => QuickMode.RefreshAsync(store.DataDirectory));
 

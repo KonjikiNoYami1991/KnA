@@ -138,6 +138,62 @@ public static class SettingsOverview
         return Result([("limit", limit), ("music", audio)], list => L.T("Different from the usual: {0}.", list));
     }
 
+    /// <summary>"What comes out: MP3 V0, up to 48 kHz, stereo. Volume: every album to −18 LUFS. Goes into /music."</summary>
+    public static string Sentence(MusicSettings settings)
+    {
+        var s = settings.Effective;
+        bool copy = s.Format == MusicFormat.Copy;
+        var parts = new List<string> { copy ? L.T("the audio as it is, not encoded again") : s.FormatLabel };
+        if (!copy)
+        {
+            bool bits = MusicFormats.Of(s.Format).Lossless;
+            if (s.Format == MusicFormat.Opus) parts.Add("48 kHz");
+            else if (s.MaxSampleRate > 0) parts.Add(L.T("up to {0} kHz", (s.MaxSampleRate / 1000.0).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)));
+            if (bits && s.MaxBitDepth > 0) parts.Add(L.T("up to {0}-bit", s.MaxBitDepth));
+            if (s.Format != MusicFormat.Opus && s.MaxSampleRate == 0 && s.MaxBitDepth == 0) parts.Add(L.T(bits ? "sample rate and bit depth as the source" : "sample rate as the source"));
+            if (s.Channels > 0) parts.Add(L.T(s.Channels == 1 ? "Mono" : "Stereo").ToLowerInvariant());
+        }
+        if (s.Cover == MusicCover.None) parts.Add(L.T("no cover"));
+        var text = new List<string> { L.T("What comes out: {0}.", string.Join(", ", parts)) };
+        if (s.Normalize != MusicNormalize.Off)
+            text.Add(L.T(s.Normalize == MusicNormalize.Track ? "Volume: every track to {0} LUFS." : "Volume: every album to {0} LUFS.", s.TargetLufs.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)));
+        if (s.ReplayGain != MusicGain.Keep) text.Add(L.T(s.ReplayGain == MusicGain.Compute ? "ReplayGain computed." : "Volume tags removed."));
+        if (s.Foobar2000Dsp is { Length: > 0 } dsp) text.Add(L.T("Through foobar2000's DSP: {0}.", dsp));
+        if (s.AutoTag) text.Add(L.T("Tags fixed from MusicBrainz when the match is sure."));
+        if (s.OutputFolder is { Length: > 0 } folder) text.Add(L.T("Goes into {0}.", folder));
+        return string.Join(" ", text);
+    }
+
+    /// <summary>The music's side column (tabs "format", "sound", "tags", "folders"): what differs from the preset or the defaults.</summary>
+    public static ChangedSettings Compare(MusicSettings now, MusicSettings start, string? preset)
+    {
+        var (n, s) = (now.Effective, start.Effective);
+        List<string> format = [], sound = [], tags = [], folders = [];
+        void Mark(List<string> tab, bool different, string label) { if (different) tab.Add(L.T(label)); }
+
+        Mark(format, n.Format != s.Format, "Format");
+        // Another format brings its own quality and limits: only a value changed by hand is a choice.
+        Mark(format, n.Format == s.Format && n.FormatLabel != s.FormatLabel, "Quality");
+        Mark(format, n.MaxSampleRate != s.MaxSampleRate && now.MaxSampleRate != start.MaxSampleRate, "Highest sample rate");
+        Mark(format, n.MaxBitDepth != s.MaxBitDepth && now.MaxBitDepth != start.MaxBitDepth, "Highest bit depth");
+        Mark(format, n.Channels != s.Channels && now.Channels != start.Channels, "Channels");
+        Mark(format, n.Verify != s.Verify && now.Verify != start.Verify, "Check lossless outputs sample by sample");
+        Mark(sound, n.Normalize != s.Normalize && now.Normalize != start.Normalize, "Normalise the volume");
+        Mark(sound, n.Normalize == s.Normalize && n.TargetLufs != s.TargetLufs, "Target loudness");
+        Mark(sound, n.ReplayGain != s.ReplayGain, "Volume tags (ReplayGain)");
+        Mark(sound, n.SacdArea != s.SacdArea, "SACD discs");
+        Mark(sound, n.DsdRate != s.DsdRate && now.DsdRate != start.DsdRate, "DSD (SACD, DSF, DFF) as PCM");
+        Mark(sound, (n.Foobar2000Dsp ?? "") != (s.Foobar2000Dsp ?? ""), "foobar2000 DSP on the way");
+        Mark(tags, n.Cover != s.Cover, "Cover art");
+        Mark(tags, n.Cover == s.Cover && n.CoverMaxSize != s.CoverMaxSize, "Largest cover size");
+        Mark(tags, n.AutoTag != s.AutoTag, "Fix the tags from MusicBrainz when the match is sure");
+        Mark(folders, (n.NameTemplate ?? "") != (s.NameTemplate ?? ""), "Names and folders");
+        Mark(folders, (n.OutputFolder ?? "") != (s.OutputFolder ?? ""), "Output folder");
+        Mark(folders, n.Overwrite != s.Overwrite, "Replace files that are already there");
+        return Result([("format", format), ("sound", sound), ("tags", tags), ("folders", folders)],
+            list => preset is null ? L.T("Changed from your default settings: {0}.", list) : L.T("Changed from the preset “{0}”: {1}.", preset, list));
+    }
+
     private static ChangedSettings Result(IEnumerable<(string Tab, List<string> Labels)> tabs, Func<string, string> note)
     {
         var changed = tabs.Where(t => t.Labels.Count > 0).ToList();
