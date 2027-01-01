@@ -34,6 +34,20 @@ public class MachineProfilesTests
         Assert.All(MachineProfiles.Build(Caps((EncoderBackend.Qsv, true)), Speeds(EncoderBackend.Amf, 400, 300, 200)), x => Assert.Equal(EncoderBackend.Qsv, x.Settings.Backend));
     }
 
+    /// <summary>The slowest steps of two makers are not the same work: a few frames more there do not choose the card.</summary>
+    [Theory]
+    [InlineData(EncoderBackend.Nvenc, EncoderBackend.Amf)]
+    [InlineData(EncoderBackend.Amf, EncoderBackend.Qsv)]
+    [InlineData(EncoderBackend.Qsv, EncoderBackend.Nvenc)]
+    public void Best_quality_stays_on_the_card_that_is_faster_at_equal_steps(EncoderBackend strong, EncoderBackend weak)
+    {
+        var p = MachineProfiles.Build(Caps((strong, true), (weak, true)), [.. Speeds(weak, 200, 195, 177), .. Speeds(strong, 1000, 480, 157)]);
+        Assert.All(p, x => Assert.Equal(strong, x.Settings.Backend));
+        Assert.Contains(CheckVerdict.About(157), p[2].Description);
+        // Its slowest steps did not go through: the other card's did.
+        Assert.Equal(weak, MachineProfiles.Pick("best", Caps((strong, true), (weak, true)), [.. Speeds(weak, 200, 195, 177), new(strong, "balanced", 480)]).Backend);
+    }
+
     [Fact]
     public void A_card_with_8_bit_only_is_not_best_quality()
     {

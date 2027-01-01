@@ -55,13 +55,18 @@ public static class MachineProfiles
     /// <summary>
     /// The card: the fastest measured one that makes HEVC at 10 bit, else the first in KnA's order. A card that only makes 8 bit
     /// is left out of "Best quality": gradients and HDR are lost there, whatever the encoder.
+    /// "Best quality" goes to the card that is fastest at "Balanced", not at its own slowest steps: how much work those are
+    /// differs from maker to maker, so the card that does less there would win for the wrong reason. Which one looks better is
+    /// not measured yet (docs/TODO.md, 5.Q2).
     /// </summary>
     internal static (EncoderBackend Backend, bool TenBit) Pick(string id, FfmpegCapabilities? caps, IReadOnlyList<ProfileSpeed> speeds)
     {
         var (backend, ten) = QuickMode.PickEncoder(VideoCodec.HEVC, true, caps);
         if (caps is null || backend == EncoderBackend.Software) return (EncoderBackend.Software, true);
         if (id == Best && !ten && caps.IsUsable(VideoCodec.HEVC, EncoderBackend.Software, true)) return (EncoderBackend.Software, true);
-        var fastest = speeds.Where(s => s.Profile == id && s.Backend != EncoderBackend.Software && caps.IsUsable(VideoCodec.HEVC, s.Backend, ten)).MaxBy(s => s.Fps);
+        var by = id == Best ? Balanced : id;
+        var fastest = speeds.Where(s => s.Profile == by && s.Backend != EncoderBackend.Software && caps.IsUsable(VideoCodec.HEVC, s.Backend, ten)
+            && Fps(speeds, s.Backend, id) is not null).MaxBy(s => s.Fps);
         return (fastest?.Backend ?? backend, ten);
     }
 
