@@ -45,7 +45,7 @@ function speeds(v) {
 // The three presets this test has just fitted to the computer.
 const profiles = list => !list?.length ? "" : `<div class="chk-card chk-profiles">${symbol("Filters")}<div><b>${esc(t("Quality profiles for this computer"))}</b>${
   list.map(p => `<p>${esc(p.name)}<br><span class="muted">${esc(p.text)}</span></p>`).join("")}
-  <p class="muted small">${esc(t("They are in the preset list, ready to use. The test measures their speed; which encoder looks better at the same file size is not measured yet."))}</p></div></div>`;
+  <p class="muted small">${esc(t("They are in the preset list, ready to use. Times and quality are estimates from short clips made by KnA: a real film can behave differently."))}</p></div></div>`;
 
 const causes = list => !list.length ? "" : `<h4>${esc(t("What did not work, and why"))}</h4>` + list.map(c =>
   `<div class="chk-card ${esc(c.state.toLowerCase())}">${badge(c.state)}<div><b>${esc(c.title)}</b>${c.advice ? `<p>${esc(c.advice)}</p>` : ""}${

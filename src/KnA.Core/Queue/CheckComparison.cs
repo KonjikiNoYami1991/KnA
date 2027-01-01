@@ -1,5 +1,6 @@
 using KnA.Core.Encoding;
 using KnA.Core.Localization;
+using KnA.Core.Settings;
 
 namespace KnA.Core.Queue;
 
@@ -75,8 +76,29 @@ public sealed record CheckComparison(IReadOnlyList<CheckComponent> Components, I
             Row(L.T("Filters and subtitles"), b => Silent(b) ? Failed(L.T("does not answer")) : Judge(Of(b, CheckTopic.Filters), Cell(CheckCan.NotTried))),
         ];
         return new CheckComparison(components,
-            [.. can, Row(L.T("A two-hour film in Full HD"), b => Speed(b, false)), Row(L.T("A two-hour film in 4K"), b => Speed(b, true))],
+            [.. can, Row(L.T("A two-hour film in Full HD"), b => Speed(b, false)), Row(L.T("A two-hour film in 4K"), b => Speed(b, true)),
+                .. Pictures(results) is { } picture ? new[] { Row(L.T("Quality at the same file size (estimate)"), picture) } : []],
             [.. can.Select(r => Difference(r, components)).OfType<string>()]);
+    }
+
+    /// <summary>
+    /// Each encoder's picture against the one that came out best, as file size: what a person can weigh against the time. Null
+    /// with fewer than two measured.
+    /// </summary>
+    private static Func<EncoderBackend, CheckCell>? Pictures(IReadOnlyList<CheckResult> results)
+    {
+        var all = MachineProfiles.QualityFrom(results);
+        if (all.Count < 2) return null;
+        var best = all.MaxBy(q => all.Where(o => o != q).Sum(o => EncoderQuality.Compare(q, o)?.Points ?? 0))!;
+        bool alone = all.Where(o => o != best).All(o => EncoderQuality.Compare(best, o) is { Better: true });
+        return b =>
+        {
+            if (all.LastOrDefault(q => q.Backend == b) is not { } own) return Cell(CheckCan.NotTried);
+            if (own == best) return new CheckCell(CheckCan.Yes, alone ? L.T("the best here") : L.T("among the best here"));
+            if (EncoderQuality.Compare(best, own) is not { } gap) return Cell(CheckCan.NotTried);
+            return new CheckCell(CheckCan.Yes, !gap.Better ? L.T("among the best here")
+                : gap.Size is { } size ? L.T("about {0} % bigger files for the same quality", MachineProfiles.Percent(1 / size - 1)) : L.T("a little worse"));
+        };
     }
 
     /// <summary>One failure is enough to say so; all skipped is what the card is not made for.</summary>

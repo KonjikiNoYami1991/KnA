@@ -289,7 +289,7 @@ public sealed class HardwareCheckWindow : Window
     {
         var body = new StackPanel { Spacing = 8, Children = { Bold(L.T("Quality profiles for this computer")) } };
         foreach (var p in profiles) body.Children.Add(new StackPanel { Children = { Plain(p.Name), Ui.Muted(p.Text) } });
-        body.Children.Add(Ui.Muted(L.T("They are in the preset list, ready to use. The test measures their speed; which encoder looks better at the same file size is not measured yet.")));
+        body.Children.Add(Ui.Muted(L.T("They are in the preset list, ready to use. Times and quality are estimates from short clips made by KnA: a real film can behave differently.")));
         return Card(TopicIcon(CheckTopic.Filters), body, null);
     }
 

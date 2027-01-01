@@ -315,12 +315,16 @@ program"). Ordinary built-in presets, no new screen, nobody's settings changed; 
 - [x] **5.Q1b The right card for "Best quality"** (2027-01-01) — first report from cards (a dedicated one and an integrated one, all three
   profiles timed on both): "Best quality" went to the integrated one for a few frames per second more, because makers' slowest steps are not
   the same work. It now goes to the card that is faster at "Balanced"; worked out from the speeds already kept, no new test.
-- [ ] **5.Q2 Quality at the same size** — today's VMAF is one point for each encoder, each at its own bitrate, on a drawn clip, through FFmpeg's
-  encoder (8 bit on some cards): it says nothing about which one is better. Encode whole short clips with the real encoder (so
-  NVEncC / QSVEncC / VCEEncC at 10 bit can be measured: output against the clip, no piece of a file needed) at three quality levels, on pictures
-  closer to a film (grain, dark gradients, motion; made here or freely licensed), and compare VMAF at equal kb/s. Then the quality level
-  of each profile aims at the same VMAF on every card, and "Best quality" moves to the processor only where it is measured better and
-  the time is bearable. Keep it under about a minute for each card. VMAF's limits said (banding, film grain).
+- [x] **5.Q2 Quality at the same size** (2027-01-01) — `EncoderQuality.cs`, `QualityClip.cs`, `HardwareCheckQuality.cs`: with two encoders or more that
+  make HEVC at 10 bit, the test encodes a four-second clip drawn by KnA (night, movement, close-up; grain, 1080p) as whole jobs, with the encoder and
+  the steps of "Best quality", at four quality levels; VMAF (the "neg" model, made for judging encoders) against weight, scene by scene, compared
+  where the lines overlap. "Best quality" moves to another card only for at least one VMAF point more, in every scene, and a film under
+  twelve hours; otherwise the faster card stays. The processor is measured from 25 fps in Full HD and never takes a card's place: what it
+  would save and how long it would take are said. Shown in the comparison (window, page, report) and in the preset's note, as an estimate. Checked with
+  x265 only: against itself at other levels 0.05 points, presets in their known order. **Not run on a card.**
+- [ ] **5.Q2b Left open by 5.Q2** — the quality level of each profile aimed at the same VMAF on every card (today "very high" weighs and looks
+  different from maker to maker); "Fast" and "Balanced" measured too; the clip held against a few freely licensed films, to see
+  whether one point is the right margin; VMAF does not see banding well, and the night scene would need a measure that does.
 - [ ] **5.Q3 Where else the measures serve** — quick mode: Fast / Balanced / Best for "TV" and "Archive", and its card chosen by the measured
   speed, not by the makers' order (`QuickMode.PickEncoder`, `EncoderFallback`); AV1 offered where the card makes it and the
   measure says it is smaller; 4K times in the profiles' line.

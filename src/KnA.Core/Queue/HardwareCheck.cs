@@ -34,6 +34,8 @@ public sealed record CheckResult(string Area, string Name, CheckState State, str
     public bool Uhd { get; init; }
     /// <summary>The speed is that of a quality profile (<see cref="MachineProfiles"/>).</summary>
     public string? Profile { get; init; }
+    /// <summary>What the encoder made of the quality clip (<see cref="EncoderQuality"/>).</summary>
+    public ProfileQuality? Quality { get; init; }
 }
 
 /// <summary>
@@ -149,7 +151,9 @@ public sealed partial class HardwareCheck : IDisposable
 
         // What the processor alone does, next to the graphics card.
         bool processorToo = only is null && !backends.Contains(EncoderBackend.Software);
-        _stages = 5 + backends.Count + (processorToo ? 1 : 0) + (full ? 1 : 0);
+        // Two that could be compared; with one there is nothing to ask.
+        List<EncoderBackend> rivals = [.. backends.Where(b => Comparable(b, caps)), .. processorToo && Comparable(EncoderBackend.Software, caps) ? new[] { EncoderBackend.Software } : []];
+        _stages = 5 + backends.Count + (processorToo ? 1 : 0) + (rivals.Count > 1 ? 1 : 0) + (full ? 1 : 0);
 
         Stage(L.T("Health of the computer"));
         await HealthChecksAsync(caps, ct);
@@ -192,6 +196,11 @@ public sealed partial class HardwareCheck : IDisposable
             }
         }
         AmfDriver();
+        if (rivals.Count > 1)
+        {
+            Stage(L.T("Quality at the same file size"));
+            await QualityChecksAsync(tools, rivals, caps, ct);
+        }
         if (!full) return;
         Stage(L.T("Technical details"));
         foreach (var b in RigayaEncoders.Installed.Except(backends))
@@ -905,9 +914,10 @@ public sealed partial class HardwareCheck : IDisposable
 
     private async Task StepAsync(string area, string name, Func<Task<(CheckState State, string Detail)>> run, CancellationToken ct, CheckTag? tag = null)
     {
-        CheckResult Tagged(CheckResult r) => tag is null ? r : r with { Topic = tag.Topic, Backend = tag.Backend, Codec = tag.Codec, Fps = _lastFps, Uhd = tag.Uhd, Bits = tag.Bits, Profile = tag.Profile };
+        CheckResult Tagged(CheckResult r) => tag is null ? r : r with { Topic = tag.Topic, Backend = tag.Backend, Codec = tag.Codec, Fps = _lastFps, Uhd = tag.Uhd, Bits = tag.Bits, Profile = tag.Profile, Quality = _lastQuality };
         _lastLog = null;
         _lastFps = null;
+        _lastQuality = null;
         _events?.Invoke(new CheckEvent("step", $"{area}: {name}"));
         lock (_out) _out.WriteLine($"… {area}: {name}");
         var sw = Stopwatch.StartNew();
@@ -947,7 +957,7 @@ public sealed partial class HardwareCheck : IDisposable
         b.AppendLine(_finished ? Verdict.Describe() : L.T("The test did not get to the end.") + "\n");
         if (CheckComparison.From(_results) is { } parts) b.AppendLine(Clean(parts.Describe()));
         if (_finished && MachineProfiles.From(_results) is { Count: > 0 } speeds)
-            b.AppendLine(L.T("Quality profiles for this computer")).AppendLine(string.Concat(MachineProfiles.Build(_queue.Settings.Capabilities, speeds).Select(p => $"  {p.Name}: {p.Description}\n")));
+            b.AppendLine(L.T("Quality profiles for this computer")).AppendLine(string.Concat(MachineProfiles.Build(_queue.Settings.Capabilities, speeds, MachineProfiles.QualityFrom(_results)).Select(p => $"  {p.Name}: {p.Description}\n")));
         if (CheckCause.Describe(CheckCause.From(_results)) is { Length: > 0 } why) b.AppendLine(Clean(why));
         foreach (var r in _results) b.AppendLine(Line(r));
         b.AppendLine().AppendLine(_machine.ToString());

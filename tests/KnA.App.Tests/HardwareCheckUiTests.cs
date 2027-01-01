@@ -48,6 +48,11 @@ public class HardwareCheckUiTests
             Card(EncoderBackend.Amf, "Sample Integrated Graphics", VideoCodec.AV1, CheckState.Skipped), Fast(EncoderBackend.Amf, "Sample Integrated Graphics", 170),
             Card(EncoderBackend.Software, "Sample Processor 9", VideoCodec.H264, bits: 8), Card(EncoderBackend.Software, "Sample Processor 9", VideoCodec.HEVC), Fast(EncoderBackend.Software, "Sample Processor 9", 50),
             .. new[] { ("fast", 127.0), ("balanced", 126.0), ("best", 116.0) }.Select(p => new CheckResult("Cards", "Profile " + p.Item1, CheckState.Ok, "", 1) { Backend = EncoderBackend.Software, Profile = p.Item1, Fps = p.Item2 }),
+            // The integrated one makes a better picture at the same size (six points for a doubling: three are worth 30 %).
+            .. new[] { (EncoderBackend.Nvenc, 0.0), (EncoderBackend.Amf, 3.0), (EncoderBackend.Software, 6.0) }.Select(q => new CheckResult("Quality", q.Item1.Display(), CheckState.Ok, "", 1)
+            {
+                Backend = q.Item1, Quality = new ProfileQuality(q.Item1, QualityClip.Version, [.. from s in Enumerable.Range(0, 3) from d in Enumerable.Range(0, 4) select new QualityPoint(s, 1000 << d, 70 + 6 * d + q.Item2)], 11),
+            }),
             new("Health", "Memory", CheckState.Warning, "1.2 GB free of 16 GB", 0) { Topic = CheckTopic.Health, Advice = "Close other programs." },
         ];
         var lines = string.Concat(cards.Select(c => $"echo '{Json(new CheckEvent("result", Result: c))}'\n"));
@@ -76,11 +81,14 @@ public class HardwareCheckUiTests
         Assert.Contains("Sample Integrated Graphics", texts);
         Assert.Contains(texts, t => t?.Contains("AV1: yes with Sample Big Card; no with Sample Integrated Graphics.") == true);
         Assert.Contains("Close other programs.", texts);
+        Assert.Contains("Quality at the same file size (estimate)", texts);
+        Assert.Contains("the best here", texts);
+        Assert.Contains("about 100 % bigger files for the same quality", texts);
         // The quality profiles, fitted to what was just timed, and the same results handed to the queue.
         Assert.Contains("Quality profiles for this computer", texts);
         Assert.Contains("This computer — Best quality", texts);
         Assert.Contains(ended!, r => r.Profile == "best");
-        Assert.Equal(4, w.GetVisualDescendants().OfType<Expander>().Count());
+        Assert.Equal(5, w.GetVisualDescendants().OfType<Expander>().Count());
         w.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Content as string == "Only what did not go well").IsChecked = true;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(2, w.GetVisualDescendants().OfType<Expander>().Count());

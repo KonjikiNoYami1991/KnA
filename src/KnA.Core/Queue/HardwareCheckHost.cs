@@ -38,7 +38,7 @@ public sealed record CheckStatus(bool Running, bool Full, string? Step, IReadOnl
     public CheckComparison? Comparison => CheckComparison.From(Results);
     /// <summary>The quality profiles as this test fits them, once it has ended and timed them.</summary>
     public IReadOnlyList<CheckProfile> Profiles => Verdict is not null && MachineProfiles.From(Results) is { Count: > 0 } speeds
-        ? MachineProfiles.Build(Encoding.RigayaEncoders.HostCapabilities, speeds).Select(p => new CheckProfile(p.Name, p.Description ?? "")).ToList() : [];
+        ? MachineProfiles.Build(Encoding.RigayaEncoders.HostCapabilities, speeds, MachineProfiles.QualityFrom(Results)).Select(p => new CheckProfile(p.Name, p.Description ?? "")).ToList() : [];
 }
 
 /// <summary>

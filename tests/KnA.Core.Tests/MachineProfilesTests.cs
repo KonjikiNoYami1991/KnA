@@ -48,6 +48,38 @@ public class MachineProfilesTests
         Assert.Equal(weak, MachineProfiles.Pick("best", Caps((strong, true), (weak, true)), [.. Speeds(weak, 200, 195, 177), new(strong, "balanced", 480)]).Backend);
     }
 
+    /// <summary>"Best quality" moves to a slower card only for a picture that is surely better at the same file size.</summary>
+    [Theory]
+    [InlineData(3, 177, EncoderBackend.Amf)]
+    [InlineData(0.5, 177, EncoderBackend.Nvenc)]
+    [InlineData(-3, 177, EncoderBackend.Nvenc)]
+    [InlineData(3, 2, EncoderBackend.Nvenc)]   // a film in a day
+    public void The_picture_at_the_same_size_chooses_the_card_for_best_quality(double better, double fps, EncoderBackend expected)
+    {
+        var caps = Caps((EncoderBackend.Nvenc, true), (EncoderBackend.Amf, true));
+        ProfileSpeed[] speeds = [.. Speeds(EncoderBackend.Nvenc, 1000, 480, 157), .. Speeds(EncoderBackend.Amf, fps, fps, fps)];
+        var p = MachineProfiles.Build(caps, speeds, [EncoderQualityTests.Line(EncoderBackend.Nvenc, 0), EncoderQualityTests.Line(EncoderBackend.Amf, better)]);
+        Assert.Equal([EncoderBackend.Nvenc, EncoderBackend.Nvenc, expected], p.Select(x => x.Settings.Backend));
+        Assert.Contains("An estimate, from a short clip", p[2].Card!.Note);
+        Assert.Equal(better is 0.5, p[2].Description!.Contains("no clear difference"));
+        Assert.Equal(better is -3 || expected == EncoderBackend.Amf, p[2].Description!.Contains("came out better than"));
+        Assert.Null(p[0].Card!.Note);
+    }
+
+    /// <summary>A film would take many times longer: the processor is offered in words, never chosen by surprise.</summary>
+    [Fact]
+    public void The_processor_never_takes_a_cards_place_by_itself()
+    {
+        var caps = Caps((EncoderBackend.Nvenc, true));
+        ProfileSpeed[] speeds = [.. Speeds(EncoderBackend.Nvenc, 1000, 480, 157), .. Speeds(EncoderBackend.Software, 90, 60, 40)];
+        var best = MachineProfiles.Build(caps, speeds, [EncoderQualityTests.Line(EncoderBackend.Nvenc, 0), EncoderQualityTests.Line(EncoderBackend.Software, 6) with { Fps = 24 }])[2];
+        Assert.Equal(EncoderBackend.Nvenc, best.Settings.Backend);
+        Assert.Contains("about 50 % smaller", best.Card!.Note);
+        Assert.Contains(CheckVerdict.About(24), best.Card.Note);
+        // No better than the card: nothing to offer.
+        Assert.Null(MachineProfiles.Build(caps, speeds, [EncoderQualityTests.Line(EncoderBackend.Nvenc, 0), EncoderQualityTests.Line(EncoderBackend.Software, 0.3)])[2].Card!.Note);
+    }
+
     [Fact]
     public void A_card_with_8_bit_only_is_not_best_quality()
     {
@@ -84,6 +116,11 @@ public class MachineProfilesTests
         Assert.Equal(30, again.Speeds.Single(s => s is { Backend: EncoderBackend.Amf, Profile: "fast" }).Fps);
         Assert.Equal(3, MachineProfiles.Merge(old, [.. Speeds(EncoderBackend.Amf, 30, 20, 10)], "other card + cpu")!.Speeds.Count);
         Assert.Same(old, MachineProfiles.Merge(old, [], "other"));
+        // The pictures follow the same rule.
+        var seen = old with { Quality = [EncoderQualityTests.Line(EncoderBackend.Nvenc, 0), EncoderQualityTests.Line(EncoderBackend.Amf, 0)] };
+        ProfileQuality[] fresh = [EncoderQualityTests.Line(EncoderBackend.Amf, 5)];
+        Assert.Equal(2, MachineProfiles.Merge(seen, [.. Speeds(EncoderBackend.Amf, 30, 20, 10)], "card + cpu", [.. fresh])!.Quality.Count);
+        Assert.Same(fresh[0], Assert.Single(MachineProfiles.Merge(seen, [.. Speeds(EncoderBackend.Amf, 30, 20, 10)], "other card", [.. fresh])!.Quality));
     }
 
     [Fact]
@@ -102,10 +139,11 @@ public class MachineProfilesTests
         using var q = new QueueService(store, restoreQueue: false);
         var defaults = q.Settings.Defaults;
         Assert.False(q.KeepProfileSpeeds([new CheckResult("a", "b", CheckState.Ok, "", 1) { Backend = EncoderBackend.Software, Fps = 50 }]));
-        Assert.True(q.KeepProfileSpeeds([new CheckResult("a", "b", CheckState.Ok, "", 1) { Backend = EncoderBackend.Software, Fps = 50, Profile = "fast" },
+        Assert.True(q.KeepProfileSpeeds([new CheckResult("a", "b", CheckState.Ok, "", 1) { Backend = EncoderBackend.Software, Fps = 50, Profile = "fast", Quality = EncoderQualityTests.Line(EncoderBackend.Software, 0) },
             new CheckResult("a", "c", CheckState.Failed, "", 1) { Backend = EncoderBackend.Software, Fps = 9, Profile = "best" }]));
         var saved = store.Load();
         Assert.Equal(new ProfileSpeed(EncoderBackend.Software, "fast", 50), Assert.Single(saved.ProfileSpeeds!.Speeds));
+        Assert.Equal(EncoderQualityTests.Line(EncoderBackend.Software, 0).Points, Assert.Single(saved.ProfileSpeeds.Quality).Points);
         Assert.Equal(defaults, saved.Defaults);
         MachineProfiles.Measured = null;
     }

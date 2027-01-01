@@ -41,6 +41,24 @@ public class CheckComparisonTests
         Assert.Contains("✕ AV1: no", c.Describe());
     }
 
+    /// <summary>Same file size, different picture: said as file size, and only when the measure is sure.</summary>
+    [Fact]
+    public void The_pictures_are_compared_at_the_same_size()
+    {
+        CheckResult[] cards = [R(CheckTopic.Convert, EncoderBackend.Nvenc, codec: VideoCodec.HEVC, bits: 10), R(CheckTopic.Convert, EncoderBackend.Amf, codec: VideoCodec.HEVC, bits: 10),
+            R(CheckTopic.Convert, EncoderBackend.Software, codec: VideoCodec.HEVC, bits: 10)];
+        CheckResult Measured(EncoderBackend b, double better) => R(CheckTopic.Technical, b) with { Quality = EncoderQualityTests.Line(b, better) };
+        const string row = "Quality at the same file size (estimate)";
+        Assert.DoesNotContain(CheckComparison.From([.. cards, Measured(EncoderBackend.Nvenc, 0)])!.Rows, r => r.Title == row);
+        var c = CheckComparison.From([.. cards, Measured(EncoderBackend.Nvenc, 3), Measured(EncoderBackend.Amf, 0)])!;
+        Assert.Equal("the best here", Cell(c, row, 0).Text);
+        // Three points are half a doubling there: 41 % more.
+        Assert.Equal("about 40 % bigger files for the same quality", Cell(c, row, 1).Text);
+        Assert.Equal(CheckCan.NotTried, Cell(c, row, 2).Can);
+        c = CheckComparison.From([.. cards, Measured(EncoderBackend.Nvenc, 0.4), Measured(EncoderBackend.Amf, 0)])!;
+        Assert.Equal(["among the best here", "among the best here"], c.Rows.Single(r => r.Title == row).Cells.Take(2).Select(x => x.Text));
+    }
+
     [Fact]
     public void A_card_that_does_not_answer_is_not_a_card_that_cannot()
     {

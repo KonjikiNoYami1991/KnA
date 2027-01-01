@@ -128,7 +128,7 @@ public static class QualityCheck
     internal sealed record CompareTool(string Ffmpeg, string Metric);
 
     /// <summary>An FFmpeg build with libvmaf (the main one or a custom one), else the main one with SSIM.</summary>
-    private static async Task<CompareTool> CompareToolAsync(QueueService queue, FfmpegTools tools, CancellationToken ct)
+    internal static async Task<CompareTool> CompareToolAsync(QueueService queue, FfmpegTools tools, CancellationToken ct)
     {
         foreach (var ff in new[] { tools.Ffmpeg }.Concat(queue.Settings.CustomFfmpegBuilds).Where(File.Exists).Distinct())
         {
@@ -183,6 +183,13 @@ public static class QualityCheck
             foreach (var fr in frames.EnumerateArray())
                 if (fr.TryGetProperty("metrics", out var m) && m.TryGetProperty("vmaf", out var v)) worst = Math.Min(worst, v.GetDouble());
         return (mean, worst);
+    }
+
+    /// <summary>The score of every frame, in order.</summary>
+    internal static List<double> VmafFrames(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.GetProperty("frames").EnumerateArray().Select(f => f.GetProperty("metrics").GetProperty("vmaf").GetDouble()).ToList();
     }
 
     /// <summary>The ssim filter's summary line: "SSIM Y:0.98… U:… V:… All:0.981234 (17.2…)"; worst = the Y value is not a frame, so All.</summary>
