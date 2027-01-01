@@ -35,7 +35,7 @@ public static class ProgramCheck
             var text = (r.StdOut + "\n" + r.StdErr).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
             // Some print their help with an exit code of their own: what counts is that they start and answer.
             // vspipe answers also when its Python does not load, but then no script would run.
-            bool ok = text.Length > 0 && r.StdErr != "Timed out." && (p.Name != "vspipe" || r.ExitCode == 0);
+            bool ok = text.Length > 0 && !r.TimedOut && (p.Name != "vspipe" || r.ExitCode == 0);
             return (ok, ok ? text : $"exit {r.ExitCode} {text}");
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException) { return (false, ex.Message); }

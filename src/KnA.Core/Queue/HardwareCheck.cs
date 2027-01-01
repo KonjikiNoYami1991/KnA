@@ -790,17 +790,18 @@ public sealed partial class HardwareCheck : IDisposable
     /// An encoder without its GPU here: it cannot encode, but it reads its command line before it looks for the card. An
     /// option it refuses is an "Error: " of its own, which a plain command does not have.
     /// </summary>
-    private Task SyntaxCheckAsync(FfmpegTools t, EncoderBackend b, string sdr, CancellationToken ct) =>
+    internal Task SyntaxCheckAsync(FfmpegTools t, EncoderBackend b, string sdr, CancellationToken ct) =>
         StepAsync(RigayaEncoders.DisplayName(b), L.T("Commands accepted (its GPU is not here)"), async () =>
         {
             var exe = JobRunner.RigayaFor(t)[b];
-            async Task<(bool Refused, string All)> Run(IEnumerable<string> options)
+            async Task<(bool Refused, string All, bool Stopped)> Run(IEnumerable<string> options, int number = 0)
             {
-                // Without its driver VCEEncC sometimes hangs at the end: the command line was read long before.
-                var r = await ProcessRunner.RunAsync(exe, ["--avhw", "-i", sdr, "--frames", "2", .. options, "-o", Path.Combine(_dir, "syntax.264")],
+                // Without its driver VCEEncC, and QSVEncC on some computers, can hang at the end: the command line was read long before,
+                // and what it said about it is kept.
+                var r = await ProcessRunner.RunAsync(exe, ["--avhw", "-i", sdr, "--frames", "2", .. options, "-o", Path.Combine(_dir, $"syntax-{number}.264")],
                     workingDirectory: _dir, timeout: TimeSpan.FromSeconds(5), ct: ct);
-                var all = (r.StdErr + "\n" + r.StdOut).Trim();
-                return (RefusedOption().IsMatch(all), all);
+                var all = (r.TimedOut ? r.Partial : r.StdErr + "\n" + r.StdOut).Trim();
+                return (RefusedOption().IsMatch(all), all, r.TimedOut);
             }
             var plain = await Run(["-c", "h264"]);
             var wrong = await Run(["-c", "h264", "--vpp-knn", "radius=none"]);
@@ -819,15 +820,20 @@ public sealed partial class HardwareCheck : IDisposable
 
             var refused = new List<string>();
             var log = new StringBuilder();
-            foreach (var (name, options) in tries)
+            // Several at a time: nothing is encoded, and the ones that hang (half a minute in all, minutes with VCEEncC) wait together.
+            var answers = new (bool Refused, string All, bool Stopped)[tries.Count];
+            await Parallel.ForEachAsync(Enumerable.Range(0, tries.Count), new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8), CancellationToken = ct },
+                async (k, _) => answers[k] = await Run(tries[k].Options, k + 1));
+            foreach (var ((name, options), r) in tries.Zip(answers))
             {
-                var r = await Run(options);
                 if (!r.Refused) continue;
                 refused.Add(name);
                 log.AppendLine("== " + string.Join(' ', options)).AppendLine(r.All);
             }
             _lastLog = log.ToString();
-            return refused.Count == 0 ? (CheckState.Ok, L.T("{0} commands", tries.Count)) : (CheckState.Failed, string.Join("; ", refused));
+            int stopped = answers.Count(r => r.Stopped);
+            return refused.Count > 0 ? (CheckState.Failed, string.Join("; ", refused))
+                : (CheckState.Ok, L.T("{0} commands", tries.Count) + (stopped > 0 ? " · " + L.T("{0} read but never ended (stopped)", stopped) : ""));
         }, ct);
 
     /// <summary>

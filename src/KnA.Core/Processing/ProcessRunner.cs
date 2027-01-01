@@ -3,7 +3,12 @@ using System.Text;
 
 namespace KnA.Core.Processing;
 
-public sealed record ProcessResult(int ExitCode, string StdOut, string StdErr);
+public sealed record ProcessResult(int ExitCode, string StdOut, string StdErr)
+{
+    public bool TimedOut { get; init; }
+    /// <summary>What a program stopped for taking too long had written until then (errors first).</summary>
+    public string Partial { get; init; } = "";
+}
 
 /// <summary>Small helper to run a short-lived command and capture its output.</summary>
 public static class ProcessRunner
@@ -70,7 +75,11 @@ public static class ProcessRunner
         {
             ProcessControl.KillTree(p);
             if (ct.IsCancellationRequested) throw;
-            return new ProcessResult(-1, "", "Timed out.");
+            string partial = "";
+            // The streams end with the program; not waited for if something keeps them open.
+            try { partial = string.Join('\n', (await Task.WhenAll(stderr, stdout).WaitAsync(TimeSpan.FromSeconds(2), ct))); }
+            catch (Exception ex) when (ex is TimeoutException or IOException) { }
+            return new ProcessResult(-1, "", "Timed out.") { TimedOut = true, Partial = partial };
         }
         return new ProcessResult(p.ExitCode, await stdout, await stderr);
     }

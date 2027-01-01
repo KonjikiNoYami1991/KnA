@@ -368,6 +368,44 @@ public class RigayaSourceTests(FeatureFixture fx) : IClassFixture<FeatureFixture
     }
 }
 
+/// <summary>An encoder without its card: its commands are read, and the ones that hang at the end neither hide a refusal nor are waited for one by one.</summary>
+public class RigayaSyntaxTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
+{
+    [FfmpegTheory]
+    [InlineData("", CheckState.Ok)]
+    [InlineData("echo 'Error: Invalid value' >&2; ", CheckState.Failed)]
+    public async Task Hanging_commands_wait_together(string says, CheckState state)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var dir = Directory.CreateTempSubdirectory("kna-syntax-").FullName;
+        try
+        {
+            var data = Path.Combine(dir, "data");
+            var exe = Path.Combine(AppPaths.Tools(data), "nvencc", "nvencc");
+            Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+            File.WriteAllText(exe, $$"""
+                #!/bin/sh
+                case "$*" in
+                  *radius=none*) echo 'Error: Invalid value "none"' >&2; exit 1;;
+                  *"-c av1"*) {{says}}exec sleep 60;;
+                  *) echo "no device" >&2; exit 1;;
+                esac
+                """.Replace("\r", ""));
+            File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            using var check = new HardwareCheck(new SettingsStore(data), dir, TextWriter.Null, null);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await check.SyntaxCheckAsync(fx.Tools! with { NvencC = exe }, EncoderBackend.Nvenc, "film.mkv", default);
+            var r = Assert.Single(check.Results);
+            Assert.True(r.State == state, r.Detail);
+            Assert.Contains(state == CheckState.Ok ? "never ended" : "AV1", r.Detail);
+            int hang = RigayaProfiles.For(EncoderBackend.Nvenc, VideoCodec.AV1).Count;
+            Assert.True(hang > 2);
+            Assert.InRange(sw.Elapsed.TotalSeconds, 4, hang * 5 - 1);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
+
 /// <summary>The before/after frame of a GPU filter: FFmpeg cuts the frames, the encoder filters them.</summary>
 public class RigayaFilterFrameTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
 {

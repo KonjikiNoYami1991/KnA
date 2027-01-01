@@ -3262,6 +3262,7 @@ public static partial class L
         ["Commands accepted (its GPU is not here)"] = "Comandi accettati (la sua GPU qui non c'è)",
         ["Commands held against the encoder's own options"] = "Comandi confrontati con le opzioni dell'encoder",
         ["a wrong option is not told apart from the missing GPU"] = "un'opzione sbagliata non si distingue dalla GPU mancante",
+        ["{0} read but never ended (stopped)"] = "{0} letti ma mai finiti (fermati)",
         ["{0} commands"] = "{0} comandi",
         ["Your film"] = "Il tuo film",
         ["a clean decode"] = "una decodifica senza errori",
