@@ -15,7 +15,8 @@
   through a `METADATA_BLOCK_PICTURE`) or taken from the folder (`cover.jpg`, `folder.jpg`…, also for disc folders) and
   copied next to the album; sample rate / bit depth / channels kept when the format holds them, lowered otherwise with
   **SoX resampling** (when the FFmpeg build has libsoxr) and **triangular dither** to 16-bit; DSD to 88.2 or 176.4 kHz PCM;
-  lossy → lossy and lossy → lossless said plainly.
+  lossy → lossy and lossy → lossless said plainly, **before Start**: on the album and above the queue, naming the albums, with
+  “Copy without encoding again” one click away.
 - **Robust**: lossless outputs **verified sample by sample** (MD5 of the decoded PCM), written under a temporary name and
   renamed only when complete, room and write access checked first, decoding errors reported per track; a stopped
   album resumes from the tracks still missing; existing files are never replaced unless asked.
@@ -770,7 +771,8 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
   Vorbis con un `METADATA_BLOCK_PICTURE`) o presa dalla cartella (`cover.jpg`, `folder.jpg`…, anche per le cartelle dei
   dischi) e copiata accanto all'album; frequenza, bit e canali mantenuti se il formato li regge, altrimenti ridotti con
   **ricampionamento SoX** (se FFmpeg ha libsoxr) e **dither triangolare** a 16 bit; DSD in PCM a 88,2 o 176,4 kHz; lossy → lossy
-  e lossy → lossless segnalati chiaramente.
+  e lossy → lossless segnalati chiaramente, **prima di Avvia**: sull'album e sopra la coda, con i nomi degli album e
+  “Copia senza ricodificare” a un clic.
 - **Robusta**: le uscite lossless sono **verificate campione per campione** (MD5 del PCM decodificato), scritte con un
   nome temporaneo e rinominate solo a fine conversione; spazio e permessi di scrittura controllati prima; errori di
   decodifica segnalati traccia per traccia; un album fermato riprende dalle tracce mancanti; i file esistenti non

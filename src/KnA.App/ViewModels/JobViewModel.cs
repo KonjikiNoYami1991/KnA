@@ -46,6 +46,10 @@ public sealed partial class JobViewModel(QueueJob job, MainViewModel owner) : Ob
     [ObservableProperty] private IReadOnlyList<TrackRow> _tracks = [];
     [ObservableProperty] private string _tracksHeader = "";
     [ObservableProperty] private bool _tracksOpen;
+    /// <summary>An album: what its conversion loses, known before it starts.</summary>
+    [ObservableProperty] private string? _advice;
+    /// <summary>Copying the album is better than encoding it again: one click away.</summary>
+    [ObservableProperty] private bool _offersCopy;
 
     partial void OnIsSelectedChanged(bool value) => owner.OnSelectionChanged();
 
@@ -79,6 +83,8 @@ public sealed partial class JobViewModel(QueueJob job, MainViewModel owner) : Ob
             var media = string.Join(" · ", new[] { first, total > 0 ? Fmt(TimeSpan.FromSeconds(total)) : null }.OfType<string>());
             Media = j.RemoteSummary is { } rs && j.Status == JobStatus.Ready && first is null ? rs : media.Length > 0 ? media : KnA.Core.Localization.L.T("Analysing…");
             Tracks = m.Tracks.Select(t => new TrackRow(t)).ToList();
+            Advice = j.Issues.Count == 0 ? null : string.Join("\n", j.Issues.Select(i => "⚠ " + i.Message));
+            OffersCopy = IsReady && Advice is not null && KnA.Core.Music.MusicAdvice.CopyIsBetter(m);
             TracksHeader = $"{KnA.Core.Localization.L.T("Tracks")} ({m.Finished}/{m.Tracks.Count})";
         }
 
@@ -157,6 +163,7 @@ public sealed partial class JobViewModel(QueueJob job, MainViewModel owner) : Ob
     [RelayCommand] private void MoveDown() => owner.Engine.Move(Id, 1);
     [RelayCommand] private Task ShowLog() => owner.ShowLogAsync(this);
     [RelayCommand] private Task ShowCommand() => owner.ShowCommandAsync(this);
+    [RelayCommand] private void CopyMusic() => owner.UpdateMusic([Id], Job.Music!.Settings with { Format = KnA.Core.Music.MusicFormat.Copy });
     [RelayCommand] private Task MusicSettings() => owner.OpenMusicAsync([Job]);
 }
 

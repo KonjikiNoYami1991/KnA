@@ -407,9 +407,15 @@ already had nearly everything, but behind the Music window. Desktop and web:
   (qaac's `--tvbr` to be checked in its own docs) and which encoder makes it; WavPack's level; free loudness target and cover size.
   Options read on 2027-01-01 from ffmpeg.org/ffmpeg-codecs.html (libopus, libmp3lame, libfdk_aac) and `ffmpeg -h encoder=`; the
   effect of WavPack's `-compression_level` is still to be read there. Only what the encoder found on the machine takes is offered.
-- [ ] **11.M3 Say it before Start** — lossy to lossy, a lossless copy of a lossy source, a bitrate above the source's: today the planner
-  says the first two only when the job runs (`MusicPlanner` warnings). To show on the album's card and in the column as soon as the files
-  are read, with the better choice one click away (Copy).
+- [x] **11.M3 Say it before Start** — `MusicAdvice` (Core): lossy to lossy, the same at a bitrate above the source's, a lossless copy of a
+  lossy source; said as soon as the files are read (`MusicTrack.Origin`; a Subsonic song's from what its server says), on the album's card
+  (with how many tracks, when mixed) and in a note above the queue that names the albums; with albums selected the note tries the side
+  column's settings on them before they are applied. Never a question. "Copy without encoding again" on the card when every track is
+  lossy. The runner says the same sentences. The note is not in the side column: its tabs would scroll. Web also on the overview page
+  (`/api/music/advice`). Bitrates: MP3 V0-V6 from wiki.hydrogenaudio.org (LAME), Vorbis as libvorbis writes its nominal one
+  (read with ffprobe); MP3 V7-V9 have no figure there, so their bitrate is not compared. Under 15 % more is not called bigger.
+- [ ] **11.M3b Mixed albums: lossy tracks copied, the others converted** — an option (an idea, not asked yet): in an album of FLAC and MP3
+  going to MP3, the MP3s could be copied as they are instead of losing quality again.
 - [ ] **11.M4 An editor for the album** — the music's equivalent of the video editor: which tracks, tags by hand, the cover, a name preview
   from the template, the FFmpeg command, listening to some seconds of the result next to the source.
 

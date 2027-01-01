@@ -115,6 +115,7 @@ public static class MusicRunner
             foreach (var t in music.Tracks)
             {
                 if (!sources.TryGetValue(t, out var src)) continue;
+                t.Origin = src.Origin;
                 var output = Unique(MusicPlanner.OutputPath(t, src, s, outputRoot, multiDisc), used);
                 if (string.Equals(Path.GetFullPath(output), Path.GetFullPath(t.Source), StringComparison.OrdinalIgnoreCase))
                 {
@@ -131,8 +132,8 @@ public static class MusicRunner
             foreach (var plan in plans.Values)
             {
                 foreach (var n in plan.Notes) if (!notes.Contains(n)) notes.Add(n);
-                foreach (var w in plan.Warnings) if (!warnings.Contains(w)) warnings.Add(w);
             }
+            warnings.AddRange(MusicAdvice.For(music).Select(a => a.Line));   // the plans' own, by album: as said before Start
             foreach (var n in notes) job.AppendLog(n);
             foreach (var w in warnings) job.AppendLog("Warning: " + w);
             job.Issues = [.. warnings.Select(w => new ValidationIssue(false, w))];
@@ -264,7 +265,7 @@ public static class MusicRunner
                 probes[path] = probe with
                 {
                     Tags = info.Tags, OwnTags = true,
-                    Codec = info.Lossless ? probe.Codec : (info.Codec ?? "lossy").ToLowerInvariant(),
+                    Codec = info.Lossless ? probe.Codec : (info.Codec ?? "lossy").ToLowerInvariant(), Kbps = 0,   // the WAV's says nothing
                     // after a DSP: float samples, the source's depth still says what the output should keep
                     Bits = info.Bits > 0 && !info.Float ? info.Bits : probe.Bits,
                     SampleFormat = info.Dsp is null ? probe.SampleFormat : "flt",

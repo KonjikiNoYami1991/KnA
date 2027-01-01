@@ -148,7 +148,28 @@ function markTabs() {
     b.title = what ? t("Changed: {0}", what.join(", ")) : "";
   });
 }
+let adviceKey = "", adviceTimer = 0;
+/** What the albums lose, said before Start: those waiting, or the selected ones with the column's settings (not applied yet). */
+function renderAdvice() {
+  const albums = [...state.jobs.values()].filter(j => j.music), ids = settingsTargets().filter(id => state.jobs.get(id).music);
+  const body = albums.length ? { ids, settings: ids.length ? currentMusic() : null } : null;
+  // Asked again only when something it depends on changed: progress events come many times a second.
+  const key = body ? JSON.stringify([body, albums.map(j => [j.id, j.status === "Ready", j.status === "Running", j.issues, j.music.label, j.music.tracks.filter(x => x.origin).length])]) : "";
+  if (key === adviceKey) return;
+  adviceKey = key;
+  clearTimeout(adviceTimer);
+  adviceTimer = setTimeout(async () => {
+    let advice = null;
+    if (body) try { advice = (await post("api/music/advice", body)).advice; } catch { if (key === adviceKey) adviceKey = ""; }
+    if (body && key !== adviceKey) return;
+    for (const box of $$(".music-advice")) {
+      box.hidden = !advice;
+      box.innerHTML = advice ? `<b>${esc(advice.title)}</b>` + advice.lines.map(l => `<div title="${esc(l.detail)}">⚠ ${esc(l.text)}</div>`).join("") : "";
+    }
+  }, 80);
+}
 function renderOverview() {
+  renderAdvice();
   if (!isPro() || !formStart) return;
   clearTimeout(overviewTimer);
   overviewTimer = setTimeout(async () => {
@@ -284,6 +305,7 @@ async function renderQuick() {
     const r = await api("PUT", "api/settings", { music: next });
     state.settings = r?.settings ?? { ...state.settings, music: next };
     $("#quick-music-help").textContent = x.description;
+    renderAdvice();
     await renderQuick();
   });
   if (!isPro()) showSummary(plan.summary, plan.changed);
@@ -518,6 +540,7 @@ function renderControls() {
   $("#settings-target").textContent = (count ? t(music ? "{0} album(s) selected" : "{0} selected", count) : t(music ? "for new music" : "for new files"))
     + (others ? " · " + t(music ? "the selected videos ({0}) stay as they are" : "the selected albums ({0}) stay as they are", others) : "");
   $("#btn-apply-sel").disabled = count === 0;
+  renderAdvice();
   homeChanged();
   $("#btn-apply-sel").textContent = count ? t("Apply to {0} selected", count) : t("Apply to selected");
 }
@@ -535,6 +558,7 @@ $("#jobs").addEventListener("click", guard(async e => {
   const a = e.target.closest("button")?.dataset.a;
   if (!a) return;
   if (a === "music") return openMusic([id]);
+  if (a === "copyaudio") return post("api/music/settings", { ids: [id], settings: { ...state.jobs.get(id).music.settings, format: "Copy" } });
   if (a === "edit") return openEditor(id);
   if (a === "trim") return openEditor(id, "trim-only");
   if (a === "remove") await post("api/jobs/remove", { ids: [id] });

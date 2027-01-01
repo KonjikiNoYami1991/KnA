@@ -741,6 +741,13 @@ app.MapPost("/api/music/settings", (UpdateMusicRequest req, HttpContext ctx) =>
     queue.UpdateMusic(OwnIds(ctx, req.Ids), req.Settings);
     return Results.Ok();
 });
+// What the albums lose with their settings, or the selected ones with those of the side column (said before Start).
+app.MapPost("/api/music/advice", (MusicAdviceRequest req, HttpContext ctx) =>
+{
+    bool tried = req is { Settings: not null, Ids.Count: > 0 };
+    var jobs = tried ? OwnIds(ctx, req.Ids!).Select(queue.Find).OfType<QueueJob>() : queue.Jobs.Where(ctx.CurrentUser().Sees);
+    return Results.Ok(new { advice = KnA.Core.Music.MusicAdvice.ForQueue(jobs, tried ? req.Settings : null) });
+});
 // ---------------------------------------------------------------- Subsonic libraries (point 7)
 // Each account with its own data keeps its own; administrators (and a server without accounts) the shared list.
 List<KnA.Core.Music.SubsonicAccount> SubsonicOf(AppUser u) => u.HasOwnData ? userData.SettingsOf(u.Id).Subsonic ?? [] : queue.Settings.Subsonic;

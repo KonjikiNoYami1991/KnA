@@ -4,6 +4,7 @@
         xmlns:v="using:KnA.App.Views"
         x:Class="KnA.App.Views.MainWindow"
         xmlns:q="using:KnA.Core.Queue"
+        xmlns:m="using:KnA.Core.Music"
         x:DataType="vm:MainViewModel"
         Title="{Binding WindowTitle}"
         Icon="/Assets/kna.ico"
@@ -164,6 +165,22 @@
           </StackPanel>
         </Grid>
 
+        <!-- what the albums lose, said before Start; here and not in the side column, whose tabs would scroll -->
+        <Border x:Name="QueueAdvice" DockPanel.Dock="Top" Classes="card" Padding="14,10" Margin="0,0,0,12"
+                IsVisible="{Binding MusicAdvice, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel Spacing="2">
+            <TextBlock Text="{Binding MusicAdvice.Title, FallbackValue=''}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding MusicAdvice.Lines, FallbackValue={x:Null}}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="m:MusicQueueAdvice+Item">
+                  <TextBlock Text="{Binding Text, StringFormat='⚠ {0}'}" ToolTip.Tip="{Binding Detail}" Classes="jobmsg" FontSize="12.5"
+                             TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
         <Panel>
           <ScrollViewer>
             <ItemsControl ItemsSource="{Binding Jobs}">
@@ -236,6 +253,10 @@
                         <TextBlock Text="{Binding Message}" Classes="jobmsg" Classes.err="{Binding IsError}" Classes.muted="{Binding IsExplained}"
                                    TextWrapping="Wrap" FontSize="12.5" Margin="0,4,0,0"
                                    IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Text="{Binding Advice}" Classes="jobmsg" TextWrapping="Wrap" FontSize="12.5" Margin="0,4,0,0"
+                                   IsVisible="{Binding Advice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <Button IsVisible="{Binding OffersCopy}" Command="{Binding CopyMusicCommand}" Content="{v:T 'Copy without encoding again'}" FontSize="12" Padding="10,4"
+                                ToolTip.Tip="{v:T 'The files keep their format and the quality they have; volume, sample rate and channels stay as they are too.'}" />
                         <Expander IsVisible="{Binding IsMusic}" IsExpanded="{Binding TracksOpen}" Header="{Binding TracksHeader}" Margin="0,6,0,0"
                                   HorizontalAlignment="Stretch">
                           <ItemsControl ItemsSource="{Binding Tracks}">

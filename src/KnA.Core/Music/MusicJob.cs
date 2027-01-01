@@ -23,6 +23,8 @@ public sealed class MusicTrack
     public double DurationSeconds { get; set; }
     /// <summary>Probe summary of the source ("flac 96 kHz 24-bit 2ch").</summary>
     public string? Summary { get; set; }
+    /// <summary>What the source is, once read: what a conversion would lose is said before it starts (<see cref="MusicAdvice"/>).</summary>
+    public MusicOrigin? Origin { get; set; }
     /// <summary>A track cut from an image by a CUE sheet (<see cref="Source"/> is the image); null for a whole file.</summary>
     public MusicCue? Cue { get; init; }
     /// <summary>A track of a SACD image (<see cref="Source"/> is the .iso), extracted by sacd_extract when it is converted.</summary>

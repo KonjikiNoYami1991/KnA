@@ -402,6 +402,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
     {
         var added = jobs.Where(m => m.Tracks.Count > 0)
             .Select(m => new QueueJob { SourcePath = m.Root, Music = m, Owner = owner, ForClient = m.Subsonic?.ClientFolder is not null }).ToList();
+        foreach (var j in added) j.AdviseMusic();
         lock (_lock) _jobs.AddRange(added);
         foreach (var j in added) JobChanged?.Invoke(j);
         if (added.Count > 0) QueueChanged?.Invoke();
@@ -472,13 +473,15 @@ public sealed class QueueService : IDisposable, IQueueEngine
         await _probeGate.WaitAsync();
         try
         {
-            foreach (var t in music.Tracks.Where(t => t.Summary is null && (t.Remote is null || File.Exists(t.Source))))
+            foreach (var t in music.Tracks.Where(t => (t.Summary is null || (t.Origin is null && t.Sacd is null && !t.IsFinished)) && (t.Remote is null || File.Exists(t.Source))))
             {
                 try
                 {
                     var src = await Music.MusicProbe.ProbeAsync(tools.Ffprobe, t.Source);
                     // A damaged or empty file can still name a codec: without a sample rate it is not playable audio.
                     if (src.SampleRate <= 0) { t.Message ??= L.T("Unreadable: no playable audio in this file."); continue; }
+                    t.Origin = src.Origin;
+                    if (t.Summary is not null) continue;   // a queue saved before KnA kept the origin
                     t.Summary = src.Summary;
                     t.DurationSeconds = src.Duration.TotalSeconds;
                 }
@@ -486,6 +489,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
             }
         }
         finally { _probeGate.Release(); }
+        job.AdviseMusic();
         Probed(job);
     }
 
@@ -607,6 +611,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
             m.FollowSacdArea();
             m.Reset();
             j.ResetForRun();
+            j.AdviseMusic();
             JobChanged?.Invoke(j);
         }
         ScheduleSave();
@@ -756,6 +761,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
             {
                 j.Music?.Reset();
                 j.ResetForRun();
+                j.AdviseMusic();
                 JobChanged?.Invoke(j);
             }
     }

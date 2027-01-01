@@ -16,6 +16,8 @@ public sealed record MusicSource
     /// <summary>Bits per sample of the source (0 when the codec has none, as lossy ones).</summary>
     public int Bits { get; init; }
     public string SampleFormat { get; init; } = "";
+    /// <summary>Kilobits per second of a lossy source (0: lossless, or unknown).</summary>
+    public int Kbps { get; init; }
     public TimeSpan Duration { get; init; }
     /// <summary>Index of the audio stream in the file.</summary>
     public int AudioIndex { get; init; }
@@ -69,6 +71,8 @@ public sealed record MusicSource
             if (Tags.TryGetValue(k, out var v) && !string.IsNullOrWhiteSpace(v)) return v.Trim();
         return null;
     }
+
+    public MusicOrigin Origin => new(Codec, IsLossless, IsLossless ? 0 : Kbps, Channels);
 
     public string Summary =>
         $"{Codec} {(SampleRate / 1000.0).ToString("0.#", CultureInfo.InvariantCulture)} kHz"
@@ -131,9 +135,11 @@ public static class MusicProbe
         bool lossy = !(codec.StartsWith("pcm_", StringComparison.Ordinal) || LosslessCodec(codec));
         if (lossy) bits = 0;
         else if (bits == 0) bits = sfmt.StartsWith("s16", StringComparison.Ordinal) ? 16 : sfmt.StartsWith("u8", StringComparison.Ordinal) ? 8 : sfmt.StartsWith("s32", StringComparison.Ordinal) || sfmt.StartsWith("flt", StringComparison.Ordinal) ? 32 : 0;
+        // Opus has no bitrate of its own in ffprobe: the file's, cover included (too high at worst, so nothing is said without reason).
+        int bps = !lossy ? 0 : Int(a, "bit_rate") ?? (root.TryGetProperty("format", out var f) ? Int(f, "bit_rate") : null) ?? 0;
         return new MusicSource
         {
-            Path = path, Container = container, Codec = codec,
+            Path = path, Container = container, Codec = codec, Kbps = (int)Math.Round(bps / 1000.0),
             SampleRate = int.TryParse(Str(a, "sample_rate"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var sr) ? sr : 0,
             Channels = Int(a, "channels") ?? 2, ChannelLayout = Str(a, "channel_layout"), Bits = bits, SampleFormat = sfmt,
             Duration = Seconds(a, "duration") is { } ad && ad > TimeSpan.Zero ? ad : duration,

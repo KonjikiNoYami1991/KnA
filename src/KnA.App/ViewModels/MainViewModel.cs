@@ -73,7 +73,17 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Pro: the side column holds the music's settings instead of the video's.</summary>
     [ObservableProperty] private bool _musicColumn;
     /// <summary>The music's settings in the side column (Pro), for new albums and "apply to selected".</summary>
-    public KnA.Core.Music.MusicSettings FormMusic { get; set; }
+    public KnA.Core.Music.MusicSettings FormMusic { get => _formMusic; [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_formMusic))] set { _formMusic = value; UpdateMusicAdvice(); } }
+    private KnA.Core.Music.MusicSettings _formMusic;
+    /// <summary>What the albums lose, said before Start: those waiting, or the selected ones with the column's settings (not applied yet).</summary>
+    [ObservableProperty] private KnA.Core.Music.MusicQueueAdvice? _musicAdvice;
+    internal void UpdateMusicAdvice()
+    {
+        var chosen = Targets.Where(j => j.IsMusic).Select(j => j.Job).ToList();
+        var advice = KnA.Core.Music.MusicAdvice.ForQueue(chosen.Count > 0 ? chosen : Jobs.Select(j => j.Job), chosen.Count > 0 ? CurrentMusic : null);
+        // progress events come many times a second: the lines are drawn again only when they say something else
+        if (advice is null || MusicAdvice is not { } shown || advice.Title != shown.Title || !advice.Lines.SequenceEqual(shown.Lines)) MusicAdvice = advice;
+    }
     /// <summary>What they are compared with: the destination or preset picked last, or the person's own defaults.</summary>
     public (KnA.Core.Music.MusicSettings Settings, string? Preset) FormMusicStart { get; private set; }
     /// <summary>The settings of music added now: the column's in Pro, the saved ones in quick mode (its "Music goes to").</summary>
@@ -555,6 +565,7 @@ public sealed partial class MainViewModel : ObservableObject
         _followed = picked.Count;
         SelectedCount = Targets.Count;
         OnPropertyChanged(nameof(SettingsTarget));
+        UpdateMusicAdvice();
         OnPropertyChanged(nameof(ApplyLabel));
         ApplyToSelectedCommand.NotifyCanExecuteChanged();
     }
@@ -568,6 +579,7 @@ public sealed partial class MainViewModel : ObservableObject
             Jobs.Add(vm);
         }
         vm.Refresh();
+        if (job.IsMusic) UpdateMusicAdvice();
         UpdateQueueStatus();
     }
 

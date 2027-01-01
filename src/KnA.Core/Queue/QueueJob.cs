@@ -59,6 +59,11 @@ public sealed class QueueJob
     public Dictionary<string, MediaInfo> ExternalMedia { get; } = new(StringComparer.Ordinal);
     /// <summary>Warnings/errors of the last validation.</summary>
     public IReadOnlyList<ValidationIssue> Issues { get; internal set; } = [];
+    /// <summary>An album that waits: what its conversion would lose is said now, not when it runs.</summary>
+    internal void AdviseMusic()
+    {
+        if (Music is { } m && Status == JobStatus.Ready) Issues = [.. KnA.Core.Music.MusicAdvice.For(m).Select(a => new ValidationIssue(false, a.Line))];
+    }
     public string? HdrSummary { get; internal set; }
     /// <summary>Script generated from <see cref="JobSettings.Frameserver"/> (VapourSynth/AviSynth), when used.</summary>
     public string? FrameserverScript { get; internal set; }

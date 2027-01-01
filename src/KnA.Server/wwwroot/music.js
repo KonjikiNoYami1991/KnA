@@ -293,7 +293,8 @@ export function musicJobHtml(j, statusText, statusClass) {
       ${j.elapsedSeconds ? `<span>${esc(t("elapsed"))} <b>${fmtTime(j.elapsedSeconds)}</b></span>` : ""}
       ${done ? `<span title="${esc(j.outputPath)}">→ ${esc(j.outputPath.split(/[\\/]/).pop())}</span>` : ""}</div></div>` : ""}
     ${messageHtml(j, j.status === "Error" || j.status === "Stopped" ? "err" : j.status === "Warning" ? "warn" : "")}
-    ${j.issues?.length ? `<div class="msg warn">${j.issues.map(i => esc(i.message)).join("<br>")}</div>` : ""}
+    ${j.issues?.length ? `<div class="msg warn">${j.issues.map(i => "⚠ " + esc(i.message)).join("<br>")}${j.status === "Ready" && m.copyIsBetter
+      ? `<br><button class="btn sm" data-a="copyaudio" title="${esc(t("The files keep their format and the quality they have; volume, sample rate and channels stay as they are too."))}">${esc(t("Copy without encoding again"))}</button>` : ""}</div>` : ""}
     <details class="tracks" ${state.openTracks?.has(j.id) ? "open" : ""}><summary>${esc(t("Tracks"))} (${m.finished}/${m.tracks.length})</summary><ol>${rows}</ol></details>`;
 }
 

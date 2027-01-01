@@ -290,6 +290,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
         job.Stage = dto.Stage;
         job.OutputPath = dto.OutputPath;
         job.ProbeError = dto.ProbeError;
+        job.Issues = dto.Issues ?? [];
         if (dto.Music is { } m)
             job.Music = new Music.MusicJob
             {
@@ -297,7 +298,7 @@ public sealed class RemoteQueue : IQueueEngine, IAsyncDisposable
                 Tracks = m.Tracks.Select(t => new Music.MusicTrack
                 {
                     Source = m.Root.TrimEnd('/', '\\') + "/" + t.Name, Relative = t.Name, Status = t.Status, Percent = t.Percent,
-                    Message = t.Message, Summary = t.Summary, DurationSeconds = t.Duration, Output = t.Output,
+                    Message = t.Message, Summary = t.Summary, DurationSeconds = t.Duration, Output = t.Output, Origin = t.Origin,
                 }).ToList(),
             };
         // Computed first, set once: the same job may be mirrored by an event and a sync at the same time.

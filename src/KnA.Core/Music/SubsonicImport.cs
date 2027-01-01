@@ -162,7 +162,7 @@ public static class SubsonicImport
     private static MusicTrack Track(string root, string relative, SubsonicSong s) => new()
     {
         Source = Path.Combine(root, relative), Relative = relative, Remote = new MusicRemoteTrack(s.Id, s.Size, s.Path),
-        Summary = s.Summary, DurationSeconds = s.DurationSeconds,
+        Summary = s.Summary, DurationSeconds = s.DurationSeconds, Origin = MusicOrigin.Of(s),
     };
 
     /// <summary>

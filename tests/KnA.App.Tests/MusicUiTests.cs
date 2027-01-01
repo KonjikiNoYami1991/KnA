@@ -220,6 +220,73 @@ public class MusicUiTests
     }
 
     [AvaloniaFact]
+    public async Task What_is_lost_is_said_before_Start_on_the_album_and_above_the_queue()
+    {
+        var root = Directory.CreateTempSubdirectory("kna-music-advice-").FullName;
+        var store = new SettingsStore(Path.Combine(root, "data"));
+        store.Save(new AppSettings { Pro = true });
+        using var queue = new QueueService(store, restoreQueue: false);
+        var vm = new MainViewModel(queue);
+        var w = new MainWindow { DataContext = vm, Width = 1320, Height = 840 };
+        vm.Dialogs = w;
+        w.Show();
+        KnA.App.App.ApplyTheme("Dark");
+        await Pump(300);
+        vm.MusicColumn = true;
+        SubsonicSong Song(string album, int n, string suffix, int kbps) =>
+            new($"{album}{n}", $"Song {n}", album, album, "Artist", n, 1, 2001, 200, 100, suffix, null, kbps, suffix == "flac" ? 16 : 0, 44100, 2, $"Artist/{album}/0{n} Song.{suffix}", null, false);
+        var account = new SubsonicAccount { Id = "acc", Name = "Home" };
+        MusicJob Album(string name, MusicSettings s, params (string, int)[] songs) => SubsonicImport.Songs(SubsonicImport.StagingRoot(queue.Store.DataDirectory), account,
+            [.. songs.Select((x, i) => Song(name, i + 1, x.Item1, x.Item2))], s).Single();
+        var mp3 = new MusicSettings { Format = MusicFormat.Mp3 };
+        queue.AddSubsonic([Album("Studio", mp3, ("flac", 900)), Album("Old tape", mp3, ("mp3", 320), ("mp3", 320)), Album("Mixtape", mp3, ("flac", 900), ("mp3", 320)),
+            Album("Radio", new MusicSettings(), ("mp3", 128))]);
+        await Pump(400);
+        string Advice() => vm.MusicAdvice is { } a ? a.Title + "\n" + string.Join("\n", a.Lines.Select(l => l.Text)) : "";
+        JobViewModel Job(string name) => vm.Jobs.Single(j => j.FileName.EndsWith(name));
+        Assert.Contains("Old tape, Mixtape (1/2)", Advice());
+        Assert.Contains("Radio", Advice());
+        Assert.DoesNotContain("Studio", Advice());
+        Assert.Null(Job("Studio").Advice);
+        Assert.Contains(MusicAdvice.Text(MusicLoss.Again), Job("Old tape").Advice);
+        Assert.True(Job("Old tape").OffersCopy);
+        Assert.False(Job("Mixtape").OffersCopy);     // its FLAC is to be converted
+        Assert.Contains(w.FindControl<Border>("QueueAdvice")!.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Old tape") == true);
+
+        // with the usual settings the tabs still do not scroll, notes and all
+        var strip = w.FindControl<Avalonia.Controls.Primitives.TabStrip>("SideTabs")!;
+        foreach (var tab in strip.Items.OfType<Avalonia.Controls.Primitives.TabStripItem>().ToList())
+        {
+            strip.SelectedItem = tab;
+            await Pump(120);
+            Shot(w, $"app-16-music-advice-{tab.Tag}.png");
+            var side = w.FindControl<ScrollViewer>("SideScroll")!;
+            Assert.True(side.Extent.Height <= side.Viewport.Height + 0.5, $"{tab.Tag}: {side.Extent.Height} in {side.Viewport.Height}");
+        }
+
+        // a selection: what the column's settings would do to it, before they are applied
+        Job("Studio").IsSelected = true;
+        await Pump(100);
+        Assert.Equal("", Advice());
+        Job("Radio").IsSelected = true;
+        vm.FormMusic = mp3;
+        await Pump(100);
+        Assert.Contains(KnA.Core.Localization.L.T("With these settings, on the selected albums"), Advice());
+        Assert.DoesNotContain("Old tape", Advice());
+        vm.FormMusic = mp3 with { Format = MusicFormat.Copy };
+        Assert.Equal("", Advice());
+        foreach (var j in vm.Jobs) j.IsSelected = false;
+
+        Job("Old tape").CopyMusicCommand.Execute(null);
+        await Pump(150);
+        Assert.Equal(MusicFormat.Copy, Job("Old tape").Job.Music!.Settings.Format);
+        Assert.Null(Job("Old tape").Advice);
+        Assert.False(Job("Old tape").OffersCopy);
+        Assert.DoesNotContain("Old tape", Advice());
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Songs_of_a_subsonic_library_queue_as_an_album_and_the_browser_says_what_is_missing()
     {
         var root = Directory.CreateTempSubdirectory("kna-subsonic-ui-").FullName;

@@ -240,6 +240,7 @@ public partial class MainWindow : Window, IDialogService
                 vm.Queue.Settings.Music = m.Apply(vm.Queue.Settings.Music);
                 vm.Queue.SaveSettings();
                 musicHelp.Text = m.DisplayDescription;
+                vm.UpdateMusicAdvice();
                 Summary();
             });
         var musicPanel = Ui.Field("Music goes to", new StackPanel { Spacing = 4, Children = { musicCombo, musicHelp } });

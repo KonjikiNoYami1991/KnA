@@ -291,6 +291,8 @@ public sealed record UploadComplete(bool Enqueue, JobSettings? Settings, string?
 public sealed record DropRequest(List<string> Paths, Guid? TargetJob, JobSettings? Settings, KnA.Core.Music.MusicSettings? Music = null, bool ForClient = false);
 public sealed record AddMusicRequest(List<string> Paths, KnA.Core.Music.MusicSettings? Settings, bool ForClient = false,
     Dictionary<string, List<int>>? Picked = null, Guid? Request = null);
+/// <param name="Settings">The column's, tried on the albums <paramref name="Ids"/>; null: every album waiting, with its own.</param>
+public sealed record MusicAdviceRequest(List<Guid>? Ids, KnA.Core.Music.MusicSettings? Settings);
 public sealed record UpdateMusicRequest(List<Guid> Ids, KnA.Core.Music.MusicSettings Settings);
 public sealed record SubsonicSaveRequest(List<KnA.Core.Music.SubsonicAccount> Accounts);
 public sealed record SubsonicAllowedRequest(List<string> Hosts);
@@ -307,13 +309,14 @@ public sealed record SubsonicConvertRequest(string Kind, List<string> Ids, KnA.C
 
 /// <summary>A music job as the queue shows it: its settings and each track's progress.</summary>
 public sealed record MusicDto(KnA.Core.Music.MusicSettings Settings, string Label, string Root, string? OutputRoot, IReadOnlyList<MusicTrackDto> Tracks, int Finished, int Failed,
-    IReadOnlyList<string> Cues)
+    IReadOnlyList<string> Cues, bool CopyIsBetter)
 {
     public static MusicDto? From(KnA.Core.Music.MusicJob? m, bool admin) => m is null ? null : new(m.Settings, m.Settings.Label, m.Root, m.OutputRoot,
-        m.Tracks.Select(t => new MusicTrackDto(t.Relative, t.Status, Math.Round(t.Percent, 1), t.MessageFor(admin), t.Summary, t.DurationSeconds, t.Output)).ToList(),
-        m.Finished, m.Failed, m.CueSheets);
+        m.Tracks.Select(t => new MusicTrackDto(t.Relative, t.Status, Math.Round(t.Percent, 1), t.MessageFor(admin), t.Summary, t.DurationSeconds, t.Output, t.Origin)).ToList(),
+        m.Finished, m.Failed, m.CueSheets, KnA.Core.Music.MusicAdvice.CopyIsBetter(m));
 }
-public sealed record MusicTrackDto(string Name, KnA.Core.Music.MusicTrackStatus Status, double Percent, string? Message, string? Summary, double Duration, string? Output);
+public sealed record MusicTrackDto(string Name, KnA.Core.Music.MusicTrackStatus Status, double Percent, string? Message, string? Summary, double Duration, string? Output,
+    KnA.Core.Music.MusicOrigin? Origin);
 public sealed record FolderRequest(string Path);
 public sealed record AiSuggestRequest(string Prompt, JobSettings Settings, Guid? JobId);
 

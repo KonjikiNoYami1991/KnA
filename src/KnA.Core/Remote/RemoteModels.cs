@@ -84,11 +84,14 @@ public sealed record RemoteJob
     public bool ReturnPieces { get; init; }
     /// <summary>A music job (an album converted track by track); null for video jobs.</summary>
     public RemoteMusic? Music { get; init; }
+    /// <summary>Warnings of the last validation (an album: what its conversion loses).</summary>
+    public IReadOnlyList<Encoding.ValidationIssue>? Issues { get; init; }
 }
 
 /// <summary>A music job as the API sends it.</summary>
 public sealed record RemoteMusic(Music.MusicSettings Settings, string Root, string? OutputRoot, List<RemoteMusicTrack> Tracks);
-public sealed record RemoteMusicTrack(string Name, Music.MusicTrackStatus Status, double Percent, string? Message, string? Summary, double Duration, string? Output);
+public sealed record RemoteMusicTrack(string Name, Music.MusicTrackStatus Status, double Percent, string? Message, string? Summary, double Duration, string? Output,
+    Music.MusicOrigin? Origin = null);
 
 /// <summary>A job's source read from the client while the server encodes (streaming mode).</summary>
 /// <param name="BytesPerSecond">How fast the client sends it (0: not measured yet).</param>

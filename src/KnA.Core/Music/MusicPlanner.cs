@@ -69,6 +69,31 @@ public static class MusicPlanner
         return s.Format == MusicFormat.Mp3 ? Math.Min(320, scaled) : scaled;
     }
 
+    // Average kbps of LAME's V0-V6 in stereo (wiki.hydrogenaudio.org, LAME; no figures there for V7-V9).
+    private static readonly int[] Mp3VbrKbps = [240, 220, 190, 170, 160, 130, 120];
+    // libvorbis's nominal kbps of -q 0-10 in stereo, as it writes them into its files at 44.1 kHz.
+    private static readonly int[] VorbisKbps = [64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 500];
+
+    /// <summary>About how many kbps a lossy output of this source takes (0: unknown, or not a lossy format).</summary>
+    public static int ExpectedKbps(MusicSettings s, int sourceChannels)
+    {
+        int channels = Math.Clamp(s.Channels > 0 ? Math.Min(s.Channels, sourceChannels) : sourceChannels, 1, 8);
+        if (s.Format == MusicFormat.Mp3) channels = Math.Min(2, channels);
+        int stereo;
+        switch (s.Format)
+        {
+            case MusicFormat.Mp3 when s.Mp3Vbr is { } v: stereo = v >= 0 && v < Mp3VbrKbps.Length ? Mp3VbrKbps[v] : 0; break;
+            case MusicFormat.Vorbis:
+                var q = Math.Clamp(s.VorbisQuality, 0, 10);
+                int low = Math.Min(9, (int)q);
+                stereo = (int)(VorbisKbps[low] + (VorbisKbps[low + 1] - VorbisKbps[low]) * (q - low));
+                break;
+            case MusicFormat.Opus or MusicFormat.Aac or MusicFormat.Mp3: return ScaledKbps(s, channels);
+            default: return 0;
+        }
+        return stereo * channels / 2;
+    }
+
     public static MusicTrackPlan Plan(MusicSource src, MusicSettings s, string output, MusicEnvironment env, string? folderCover = null,
         MusicLevel? level = null) =>
         WithMp4Tags(Plan(src, s, output, env, folderCover, false, level), src, level);
@@ -206,8 +231,7 @@ public static class MusicPlanner
         if (resample && !src.IsDsd) notes.Add(L.T("Resampled from {0} to {1} kHz{2}.", Khz(src.SampleRate), Khz(rate), env.Soxr ? " (SoX)" : ""));
 
         // ---- honest warnings (the autoencoder says what can't be gained)
-        if (!src.IsLossless && !info.Lossless) warnings.Add(L.T("Lossy to lossy: quality is lost a second time. A lossless source gives a better result."));
-        if (!src.IsLossless && info.Lossless) warnings.Add(L.T("The source is lossy: a lossless copy only makes the files bigger, without gaining quality."));
+        if (MusicAdvice.LossOf(src.Origin, s) is not MusicLoss.None and var loss) warnings.Add(MusicAdvice.Text(loss));
 
         // ---- codec decided first: AAC by qaac / fdkaac is made from a WAV pipe, then muxed with the tags and the cover
         string? external = null;
