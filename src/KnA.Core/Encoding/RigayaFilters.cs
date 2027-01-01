@@ -117,8 +117,8 @@ public static class RigayaFilters
         // Windows' VC-1, which has no times of its own, at half speed. FFmpeg gives both their real length.
         if (!i.Script && v.VariableFrameRate && (i.Backend == EncoderBackend.Amf || v.CodecName == "vc1"))
             Block(L.T("Variable frame rate"), L.T("variable frame rate"));
-        // 853x481 from the web: the card's decoder puts the colours after an even number of rows, NVEncC looks for them after the odd
-        // one (rgy_frame_info.cpp, getPlaneSingleAlloc) and they come out two rows lower. FFmpeg rounds up (libavcodec/nvdec.c).
+        // 853x481 from the web: the cards' decoders only give even sizes, and the colours are then looked for in the wrong place.
+        // FFmpeg reads it, without the card (VideoEncoders.HwDecodeArgs).
         if (!i.Script && ((v.Width | v.Height) & 1) != 0) Block(L.T("Odd picture size"), L.T("odd picture size"));
         if (Math.Abs(i.DelaySeconds) >= 0.0005) Block(L.T("Video delay"), L.T("video delay"));
         if (v.Rotation != 0 || f.OverridesOrientation)

@@ -30,7 +30,8 @@ public static class FilterBuilder
         var m => m,
     };
 
-    public static List<string> VideoPre(VideoStream v, VideoFilterSettings f, HdrPlan hdr)
+    /// <param name="evenSize">What makes an odd size even (<see cref="EvenSize"/>), <paramref name="v"/> being the picture after it.</param>
+    public static List<string> VideoPre(VideoStream v, VideoFilterSettings f, HdrPlan hdr, string? evenSize = null)
     {
         var chain = new List<string>();
         switch (Deinterlacing(v, f))
@@ -47,6 +48,7 @@ public static class FilterBuilder
                 chain.Add(IvtcFilter);
                 break;
         }
+        if (evenSize is not null) chain.Add(evenSize);
         if (Crop(v, f.Crop) is { } crop) chain.Add(crop);
         if (hdr.Filter is { } tm) chain.Add(tm);
         switch (f.Denoise)
@@ -91,7 +93,8 @@ public static class FilterBuilder
         int l = Even(c.Left), t = Even(c.Top), r = Even(c.Right), b = Even(c.Bottom);
         int w = v.Width - l - r, h = v.Height - t - b;
         if (w < 16 || h < 16) return null;
-        return $"crop={w}:{h}:{l}:{t}";
+        // An odd size that stays (4:4:4, images) is kept to the pixel: without "exact" the filter rounds it down with a 4:2:0 source.
+        return $"crop={w}:{h}:{l}:{t}" + (((w | h) & 1) != 0 ? ":exact=1" : "");
     }
 
     /// <summary>The video as displayed (rotation applied): width/height swapped for 90°/270°.</summary>

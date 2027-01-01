@@ -29,6 +29,8 @@ public sealed record RigayaPlan(EncoderBackend Backend, IReadOnlyList<string> En
     public IReadOnlyList<string>? NativeArgs { get; init; }
     /// <summary>Why the native path is not used (shown in the log).</summary>
     public string? PipeReason { get; init; }
+    /// <summary>On the FFmpeg pipe: FFmpeg asks the card to decode (-hwaccel).</summary>
+    public bool CardDecodes { get; init; }
     /// <summary>Where the video of the native path starts on the source timeline (a single trim done with --trim).</summary>
     public double TrimStart { get; init; }
 }

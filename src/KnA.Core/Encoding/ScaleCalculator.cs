@@ -8,7 +8,7 @@ public sealed record ScaleResult(int Width, int Height, bool SquarePixels);
 /// Resize rules inherited from KnA 0.9.x, minus its bugs:
 ///  • never upscale;
 ///  • display aspect ≥ 4:3 → the target width (height × 16/9) bounds the picture, otherwise the height does;
-///  • output dimensions are always even (required by 4:2:0 encoders);
+///  • a resized picture always has even dimensions (4:2:0 needs them);
 ///  • anamorphic sources become square pixels when they get resized.
 /// </summary>
 public static class ScaleCalculator
@@ -35,9 +35,8 @@ public static class ScaleCalculator
             }
         }
 
-        // No downscale: only fix odd dimensions (e.g. 1555×813 → 1554×812).
-        int w = v.Width & ~1, hh = v.Height & ~1;
-        return w == v.Width && hh == v.Height ? null : new ScaleResult(w, hh, false);
+        // No downscale: an odd size (1555×813) is not a reason to resample the picture (see EvenSize).
+        return null;
     }
 
     public static string ToFilter(ScaleResult r) =>

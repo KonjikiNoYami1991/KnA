@@ -33,7 +33,7 @@ public class GpuMakersTests
     public void Windows_decodes_on_the_card_that_encodes(EncoderBackend backend, string vendor)
     {
         Assert.Equal(["-init_hw_device", $"d3d11va=dec:,vendor_id={vendor}", "-hwaccel", "d3d11va", "-hwaccel_device", "dec"], VideoEncoders.D3d11DecodeArgs(backend));
-        if (OperatingSystem.IsWindows()) Assert.Equal(VideoEncoders.D3d11DecodeArgs(backend), VideoEncoders.HwDecodeArgs(HardwareDecoding.Auto, backend, null));
+        if (OperatingSystem.IsWindows()) Assert.Equal(VideoEncoders.D3d11DecodeArgs(backend), VideoEncoders.HwDecodeArgs(HardwareDecoding.Auto, backend, null, new VideoStream { Width = 1920, Height = 1080 }));
     }
 
     [Fact]

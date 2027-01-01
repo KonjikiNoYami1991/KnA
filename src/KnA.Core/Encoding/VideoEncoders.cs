@@ -595,10 +595,13 @@ public static class VideoEncoders
     /// Input options that decode on the GPU of <paramref name="backend"/> and copy the frames back to memory
     /// (no -hwaccel_output_format), so CPU filters, libplacebo and burned subtitles keep working. FFmpeg falls
     /// back to the CPU by itself when the GPU cannot decode that format.
+    /// A picture of an odd size (853x481: VP9, AV1) is always decoded by the CPU: NVIDIA's decoder only gives even sizes, rounded
+    /// down (https://ffmpeg.org/pipermail/ffmpeg-devel/2017-November/220832.html), while FFmpeg looks for the colours as if it were
+    /// rounded up (libavcodec/nvdec.c). On a real card the picture was wrong, and a little off on AMD's too.
     /// </summary>
-    public static List<string> HwDecodeArgs(Settings.HardwareDecoding mode, EncoderBackend backend, string? vaapiDevice)
+    public static List<string> HwDecodeArgs(Settings.HardwareDecoding mode, EncoderBackend backend, string? vaapiDevice, Media.VideoStream video)
     {
-        if (mode == Settings.HardwareDecoding.Off) return [];
+        if (mode == Settings.HardwareDecoding.Off || ((video.Width | video.Height) & 1) != 0) return [];
         List<string> forBackend = backend switch
         {
             EncoderBackend.Nvenc => ["-hwaccel", "cuda"],

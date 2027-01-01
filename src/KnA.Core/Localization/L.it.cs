@@ -1483,6 +1483,9 @@ public static partial class L
         ["disc source"] = "sorgente da disco",
         ["several video streams"] = "più stream video",
         ["AviSynth script outside Windows"] = "script AviSynth fuori da Windows",
+        ["The GPU decodes, FFmpeg filters on the CPU"] = "La GPU decodifica, FFmpeg filtra sulla CPU",
+        ["Asked by FFmpeg, which then works on the frames in memory."] = "La chiede FFmpeg, che poi lavora sui fotogrammi in memoria.",
+        ["The GPU decodes, FFmpeg filters on the CPU because of: {0}"] = "La GPU decodifica, FFmpeg filtra sulla CPU per: {0}",
         ["FFmpeg decodes and filters on the CPU"] = "FFmpeg decodifica e filtra sulla CPU",
         ["Needed for: {0}. Frames go to {1} on a pipe."] = "Serve per: {0}. I fotogrammi vanno a {1} tramite pipe.",
         ["FFmpeg decodes and filters on the CPU because of: {0}"] = "FFmpeg decodifica e filtra sulla CPU per: {0}",
@@ -1499,7 +1502,8 @@ public static partial class L
         ["Measure this GPU once (about a minute) to see how long this job takes with each profile."] = "Misura questa GPU una volta (circa un minuto) per vedere quanto dura questo lavoro con ogni profilo.",
         ["Measure the GPU speed"] = "Misura la velocità della GPU",
         ["Measuring…"] = "Misura in corso…",
-        ["{0}: {1} has no GPU equivalent, so FFmpeg decodes and filters on the CPU (slower). See the Filters tab."] = "{0}: {1} non ha un equivalente GPU, quindi FFmpeg decodifica e filtra sulla CPU (più lento). Vedi la scheda Filtri.",
+        ["{0} needs FFmpeg's help ({1}): the GPU decodes and encodes, the filters run on the CPU (slower). See the Filters tab."] = "{0} ha bisogno di FFmpeg ({1}): la GPU decodifica e codifica, i filtri girano sulla CPU (più lento). Vedi la scheda Filtri.",
+        ["{0} needs FFmpeg's help ({1}): the video is decoded and filtered on the CPU (slower), and encoded on the GPU. See the Filters tab."] = "{0} ha bisogno di FFmpeg ({1}): il video si decodifica e si filtra sulla CPU (più lento), e si codifica sulla GPU. Vedi la scheda Filtri.",
         ["This GPU has no AV1 encoder (the hardware test found none): AV1 needs NVIDIA RTX 40/50, Intel Arc / Core Ultra or AMD RX 7000 or newer. Choose HEVC or H.264."] = "Questa GPU non ha un encoder AV1 (il test hardware non l'ha trovato): AV1 richiede NVIDIA RTX 40/50, Intel Arc / Core Ultra o AMD RX 7000 o più recenti. Scegli HEVC o H.264.",
         ["Best quality"] = "Qualità massima",
         ["Balanced"] = "Bilanciato",
@@ -1541,6 +1545,12 @@ public static partial class L
         ["interlaced source (deinterlaced by FFmpeg as it reads)"] = "sorgente interlacciata (deinterlacciata da FFmpeg mentre legge)",
         ["non-square pixels (anamorphic)"] = "pixel non quadrati (anamorfico)",
         ["AI upscaler (it reads the file itself)"] = "upscaler AI (legge il file da sé)",
+        ["The picture is {0}×{1} and this video format only takes even sizes: it becomes {2}×{3}, with the last column and the last row repeated at the edge. Nothing is cut or stretched."] =
+            "L'immagine è {0}×{1} e questo formato video accetta solo misure pari: diventa {2}×{3}, con l'ultima colonna e l'ultima riga ripetute sul bordo. Non si taglia e non si deforma nulla.",
+        ["The picture is {0}×{1} and this video format only takes an even width: it becomes {2}×{3}, with the last column repeated at the edge. Nothing is cut or stretched."] =
+            "L'immagine è {0}×{1} e questo formato video accetta solo larghezze pari: diventa {2}×{3}, con l'ultima colonna ripetuta sul bordo. Non si taglia e non si deforma nulla.",
+        ["The picture is {0}×{1} and this video format only takes an even height: it becomes {2}×{3}, with the last row repeated at the edge. Nothing is cut or stretched."] =
+            "L'immagine è {0}×{1} e questo formato video accetta solo altezze pari: diventa {2}×{3}, con l'ultima riga ripetuta sul bordo. Non si taglia e non si deforma nulla.",
         ["Odd picture size"] = "Immagine di misura dispari",
         ["odd picture size"] = "dimensioni dispari dell'immagine",
         ["it reads {0} s of {1} s"] = "ne legge {0} s su {1} s",

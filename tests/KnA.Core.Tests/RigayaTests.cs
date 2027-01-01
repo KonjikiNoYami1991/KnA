@@ -175,7 +175,7 @@ public class RigayaArgsTests
         Assert.Null(piped.Rigaya!.NativeArgs);
         Assert.Contains("variable", piped.Rigaya.PipeReason);
         Assert.Contains(piped.Gpu!.Steps, x => x.Place == StepPlace.CpuFfmpeg);
-        Assert.Contains(piped.Issues, x => !x.IsError && x.Message.Contains("no GPU equivalent"));
+        Assert.Contains(piped.Issues, x => !x.IsError && x.Message.Contains("FFmpeg's help"));
 
         var y4m = CommandBuilder.Compile(Ctx(m, Nvencc) with { Chunk = new ChunkRequest(10, 20) { Y4m = true } });
         var a = y4m.Plan.Arguments.ToList();

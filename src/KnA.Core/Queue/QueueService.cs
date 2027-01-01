@@ -749,7 +749,7 @@ public sealed class QueueService : IDisposable, IQueueEngine
         var video = r.NativeArgs is { } n
             ? new EncodePlan(n, "video.mkv").CommandLine(exe)
             : "ffmpeg … -f yuv4mpegpipe - | " + new EncodePlan(RigayaEncoders.PipeArgs(r.EncoderArgs, "video.mkv"), "video.mkv").CommandLine(exe)
-              + "\n# " + L.T("FFmpeg decodes and filters on the CPU because of: {0}", r.PipeReason ?? "");
+              + "\n# " + L.T(r.CardDecodes ? "The GPU decodes, FFmpeg filters on the CPU because of: {0}" : "FFmpeg decodes and filters on the CPU because of: {0}", r.PipeReason ?? "");
         return video + "\n\n# " + L.T("Audio, subtitles and the final file (FFmpeg, video copied):") + "\n" + c.Plan.CommandLine(tools.Ffmpeg);
     }
 

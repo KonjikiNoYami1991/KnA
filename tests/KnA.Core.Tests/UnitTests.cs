@@ -17,8 +17,7 @@ public class ScaleCalculatorTests
     [Fact] public void Anamorphic_source_becomes_square_pixels() =>
         Assert.Equal(new ScaleResult(1280, 720, true), ScaleCalculator.Compute(V(1440, 1080, 4.0 / 3.0), 720));
 
-    [Fact] public void Odd_dimensions_are_made_even_without_resizing() =>
-        Assert.Equal(new ScaleResult(1554, 812, false), ScaleCalculator.Compute(V(1555, 813), 0));
+    [Fact] public void An_odd_size_is_no_reason_to_resize() => Assert.Null(ScaleCalculator.Compute(V(1555, 813), 0));
 
     [Fact] public void Four_by_three_uses_width() =>
         Assert.Equal(new ScaleResult(1280, 960, true), ScaleCalculator.Compute(V(1440, 1080), 720));

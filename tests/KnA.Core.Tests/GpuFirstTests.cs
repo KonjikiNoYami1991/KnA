@@ -104,7 +104,7 @@ public class GpuFirstTests
         Assert.Contains("frame rate change", j.Rigaya.PipeReason);
         Assert.False(j.Gpu!.AllOnGpu);
         Assert.Equal(StepPlace.Gpu, j.Gpu.Steps[^1].Place);                                          // the encoder itself
-        Assert.DoesNotContain(j.Gpu.Steps.Take(j.Gpu.Steps.Count - 1), x => x.Place == StepPlace.Gpu);   // FFmpeg does the rest
+        Assert.DoesNotContain(j.Gpu.Steps.Take(j.Gpu.Steps.Count - 1), x => x.Place == StepPlace.Gpu && x.Name != "GPU decoding");   // FFmpeg does the rest
         Assert.Contains(j.Gpu.Steps, x => x.GpuAlternative is not null && x.Place == StepPlace.CpuFfmpeg);
         Assert.Contains(j.Issues, x => !x.IsError && x.Message.Contains("NVEncC"));
     }

@@ -38,7 +38,10 @@
   guessed from the size and could come out slightly wrong. The same with the processor and VapourSynth, which lost them.
 - A variable frame rate on AMD and Windows' VC-1 on NVIDIA keep their length, and the length of every video made by these encoders
   is checked against the source: if it is wrong KnA encodes it again another way, or says so.
-- A video with an odd width or height (853x481, from the web) no longer comes out on NVIDIA with its colours slightly lower than the picture.
+- **Videos with an odd width or height** (853x481, from the web): no longer decoded by the graphics card, which gets them wrong (on NVIDIA
+  the picture came out visibly different). Where the format needs even sizes the last column or row is repeated at the edge, and KnA says
+  so: before, the whole picture was resized for one pixel. 4:2:2 formats (ProRes, DNxHR) only need an even width, 4:4:4 ones keep the size.
+- With these encoders KnA now says where the video is really decoded when FFmpeg helps: on the graphics card or on the processor.
 
 **The main window in tabs** (desktop and web)
 - The long column of settings on the right is now **one group at a time**: where it goes, limits and music in quick mode; preset,
@@ -796,7 +799,11 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
   perdeva.
 - I fotogrammi al secondo variabili su AMD e il VC-1 di Windows su NVIDIA mantengono la durata, e la durata di ogni video fatto da
   questi encoder è confrontata con la sorgente: se è sbagliata KnA ricodifica per un'altra via, oppure lo dice.
-- Un video con larghezza o altezza dispari (853x481, dal web) su NVIDIA non esce più con i colori un po' più in basso dell'immagine.
+- **Video con larghezza o altezza dispari** (853x481, dal web): non li decodifica più la scheda grafica, che li sbaglia (su NVIDIA
+  l'immagine usciva visibilmente diversa). Dove il formato vuole misure pari si ripete l'ultima colonna o riga sul bordo, e KnA lo dice:
+  prima tutta l'immagine veniva ridimensionata per un pixel. Ai formati 4:2:2 (ProRes, DNxHR) basta la larghezza pari, quelli 4:4:4
+  tengono le misure.
+- Con questi encoder, quando aiuta FFmpeg, KnA ora dice dove si decodifica davvero il video: sulla scheda grafica o sul processore.
 
 **La finestra principale a schede** (desktop e web)
 - La lunga colonna di impostazioni a destra ora mostra **un gruppo alla volta**: dove va, limiti e musica in modalità rapida; preset,

@@ -275,6 +275,21 @@ public static class CommandBuilder
         }
         var oriented = FilterBuilder.Oriented(video, s.VideoFilters);
 
+        // The encoder's arguments: what it writes also decides which sizes the picture can have.
+        List<string> EncoderArguments()
+        {
+            var venc = VideoEncoders.BuildArgs(new VideoEncodeRequest(encodeCodec, s.EffectiveBackend, s.Quality, s.EffectiveTenBit,
+                p.Kind, s.VideoFilters.Fps ?? video.FrameRate, container is "mp4" or "mov")
+            {
+                Encoder = encoderName, Pro = s.Pro, SourceBitDepth = Math.Max(8, video.BitDepth),
+            });
+            ApplyHdrToEncoder(venc, hdr, ctx.HdrFiles);
+            // x265 leaves its AVX-512 kernels off unless asked (x86-64-v4: Zen 4/5, Intel server and Rocket/Tiger/Ice Lake).
+            if (ctx.Options.CpuLevel >= 4 && venc.IndexOf("libx265") >= 0 && venc.IndexOf("-x265-params") is var xp and >= 0)
+                venc[xp + 1] += ":asm=avx512";
+            VideoEncoders.ApplyOverrides(venc, s.Encoder, s.VideoFilters.Fps ?? video.FrameRate);
+            return venc;
+        }
         // ------------------------------------------------------------ upscaling (GPU shaders / AI model)
         var up = s.Upscale;
         var croppedSource = FilterBuilder.AfterCrop(oriented, s.VideoFilters.Crop);
@@ -283,6 +298,30 @@ public static class CommandBuilder
                            && (enlarge is not null || up.AlwaysApply);
         bool placebo = wantUpscale && Ai.Upscalers.UsesLibplacebo(up.Method);
         bool neural = wantUpscale && up.Method == UpscaleMethod.Neural;
+        // An odd size becomes even before anything else works on the picture. Images keep theirs; the AI upscaler reads the file itself.
+        string? evenSize = null;
+        if (((oriented.Width | oriented.Height) & 1) != 0 && (p.UsesVideoFilters || p.Kind == ProfileKind.RemuxMp4) && !(p.IsImages && preview?.Kind != PreviewKind.Clip) && !neural && !copyVideo && concat is null && !ctx.RestOnly)
+        {
+            string? written = null;
+            if (encodeCodec.IsProfessional() && preview is null && !rigaya && !placebo && !p.IsImages && !issues.Any(x => x.IsError))
+            {
+                var venc = EncoderArguments();
+                if (venc.LastIndexOf("-pix_fmt") is var pf and >= 0) written = venc[pf + 1];
+            }
+            var (w, h) = EvenSize.For(oriented.Width, oriented.Height, written);
+            if ((w, h) != (oriented.Width, oriented.Height))
+            {
+                evenSize = EvenSize.Filter(oriented, w, h, scriptVideo && ctx.Source.PrimaryVideo is { } file ? file : hdrVideo);
+                if (preview is null)
+                    issues.Add(Containers.Warning(w != oriented.Width && h != oriented.Height
+                            ? "The picture is {0}×{1} and this video format only takes even sizes: it becomes {2}×{3}, with the last column and the last row repeated at the edge. Nothing is cut or stretched."
+                            : w != oriented.Width ? "The picture is {0}×{1} and this video format only takes an even width: it becomes {2}×{3}, with the last column repeated at the edge. Nothing is cut or stretched."
+                            : "The picture is {0}×{1} and this video format only takes an even height: it becomes {2}×{3}, with the last row repeated at the edge. Nothing is cut or stretched.",
+                        oriented.Width, oriented.Height, w, h));
+                oriented = EvenSize.Resized(oriented, w, h);
+                croppedSource = FilterBuilder.AfterCrop(oriented, s.VideoFilters.Crop);
+            }
+        }
         var env = ctx.Upscale;
         if (placebo)
         {
@@ -333,10 +372,15 @@ public static class CommandBuilder
         // Orientation: FFmpeg rotates the frames itself (autorotate) from the display matrix we set here;
         // with stream copy only the matrix changes (lossless fix of wrong rotation flags).
         if (vin >= 0 && !neural) inputs.AddOptions(vin, FilterBuilder.OrientationInputArgs(video, s.VideoFilters));
+        bool cardDecodes = false;
         // GPU decoding of the source (frames are copied back to memory, so every filter keeps working).
         if (vin >= 0 && !neural && !copyVideo && concat is null && !Frameserver.IsVapourSynth(videoTrack.File))
-            inputs.AddOptions(vin, VideoEncoders.HwDecodeArgs(ctx.Options.HardwareDecoding,
-                p.AllowsHardware ? s.EffectiveBackend : EncoderBackend.Software, ctx.Options.VaapiDevice));
+        {
+            var decode = VideoEncoders.HwDecodeArgs(ctx.Options.HardwareDecoding,
+                p.AllowsHardware ? s.EffectiveBackend : EncoderBackend.Software, ctx.Options.VaapiDevice, video);
+            inputs.AddOptions(vin, decode);
+            cardDecodes = decode.Count > 0 && RigayaEncoders.HwDecodable(video.CodecName);
+        }
         var backend = preview is null ? (p.Kind == ProfileKind.RemuxMp4 ? s.EffectiveBackend : s.EffectiveBackend) : EncoderBackend.Software;
         bool tenBit = preview is null && s.EffectiveTenBit;
 
@@ -370,7 +414,7 @@ public static class CommandBuilder
         }
         else
         {
-            var pre = neural ? [] : FilterBuilder.VideoPre(oriented, s.VideoFilters, hdr);
+            var pre = neural ? [] : FilterBuilder.VideoPre(oriented, s.VideoFilters, hdr, evenSize);
             // HDR goes its own way (HdrPlanner); an SDR source's colours are put back before anything works on them.
             var sdrSource = scriptVideo && !neural && hdr.Action == HdrAction.None && ctx.Source.PrimaryVideo is { ColorSpace: not "gbr" } ? ctx.Source.PrimaryVideo : null;
             if (sdrSource is not null && VideoColours.Restore(video, sdrSource) is { } restore) pre.Insert(0, restore);
@@ -392,10 +436,10 @@ public static class CommandBuilder
             var cropped = neural ? Enlarged(croppedSource, aiScale) : croppedSource;
             string? scaleOverride = null;
             if (placebo)
-                scaleOverride = Ai.Upscalers.PlaceboFilter(up, enlarge ?? new ScaleResult(croppedSource.Width & ~1, croppedSource.Height & ~1, false),
+                scaleOverride = Ai.Upscalers.PlaceboFilter(up, enlarge ?? new ScaleResult(croppedSource.Width, croppedSource.Height, false),
                     env?.ShaderFile, tenBit || hdr.Action == HdrAction.Preserve);
             else if (neural && enlarge is null)
-                scaleOverride = $"scale={croppedSource.Width & ~1}:{croppedSource.Height & ~1}:flags=lanczos"; // restoration only: back to the source size
+                scaleOverride = $"scale={(croppedSource.Width + 1) & ~1}:{(croppedSource.Height + 1) & ~1}:flags=lanczos"; // restoration only: back to the source size
             var post = FilterBuilder.VideoPost(cropped, s, textFilter, scaleOverride);
             burnPrepared = burn;
             if (rigaya && scaleOverride is null) rigayaScale = ScaleCalculator.Compute(cropped, p.UsesResolution ? s.Resolution : 0);
@@ -464,16 +508,7 @@ public static class CommandBuilder
             }
             else
             {
-                var venc = VideoEncoders.BuildArgs(new VideoEncodeRequest(encodeCodec, backend, s.Quality, tenBit,
-                    p.Kind, s.VideoFilters.Fps ?? video.FrameRate, container is "mp4" or "mov")
-                {
-                    Encoder = encoderName, Pro = s.Pro, SourceBitDepth = Math.Max(8, video.BitDepth),
-                });
-                ApplyHdrToEncoder(venc, hdr, ctx.HdrFiles);
-                // x265 leaves its AVX-512 kernels off unless asked (x86-64-v4: Zen 4/5, Intel server and Rocket/Tiger/Ice Lake).
-                if (ctx.Options.CpuLevel >= 4 && venc.IndexOf("libx265") >= 0 && venc.IndexOf("-x265-params") is var xp and >= 0)
-                    venc[xp + 1] += ":asm=avx512";
-                VideoEncoders.ApplyOverrides(venc, s.Encoder, s.VideoFilters.Fps ?? video.FrameRate);
+                var venc = EncoderArguments();
                 // Frames already on the GPU: the encoder takes them as they are (no software pixel format).
                 if (gpuGlobal is not null && venc.IndexOf("-pix_fmt") is var pf and >= 0) venc.RemoveRange(pf, Math.Min(2, venc.Count - pf));
                 body.AddRange(venc);
@@ -723,7 +758,7 @@ public static class CommandBuilder
         GpuPipeline? gpuPipeline = null;
         if (rigaya && !copyVideo)
             (rigayaPlan, gpuPipeline) = PlanRigaya(ctx, s, p, media, videoTrack, hdrVideo, encodeCodec, tenBit, hdr, rigayaScale,
-                burnTrack, burnPrepared, placebo || neural ? Ai.UpscaleText.Display(up.Method) : null, issues);
+                burnTrack, burnPrepared, placebo || neural ? Ai.UpscaleText.Display(up.Method) : null, cardDecodes, issues);
         string? scriptText = null;
         if (p.EncodesVideo && !p.IsImages && !copyVideo && preview is null && concat is null && chunk is null && !ctx.RestOnly)
             scriptText = ScriptPreview.Build(s, hdrVideo, videoTrack.File, hdr,
@@ -803,7 +838,7 @@ public static class CommandBuilder
     /// </summary>
     private static (RigayaPlan, GpuPipeline) PlanRigaya(CompileContext ctx, JobSettings s, ProfileDefinition p, IReadOnlyDictionary<string, MediaInfo> media,
         TrackPlan videoTrack, VideoStream video, VideoCodec encodeCodec, bool tenBit, HdrPlan hdr, ScaleResult? scale,
-        TrackPlan? burnTrack, PreparedSubtitles? burn, string? upscaler, List<ValidationIssue> issues)
+        TrackPlan? burnTrack, PreparedSubtitles? burn, string? upscaler, bool cardDecodes, List<ValidationIssue> issues)
     {
         double fr = s.VideoFilters.Fps ?? video.FrameRate;
         string file = videoTrack.File;
@@ -857,12 +892,16 @@ public static class CommandBuilder
         string? why = blockers.Count > 0 ? string.Join(", ", blockers.Distinct()) : null;
         if (why is not null)
         {
-            // FFmpeg then decodes and runs every KnA filter itself: only the encoder (and the user's own --vpp-*) stay on the GPU.
+            // FFmpeg then runs every KnA filter itself: only the encoder (and the user's own --vpp-*) stay on the GPU, and the decoding
+            // when FFmpeg asks the card for it (-hwaccel).
             int last = steps.Count - 1;   // the encode itself
-            steps = steps.Select((x, k) => x.Place == StepPlace.Gpu && k < last && x.Name != L.T("Your GPU filters")
+            steps = steps.Select((x, k) => x.Option is "--avhw"
+                ? cardDecodes ? x with { Option = null, Note = L.T("Asked by FFmpeg, which then works on the frames in memory.") }
+                    : new PipelineStep(L.T("Decoding"), StepPlace.CpuFfmpeg)
+                : x.Place == StepPlace.Gpu && k < last && x.Name != L.T("Your GPU filters")
                 ? x with { Place = StepPlace.CpuFfmpeg, Option = null, Note = L.T("On the GPU ({0}) once nothing needs FFmpeg.", x.Option ?? "") }
                 : x).ToList();
-            steps.Insert(0, new PipelineStep(L.T("FFmpeg decodes and filters on the CPU"), StepPlace.CpuFfmpeg, null,
+            steps.Insert(0, new PipelineStep(cardDecodes ? L.T("The GPU decodes, FFmpeg filters on the CPU") : L.T("FFmpeg decodes and filters on the CPU"), StepPlace.CpuFfmpeg, null,
                 L.T("Needed for: {0}. Frames go to {1} on a pipe.", why, RigayaEncoders.DisplayName(s.Backend))));
         }
 
@@ -874,6 +913,7 @@ public static class CommandBuilder
         var plan = new RigayaPlan(s.Backend, RigayaEncoders.EncoderArgs(s.Backend, encodeCodec, s.Quality, tenBit, s.Encoder, fr, hdr, video, false, ctx.HdrFiles, nameProfile, colours, upscaler is not null))
         {
             PipeReason = why,
+            CardDecodes = cardDecodes,
             TrimStart = t.TrimStart,
             NativeArgs = why is null
                 ? RigayaEncoders.NativeArgs(file, script ? (kind == FrameserverKind.VapourSynth ? "--vpy" : "--avs") : RigayaEncoders.HwDecodable(readVideo.CodecName) ? "--avhw" : "--avsw",
@@ -887,7 +927,9 @@ public static class CommandBuilder
             issues.Add(Containers.Warning("{0} splits the file in parallel only when it reads the source itself ({1} prevents it).",
                 RigayaEncoders.DisplayName(s.Backend), why));
         if (why is not null)
-            issues.Add(Containers.Warning("{0}: {1} has no GPU equivalent, so FFmpeg decodes and filters on the CPU (slower). See the Filters tab.",
+            issues.Add(Containers.Warning(cardDecodes
+                    ? "{0} needs FFmpeg's help ({1}): the GPU decodes and encodes, the filters run on the CPU (slower). See the Filters tab."
+                    : "{0} needs FFmpeg's help ({1}): the video is decoded and filtered on the CPU (slower), and encoded on the GPU. See the Filters tab.",
                 RigayaEncoders.DisplayName(s.Backend), why));
         return (plan, new GpuPipeline(steps));
     }

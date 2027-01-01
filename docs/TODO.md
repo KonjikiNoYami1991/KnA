@@ -253,7 +253,17 @@ nicer"). 5.C4 stays apart: it is about where the test runs, these are about what
   Not a harmless crop (at most ±2.5 in a simulation): NVEncC asks the card for 481 rows and looks for the colours right after them, while FFmpeg
   always asks for an even number; the colours then sit two rows too low. The simulation gives about as much more as the card did; that it is
   this, only the card can say. An odd size now goes through FFmpeg with these encoders (±0.5), as on the processor; the
-  check's tolerance goes from 4.5 to 3. **The odd size through FFmpeg: for the next report.**
+  check's tolerance goes from 4.5 to 3. **Not enough** (fifth report, the same day): still ±3.8, because FFmpeg decoded with the card too.
+- [x] **5.E2h Odd sizes, one rule for every path** (2027-01-01, asked by the user) — NVIDIA's decoder gives no odd size and rounds it down
+  (FFmpeg's own commit, ffmpeg-devel 2017-11, 220832), while FFmpeg looks for the colours after a size rounded up: the likely cause of the
+  ±3.8, not proven on the card. `VideoEncoders.HwDecodeArgs` gives nothing for an odd size: no card decodes it, for any encoder, preview
+  or measure. `EvenSize`: 4:2:0 needs both sides even, 4:2:2 the width, 4:4:4 nothing; the last column / row is repeated plane by plane
+  before every other filter. Measured: every source pixel identical in the three chromas (the resize of before changed the whole picture, 42 dB;
+  a cut loses the edge; FFmpeg's pad alone paints over the last column of colours). The user is told. The steps and the warning of a GPU
+  job say who decodes. **For the next report: VP9 854x482 under ±1.5 on both cards.**
+- [ ] **5.E2i Left open by 5.E2h** — CineForm only takes widths that are multiples of 16 (FFmpeg's cfhd encoder stops: 1366 or 854 wide
+  videos fail); a VapourSynth chain of the user's on an odd 4:2:0 video stops, because VapourSynth refuses the size (KnA's own
+  standard script already leaves those to FFmpeg): say it, or hand it over even.
 - [ ] **5.E2e Left open by 5.E2d** — VC-1 in .wmv: FFprobe says 48 for a film of 24, so every frame is encoded twice (right to the
   eye, twice the work): measure the rate from the packets' times. Why VCEEncC loses the times is not known (its source keeps
   them as far as AMF's decoder; the driver there was old): with a new driver try again, the card's own reader is faster. RGB sources (4:4:4 screen recordings)
