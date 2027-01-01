@@ -113,6 +113,10 @@ public static class RigayaFilters
         else steps.Add(new PipelineStep(L.T("Decoding"), StepPlace.CpuFfmpeg, "--avsw",
             L.T("{0} cannot be decoded by the GPU: {1} decodes it on the CPU, the filters still run on the GPU.", v.CodecName, enc)));
 
+        // Seen on a card (5.E2d): VCEEncC reading the file itself spaces uneven frames evenly (3 s became 2), and NVEncC reads
+        // Windows' VC-1, which has no times of its own, at half speed. FFmpeg gives both their real length.
+        if (!i.Script && v.VariableFrameRate && (i.Backend == EncoderBackend.Amf || v.CodecName == "vc1"))
+            Block(L.T("Variable frame rate"), L.T("variable frame rate"));
         if (Math.Abs(i.DelaySeconds) >= 0.0005) Block(L.T("Video delay"), L.T("video delay"));
         if (v.Rotation != 0 || f.OverridesOrientation)
             Block(L.T("Rotation"), L.T("rotation"), "--vpp-rotate / --vpp-transform");

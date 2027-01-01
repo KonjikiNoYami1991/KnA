@@ -160,8 +160,11 @@ public static class RigayaEncoders
 
     /// <summary>Encoding options (codec, rate control, speed, depth, GOP, colour and static HDR).</summary>
     /// <param name="nameProfile">False where the driver takes 10-bit HEVC only with the profile left to the encoder (<see cref="Tools.RigayaTenBit"/>).</param>
+    /// <param name="colours">The stream whose colours the pictures have, when <paramref name="video"/> is a script's.</param>
+    /// <param name="upscaled">Enlarged by FFmpeg or the AI model, which make the limited range.</param>
     public static List<string> EncoderArgs(EncoderBackend backend, VideoCodec codec, QualityLevel quality, bool tenBit,
-        EncoderOverrides o, double frameRate, HdrPlan hdr, VideoStream video, bool native, HdrSideFiles? files = null, bool nameProfile = true)
+        EncoderOverrides o, double frameRate, HdrPlan hdr, VideoStream video, bool native, HdrSideFiles? files = null, bool nameProfile = true,
+        VideoStream? colours = null, bool upscaled = false)
     {
         var enc = ToolId(backend) ?? throw new NotSupportedException(backend.Display());
         int q = (int)quality;
@@ -220,7 +223,7 @@ public static class RigayaEncoders
             string trc = h.IsHlg ? "arib-std-b67" : "smpte2084";
             if (!p5)
             {
-                a.AddRange(["--colorprim", "bt2020", "--transfer", trc, "--colormatrix", "bt2020nc", "--colorrange", video.ColorRange == "pc" ? "full" : "limited"]);
+                a.AddRange(["--colorprim", "bt2020", "--transfer", trc, "--colormatrix", "bt2020nc", "--colorrange", VideoColours.FullRange(video) && !upscaled ? "full" : "limited"]);
                 if (native) a.AddRange(["--chromaloc", "auto"]);
                 else if (video.ChromaLocationIndex is { } cl) a.AddRange(["--chromaloc", cl.ToString(CultureInfo.InvariantCulture)]);
             }
@@ -238,10 +241,9 @@ public static class RigayaEncoders
             if (hdr.DolbyVision == HdrCarry.Encoder && codec != VideoCodec.H264)
                 a.AddRange(["--dolby-vision-rpu", files?.DolbyVisionRpu ?? "RPU.bin", "--dolby-vision-profile", hdr.DolbyVisionProfile ?? "8.1"]);
         }
-        else if (hdr.Action == HdrAction.ToneMap || video.Height >= 600 || video.Height == 0)
+        else if (hdr.Action == HdrAction.ToneMap)
             a.AddRange(["--colorprim", "bt709", "--transfer", "bt709", "--colormatrix", "bt709", "--colorrange", "limited"]);
-        else
-            a.AddRange(["--colorprim", "smpte170m", "--transfer", "smpte170m", "--colormatrix", "smpte170m", "--colorrange", "limited"]);
+        else a.AddRange(VideoColours.RigayaArgs(colours ?? video, VideoColours.FullRange(colours ?? video) && !upscaled));
 
         var extra = ToolArguments.Combine(o.GpuFilters, o.Extra);
         if (!string.IsNullOrWhiteSpace(extra))

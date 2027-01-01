@@ -444,6 +444,9 @@ public static class CommandBuilder
             }
             else if (chunk?.Y4m == true)
             {
+                // The full range (phones, screen recordings) is told to the encoder by hand: some FFmpeg versions would squeeze it here
+                // on their way to y4m, some would not. An upscaled picture is made in the limited one.
+                if (VideoColours.FullRange(video) && hdr.Action != HdrAction.ToneMap) post.Add(neural || placebo ? "scale=out_range=tv" : "scale=out_range=pc");
                 if (!(preview is null && !p.IsImages && hdr.Action == HdrAction.ToneMap && !tenBit)) post.Add(tenBit ? "format=yuv420p10le" : "format=yuv420p");
                 body[^3] = BuildGraph();   // the format above must be in the graph
                 body.AddRange(["-c:v", "rawvideo", "-pix_fmt", tenBit ? "yuv420p10le" : "yuv420p", "-strict", "-1"]);
@@ -860,10 +863,12 @@ public static class CommandBuilder
                 L.T("Needed for: {0}. Frames go to {1} on a pipe.", why, RigayaEncoders.DisplayName(s.Backend))));
         }
 
+        // A script's video carries no colours: they are those of the file it reads.
+        var colours = script && file != ctx.Source.Path && ctx.Source.PrimaryVideo is { } read ? read : readVideo;
         bool nameProfile = ctx.Options.Capabilities?.RigayaOnly(encodeCodec, s.Backend) != "auto";
         var native = RigayaEncoders.EncoderArgs(s.Backend, encodeCodec, s.Quality, tenBit, s.Encoder, fr, hdr, video, why is null && !script,
-            ctx.HdrFiles is { DolbyVisionRpuUncut: { } uncut } hf ? hf with { DolbyVisionRpu = uncut } : ctx.HdrFiles, nameProfile);
-        var plan = new RigayaPlan(s.Backend, RigayaEncoders.EncoderArgs(s.Backend, encodeCodec, s.Quality, tenBit, s.Encoder, fr, hdr, video, false, ctx.HdrFiles, nameProfile))
+            ctx.HdrFiles is { DolbyVisionRpuUncut: { } uncut } hf ? hf with { DolbyVisionRpu = uncut } : ctx.HdrFiles, nameProfile, colours);
+        var plan = new RigayaPlan(s.Backend, RigayaEncoders.EncoderArgs(s.Backend, encodeCodec, s.Quality, tenBit, s.Encoder, fr, hdr, video, false, ctx.HdrFiles, nameProfile, colours, upscaler is not null))
         {
             PipeReason = why,
             TrimStart = t.TrimStart,

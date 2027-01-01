@@ -160,7 +160,8 @@ results and for people who want to know whether KnA is for them on their devices
   real job (`--profile main10` named, then left to the encoder), opens the file again and accepts it only at 10 bit, with
   the right profile and decoding clean (`RigayaTenBit`, `EncoderCapability.Rigaya10`). Then the job stays on the card;
   otherwise it goes to another encoder as before. Every rigaya encode at 10 bit is checked again at the end. Size and quality
-  samples, made by FFmpeg, are measured at 8 bit on such a card (the quality check says so). The next report tells which case that card is.
+  samples, made by FFmpeg, are measured at 8 bit on such a card (the quality check says so). Third report
+  (2027-01-01): HEVC Main 10 by VCEEncC confirmed on the integrated AMD card.
 - [ ] **5.G2 What 5.G1 left open** — NVENC's tune "uhq" (HEVC, AV1) is offered for every FFmpeg, but FFmpeg has it from 7.1:
   with an older FFmpeg of the user's own the check warns; offer the tunes the installed encoder lists, desktop and web.
   Done (2026-12-28, the user: "fallo proseguire"): a job or preset that names a card which does not answer here goes on
@@ -177,7 +178,7 @@ results and for people who want to know whether KnA is for them on their devices
   30 %. **Second report, same day**: two of the four fit; the other two stayed at 3.01 and 3.03 MB, because NVEncC asked for 2-3 %
   less made the same file and KnA stopped there. Now a new go lowers the video by at least 5 %, then 15 % and 30 % while the size
   does not move, up to four times; the log lists every go in one line and the check says how many. Tried with a simulated
-  encoder that moves in steps; the real card is for the next report.
+  encoder that moves in steps. Third report (2027-01-01): every limit kept on the real cards, in at most three goes.
 - [ ] **5.T1 Tests that pass without running** — about 60 tests return at once when a program is missing (`if (tools is
   null) return;`): in CI's `test` job only FFmpeg and fdkaac are installed, so the Dolby Vision mux, OCR, VapourSynth and
   mkvmerge tests are green there without having run (2026-12-28: 698 "passed" here and in CI). Install mkvmerge,
@@ -234,6 +235,21 @@ nicer"). 5.C4 stays apart: it is about where the test runs, these are about what
   without a word (.wmv gives no average rate; 48 was taken for 24). FFmpeg reads both now, and also whatever KnA's own script
   cannot open or reads with another length (`JobRunner.ProbeExternalsAsync`); a rate without an average counts as variable, so the
   graphics card's reader does not trim it by frame number.
+- [x] **5.E2d The twelve failures of "videos of every kind" on real cards** (2027-01-01, third report: NVIDIA and integrated AMD) —
+  (1) Nine were the check's own: in HD a source that declares no colours was compared as BT.601 (FFmpeg's default) with a result
+  rightly declared BT.709, which gives exactly those 9.2 levels. It is now seen as players see it (`VideoColours`). The VC-1 length
+  on AMD too (a quarter of a second was the finest it could tell). (2) Real: VCEEncC reading the file itself gave a variable frame
+  rate back as constant (3 s became 2), NVEncC read a .wmv VC-1 twice over (3.9 s for 2): both now go through FFmpeg.
+  (3) Real, found on the way: these encoders were told the colours by the size, not by the source, so a full-range video, BT.601
+  in HD (phones) or BT.709 in SD came out with other colours without a word. Now what is declared is kept, in both paths.
+  (4) `VideoLength`: in every job of these encoders the video's length is measured against the source's; wrong, FFmpeg reads
+  instead; still wrong, the job says so. The phone and AV1 clips now declare full range and BT.601. **Tried with a simulated
+  encoder that fails the same way; the cards are for the next report.**
+- [ ] **5.E2e Left open by 5.E2d** — VC-1 in .wmv: FFprobe says 48 for a film of 24, so every frame is encoded twice (right to the
+  eye, twice the work): measure the rate from the packets' times. Why VCEEncC loses the times is not known (its source keeps
+  them as far as AMF's decoder; the driver there was old): with a new driver try again, the card's own reader is faster. RGB sources (4:4:4 screen recordings)
+  go to YUV with FFmpeg's default matrix: check what the encoder is told. VP9 of 853x481 on NVIDIA is ±3.8, against ±1.3 on AMD:
+  within the tolerance, not explained.
 - [ ] **5.E2b Left open by 5.E2** — (1) MKV with a variable rate and a "default duration" is taken for constant (FFprobe gives the same
   `r_frame_rate` and `avg_frame_rate`): with NVEncC / QSVEncC / VCEEncC a trim counts frames, so it would cut in the wrong place;
   read some packets' times instead. (2) A video that begins after its sound (recordings) with those encoders' own reader: see on a
@@ -437,7 +453,7 @@ and placebo.Deband, HDR10 / HDR10+ / Dolby Vision 8.1 with a trim and a crop (ev
 shifted RPU is seen). Not covered: real films (drop them), TVs and players, telecine, the keep-awake, driver updates.
 - [ ] **NVIDIA** (a recent desktop card): first report 2026-12-31, defects being fixed; a new one after them.
 - [ ] **AMD** (VCEEncC, AMF, VA-API on Linux): a card or an integrated one, Windows and Linux; an integrated one on Windows reported
-  2026-12-31 (5.G3 confirmed there, 5.G3b to be); Linux and dedicated cards not yet. Checked without
+  2026-12-31 (5.G3 and, on 2027-01-01, 5.G3b confirmed there); Linux and dedicated cards not yet. Checked without
   the card: see 5.G1 and the Intel line.
 - [ ] **Intel** (QSVEncC): the same Windows x64 package on a PC with Intel graphics; nobody with one yet. GitHub's runners have
   no Intel GPU. Checked without the card (2026-12-25): QSVEncC 8.41, NVEncC 9.44 and VCEEncC 9.25 accept every speed profile and

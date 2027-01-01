@@ -269,7 +269,8 @@ public static class JobRunner
             warnings.AddRange(compiled.Issues.Where(i => !i.IsError).Select(i => i.Message));
             warnings.AddRange(hdrWarnings);
             if (overLimit is not null) warnings.Add(overLimit);
-            job.LostSomething = hdrWarnings.Count > 0 || compiled.Issues.Any(i => i.Loss) || job.Log.Contains("Glyph 0x", StringComparison.Ordinal);
+            if (job.LengthWarning is { } length) warnings.Add(length);
+            job.LostSomething = hdrWarnings.Count > 0 || job.LengthWarning is not null || compiled.Issues.Any(i => i.Loss) || job.Log.Contains("Glyph 0x", StringComparison.Ordinal);
             Complete(job, warnings.Count == 0 ? JobStatus.Done : JobStatus.Warning, warnings.Count == 0 ? null : string.Join(" ", warnings.Distinct()), ctx);
         }
         catch (OperationCanceledException)

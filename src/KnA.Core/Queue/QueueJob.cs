@@ -84,6 +84,8 @@ public sealed class QueueJob
     public string? Stage { get; internal set; }
     /// <summary>The finished result lacks something of the source (<see cref="Message"/> says what): a watch folder keeps the original.</summary>
     public bool LostSomething { get; internal set; }
+    /// <summary>The encoded video does not last as long as its source: said at the end.</summary>
+    internal string? LengthWarning { get; set; }
     public MediaInfo? Media { get; internal set; }
     /// <summary>A KnA server's job (desktop app in client mode): the server's one-line description of the media.</summary>
     public string? RemoteSummary { get; internal set; }
@@ -131,6 +133,7 @@ public sealed class QueueJob
     {
         Status = JobStatus.Ready;
         LostSomething = false;
+        LengthWarning = null;
         Message = null;
         Causes = [];
         Stage = StagePrefix = null;

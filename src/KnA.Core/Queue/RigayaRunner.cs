@@ -17,7 +17,8 @@ namespace KnA.Core.Queue;
 ///    StaxRip way: decode → filters → encode never leave the GPU);
 ///  • pipe: FFmpeg decodes, filters, burns subtitles and trims exactly as in a single-pass encode and sends y4m
 ///    frames to the encoder's stdin (a VapourSynth or AI-upscaler process can sit in front of FFmpeg).
-/// If the native path fails (a format the GPU reader rejects), the pipe path runs instead. Audio, subtitles,
+/// If the native path fails (a format the GPU reader rejects) or its video does not last as long as the source
+/// (<see cref="VideoLength"/>), the pipe path runs instead. Audio, subtitles,
 /// attachments and chapters are made meanwhile by FFmpeg and muxed with the video at the end.
 /// A stopped or crashed encode goes on after its last whole GOP (<see cref="ContinueAsync"/>).
 /// </summary>
@@ -43,13 +44,17 @@ public static class RigayaRunner
         var statePath = Path.Combine(dir, "state.json");
         double delay = videoTrack.DelaySeconds;
         double pipeStart = Math.Max(job.Edit.TrimStart ?? 0, Math.Max(0, delay + ChunkedEncoder.Late(final, videoMedia.PrimaryVideo)));
-        double end = Math.Min(job.Edit.TrimEnd is > 0 and var te ? te : double.MaxValue, videoMedia.Duration.TotalSeconds + delay);
+        // Not trimmed: a second more than the file says. Frames without times of their own (VC-1 in .wmv) are counted one late, and
+        // the last would be cut off.
+        double end = Math.Min(job.Edit.TrimEnd is > 0 and var te ? te : double.MaxValue, videoMedia.Duration.TotalSeconds + delay + (job.Edit.IsTrimmed ? 0 : 1));
 
         var state = await ContinueAsync(job, ctx, final, dir, statePath, key, frameRate, ct)
                     ?? new State(key, plan.Backend, plan.NativeArgs is null, plan.NativeArgs is null ? pipeStart : plan.TrimStart, [], false);
         var restTask = ChunkedEncoder.BuildRestAsync(job, ctx, baseCtx, dir, workDir, ct);
         if (!state.Complete)
         {
+            job.LengthWarning = null;
+            var want = await VideoLength.WantedAsync(ctx.Tools.Ffprobe, videoTrack.File, videoMedia, job.Edit, delay, ct);
             // Frames and seconds an earlier run left: the encoder goes on after them.
             long skip = state.Parts.Sum(p => p.Frames);
             double done = state.Parts.Sum(p => p.Seconds ?? 0);
@@ -98,6 +103,13 @@ public static class RigayaRunner
                     job.AppendLog(L.T("{0} did not finish while reading the source itself (exit code {1}): FFmpeg decodes it instead.", name, exit));
                     TryDelete(video);
                 }
+                // An encoder that ends well can still have read the times wrong: a picture out of step with its sound, never in silence.
+                else if (want is { } w && await VideoLength.DiffersAsync(ctx.Tools.Ffprobe, video, w, done, ct) is { } got)
+                {
+                    job.AppendLog(L.T("{0} wrote {1} s of video instead of {2} s while reading the source itself: FFmpeg decodes it instead.", name, Seconds(got), Seconds(w.Seconds - done)));
+                    TryDelete(video);
+                    exit = -1;
+                }
             }
             else job.AppendLog($"{name}: FFmpeg decodes the video ({plan.PipeReason ?? "as before the stop"}).");
             if (exit != 0 && final.Hdr.Hdr10Plus == HdrCarry.Copy)
@@ -120,6 +132,11 @@ public static class RigayaRunner
                 }
                 runStart = DateTimeOffset.Now;
                 exit = await EncodePipeAsync(job, ctx, baseCtx, plan, encoderArgs, new ChunkRequest(from, end) { Y4m = true }, video, workDir, Whole, null, ct);
+                if (exit == 0 && want is { } w && await VideoLength.DiffersAsync(ctx.Tools.Ffprobe, video, w, done, ct) is { } got)
+                {
+                    job.LengthWarning = L.T("The video lasts {0} s instead of {1} s: picture and sound may be out of step.", Seconds(got + done), Seconds(w.Seconds));
+                    job.AppendLog("Warning: " + job.LengthWarning);
+                }
             }
 
             // The client went away: FFmpeg may have taken it for the end of the file. What was written is continued later.
@@ -144,6 +161,8 @@ public static class RigayaRunner
         }
         return code;
     }
+
+    private static string Seconds(double s) => s.ToString("0.0", CultureInfo.InvariantCulture);
 
     private static string ExeOf(CompileContext cc, RigayaPlan plan) => cc.Options.RigayaEncoders.GetValueOrDefault(plan.Backend)
         ?? throw new InvalidOperationException(L.T("{0} is not installed: add it in Settings → Components, or choose FFmpeg as the encoder program.", RigayaEncoders.DisplayName(plan.Backend)));

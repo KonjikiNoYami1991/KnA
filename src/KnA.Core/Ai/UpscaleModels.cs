@@ -88,7 +88,7 @@ public static class UpscaleSidecar
 
     public static string Matrix(VideoStream v, HdrAction hdr) =>
         hdr == HdrAction.Preserve || (v.ColorSpace?.StartsWith("bt2020", StringComparison.Ordinal) ?? false) && hdr != HdrAction.ToneMap ? "bt2020"
-        : v.ColorSpace is "bt470bg" or "smpte170m" || (v.ColorSpace is null && v.Height < 720) ? "bt601" : "bt709";
+        : VideoColours.Matrix(v) is "bt470bg" or "smpte170m" ? "bt601" : "bt709";
 
     /// <summary>Command line of the sidecar for one run (start/end in seconds on the source timeline).</summary>
     public static List<string> Arguments(string script, string ffmpeg, string source, IReadOnlyList<string> inputArgs, string? preFilter,

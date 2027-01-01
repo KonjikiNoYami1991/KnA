@@ -43,6 +43,9 @@ public sealed partial class HardwareCheck
         public Func<VideoStream, bool> Is { get; init; } = _ => true;
     }
 
+    private const string PhoneColours = "scale=out_range=pc:out_color_matrix=bt601,format=yuv420p,";
+    private static readonly string[] PhoneTags = ["-color_range", "pc", "-colorspace", "bt470bg", "-color_primaries", "bt470bg", "-color_trc", "smpte170m"];
+
     /// <summary>
     /// All from FFmpeg's own encoders except VC-1, which it only reads (ffmpeg.org/general.html, "Video Codecs"): that one was
     /// made with Windows' own encoder from the same test picture (build/make-vc1-sample.cs) and is embedded.
@@ -56,9 +59,9 @@ public sealed partial class HardwareCheck
         },
         new(L.T("Phone held upright (turned picture, uneven frames)"), "phone.mp4", "libx264")
         {
-            // Now and then a frame is missing, as phones do in poor light.
-            Frames = 30, Filter = "select='not(eq(mod(n,7),3))',", Video = ["-preset", "veryfast", "-crf", "16"], Audio = ["-c:a", "aac"], Turn = -90,
-            Is = v => v is { Rotation: 90, VariableFrameRate: true },
+            // Now and then a frame is missing, as phones do in poor light; full range and BT.601 colours in HD, as many of them write.
+            Frames = 30, Filter = "select='not(eq(mod(n,7),3))'," + PhoneColours, Video = ["-preset", "veryfast", "-crf", "16", .. PhoneTags], Audio = ["-c:a", "aac"], Turn = -90,
+            Is = v => v is { Rotation: 90, VariableFrameRate: true, ColorRange: "pc", ColorSpace: "bt470bg" },
         },
         new(L.T("Screen recording (variable frame rate)"), "screen.mp4", "libx264")
         {
@@ -70,7 +73,11 @@ public sealed partial class HardwareCheck
             Picture = "854x482", Filter = "format=yuv444p,crop=853:481:0:0:exact=1,", Video = ["-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1", "-b:v", "0", "-crf", "20"], Audio = ["-c:a", "libopus"],
             Is = v => v is { CodecName: "vp9", Width: 853, Height: 481 },
         },
-        new(L.T("From the web (AV1)"), "web.mp4", "libsvtav1") { Video = ["-preset", "10", "-crf", "24"], Audio = ["-c:a", "aac"], Is = v => v.CodecName == "av1" },
+        new(L.T("From the web (AV1)"), "web.mp4", "libsvtav1")
+        {
+            // The same colours, but read by the card itself: no turn, even frames.
+            Filter = PhoneColours, Video = ["-preset", "10", "-crf", "24", .. PhoneTags], Audio = ["-c:a", "aac"], Is = v => v is { CodecName: "av1", ColorRange: "pc", ColorSpace: "bt470bg" },
+        },
         new(L.T("Camera or video editing (ProRes 4:2:2)"), "camera.mov", "prores_ks")
         {
             Video = ["-profile:v", "2", "-pix_fmt", "yuv422p10le"], Audio = ["-c:a", "pcm_s16le"], Is = v => v is { CodecName: "prores", BitDepth: 10 },
@@ -153,14 +160,19 @@ public sealed partial class HardwareCheck
         int width = Even(want >= 1 ? LookSide : LookSide * want), height = Even(want >= 1 ? LookSide / want : LookSide), size = width * height * 3;
         static int Even(double x) => Math.Max(2, (int)Math.Round(x / 2) * 2);
         // The frame on screen at each instant, counted from the start of the file (https://ffmpeg.org/ffmpeg-filters.html#fps-1).
-        async Task<byte[]> Pictures(string file, int rate)
+        // A video that does not declare its colours is seen as players do, and as KnA's encoders are told: FFmpeg alone takes BT.601
+        // at any size, and a right result in HD would be 9 levels away from its source.
+        async Task<byte[]> Pictures(MediaInfo m)
         {
             var raw = Path.Combine(_dir, "look.rgb");
-            await FfmpegAsync(t, ["-i", file, "-map", "0:v:0", "-vf", $"fps={rate}:start_time=0:round=up,scale={width}:{height}:flags=area,format=rgb24", "-f", "rawvideo", raw], ct);
+            await FfmpegAsync(t, ["-i", m.Path, "-map", "0:v:0", "-vf", $"fps={LookRate * LookFine}:start_time=0:round=up,scale={width}:{height}:flags=area:in_color_matrix={VideoColours.ScaleMatrix(m.PrimaryVideo!)},format=rgb24", "-f", "rawvideo", raw], ct);
             return await File.ReadAllBytesAsync(raw, ct);
         }
-        byte[] a = await Pictures(source.Path, LookRate), b = await Pictures(result.Path, LookRate * LookFine);
-        double before = (double)a.Length / size / LookRate, after = (double)b.Length / size / LookRate / LookFine;
+        // Both at the fine rate: at four pictures a second a length is only known to a quarter of a second.
+        byte[] fine = await Pictures(source), b = await Pictures(result);
+        double before = (double)fine.Length / size / LookRate / LookFine, after = (double)b.Length / size / LookRate / LookFine;
+        var a = new byte[(fine.Length / size + LookFine - 1) / LookFine * size];
+        for (int p = 0; p * size < a.Length; p++) Buffer.BlockCopy(fine, p * LookFine * size, a, p * size, size);
         if (Math.Abs(before - after) > 0.3) wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{L.T("the length changed")} ({after:0.0} s ≠ {before:0.0} s)"));
         var worst = LookDifference(a, b, size);
         LastLook = worst;

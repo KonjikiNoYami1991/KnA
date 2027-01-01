@@ -48,6 +48,39 @@ public class RigayaArgsTests
         Assert.Contains("20:22:24", c);   // HEVC on VCEEncC: CQP with I < P < B
     }
 
+    [Theory]
+    // Nothing declared: as players guess, a wide film without its black bars included.
+    [InlineData(1280, 536, null, null, null, null, "bt709 bt709 bt709 limited")]
+    [InlineData(720, 576, null, null, null, null, "smpte170m smpte170m smpte170m limited")]
+    // Declared: kept, whatever the size.
+    [InlineData(854, 480, "bt709", "bt709", "bt709", "tv", "bt709 bt709 bt709 limited")]
+    [InlineData(1920, 1080, "bt470bg", "bt470bg", "smpte170m", "pc", "bt470bg smpte170m bt470bg full")]
+    [InlineData(3840, 2160, "bt2020nc", null, null, "tv", "bt2020 bt2020-10 bt2020nc limited")]
+    // A name the encoders do not take.
+    [InlineData(1920, 1080, "gbr", "unknown", "unknown", null, "bt709 bt709 bt709 limited")]
+    public void The_encoder_is_told_the_colours_the_source_has(int width, int height, string? matrix, string? primaries, string? transfer, string? range, string told)
+    {
+        var v = new VideoStream { Kind = "video", CodecName = "h264", Width = width, Height = height, FrameRate = 25, ColorSpace = matrix, ColorPrimaries = primaries, ColorTransfer = transfer, ColorRange = range };
+        var plan = CommandBuilder.Compile(Ctx(Media(v), Nvencc)).Rigaya!;
+        foreach (var a in new[] { plan.NativeArgs!.ToList(), plan.EncoderArgs.ToList() })
+            Assert.Equal(told, string.Join(' ', new[] { "--colorprim", "--transfer", "--colormatrix", "--colorrange" }.Select(o => a[a.IndexOf(o) + 1])));
+        var y4m = CommandBuilder.Compile(Ctx(Media(v), Nvencc) with { Chunk = new ChunkRequest(0, 20) { Y4m = true } }).Plan.Arguments.ToList();
+        Assert.Equal(range == "pc", y4m[y4m.IndexOf("-filter_complex") + 1].Contains("scale=out_range=pc,format=", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(EncoderBackend.Amf, "h264", true, true)]
+    [InlineData(EncoderBackend.Amf, "h264", false, false)]
+    [InlineData(EncoderBackend.Nvenc, "h264", true, false)]
+    [InlineData(EncoderBackend.Nvenc, "vc1", true, true)]
+    [InlineData(EncoderBackend.Nvenc, "vc1", false, false)]
+    public void Uneven_frames_an_encoder_reads_wrong_come_from_ffmpeg(EncoderBackend backend, string codec, bool variable, bool pipe)
+    {
+        var v = new VideoStream { Kind = "video", CodecName = codec, Width = 1280, Height = 720, FrameRate = 25, VariableFrameRate = variable };
+        var ctx = Ctx(Media(v), Nvencc with { Backend = backend }) with { Options = new BuildOptions { RigayaEncoders = new Dictionary<EncoderBackend, string> { [backend] = "/t/enc" } } };
+        Assert.Equal(pipe, CommandBuilder.Compile(ctx).Rigaya!.NativeArgs is null);
+    }
+
     [Fact]
     public void Plain_hdr_source_is_read_by_the_encoder_with_dolby_vision_from_kna_rpu()
     {
@@ -111,6 +144,7 @@ public class RigayaArgsTests
         var y4m = CommandBuilder.Compile(Ctx(m, Nvencc) with { Chunk = new ChunkRequest(10, 20) { Y4m = true } });
         var a = y4m.Plan.Arguments.ToList();
         Assert.Equal(["-f", "yuv4mpegpipe", "pipe:1"], a.TakeLast(3));
+        Assert.DoesNotContain("out_range", a[a.IndexOf("-filter_complex") + 1]);
         Assert.Equal("pipe:2", a[a.IndexOf("-progress") + 1]);
         Assert.Equal("yuv420p10le", a[a.IndexOf("-pix_fmt") + 1]);
         Assert.Contains("format=yuv420p10le", a[a.IndexOf("-filter_complex") + 1]);
@@ -161,7 +195,7 @@ public class RigayaArgsTests
 public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
 {
     /// <summary>A stand-in for NVEncC (no NVIDIA GPU here): FFmpeg encodes what the real encoder would read.</summary>
-    internal static void WriteFakeEncoder(string data, string ffmpeg, bool failNative, double times = 0, double misses = 0, int step = 1, bool refuseBFrames = false)
+    internal static void WriteFakeEncoder(string data, string ffmpeg, bool failNative, double times = 0, double misses = 0, int step = 1, bool refuseBFrames = false, string native = "null", string piped = "null")
     {
         var dir = Path.Combine(AppPaths.Tools(data), "nvencc");
         Directory.CreateDirectory(dir);
@@ -171,20 +205,21 @@ public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         // misses: follows the bitrate it is given, but by this much too high (as a hardware encoder on a short clip).
         // step: only moves in steps of this many kb/s, so a small cut gives the same file.
         var rate = misses > 0 ? "-b:v ${kb}k -minrate ${kb}k -maxrate ${kb}k -bufsize ${kb}k" : "";
-        var enc = $"-c:v libx264 -preset ultrafast -bf 3 -g 48 {rate} -cluster_time_limit 1000 -flush_packets 1";
+        // native, piped: a filter that spoils what is read one way or the other. The colours it is told are written, not applied.
+        var enc = $"-c:v libx264 -preset ultrafast -bf 3 -g 48 {rate} -cluster_time_limit 1000 -flush_packets 1 -x264-params range=$range:colormatrix=$matrix:colorprim=$prim";
         File.WriteAllText(path, $$"""
             #!/bin/sh
-            out=""; in=""; y4m=0; prev=""; trim=""; kb=1000
+            out=""; in=""; y4m=0; prev=""; trim=""; kb=1000; range=tv; matrix=undef; prim=undef
             for a in "$@"; do
-              case "$prev" in -o) out="$a";; -i) in="$a";; --trim) trim="$a";; --vbr) kb=$(((a + {{step - 1}}) / {{step}} * {{step}} * {{(int)(misses * 100)}} / 100));; esac
+              case "$prev" in -o) out="$a";; -i) in="$a";; --trim) trim="$a";; --colorrange) [ "$a" = full ] && range=pc;; --colormatrix) matrix="$a";; --colorprim) prim="$a";; --vbr) kb=$(((a + {{step - 1}}) / {{step}} * {{step}} * {{(int)(misses * 100)}} / 100));; esac
               [ "$a" = "--y4m" ] && y4m=1
               prev="$a"
             done
             {{(refuseBFrames ? "case \" $* \" in *' -b 0 '*) ;; *) echo 'avout: Error: Failed to write video frame: Invalid argument.' >&2; exit 1;; esac" : "")}}
             echo "[50.0%] 100 frames: 250.00 fps, 1000 kb/s, remain 0:00:01" >&2
-            if [ $y4m = 1 ]; then exec "{{ffmpeg}}" -v error -y {{pace}} -f yuv4mpegpipe -i - {{enc}} "$out"; fi
+            if [ $y4m = 1 ]; then exec "{{ffmpeg}}" -v error -y {{pace}} -f yuv4mpegpipe -i - -vf "{{piped}}" {{enc}} "$out"; fi
             {{(failNative ? "echo 'avhw: unsupported' >&2; exit 3" : "")}}
-            vf="null"
+            vf="{{native}}"
             if [ -n "$trim" ]; then
               first="${trim%%:*}"; last="${trim##*:}"
               if [ "$last" = "0" ]; then vf="select=gte(n\\,$first),setpts=N/FRAME_RATE/TB"; else vf="select=between(n\\,$first\\,$last),setpts=N/FRAME_RATE/TB"; fi
@@ -234,6 +269,65 @@ public class RigayaRunTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         var frames = await ProcessRunner.RunAsync(fx.Tools.Ffprobe, ["-v", "error", "-count_frames", "-select_streams", "v:0",
             "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", job.OutputPath!]);
         Assert.Equal(trim ? 100 : 250, int.Parse(frames.StdOut.Trim().TrimEnd(','), System.Globalization.CultureInfo.InvariantCulture));
+    }
+}
+
+/// <summary>The check's videos through a stand-in for NVEncC, which writes the colours it is told and does not convert: right, or said.</summary>
+public class RigayaSourceTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
+{
+    private const string Even = "setpts=N/30/TB";   // what VCEEncC made of a screen recording on a card
+
+    [Theory]
+    [InlineData("phone.mp4", "null", "null", true, JobStatus.Warning)]
+    [InlineData("web.mp4", "null", "null", false, JobStatus.Done)]
+    [InlineData("anime.mkv", "null", "null", false, JobStatus.Done)]
+    [InlineData("screen.mp4", "null", "null", false, JobStatus.Done)]
+    [InlineData("check.wmv", "null", "null", true, JobStatus.Warning)]
+    // The times lost while reading: found out, and FFmpeg reads.
+    [InlineData("screen.mp4", Even, "null", true, JobStatus.Done)]
+    // Lost both ways: never in silence.
+    [InlineData("screen.mp4", Even, "setpts=PTS/2", true, JobStatus.Warning)]
+    public async Task What_comes_out_is_what_went_in(string file, string native, string piped, bool pipe, JobStatus status)
+    {
+        if (fx.Tools is null || !OperatingSystem.IsLinux()) return;
+        var dir = Directory.CreateTempSubdirectory("kna-rigaya-").FullName;
+        try
+        {
+            var data = Path.Combine(dir, "data");
+            RigayaRunTests.WriteFakeEncoder(data, fx.Tools.Ffmpeg, failNative: false, native: native, piped: piped);
+            using var q = new QueueService(new SettingsStore(data), restoreQueue: false);
+            q.Settings.HardwareDecoding = HardwareDecoding.Off;
+            q.Settings.OutputDirectory = Path.Combine(dir, "out");
+            q.SaveSettings();
+            // After the queue, which clears the work folders of other runs when it starts.
+            using var check = new HardwareCheck(new SettingsStore(data), dir, TextWriter.Null, null);
+            var src = await check.SourceClipAsync(fx.Tools, HardwareCheck.SourceClips().Single(c => c.File == file), default);
+            var job = Assert.Single(q.AddPaths([src], new JobSettings
+            {
+                Profile = ProfileKind.UniversalMkv, Codec = VideoCodec.H264, Backend = EncoderBackend.Nvenc, TenBit = false, Resolution = 0,
+                Subtitles = SubtitleMode.None, Encoder = new EncoderOverrides { Program = EncoderProgram.Rigaya },
+            }));
+            var done = new TaskCompletionSource();
+            q.QueueChanged += () => { if (!q.IsRunning) done.TrySetResult(); };
+            q.Start();
+            await done.Task.WaitAsync(TimeSpan.FromMinutes(2));
+            Assert.True(job.Status == status, job.Status + " " + job.Message + "\n" + job.Log);
+            Assert.Equal(pipe, job.Log.Contains("FFmpeg pipe", StringComparison.Ordinal));
+            Assert.Equal(native != "null", job.Log.Contains("s of video instead of", StringComparison.Ordinal));
+            bool lost = piped != "null";
+            Assert.Equal(lost, job.LostSomething);
+            var prober = new MediaProber(fx.Tools.Ffprobe);
+            var wrong = new List<string>();
+            await check.CompareLookAsync(fx.Tools, wrong, await prober.ProbeAsync(src), await prober.ProbeAsync(job.OutputPath!), default);
+            Assert.True(lost == wrong.Count > 0, $"{check.LastLook:0.0} {string.Join("; ", wrong)}\n{job.Log}");
+            if (file == "check.wmv")
+            {
+                // 48 pictures, two frames each: the last one too.
+                var n = await ProcessRunner.RunAsync(fx.Tools.Ffprobe, ["-v", "error", "-count_packets", "-select_streams", "v:0", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", job.OutputPath!]);
+                Assert.InRange(int.Parse(n.StdOut.Trim().TrimEnd(','), System.Globalization.CultureInfo.InvariantCulture), 95, 97);
+            }
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }
 

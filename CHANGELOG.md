@@ -32,6 +32,12 @@
 - A job removed while it was being analysed no longer comes back into the list, and nothing that happens while the
   connection to the server opens is missed.
 
+**Right colours and length with NVEncC, QSVEncC and VCEEncC**
+- A video's own colours (full range, BT.601 in HD as many phones write, BT.709 in SD) are told to the encoder; before, they were
+  guessed from the size and could come out slightly wrong.
+- A variable frame rate on AMD and Windows' VC-1 on NVIDIA keep their length, and the length of every video made by these encoders
+  is checked against the source: if it is wrong KnA encodes it again another way, or says so.
+
 **KnA checks itself** (desktop and web)
 - A little after the start and once a day KnA looks at its programs (missing, or not starting), its folders, the room and health of the
   disks, the graphics card and its driver, and **says what is wrong, why and what to do**: in the main window, in the web page's
@@ -765,6 +771,12 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
   (Ferma lo annulla). Prima restavano sul server ad aspettare per sempre.
 - Un lavoro rimosso durante la sua analisi non ricompare più nella lista, e non si perde più nulla di ciò che succede mentre
   si apre il collegamento al server.
+
+**Colori e durata giusti con NVEncC, QSVEncC e VCEEncC**
+- I colori propri del video (gamma completa, BT.601 in HD come scrivono molti telefoni, BT.709 in SD) vengono detti all'encoder;
+  prima erano indovinati dalle dimensioni e potevano uscire leggermente sbagliati.
+- I fotogrammi al secondo variabili su AMD e il VC-1 di Windows su NVIDIA mantengono la durata, e la durata di ogni video fatto da
+  questi encoder è confrontata con la sorgente: se è sbagliata KnA ricodifica per un'altra via, oppure lo dice.
 
 **KnA si controlla da sé** (desktop e web)
 - Poco dopo l'avvio e una volta al giorno KnA guarda i suoi programmi (mancanti, o che non si avviano), le sue cartelle, lo spazio e
