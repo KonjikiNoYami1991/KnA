@@ -801,6 +801,8 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
   perdeva.
 - I fotogrammi al secondo variabili su AMD e il VC-1 di Windows su NVIDIA mantengono la durata, e la durata di ogni video fatto da
   questi encoder è confrontata con la sorgente: se è sbagliata KnA ricodifica per un'altra via, oppure lo dice.
+- **I film in AV1 con una scheda grafica che non decodifica l'AV1** (Mac M1 e M2, vecchie NVIDIA) si fermavano subito: ora li legge
+  il processore, e la scheda dove il test dell'hardware l'ha vista riuscirci.
 - **Video con larghezza o altezza dispari** (853x481, dal web): non li decodifica più la scheda grafica, che li sbaglia (su NVIDIA
   l'immagine usciva visibilmente diversa). Dove il formato vuole misure pari si ripete l'ultima colonna o riga sul bordo, e KnA lo dice:
   prima tutta l'immagine veniva ridimensionata per un pixel. Ai formati 4:2:2 (ProRes, DNxHR) basta la larghezza pari, quelli 4:4:4
