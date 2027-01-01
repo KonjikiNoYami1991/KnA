@@ -213,6 +213,8 @@ results and for people who want to know whether KnA is for them on their devices
 - [ ] **5.C4 Every platform** — the release workflow runs the check on each package (Mac Apple Silicon / Intel, Linux x64 /
   ARM64, the Docker image), not only Windows; `check-hardware.cmd` dropped or kept as a shortcut; test packages for the
   user's machines (an NVIDIA card, an Apple Silicon Mac, an AMD mini PC).
+  Done (2027-01-01): `check-mac` in release.yml, Apple Silicon on macOS 26 and 27 and Intel on 26 (signature, window, the full
+  test with VideoToolbox). Left: Linux and the Docker image.
   The server flow is not in the check itself (from 5.C3b): the desktop packages have no server; the server packages could
   start a second copy of themselves.
 
