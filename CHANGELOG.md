@@ -38,6 +38,8 @@
   guessed from the size and could come out slightly wrong. The same with the processor and VapourSynth, which lost them.
 - A variable frame rate on AMD and Windows' VC-1 on NVIDIA keep their length, and the length of every video made by these encoders
   is checked against the source: if it is wrong KnA encodes it again another way, or says so.
+- **AV1 films on a graphics card that does not decode AV1** (M1 and M2 Macs, older NVIDIA cards) stopped at once: the processor
+  reads them now, and the card where the hardware test saw it do so.
 - **Videos with an odd width or height** (853x481, from the web): no longer decoded by the graphics card, which gets them wrong (on NVIDIA
   the picture came out visibly different). Where the format needs even sizes the last column or row is repeated at the edge, and KnA says
   so: before, the whole picture was resized for one pixel. 4:2:2 formats (ProRes, DNxHR) only need an even width, 4:4:4 ones keep the size.

@@ -598,10 +598,16 @@ public static class VideoEncoders
     /// A picture of an odd size (853x481: VP9, AV1) is always decoded by the CPU: NVIDIA's decoder only gives even sizes, rounded
     /// down (https://ffmpeg.org/pipermail/ffmpeg-devel/2017-November/220832.html), while FFmpeg looks for the colours as if it were
     /// rounded up (libavcodec/nvdec.c). On a real card the picture was wrong, and a little off on AMD's too.
+    /// AV1 is the one format with no way back to the CPU: asked for a card, FFmpeg takes its own "av1" decoder instead of dav1d
+    /// (choose_decoder, fftools/ffmpeg_demux.c), and that one only works with a card that decodes AV1 (libavcodec/av1dec.c: "Your
+    /// platform doesn't support hardware accelerated AV1 decoding"). So only the cards the hardware test saw decoding it
+    /// (<paramref name="av1Decoding"/>) are asked; dav1d reads it otherwise.
     /// </summary>
-    public static List<string> HwDecodeArgs(Settings.HardwareDecoding mode, EncoderBackend backend, string? vaapiDevice, Media.VideoStream video)
+    public static List<string> HwDecodeArgs(Settings.HardwareDecoding mode, EncoderBackend backend, string? vaapiDevice, Media.VideoStream video,
+        IReadOnlyList<EncoderBackend>? av1Decoding = null)
     {
         if (mode == Settings.HardwareDecoding.Off || ((video.Width | video.Height) & 1) != 0) return [];
+        if (video.CodecName == "av1" && av1Decoding?.Contains(backend) != true) return [];
         List<string> forBackend = backend switch
         {
             EncoderBackend.Nvenc => ["-hwaccel", "cuda"],

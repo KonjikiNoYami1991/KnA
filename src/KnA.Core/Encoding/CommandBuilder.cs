@@ -377,7 +377,7 @@ public static class CommandBuilder
         if (vin >= 0 && !neural && !copyVideo && concat is null && !Frameserver.IsVapourSynth(videoTrack.File))
         {
             var decode = VideoEncoders.HwDecodeArgs(ctx.Options.HardwareDecoding,
-                p.AllowsHardware ? s.EffectiveBackend : EncoderBackend.Software, ctx.Options.VaapiDevice, video);
+                p.AllowsHardware ? s.EffectiveBackend : EncoderBackend.Software, ctx.Options.VaapiDevice, video, ctx.Options.Capabilities?.Av1Decoding);
             inputs.AddOptions(vin, decode);
             cardDecodes = decode.Count > 0 && RigayaEncoders.HwDecodable(video.CodecName);
         }

@@ -215,6 +215,9 @@ results and for people who want to know whether KnA is for them on their devices
   user's machines (an NVIDIA card, an Apple Silicon Mac, an AMD mini PC).
   Done (2027-01-01): `check-mac` in release.yml, Apple Silicon on macOS 26 and 27 and Intel on 26 (signature, window, the full
   test with VideoToolbox). Left: Linux and the Docker image.
+  First run: every AV1 film stopped on a Mac whose chip does not decode AV1 (FFmpeg has no way back to the CPU for that format
+  once a card is asked). Now the hardware test tries it on every card (`FfmpegCapabilities.Av1Decoding`) and dav1d reads it
+  otherwise. Not checked: rigaya's own reader (`--avhw`) with AV1 on a card without it.
   The server flow is not in the check itself (from 5.C3b): the desktop packages have no server; the server packages could
   start a second copy of themselves.
 

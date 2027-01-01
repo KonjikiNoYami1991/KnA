@@ -34,7 +34,7 @@ public sealed record FfmpegCapabilities(string Version, IReadOnlyList<EncoderCap
     bool HasLibass, DateTimeOffset DetectedAt)
 {
     /// <summary>Format of this record; older detections are redone automatically.</summary>
-    public const int CurrentSchema = 5;
+    public const int CurrentSchema = 6;
     public int Schema { get; init; }
     public bool HasZscale { get; init; } = true;
     public bool HasLibplacebo { get; init; }
@@ -44,6 +44,8 @@ public sealed record FfmpegCapabilities(string Version, IReadOnlyList<EncoderCap
     /// container given only the second one, has its encoder on another node than <see cref="VideoEncoders.DefaultVaapiDevice"/>.
     /// </summary>
     public string? VaapiDevice { get; init; }
+    /// <summary>The cards that really decoded an AV1 clip; null = not tried. See <see cref="VideoEncoders.HwDecodeArgs"/>.</summary>
+    public IReadOnlyList<EncoderBackend>? Av1Decoding { get; init; }
     /// <summary>Main build first, then the custom ones.</summary>
     public IReadOnlyList<FfmpegBuild> Builds { get; init; } = [];
 
@@ -149,6 +151,7 @@ public static class HardwareDetector
                     }
                 }
 
+        var av1 = await FindAv1DecodingAsync(main, results.Where(r => r.Usable).Select(r => r.Backend).Distinct(), vaapiDevice, log, ct);
         return new FfmpegCapabilities(main.Version, results, main.HasLibass, DateTimeOffset.Now)
         {
             Schema = FfmpegCapabilities.CurrentSchema,
@@ -157,7 +160,47 @@ public static class HardwareDetector
             HasLibwebp = main.Has("libwebp"),
             Builds = builds,
             VaapiDevice = foundVaapi,
+            Av1Decoding = av1,
         };
+    }
+
+    /// <summary>
+    /// The cards that decode AV1, tried with a tiny clip and the options of a real job. Being able to encode says nothing about
+    /// it: an M1 makes HEVC and has no AV1 decoder, like NVIDIA's cards before the RTX 30.
+    /// </summary>
+    internal static async Task<IReadOnlyList<EncoderBackend>> FindAv1DecodingAsync(FfmpegBuild build, IEnumerable<EncoderBackend> cards, string? vaapiDevice,
+        IProgress<string>? log, CancellationToken ct)
+    {
+        var video = new Media.VideoStream { CodecName = "av1", Width = 640, Height = 360 };
+        var tries = cards.Select(b => (Card: b, Args: VideoEncoders.HwDecodeArgs(Settings.HardwareDecoding.Auto, b, vaapiDevice, video, [b])))
+            .Where(t => t.Args.Count > 0).ToList();
+        string[]? encoder = build.Has("libsvtav1") ? ["-c:v", "libsvtav1", "-preset", "12"]
+            : build.Has("libaom-av1") ? ["-c:v", "libaom-av1", "-cpu-used", "8", "-usage", "realtime"] : null;
+        if (tries.Count == 0 || encoder is null) return [];
+        var found = new List<EncoderBackend>();
+        string? dir = null;
+        try
+        {
+            dir = Directory.CreateTempSubdirectory("kna-av1-").FullName;
+            var clip = Path.Combine(dir, "av1.mkv");
+            var made = await ProcessRunner.RunAsync(build.Path, ["-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=0.4",
+                "-pix_fmt", "yuv420p", .. encoder, clip], timeout: TimeSpan.FromSeconds(45), ct: ct);
+            if (made.ExitCode != 0) return [];
+            foreach (var (card, args) in tries)
+            {
+                // -xerror: the first frame the card refuses ends it, whatever FFmpeg makes of the others.
+                var r = await ProcessRunner.RunAsync(build.Path, ["-hide_banner", "-nostdin", "-v", "error", "-xerror", .. args, "-i", clip, "-f", "null", "-"],
+                    timeout: TimeSpan.FromSeconds(45), ct: ct);
+                log?.Report($"  AV1 decoding, {card}: {(r.ExitCode == 0 ? "OK" : "no")}");
+                if (r.ExitCode == 0) found.Add(card);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { log?.Report($"AV1 decoding: {ex.Message}"); }
+        finally
+        {
+            if (dir is not null) try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+        return found;
     }
 
     private static IReadOnlyList<string> SystemRenderNodes()

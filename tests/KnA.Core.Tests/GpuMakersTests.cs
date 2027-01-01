@@ -298,6 +298,30 @@ public class GpuMakersTests
         Options = new BuildOptions { Capabilities = caps },
     });
 
+    /// <summary>Seen on a virtual Mac (2027-01-01): an M1 encodes but does not decode AV1, and FFmpeg does not go back to the CPU by itself.</summary>
+    [Theory]
+    [InlineData("av1", true, true)]
+    [InlineData("av1", false, false)]
+    [InlineData("av1", null, false)]     // never tried: dav1d always reads it
+    [InlineData("h264", false, true)]
+    public void A_card_is_asked_to_decode_av1_only_when_it_was_seen_doing_it(string codec, bool? decodes, bool asked)
+    {
+        var caps = Caps(Works(VideoCodec.HEVC, EncoderBackend.VideoToolbox)) with { Av1Decoding = decodes switch { true => [EncoderBackend.VideoToolbox], false => [], null => null } };
+        var film = new KnA.Core.Media.MediaInfo
+        {
+            Path = "/m/web.mkv", Duration = TimeSpan.FromMinutes(90),
+            Video = [new KnA.Core.Media.VideoStream { Index = 0, Kind = "video", CodecName = codec, Width = 1920, Height = 1080, FrameRate = 24 }],
+        };
+        var job = CommandBuilder.Compile(new CompileContext
+        {
+            Source = film, Media = new Dictionary<string, KnA.Core.Media.MediaInfo> { [film.Path] = film }, Edit = new(),
+            Settings = new JobSettings { Codec = VideoCodec.HEVC, Backend = EncoderBackend.VideoToolbox },
+            Options = new BuildOptions { Capabilities = caps },
+        });
+        Assert.Equal("hevc_videotoolbox", Encoder(job));
+        Assert.Equal(asked, job.Plan.Arguments.Contains("-hwaccel"));
+    }
+
     private static string Encoder(CompiledJob job) => job.Plan.Arguments[job.Plan.Arguments.ToList().IndexOf("-c:v") + 1];
 
     /// <summary>Asked by the user (2026-12-28): no job left standing because its card does not answer.</summary>
