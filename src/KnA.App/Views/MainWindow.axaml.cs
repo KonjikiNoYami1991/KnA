@@ -192,7 +192,7 @@ public partial class MainWindow : Window, IDialogService
                     Content = new TextBlock { Text = x.DisplayName, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontWeight = FontWeight.SemiBold, FontSize = 12.5 },
                     HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(6, 8), MinHeight = 38,
+                    Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(6, 7), MinHeight = 35,   // all of them fit in the window KnA opens with
                 };
                 if (x.Id == d.Id) b.Classes.Add("primary");
                 ToolTip.SetTip(b, x.DisplayDescription);
@@ -206,7 +206,7 @@ public partial class MainWindow : Window, IDialogService
         {
             var current = d.Limits.FirstOrDefault(l => l.Id == choice.Limit) ?? d.Limits[0];
             panel.Children.Add(Ui.Field("Account or way of sending",
-                Ui.Combo(d.Limits.Select(l => (l.Id, QuickMode.LimitLabel(l))), current.Id,
+                Ui.Choice("Account or way of sending", d.Limits.Select(l => (l.Id, QuickMode.LimitLabel(l))), current.Id,
                     id => { vm.SetQuick(vm.Queue.Settings.Quick with { Limit = id }); BuildQuickPanel(vm); })));
         }
         var size = new NumericUpDown
@@ -255,11 +255,33 @@ public partial class MainWindow : Window, IDialogService
     {
         if (!vm.IsPro) { BuildDestinationPanel(vm); return; }
         var presets = vm.Presets;
-        var items = new List<(string?, string)> { (null, L.T("— custom —")) };
-        items.AddRange(presets.Select(p => ((string?)p.Name, (p.BuiltIn ? "" : "★ ") + p.Name)));
-        var combo = Ui.Combo(items, vm.FormSettings.PresetName is { } n && presets.Any(p => p.Name == n) ? n : null, name =>
+        var current = presets.FirstOrDefault(p => p.Name == vm.FormSettings.PresetName);
+        // The profiles made for the machine that encodes are cards; the other presets, as many as one likes, are a list.
+        var cards = new StackPanel { Spacing = 8 };
+        foreach (var p in presets.Where(p => p.Card is not null))
         {
-            if (name is not null && presets.FirstOrDefault(p => p.Name == name) is { } p) vm.ApplyPreset(p);
+            var b = new ToggleButton { Classes = { "preset" }, IsChecked = p == current, Content = PresetCardContent(p.Card!) };
+            ToolTip.SetTip(b, p.Description);
+            Avalonia.Automation.AutomationProperties.SetName(b, $"{p.Card!.Title}. {p.Card.Line}. {p.Card.Time}");
+            b.Click += (_, _) => { b.IsChecked = true; vm.ApplyPreset(p); };   // again on the same one: its settings as they are now
+            cards.Children.Add(b);
+        }
+        var note = Ui.Muted(current?.Card?.Note ?? "");
+        note.IsVisible = note.Text is { Length: > 0 };
+        if (cards.Children.Count > 0) cards.Children.Add(note);
+        bool onServer = vm.Remote is not null;
+        if (!onServer && presets.Any(p => p.Card is { Timed: false }))
+        {
+            var test = new Button { Classes = { "ghost" }, FontSize = 12, Content = L.T("Measure the times: test this computer") };
+            test.Click += OnTestComputer;
+            cards.Children.Add(test);
+        }
+        var others = presets.Where(p => p.Card is null).ToList();
+        var items = new List<(string?, string)> { (null, current?.Card is null ? L.T("— custom —") : L.T("— choose —")) };
+        items.AddRange(others.Select(p => ((string?)p.Name, (p.BuiltIn ? "" : "★ ") + p.Name)));
+        var combo = Ui.Combo(items, current is { Card: null } ? current.Name : null, name =>
+        {
+            if (name is not null && others.FirstOrDefault(p => p.Name == name) is { } p) vm.ApplyPreset(p);
         });
         var wizard = PresetButton("IconWand", L.T("Preset wizard"));
         wizard.Click += async (_, _) => await vm.RunWizardAsync();
@@ -279,9 +301,8 @@ public partial class MainWindow : Window, IDialogService
                 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or KnA.Core.Remote.RemoteException) { await ShowTextAsync(L.T("Error"), ex.Message); }
             }
         };
-        var current = presets.FirstOrDefault(p => p.Name == vm.FormSettings.PresetName);
         var delete = PresetButton("IconTrash", L.T("Delete preset"));
-        delete.IsEnabled = current is { BuiltIn: false };
+        delete.IsVisible = current is { BuiltIn: false };
         delete.Click += async (_, _) => { if (current is not null) await vm.DeletePresetAsync(current); };
 
         var manage = PresetButton("IconList", L.T("Manage presets"));
@@ -302,13 +323,18 @@ public partial class MainWindow : Window, IDialogService
             else if (w.Changed) vm.ReloadPresets();
             BuildQuickPanel(vm);
         };
-        var description = Ui.Muted(current?.Description ?? "");
+        var description = Ui.Muted(current is { Card: null } ? current.Description ?? "" : "");
         description.IsVisible = description.Text is { Length: > 0 };
         var presetPage = new StackPanel
         {
             Spacing = 12,
-            Children = { Ui.Field("Preset", new StackPanel { Spacing = 6, Children = { combo, description } }), new StackPanel { Spacing = 6, Children = { wizard, aiButton, manage, saveAs, delete } } },
+            Children =
+            {
+                Ui.Field(cards.Children.Count == 0 ? "Preset" : "Other presets", combo), description,
+                new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { wizard, aiButton, manage, saveAs, delete } },
+            },
         };
+        if (cards.Children.Count > 0) presetPage.Children.Insert(0, Ui.Field(onServer ? "Ready-made for this server" : "Ready-made for this computer", cards));
 
         var form = new SettingsForm(vm.FormSettings, () => vm.Queue.Settings.Capabilities, full: false, () => vm.Queue.Tools);
         form.Changed += s =>
@@ -316,8 +342,9 @@ public partial class MainWindow : Window, IDialogService
             // Any manual change detaches the form from its preset.
             vm.FormSettings = s with { PresetName = null };
             if (combo.SelectedIndex != 0) combo.SelectedIndex = 0;
-            delete.IsEnabled = false;
-            description.IsVisible = false;
+            ((ComboBoxItem)combo.Items[0]!).Content = L.T("— custom —");
+            foreach (var b in cards.Children.OfType<ToggleButton>()) b.IsChecked = false;
+            delete.IsVisible = description.IsVisible = note.IsVisible = false;
             Tabs();   // another profile can have other tabs
         };
         Tabs();
@@ -341,9 +368,21 @@ public partial class MainWindow : Window, IDialogService
         JobSettings Fit(JobSettings s) => SettingsForm.Fit(s, vm.Queue.Settings.Capabilities, vm.Queue.Tools);
     }
 
+    private static StackPanel PresetCardContent(PresetCard c)
+    {
+        var time = Ui.Muted(c.Time);
+        time.VerticalAlignment = VerticalAlignment.Center;
+        DockPanel.SetDock(time, Dock.Right);
+        return new StackPanel
+        {
+            Spacing = 2,
+            Children = { new DockPanel { Children = { time, new TextBlock { Text = c.Title, FontWeight = FontWeight.SemiBold, FontSize = 14 } } }, Ui.Muted(c.Line) },
+        };
+    }
+
     private Button PresetButton(string icon, string text) => new()
     {
-        HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 8),
+        Padding = new Thickness(10, 7),
         Content = Ui.Row(9, new PathIcon { Data = this.FindResource(icon) as Geometry, Width = 16, Height = 16 }, new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center }),
     };
 

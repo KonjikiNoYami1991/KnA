@@ -1712,6 +1712,7 @@ app.MapPost("/api/hardware/detect", async (CancellationToken ct) =>
 {
     var progress = new Progress<string>(line => hub.ToAdmins("detect", new { line }));
     var caps = await queue.DetectHardwareAsync(progress, ct);
+    PresetsChanged();   // the profiles made for this server follow what was found
     return caps is null ? Results.Problem(L.T("FFmpeg was not found. Configure it in Settings."), statusCode: 409) : Results.Ok(caps);
 }).AdminOnly();
 
@@ -1781,7 +1782,11 @@ app.MapPost("/api/components/{id}/install", async (string id, CancellationToken 
         return Results.Problem(ex.Message, statusCode: 502);
     }
     queue.RefreshTools();
-    if (id == "ffmpeg") await queue.DetectHardwareAsync(new Progress<string>(l => hub.ToAdmins("detect", new { line = l })), ct);
+    if (id == "ffmpeg")
+    {
+        await queue.DetectHardwareAsync(new Progress<string>(l => hub.ToAdmins("detect", new { line = l })), ct);
+        PresetsChanged();
+    }
     return Results.Ok(await queue.Components.CheckAsync(queue.Tools, online: false, ct));
 }).AdminOnly();
 
@@ -1826,7 +1831,7 @@ app.Lifetime.ApplicationStarted.Register(async () =>
     if (queue.HardwareTestNeeded() is { } why)
     {
         log.LogInformation("Detecting hardware encoders ({Why})…", why);
-        try { await queue.DetectHardwareAsync(new Progress<string>(l => log.LogInformation("{Line}", l))); }
+        try { await queue.DetectHardwareAsync(new Progress<string>(l => log.LogInformation("{Line}", l))); PresetsChanged(); }
         catch (Exception ex) { log.LogWarning(ex, "Hardware detection failed"); }
     }
     self.Start();

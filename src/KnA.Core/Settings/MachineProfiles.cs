@@ -47,7 +47,9 @@ public static class MachineProfiles
     {
         var (backend, ten) = Pick(id, caps, speeds);
         var steps = Steps(id, backend, speeds);
-        return new Preset(Name(id), Describe(backend, ten, caps is not null, Fps(speeds, backend, steps), steps != id, id), Settings(id, backend, ten, steps), true) { Machine = id };
+        var fps = caps is null ? null : Fps(speeds, backend, steps);
+        var note = Note(id, caps is not null, steps != id);
+        return new Preset(Name(id), Describe(backend, ten, caps is not null, fps, note), Settings(id, backend, ten, steps), true) { Machine = id, Card = Card(id, fps, note) };
     }).ToList();
 
     /// <summary>
@@ -93,16 +95,29 @@ public static class MachineProfiles
             ? s with { Encoder = RigayaProfiles.Apply(new EncoderOverrides(), own) } : s;
     }
 
-    private static string Describe(EncoderBackend b, bool ten, bool detected, double? fps, bool otherSteps, string id)
+    /// <summary>One line for a card. The sizes follow from the quality levels, which differ; no encoder is called better than another.</summary>
+    private static PresetCard Card(string id, double? fps, string? note)
+    {
+        var line = id switch
+        {
+            Fast => L.T("The shortest wait, normal quality"),
+            Balanced => L.T("A good middle way for almost everything"),
+            _ => L.T("Slower, bigger files: for what you want to keep"),
+        };
+        return new PresetCard(Name(id).Split(" — ")[^1], line, fps is { } f ? L.T("2-hour film: about {0}", CheckVerdict.About(f)) : L.T("time not measured"), fps is not null, note);
+    }
+
+    private static string? Note(string id, bool detected, bool otherSteps) => !detected ? L.T("The graphics card has not been looked for yet.")
+        : !otherSteps ? null
+        : id == Fast ? L.T("Here the encoder's quicker setting saves almost no time, so the more careful one is used.")
+        : L.T("Here the encoder's slowest setting would take more than twelve hours, so a quicker one is used.");
+
+    private static string Describe(EncoderBackend b, bool ten, bool detected, double? fps, string? note)
     {
         var text = L.T("HEVC {0}, all tracks kept, made by: {1}.", ten ? "10 bit" : "8 bit", b.Display());
-        if (!detected) return text + " " + L.T("The graphics card has not been looked for yet.");
-        text += " " + (fps is { } f ? L.T("A two-hour film in Full HD: about {0}, estimated from this computer's test.", CheckVerdict.About(f))
+        if (detected) text += " " + (fps is { } f ? L.T("A two-hour film in Full HD: about {0}, estimated from this computer's test.", CheckVerdict.About(f))
             : L.T("Not timed on this computer yet: start the compatibility test to fit it better."));
-        if (otherSteps)
-            text += " " + (id == Fast ? L.T("Here the encoder's quicker setting saves almost no time, so the more careful one is used.")
-                : L.T("Here the encoder's slowest setting would take more than twelve hours, so a quicker one is used."));
-        return text;
+        return note is null ? text : text + " " + note;
     }
 
     /// <summary>The profiles' times in the results of the compatibility test.</summary>

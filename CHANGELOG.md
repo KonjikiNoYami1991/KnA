@@ -44,6 +44,8 @@
 - The hardware, the compatibility test and KnA's own check are behind **"This computer"** in the top bar ("Hardware" on the web page).
 - A **gold dot** marks the tabs where something was changed from the preset picked last, or from your own defaults when none was
   picked; a line at the bottom names what. In Pro KnA now also **says in a sentence what will come out**, as quick mode does.
+- The three profiles made for your computer are **cards** at the top of the preset tab, with how long a two-hour film takes (or that
+  it was not measured yet). Codec, encoder, resolution, quality and subtitles are **buttons, all in sight**, instead of menus to open.
 
 **KnA checks itself** (desktop and web)
 - A little after the start and once a day KnA looks at its programs (missing, or not starting), its folders, the room and health of the
@@ -794,6 +796,8 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
 - L'hardware, il test di compatibilità e l'autocontrollo sono dietro **"Questo computer"** nella barra in alto ("Hardware" nella pagina web).
 - Un **puntino d'oro** segna le schede in cui qualcosa è cambiato rispetto al preset scelto per ultimo, o ai tuoi predefiniti se non
   ne hai scelto uno; una riga in fondo dice che cosa. In Pro KnA ora **dice in una frase che cosa uscirà**, come in modalità rapida.
+- I tre profili fatti per il tuo computer sono **riquadri** in cima alla scheda dei preset, con quanto dura un film di due ore (o che
+  non è ancora stato misurato). Codec, encoder, risoluzione, qualità e sottotitoli sono **pulsanti, tutti in vista**, invece di menu da aprire.
 
 **KnA si controlla da sé** (desktop e web)
 - Poco dopo l'avvio e una volta al giorno KnA guarda i suoi programmi (mancanti, o che non si avviano), le sue cartelle, lo spazio e

@@ -157,8 +157,28 @@ h3 { margin: 8px 0 4px; }
 .side-body { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
 .side-foot { display: grid; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--border); }
 .side-foot .card-actions { margin: 0; justify-content: flex-start; }
-.preset-tools { display: grid; gap: 6px; }
-.preset-tools .btn { justify-content: flex-start; height: 36px; }
+.preset-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.preset-tools .btn { height: 34px; }
+.preset-cards { display: grid; gap: 8px; }
+.preset-card {
+  display: grid; gap: 2px; padding: 9px 12px; text-align: left; font: inherit; color: var(--text); cursor: pointer;
+  background: var(--surface-2); border: 2px solid var(--border); border-radius: 10px;
+}
+.preset-card > span { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.preset-card b { font-size: 14px; font-weight: 600; }
+.preset-card small { font-size: 12px; }
+.preset-card:hover { border-color: color-mix(in srgb, var(--accent-2) 55%, var(--border)); }
+.preset-card[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface-2)); }
+#btn-measure { align-self: flex-start; }
+#preset-note:empty, #preset-desc:empty { display: none; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.picks button {
+  min-height: 34px; padding: 5px 12px; font: 13px var(--font); text-align: left; color: var(--text); cursor: pointer;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px;
+}
+.picks button:hover { border-color: color-mix(in srgb, var(--accent-2) 55%, var(--border)); }
+.picks button[aria-pressed="true"] { background: var(--accent-grad); color: var(--on-accent); border-color: transparent; font-weight: 600; }
+.picks button:focus-visible, .preset-card:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
 .card {
   background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--border);

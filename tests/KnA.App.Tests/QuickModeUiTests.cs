@@ -23,6 +23,9 @@ public class QuickModeUiTests
         Dispatcher.UIThread.RunJobs();
     }
 
+    private static void Press(Button b) => new Avalonia.Automation.Peers.ButtonAutomationPeer(b).Invoke();
+    private static void Press(ToggleButton b) => ((Avalonia.Automation.Provider.IToggleProvider)Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(b)).Toggle();
+
     private static void Shot(Window w, string name)
     {
         Dispatcher.UIThread.RunJobs();
@@ -132,8 +135,7 @@ public class QuickModeUiTests
         {
             strip.SelectedItem = strip.Items.OfType<TabStripItem>().First(t => (string?)t.Tag == tab);
             await Pump(150);
-            var combo = w.FindControl<ContentControl>("QuickPanel")!.GetVisualDescendants().OfType<ComboBox>().First();
-            combo.SelectedIndex = Resolutions.All.ToList().IndexOf((int)(object)value!);
+            Press(w.FindControl<ContentControl>("QuickPanel")!.GetVisualDescendants().OfType<ToggleButton>().First(b => Equals(b.Tag, value)));
             await Pump(150);
         }
 
@@ -170,6 +172,67 @@ public class QuickModeUiTests
         w.FindControl<ContentControl>("QuickPanel")!.GetVisualDescendants().OfType<NumericUpDown>().First().Value = 10;
         await Pump(150);
         Assert.Equal(["limit"], Dots());
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_profiles_of_this_computer_are_cards_and_no_tab_scrolls()
+    {
+        var store = new SettingsStore(Directory.CreateTempSubdirectory("kna-cards-").FullName);
+        store.Save(new AppSettings { Pro = true });   // the window opens at its first size, 1280x800: smaller than the 1320x840 of the design
+        using var queue = new QueueService(store, restoreQueue: false);
+        var vm = new MainViewModel(queue);
+        var w = new MainWindow { DataContext = vm, Width = 1320, Height = 840 };
+        vm.Dialogs = w;
+        w.Show();
+        App.ApplyTheme("Dark");
+        await Pump(400);
+        var strip = w.FindControl<TabStrip>("SideTabs")!;
+        var panel = w.FindControl<ContentControl>("QuickPanel")!;
+        List<ToggleButton> Cards() => [.. panel.GetVisualDescendants().OfType<ToggleButton>().Where(b => b.Classes.Contains("preset"))];
+        string Text() => string.Join("\n", panel.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+        async Task NothingScrolls(string when)
+        {
+            foreach (var tab in strip.Items.OfType<TabStripItem>().ToList())
+            {
+                strip.SelectedItem = tab;
+                await Pump(120);
+                var s = w.FindControl<ScrollViewer>("SideScroll")!;
+                Shot(w, $"app-13-{when}-{tab.Tag}.png");
+                Assert.True(s.Extent.Height <= s.Viewport.Height + 0.5, $"{when}, {tab.Tag}: {s.Extent.Height} in {s.Viewport.Height}");
+            }
+            strip.SelectedIndex = 0;
+            await Pump(120);
+        }
+
+        Assert.Equal(3, Cards().Count);
+        Assert.Contains(KnA.Core.Localization.L.T("time not measured"), Text());
+        Assert.Contains(panel.GetVisualDescendants().OfType<Button>(), b => Equals(b.Content, KnA.Core.Localization.L.T("Measure the times: test this computer")));
+        Assert.DoesNotContain(Cards(), c => c.IsChecked == true);
+        await NothingScrolls("defaults");
+
+        Press(Cards()[2]);
+        await Pump(200);
+        Assert.Equal(MachineProfiles.Name(MachineProfiles.Best), vm.FormSettings.PresetName);
+        Assert.Equal([false, false, true], Cards().Select(c => c.IsChecked == true));
+        await NothingScrolls("card");
+        Press(Cards()[2]);   // pressed again it stays chosen
+        await Pump(200);
+        Assert.Equal([false, false, true], Cards().Select(c => c.IsChecked == true));
+
+        // a change by hand is no longer that profile
+        strip.SelectedItem = strip.Items.OfType<TabStripItem>().First(t => (string?)t.Tag == "Quality");
+        await Pump(120);
+        Press(panel.GetVisualDescendants().OfType<ToggleButton>().First(b => Equals(b.Tag, 720)));
+        await Pump(120);
+        Assert.Equal(720, vm.FormSettings.Resolution);
+        strip.SelectedIndex = 0;
+        await Pump(120);
+        Assert.DoesNotContain(Cards(), c => c.IsChecked == true);
+
+        vm.IsPro = false;
+        await Pump(200);
+        await NothingScrolls("quick");
         w.Close();
     }
 

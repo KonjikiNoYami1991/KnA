@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
@@ -89,6 +90,25 @@ internal static class Ui
 
     public static ComboBox Combo<T>(IEnumerable<(T Value, string Text)> items, T current, Action<T> picked) =>
         Combo(items.Select(i => (i.Value, i.Text, true)), current, picked);
+
+    /// <summary>A short list as buttons, all in sight, the current one in gold (the web page's .picks).</summary>
+    public static Control Choice<T>(string label, IEnumerable<(T Value, string Text, string? Tip)> items, T current, Action<T> picked)
+    {
+        var panel = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
+        foreach (var (value, text, tip) in items)
+        {
+            bool on = EqualityComparer<T>.Default.Equals(value, current);
+            var b = new ToggleButton { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, IsChecked = on, Classes = { "choice" }, Tag = value };
+            if (tip is not null) ToolTip.SetTip(b, tip);
+            Avalonia.Automation.AutomationProperties.SetName(b, L.T(label) + ": " + text);
+            b.Click += (_, _) => { if (on) b.IsChecked = true; else picked(value); };   // one is always chosen
+            panel.Children.Add(b);
+        }
+        return panel;
+    }
+
+    public static Control Choice<T>(string label, IEnumerable<(T Value, string Text)> items, T current, Action<T> picked) =>
+        Choice(label, items.Select(i => (i.Value, i.Text, (string?)null)), current, picked);
 
     public static ToggleSwitch Toggle(string text, bool value, Action<bool> changed, bool enabled = true)
     {

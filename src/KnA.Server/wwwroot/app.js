@@ -1,6 +1,6 @@
 // KnA web UI — no framework, no build step, no external requests.
 import { $, $$, esc, state, t, api, post, toast, guard, fmtTime, fmtSize, label, profileOf, fillSelect, showText, capability, loadI18n, translatePage, lang, messageHtml } from "./core.js";
-import { renderSettingsForm, cloneSettings, fitSettings, hasTab } from "./form.js";
+import { renderSettingsForm, cloneSettings, fitSettings, hasTab, choices } from "./form.js";
 import { openEditor, editorJobChanged } from "./editor.js";
 import { openFiles, pickFiles } from "./files.js";
 import { openExplorer, setUploadDir } from "./explorer.js";
@@ -39,28 +39,42 @@ $("#btn-theme").onclick = () => {
 function renderPresets() {
   const sel = $("#f-preset");
   const cur = state.form.presetName ?? "";
+  // The profiles made for this server are cards; the other presets, as many as one likes, are a list (the desktop has the same).
+  const cards = state.presets.filter(p => p.card), others = state.presets.filter(p => !p.card), box = $("#preset-cards");
+  const focused = box.contains(document.activeElement) ? document.activeElement.dataset.name : null;
+  box.innerHTML = cards.map(p => `<button type="button" class="preset-card" data-name="${esc(p.name)}" aria-pressed="${p.name === cur}" title="${esc(p.description ?? "")}">
+    <span><b>${esc(p.card.title)}</b><small class="muted">${esc(p.card.time)}</small></span><small class="muted">${esc(p.card.line)}</small></button>`).join("");
+  if (focused) $$("button", box).find(b => b.dataset.name === focused)?.focus();
+  $("#preset-cards-box").hidden = !cards.length;
+  $("#preset-note").textContent = cards.find(p => p.name === cur)?.card.note ?? "";
+  $("#btn-measure").hidden = !state.user?.isAdmin || cards.every(p => p.card.timed);
+  $("#preset-label").textContent = t(cards.length ? "Other presets" : "Preset");
   // Users: the built-in presets, the shared ones (the administrators') and their own. Administrators' own presets are
   // the shared ones.
   const ownData = state.user && !state.user.isAdmin;
   const group = (label, list) => list.length
     ? `<optgroup label="${esc(label)}">${list.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join("")}</optgroup>` : "";
-  sel.innerHTML = `<option value="">${esc(t("— custom —"))}</option>` +
-    group(t("Built-in"), state.presets.filter(p => p.builtIn)) +
+  sel.innerHTML = `<option value="">${esc(t(cards.some(p => p.name === cur) ? "— choose —" : "— custom —"))}</option>` +
+    group(t("Built-in"), others.filter(p => p.builtIn)) +
     group(ownData ? t("Shared presets") : t("My presets"), state.presets.filter(p => !p.builtIn && p.scope !== "own")) +
     group(t("My presets"), state.presets.filter(p => !p.builtIn && p.scope === "own"));
-  sel.value = state.presets.some(p => p.name === cur) ? cur : "";
-  const preset = state.presets.find(p => p.name === sel.value);
+  sel.value = others.some(p => p.name === cur) ? cur : "";
+  const preset = state.presets.find(p => p.name === cur);
   const deletable = preset && !preset.builtIn && (!ownData || preset.scope === "own");
+  $("#btn-delete-preset").hidden = !preset || preset.builtIn;
   $("#btn-delete-preset").disabled = !deletable;
   $("#btn-delete-preset").title = preset && !preset.builtIn && !deletable ? t("A shared preset: only an administrator can delete it.") : "";
-  $("#preset-desc").textContent = preset?.description ?? "";
+  $("#preset-desc").textContent = preset?.card ? "" : preset?.description ?? "";
 }
-$("#f-preset").onchange = e => {
-  const p = state.presets.find(x => x.name === e.target.value);
+function pickPreset(name) {
+  const p = state.presets.find(x => x.name === name);
   if (p) { state.form = { ...cloneSettings(p.settings), presetName: p.name }; startFrom(p.settings, p.name); }
   else state.form.presetName = null;
   renderForm();
-};
+}
+$("#f-preset").onchange = e => pickPreset(e.target.value);
+$("#preset-cards").onclick = e => { const b = e.target.closest("[data-name]"); if (b) pickPreset(b.dataset.name); };
+$("#btn-measure").onclick = () => openCheck();
 $("#btn-save-preset").onclick = guard(async () => {
   const cur = state.presets.find(p => p.name === state.form.presetName);
   // A user saving over a shared preset makes their own copy (it takes the shared one's place for them).
@@ -74,7 +88,7 @@ $("#btn-save-preset").onclick = guard(async () => {
   toast(t("Preset \"{0}\" saved", p.name), "ok");
 });
 $("#btn-delete-preset").onclick = guard(async () => {
-  const name = $("#f-preset").value;
+  const name = state.form.presetName;
   if (!name || !confirm(t("Delete the preset \"{0}\"?", name))) return;
   await api("DELETE", "api/presets/" + encodeURIComponent(name));
   state.form.presetName = null;
@@ -205,9 +219,11 @@ async function renderQuick() {
   $$("#quick-dests button").forEach(b => { b.onclick = () => setQuick({ destination: b.dataset.id, limit: null }); });
   $("#quick-desc").textContent = d.description;
   $("#quick-limit-row").hidden = d.limits.length < 2;
-  fillSelect($("#quick-limit"), d.limits.map(l => ({ value: l.id, label: l.label })),
-    d.limits.some(l => l.id === choice.limit) ? choice.limit : d.limits[0]?.id ?? "");
-  $("#quick-limit").onchange = e => setQuick({ limit: e.target.value });
+  const limit = d.limits.some(l => l.id === choice.limit) ? choice.limit : d.limits[0]?.id ?? "", limits = $("#quick-limit-row");
+  const limitFocused = limits.contains(document.activeElement);
+  limits.innerHTML = choices("limit", "Account or way of sending", d.limits.map(l => ({ value: l.id, label: l.label })), limit) + "</div>";
+  if (limitFocused) $("[aria-pressed=true]", limits)?.focus();
+  limits.onclick = e => { const b = e.target.closest("[data-v]"); if (b && b.dataset.v !== limit) setQuick({ limit: b.dataset.v }); };
   const size = $("#quick-size");
   if (document.activeElement !== size) size.value = choice.maxSizeMb ?? "";
   size.oninput = () => {

@@ -17,7 +17,15 @@ public sealed record Preset(string Name, string? Description, JobSettings Settin
     /// <summary>"fast", "balanced" or "best": one of the three fitted to this machine (<see cref="MachineProfiles"/>). Never stored.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Machine { get; init; }
+
+    /// <summary>The few words of its card on the main window (the presets fitted to this machine have one). Never stored.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PresetCard? Card { get; init; }
 }
+
+/// <summary>A preset as a card: its name, what it is for in one line, and how long a film takes (or that nobody timed it yet).</summary>
+/// <param name="Note">Something out of the ordinary on this machine, shown when the card is chosen.</param>
+public sealed record PresetCard(string Title, string Line, string Time, bool Timed, string? Note);
 
 /// <summary>Built-in presets plus the user's own (presets.json in the data folder).</summary>
 public sealed class PresetStore(string dataDirectory)
@@ -80,7 +88,7 @@ public sealed class PresetStore(string dataDirectory)
         if (string.IsNullOrWhiteSpace(preset.Name)) throw new ArgumentException(L.T("The preset needs a name."));
         if (BuiltIns.Any(b => b.Name.Equals(preset.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException(L.T("A built-in preset already has this name."));
-        var p = preset with { Name = preset.Name.Trim(), BuiltIn = false, Scope = null, Machine = null, Settings = preset.Settings with { PresetName = preset.Name.Trim() } };
+        var p = preset with { Name = preset.Name.Trim(), BuiltIn = false, Scope = null, Machine = null, Card = null, Settings = preset.Settings with { PresetName = preset.Name.Trim() } };
         lock (_lock)
         {
             var list = User.Where(u => !u.Name.Equals(p.Name, StringComparison.OrdinalIgnoreCase)).Append(p).OrderBy(u => u.Name).ToList();

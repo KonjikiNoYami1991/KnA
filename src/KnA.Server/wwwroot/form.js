@@ -8,7 +8,7 @@ function backendStatus(codec, backend, tenBit) {
   // A GPU encoder only when the server's hardware detection found that GPU (a test encode worked on it).
   if (!caps) return backend === "Software" ? { ok: true, text: "" } : { ok: false, text: t("hardware not detected yet") };
   const gpuPresent = backend === "Software" || (caps.encoders ?? []).some(e => e.backend === backend && (e.works8Bit || e.works10Bit));
-  if (!c) return { ok: false, text: t("not available for this codec") };
+  if (!c) return { ok: false, none: true, text: t("not available for this codec") };
   if (tenBit ? c.works10Bit : c.works8Bit) return { ok: true, text: "" };
   const rig = state.options.rigayaEncoders?.[`${codec}|${backend}`];
   // 8 bit works, FFmpeg's 10 bit does not: the hardware test asked rigaya's encoder too.
@@ -44,10 +44,22 @@ export function fitSettings(s) {
   if (!p.allowsHardware) s.backend = "Software";
   const backends = o.backends.map(b => {
     const st = backendStatus(codec, b.value, s.tenBit && tenBitPossible);
-    return { value: b.value, label: b.label + (st.text ? " — " + st.text : ""), disabled: !st.ok };
+    return { value: b.value, label: b.label + (st.text ? " — " + st.text : ""), disabled: !st.ok, name: b.label, why: st.none ? null : st.text };
   });
   if (backends.find(b => b.value === s.backend)?.disabled) s.backend = backends.find(b => !b.disabled)?.value ?? "Software";
   return { codec, tenBitPossible, backends };
+}
+
+/** A short list as buttons, all in sight, the current one in gold (the desktop's Ui.Choice). Side column only: the editor keeps its lists. */
+export const choices = (key, name, items, value) => `<div class="field"><span>${esc(t(name))}</span><div class="picks" role="group" aria-label="${esc(t(name))}" data-k="${key}">${items.map(i =>
+  `<button type="button" data-v="${esc(i.value)}" aria-pressed="${String(i.value) === String(value)}"${i.short ? ` title="${esc(i.label)}"` : ""}>${esc(i.short ?? i.label)}</button>`).join("")}</div>`;
+
+/** Buttons for what works here; what does not is named with its reason, not offered. */
+function encoderChoices(p, s, backends, hint) {
+  const why = Map.groupBy(p.allowsHardware ? backends.filter(b => b.disabled && b.why) : [], b => b.why);
+  const missing = [...why].map(([reason, list]) => `${list.map(b => b.name).join(", ")} (${reason})`).join("; ");
+  return choices("backend", "Encoder", backends.filter(b => b.value === s.backend || (!b.disabled && p.allowsHardware)), s.backend)
+    + `<small class="muted">${esc(hint + (missing ? " " + t("Not usable here: {0}.", missing) : ""))}</small></div>`;
 }
 
 /** opts.tab (side column): only the settings of that tab. */
@@ -67,7 +79,7 @@ export function renderSettingsForm(root, s, opts = {}) {
   const show = {
     profile: V && On("video"),
     codec: V && On("video") && p.codecs.length > 1,
-    codecSelect: p.codecs.length > 4,
+    codecSelect: full ? p.codecs.length > 4 : pro,   // the editing codecs need their full names
     encoder: V && On("video") && (p.encodesVideo || p.value === "RemuxMp4"),
     tenBit: V && On("video") && p.encodesVideo,
     res: V && On("quality") && p.usesResolution,
@@ -83,15 +95,18 @@ export function renderSettingsForm(root, s, opts = {}) {
     pro: V && On("video") && pro,
     chunks: V && On("other") && p.encodesVideo,
   };
+  const encoderHint = !p.allowsHardware ? t("This profile is CPU only.") : s.backend === "Software" ? t("CPU encoding: slowest, best compression.") : t("Hardware encoding: much faster, slightly bigger files.");
   root.innerHTML = `
     ${show.profile ? `<label class="field"><span>${esc(t("Profile"))}</span><select data-k="profile"></select>
       <small class="muted">${esc(p.description)}</small></label>` : ""}
     ${show.codec && show.codecSelect ? `<label class="field"><span>${esc(t("Video codec"))}</span><select data-k="codec"></select></label>` : ""}
-    ${show.codec && !show.codecSelect ? `<div class="field"><span>${esc(t("Video codec"))}</span><div class="segmented" data-k="codec">
+    ${show.codec && !show.codecSelect && !full ? choices("codec", "Video codec", p.codecs.map(c => o.codecs.find(x => x.value === c)), s.codec) + "</div>" : ""}
+    ${show.codec && !show.codecSelect && full ? `<div class="field"><span>${esc(t("Video codec"))}</span><div class="segmented" data-k="codec">
       ${p.codecs.map(c => `<button type="button" data-v="${c}" class="${c === s.codec ? "on" : ""}">${esc(label(o.codecs, c).split(" /")[0])}</button>`).join("")}
     </div></div>` : ""}
-    ${show.encoder ? `<label class="field"><span>${esc(t("Encoder"))}</span><select data-k="backend" ${p.allowsHardware ? "" : "disabled"}></select>
-      <small class="muted">${esc(!p.allowsHardware ? t("This profile is CPU only.") : s.backend === "Software" ? t("CPU encoding: slowest, best compression.") : t("Hardware encoding: much faster, slightly bigger files."))}</small></label>` : ""}
+    ${show.encoder && !full ? encoderChoices(p, s, backends, encoderHint) : ""}
+    ${show.encoder && full ? `<label class="field"><span>${esc(t("Encoder"))}</span><select data-k="backend" ${p.allowsHardware ? "" : "disabled"}></select>
+      <small class="muted">${esc(encoderHint)}</small></label>` : ""}
     ${show.tenBit && !pro ? `<label class="toggle ${tenBitPossible ? "" : "disabled"}"><input type="checkbox" data-k="tenBit" ${s.tenBit && tenBitPossible ? "checked" : ""} ${tenBitPossible ? "" : "disabled"}>
       <span class="switch"></span><span>${esc(t("10-bit output"))} <small class="muted">(HEVC / AV1 / VP9 / VVC)</small></span></label>` : ""}
     ${show.pro ? `<div class="grid2">
@@ -100,14 +115,13 @@ export function renderSettingsForm(root, s, opts = {}) {
       <label class="field"><span>${esc(t("Chroma"))}</span><select data-k="pro.chroma"></select></label>
       ${["FFV1", "FFVHuff", "JPEG2000"].includes(s.codec) ? `<label class="field"><span>${esc(t("Bit depth"))}</span><select data-k="pro.bitDepth"></select></label>` : ""}
     </div>` : ""}
-    ${(show.res || show.quality || show.qualityHand) ? `<div class="grid2">
-      ${show.res ? `<label class="field"><span>${esc(t("Resolution"))}</span><select data-k="resolution"></select></label>` : "<div></div>"}
-      ${show.quality ? `<label class="field"><span>${esc(t("Quality"))}</span><select data-k="quality"></select></label>` : ""}
-      ${show.qualityHand ? `<div class="field"><span>${esc(t("Quality"))}</span><small class="muted">${esc(rateText(s.encoder))}</small></div>` : ""}
-    </div>` : ""}
+    ${show.res && full ? `<div class="grid2"><label class="field"><span>${esc(t("Resolution"))}</span><select data-k="resolution"></select></label></div>` : ""}
+    ${show.res && !full ? choices("resolution", "Resolution", o.resolutions, s.resolution) + "</div>" : ""}
+    ${show.quality ? choices("quality", "Quality", o.qualities, s.quality) + "</div>" : ""}
+    ${show.qualityHand ? `<div class="field"><span>${esc(t("Quality"))}</span><small class="muted">${esc(rateText(s.encoder))}</small></div>` : ""}
     ${show.rate ? rateControl(s, codec) : ""}
-    ${show.subs ? `<label class="field"><span>${esc(t("Subtitles"))}</span><select data-k="subtitles"></select>
-      <small class="muted">${esc(t("Automatic plan: the editor can override it per file."))}</small></label>
+    ${show.subs ? `${full ? `<label class="field"><span>${esc(t("Subtitles"))}</span><select data-k="subtitles"></select>` : choices("subtitles", "Subtitles", o.subtitleModes, s.subtitles)}
+      <small class="muted">${esc(t("Automatic plan: the editor can override it per file."))}</small>${full ? "</label>" : "</div>"}
       ${s.subtitles === "Hardsub" ? `<label class="toggle"><input type="checkbox" data-k="useSidecarSubtitles" ${s.useSidecarSubtitles ? "checked" : ""}><span class="switch"></span><span>${esc(t("Prefer external .ass/.srt next to the video"))}</span></label>` : ""}
       ${s.subtitles === "Softsub" || full ? `<label class="toggle"><input type="checkbox" data-k="ocrPictureSubtitles" ${s.ocrPictureSubtitles ? "checked" : ""}><span class="switch"></span><span>${esc(t("Convert picture subtitles (PGS, DVD) to text with OCR"))}</span></label>
         ${s.ocrPictureSubtitles ? `<small class="muted">${esc(t("Tesseract with the language model of each track, like Subtitle Edit: lighter files, and subtitles MP4 and players without PGS support can show. Settings → Components installs it."))}</small>` : ""}` : ""}` : ""}
@@ -164,10 +178,9 @@ export function renderSettingsForm(root, s, opts = {}) {
   `;
   const sel = k => $(`[data-k="${k}"]`, root);
   if (show.profile) fillSelect(sel("profile"), o.profiles, s.profile);
-  if (show.encoder) fillSelect(sel("backend"), backends, s.backend);
-  if (show.res) fillSelect(sel("resolution"), o.resolutions, s.resolution);
-  if (show.quality) fillSelect(sel("quality"), o.qualities, s.quality);
-  if (show.subs) fillSelect(sel("subtitles"), o.subtitleModes, s.subtitles);
+  if (show.encoder && full) fillSelect(sel("backend"), backends, s.backend);
+  if (show.res && full) fillSelect(sel("resolution"), o.resolutions, s.resolution);
+  if (show.subs && full) fillSelect(sel("subtitles"), o.subtitleModes, s.subtitles);
   if (show.container) fillSelect(sel("container"), o.containers.filter(c => opts.allowedContainers.includes(c.value)), s.container ?? p.container);
   if (show.codec && show.codecSelect) fillSelect(sel("codec"), p.codecs.map(c => ({ value: c, label: label(o.codecs, c) })), s.codec);
   if (show.pro) {
@@ -260,8 +273,13 @@ function bindForm(root, s, opts, codec) {
       return;
     }
     if (e.target.closest("[data-reset=encoder]")) { s.encoder = {}; changed(); return; }
-    const b = e.target.closest("[data-k=codec] button");
-    if (b) { s.codec = b.dataset.v; changed(); }
+    const b = e.target.closest(".picks button, .segmented[data-k=codec] button");
+    if (!b) return;
+    const k = b.parentElement.dataset.k, v = b.dataset.v;
+    if (String(s[k]) === v) return;
+    s[k] = k === "resolution" ? Number(v) : v;
+    changed();
+    $(`[data-k="${k}"] [data-v="${CSS.escape(v)}"]`, root)?.focus();   // the form was drawn again: the keyboard stays where it was
   };
 }
 

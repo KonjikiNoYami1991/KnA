@@ -21,6 +21,7 @@ public class MachineProfilesTests
         Assert.All(none, p => { Assert.True(p.BuiltIn); Assert.Equal(EncoderBackend.Software, p.Settings.Backend); Assert.True(p.Settings.TenBit); });
         var card = MachineProfiles.Build(Caps((EncoderBackend.Qsv, true)), []);
         Assert.All(card, p => { Assert.Equal(EncoderBackend.Qsv, p.Settings.Backend); Assert.Contains("Not timed on this computer yet", p.Description); });
+        Assert.All([.. none, .. card], p => { Assert.False(p.Card!.Timed); Assert.Equal("time not measured", p.Card.Time); });
     }
 
     [Fact]
@@ -55,6 +56,9 @@ public class MachineProfilesTests
         Assert.Equal(QualityLevel.VeryHigh, slow.Settings.Quality);
         Assert.Contains("more than twelve hours", slow.Description);
         Assert.Contains(CheckVerdict.About(9), slow.Description);
+        Assert.Equal(("Best quality", true), (slow.Card!.Title, slow.Card.Timed));
+        Assert.Contains(CheckVerdict.About(9), slow.Card.Time);
+        Assert.Contains("more than twelve hours", slow.Card.Note);
     }
 
     [Fact]
@@ -90,6 +94,15 @@ public class MachineProfilesTests
         Assert.Equal(new ProfileSpeed(EncoderBackend.Software, "fast", 50), Assert.Single(saved.ProfileSpeeds!.Speeds));
         Assert.Equal(defaults, saved.Defaults);
         MachineProfiles.Measured = null;
+    }
+
+    [Fact]
+    public void A_copy_saved_by_a_person_is_no_card()
+    {
+        var store = new PresetStore(Directory.CreateTempSubdirectory("kna-card-copy-").FullName);
+        var saved = store.Save(MachineProfiles.Build(null, [])[0] with { Name = "Mine" });
+        Assert.Null(saved.Card);
+        Assert.Null(store.Get("Mine")!.Card);
     }
 
     [Fact]

@@ -163,7 +163,7 @@
           <p class="muted small" id="quick-desc"></p>
         </div>
         <div data-side="limit">
-          <label class="field" id="quick-limit-row"><span data-i18n>Account or way of sending</span><select id="quick-limit"></select></label>
+          <div id="quick-limit-row"></div>
           <label class="field"><span data-i18n>Maximum size (MB, optional)</span><input id="quick-size" type="number" min="1" step="1" inputmode="numeric" data-i18n-ph="no limit"></label>
           <label class="check" id="quick-split-row"><input type="checkbox" id="quick-split"><span data-i18n>If it is too long for the limit, cut it into parts</span></label>
           <p class="muted small" id="quick-source"></p>
@@ -172,7 +172,11 @@
           <label class="field"><span data-i18n>Music goes to</span><select id="quick-music"></select><small class="muted" id="quick-music-help"></small></label>
         </div>
         <div data-side="preset">
-          <label class="field"><span data-i18n>Preset</span><select id="f-preset"></select><small class="muted" id="preset-desc"></small></label>
+          <div class="field" id="preset-cards-box" role="group" aria-labelledby="preset-cards-label"><span id="preset-cards-label" data-i18n>Ready-made for this server</span>
+            <div class="preset-cards" id="preset-cards"></div>
+            <small class="muted" id="preset-note"></small>
+            <button class="btn ghost sm" id="btn-measure" data-i18n>Measure the times: test this server</button></div>
+          <label class="field"><span id="preset-label"></span><select id="f-preset"></select><small class="muted" id="preset-desc"></small></label>
           <div class="preset-tools">
             <button class="btn sm" id="btn-wizard"><svg><use href="#i-wand"/></svg><span data-i18n>Preset wizard</span></button>
             <button class="btn sm" id="btn-ai"><svg><use href="#i-spark"/></svg><span data-i18n>Ask the AI assistant</span></button>

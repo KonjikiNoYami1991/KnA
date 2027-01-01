@@ -166,12 +166,12 @@ public sealed class SettingsForm : StackPanel
                                                                                 && p.Kind is ProfileKind.UniversalMkv or ProfileKind.Streaming;
 
     /// <summary>The encoders that make the codec: each with what stops it here, and whether it can be used.</summary>
-    private static List<(EncoderBackend Backend, string Text, bool Ok)> Encoders(JobSettings s, FfmpegCapabilities? caps, FfmpegTools? tools)
+    private static List<(EncoderBackend Backend, string Text, bool Ok, string Note)> Encoders(JobSettings s, FfmpegCapabilities? caps, FfmpegTools? tools)
     {
         var p = s.ProfileDefinition;
         var codec = FormCodec(s);
         bool tenBit = s.TenBit && TenBitPossible(p, codec);
-        var items = new List<(EncoderBackend, string, bool)>();
+        var items = new List<(EncoderBackend, string, bool, string)>();
         foreach (var b in VideoEncoders.AllBackends)
         {
             if (!p.AllowsHardware && b != EncoderBackend.Software) continue;
@@ -188,12 +188,12 @@ public sealed class SettingsForm : StackPanel
                 : caps.Find(codec, b) is { Compiled: false } ? L.T("not in this FFmpeg build")
                 : tenBit && caps.IsUsable(codec, b, false) ? L.T("8-bit only") : L.T("no compatible GPU/driver");
             ok |= rigayaOnly;
-            items.Add((b, b.Display() + (note.Length == 0 ? "" : " — " + note), ok));
+            items.Add((b, b.Display() + (note.Length == 0 ? "" : " — " + note), ok, note));
         }
         return items;
     }
 
-    private static EncoderBackend Usable(List<(EncoderBackend Backend, string Text, bool Ok)> items, EncoderBackend wanted) =>
+    private static EncoderBackend Usable(List<(EncoderBackend Backend, string Text, bool Ok, string Note)> items, EncoderBackend wanted) =>
         items.Any(i => i.Backend == wanted && i.Ok) ? wanted : items.FirstOrDefault(i => i.Ok).Backend;
 
     /// <summary>
@@ -210,8 +210,10 @@ public sealed class SettingsForm : StackPanel
             p.Description));
 
         if (On(QuickTab.Video) && p.Codecs.Count > 1)
-            Children.Add(Ui.Field("Video codec",
-                Ui.Combo(p.Codecs.Select(c => (c, c.Display())), s.EffectiveCodec, v => Set(s with { Codec = v }))));
+            // The editing codecs need their full names: they stay a list.
+            Children.Add(Ui.Field("Video codec", _full || pro
+                ? Ui.Combo(p.Codecs.Select(c => (c, c.Display())), s.EffectiveCodec, v => Set(s with { Codec = v }))
+                : Ui.Choice("Video codec", p.Codecs.Select(c => (c, c.Short(), (string?)c.Display())), s.EffectiveCodec, v => Set(s with { Codec = v }))));
 
         if (p.EncodesVideo || p.Kind == ProfileKind.RemuxMp4)
         {
@@ -221,9 +223,20 @@ public sealed class SettingsForm : StackPanel
             var hint = !p.AllowsHardware ? L.T("This profile is CPU only.")
                 : current == EncoderBackend.Software ? L.T("CPU encoding: slowest, best compression.")
                 : L.T("Hardware encoding: much faster, slightly bigger files.");
-            var combo = Ui.Combo(items, current, v => Set(s with { Backend = v }));
-            combo.IsEnabled = p.AllowsHardware;
-            if (On(QuickTab.Video)) Children.Add(Ui.Field("Encoder", combo, hint));
+            if (_full)
+            {
+                var combo = Ui.Combo(items.Select(i => (i.Backend, i.Text, i.Ok)), current, v => Set(s with { Backend = v }));
+                combo.IsEnabled = p.AllowsHardware;
+                Children.Add(Ui.Field("Encoder", combo, hint));
+            }
+            else if (On(QuickTab.Video))
+            {
+                // Buttons for what works here; what does not is named with its reason, not offered.
+                var missing = items.Where(i => !i.Ok).GroupBy(i => i.Note).Select(g => $"{string.Join(", ", g.Select(i => i.Backend.Display()))} ({g.Key})").ToList();
+                Children.Add(Ui.Field("Encoder",
+                    Ui.Choice("Encoder", items.Where(i => i.Ok || i.Backend == current).Select(i => (i.Backend, i.Text)), current, v => Set(s with { Backend = v })),
+                    missing.Count == 0 ? hint : hint + " " + L.T("Not usable here: {0}.", string.Join("; ", missing))));
+            }
         }
 
         if (On(QuickTab.Video) && p.EncodesVideo && !pro)
@@ -243,17 +256,18 @@ public sealed class SettingsForm : StackPanel
 
         var resQ = new List<Control>();
         if (On(QuickTab.Quality) && p.UsesResolution)
-            resQ.Add(Ui.Field("Resolution", Ui.Combo(Resolutions.All.Select(r => (r, Resolutions.Display(r))), s.Resolution, v => Set(s with { Resolution = v }))));
+            resQ.Add(Ui.Field("Resolution", _full ? Ui.Combo(Resolutions.All.Select(r => (r, Resolutions.Display(r))), s.Resolution, v => Set(s with { Resolution = v }))
+                : Ui.Choice("Resolution", Resolutions.All.Select(r => (r, Resolutions.Display(r))), s.Resolution, v => Set(s with { Resolution = v }))));
         if (On(QuickTab.Quality) && p.UsesQuality && !_full)
         {
             // One place decides the quality: when the editor sets it by hand, the quick panel says so instead of
             // showing a level that would be ignored.
             if (s.Encoder.RateControl == RateControl.Auto)
-                resQ.Add(Ui.Field("Quality", Ui.Combo(Enum.GetValues<QualityLevel>().Select(q => (q, q.Display())), s.Quality, v => Set(s with { Quality = v }))));
+                resQ.Add(Ui.Field("Quality", Ui.Choice("Quality", Enum.GetValues<QualityLevel>().Select(q => (q, q.Display())), s.Quality, v => Set(s with { Quality = v }))));
             else
                 resQ.Add(Ui.Field("Quality", Ui.Muted(RateText(s.Encoder))));
         }
-        if (resQ.Count > 0) Children.Add(Ui.Columns([.. resQ]));
+        if (_full && resQ.Count > 0) Children.Add(Ui.Columns([.. resQ])); else Children.AddRange(resQ);
 
         if (_full && _section is null && p.EncodesVideo && p.UsesQuality) RateControlBlock(s, codec);
         if (_full && _section == FormSection.Video && p.EncodesVideo && RigayaEncoders.Supports(codec, s.EffectiveBackend)) EncoderProgramField(s, codec);
@@ -351,7 +365,8 @@ public sealed class SettingsForm : StackPanel
         if (p.UsesSubtitleMode)
         {
             Children.Add(Ui.Field("Subtitles",
-                Ui.Combo(Enum.GetValues<SubtitleMode>().Select(m => (m, m.Display())), s.Subtitles, v => Set(s with { Subtitles = v })),
+                _full ? Ui.Combo(Enum.GetValues<SubtitleMode>().Select(m => (m, m.Display())), s.Subtitles, v => Set(s with { Subtitles = v }))
+                    : Ui.Choice("Subtitles", Enum.GetValues<SubtitleMode>().Select(m => (m, m.Display())), s.Subtitles, v => Set(s with { Subtitles = v })),
                 _section == FormSection.PresetRules ? L.T("For the other files this preset is applied to: here the subtitles of this file are set in the Subtitles tab.")
                 : _full ? L.T("Automatic plan: the editor can override it per file.") : null));
             if (s.Subtitles == SubtitleMode.Hardsub)

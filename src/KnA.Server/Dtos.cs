@@ -59,7 +59,7 @@ public sealed record JobDto(
 /// <param name="OtherAccount">The file being encoded belongs to another account (a user's view).</param>
 public sealed record QueueStateDto(bool Running, bool Paused, Guid? CurrentJob, int Total, int Ready, int Done, int Failed, bool OtherAccount = false);
 
-public sealed record OptionDto(string Value, string Label, string? Description = null);
+public sealed record OptionDto(string Value, string Label, string? Description = null, string? Short = null);
 
 public sealed record ProfileDto(string Value, string Label, string Description, IReadOnlyList<VideoCodec> Codecs,
     bool AllowsHardware, bool UsesQuality, bool UsesResolution, bool UsesSubtitleMode, string Container, IReadOnlyList<string> Containers,
@@ -122,7 +122,7 @@ public sealed record OptionsDto(
         Core.Encoding.Profiles.All.Select(p => new ProfileDto(p.Kind.ToString(), p.Name, p.Description, p.Codecs, p.AllowsHardware,
             p.UsesQuality, p.UsesResolution, p.UsesSubtitleMode, p.Container, p.Containers,
             p.EncodesVideo, p.UsesVideoFilters, p.UsesAudio, p.IsImages, p.IsDemux, p.IsRemux)).ToList(),
-        Enum.GetValues<VideoCodec>().Select(c => new OptionDto(c.ToString(), c.Display())).ToList(),
+        Enum.GetValues<VideoCodec>().Select(c => new OptionDto(c.ToString(), c.Display(), Short: c.Short())).ToList(),
         Enum.GetValues<EncoderBackend>().Select(b => new OptionDto(b.ToString(), b.Display())).ToList(),
         Enum.GetValues<QualityLevel>().Select(q => new OptionDto(q.ToString(), q.Display())).ToList(),
         Core.Encoding.Resolutions.All.Select(r => new OptionDto(r.ToString(), Core.Encoding.Resolutions.Display(r))).ToList(),

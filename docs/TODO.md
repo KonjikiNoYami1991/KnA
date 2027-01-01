@@ -373,9 +373,11 @@ of two drawings they chose the column in tabs). Desktop and web:
   Compared with the preset picked last, else the person's own defaults; "Save as default" and "Save as preset" start again from
   there. An encoder KnA replaced because it is not here, or a value without effect, is not a change. Quick mode: limits other than
   the destination's first one, and a music destination. A new `JobSettings` property needs a tab there (a test checks it).
-- [ ] **10.H3 Fewer menus to open** — the quality profiles made from the computer's test (`Preset.Machine`) as cards at the top of the
-  preset tab: a card needs a one-line description, which they do not have yet; short
-  lists (codec, quality, resolution) as buttons instead of drop-downs; new pictures in docs/screenshots.
+- [x] **10.H3 Fewer menus to open** — the three profiles made for the machine are cards at the top of the preset tab (`Preset.Card`: one
+  line, a film's time or "time not measured", with the test one click away). Codec, encoder, resolution, quality, subtitles and the
+  quick mode's account are buttons (`Ui.Choice`, web `.picks`), in the side column only: the editor keeps its lists. Still lists: the
+  other presets, profile, audio codec, editing codecs and music destinations (too many, or as many as one likes). Encoders that do not work here are named with the
+  reason under the buttons. No tab scrolls at 1320x840, nor at the window's first size 1280x800 (a test checks the desktop).
 
 ## 1. Web server: separate user accounts
 
