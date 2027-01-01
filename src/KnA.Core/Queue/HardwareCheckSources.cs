@@ -23,9 +23,9 @@ public sealed partial class HardwareCheck
     /// <summary>
     /// Mean difference (0-255) allowed between source and result: a good encode of these clips stays under 1, while swapped
     /// colours, a missing turn or half a second of delay are far above (HardwareCheckSourceTests). A full range taken for the
-    /// limited one is the nearest, a little over 5; the worst right result on a real card was 3.8.
+    /// limited one is the nearest, a little over 5; colours two rows too low gave 3.8 on a real card.
     /// </summary>
-    internal const double LookTolerance = 4.5;
+    internal const double LookTolerance = 3;
     /// <summary>The last comparison's largest difference, for the report.</summary>
     internal double LastLook { get; private set; }
 

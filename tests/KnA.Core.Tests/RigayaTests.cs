@@ -107,6 +107,16 @@ public class RigayaArgsTests
         Assert.Equal(pipe, CommandBuilder.Compile(ctx).Rigaya!.NativeArgs is null);
     }
 
+    [Theory]
+    [InlineData(853, 480, true)]
+    [InlineData(854, 481, true)]
+    [InlineData(854, 480, false)]
+    public void A_picture_of_an_odd_size_comes_from_ffmpeg(int width, int height, bool pipe)
+    {
+        var v = new VideoStream { Kind = "video", CodecName = "vp9", Width = width, Height = height, FrameRate = 25 };
+        Assert.Equal(pipe, CommandBuilder.Compile(Ctx(Media(v), Nvencc)).Rigaya!.NativeArgs is null);
+    }
+
     [Fact]
     public void Plain_hdr_source_is_read_by_the_encoder_with_dolby_vision_from_kna_rpu()
     {
@@ -306,6 +316,7 @@ public class RigayaSourceTests(FeatureFixture fx) : IClassFixture<FeatureFixture
     [Theory]
     [InlineData("phone.mp4", "null", "null", true, JobStatus.Warning)]
     [InlineData("web.mp4", "null", "null", false, JobStatus.Done)]
+    [InlineData("web.webm", "null", "null", true, JobStatus.Warning)]
     [InlineData("anime.mkv", "null", "null", false, JobStatus.Done)]
     [InlineData("screen.mp4", "null", "null", false, JobStatus.Done)]
     [InlineData("check.wmv", "null", "null", true, JobStatus.Warning)]

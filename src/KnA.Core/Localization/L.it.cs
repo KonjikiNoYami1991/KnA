@@ -1541,6 +1541,7 @@ public static partial class L
         ["interlaced source (deinterlaced by FFmpeg as it reads)"] = "sorgente interlacciata (deinterlacciata da FFmpeg mentre legge)",
         ["non-square pixels (anamorphic)"] = "pixel non quadrati (anamorfico)",
         ["AI upscaler (it reads the file itself)"] = "upscaler AI (legge il file da sé)",
+        ["Odd picture size"] = "Immagine di misura dispari",
         ["odd picture size"] = "dimensioni dispari dell'immagine",
         ["it reads {0} s of {1} s"] = "ne legge {0} s su {1} s",
         ["MPEG stream (timestamps that don't start at 0)"] = "flusso MPEG (timestamp che non partono da 0)",

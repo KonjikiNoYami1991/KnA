@@ -37,6 +37,7 @@
   guessed from the size and could come out slightly wrong. The same with the processor and VapourSynth, which lost them.
 - A variable frame rate on AMD and Windows' VC-1 on NVIDIA keep their length, and the length of every video made by these encoders
   is checked against the source: if it is wrong KnA encodes it again another way, or says so.
+- A video with an odd width or height (853x481, from the web) no longer comes out on NVIDIA with its colours slightly lower than the picture.
 
 **The main window in tabs** (desktop and web)
 - The long column of settings on the right is now **one group at a time**: where it goes, limits and music in quick mode; preset,
@@ -790,6 +791,7 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
   perdeva.
 - I fotogrammi al secondo variabili su AMD e il VC-1 di Windows su NVIDIA mantengono la durata, e la durata di ogni video fatto da
   questi encoder è confrontata con la sorgente: se è sbagliata KnA ricodifica per un'altra via, oppure lo dice.
+- Un video con larghezza o altezza dispari (853x481, dal web) su NVIDIA non esce più con i colori un po' più in basso dell'immagine.
 
 **La finestra principale a schede** (desktop e web)
 - La lunga colonna di impostazioni a destra ora mostra **un gruppo alla volta**: dove va, limiti e musica in modalità rapida; preset,

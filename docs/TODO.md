@@ -243,17 +243,21 @@ nicer"). 5.C4 stays apart: it is about where the test runs, these are about what
   (3) Real, found on the way: these encoders were told the colours by the size, not by the source, so a full-range video, BT.601
   in HD (phones) or BT.709 in SD came out with other colours without a word. Now what is declared is kept, in both paths.
   (4) `VideoLength`: in every job of these encoders the video's length is measured against the source's; wrong, FFmpeg reads
-  instead; still wrong, the job says so. The phone and AV1 clips now declare full range and BT.601. **Tried with a simulated
-  encoder that fails the same way; the cards are for the next report.**
+  instead; still wrong, the job says so. The phone and AV1 clips now declare full range and BT.601. **Confirmed
+  on both cards by the fourth report, the same day**: sixteen of sixteen, the lengths right, ±0.2 to ±0.8 but for the odd size (5.E2g).
 - [x] **5.E2f The processor's path lost the colours too** (2027-01-01, seen on GitHub's Windows runner: AV1 at ±5.3, called right) — real:
   a script hands its pictures over without colours and only HDR got them back, so with VapourSynth, the processor's usual reader, a
   full-range or BT.601 HD video came out with other colours. They are put back first thing (`VideoColours.Restore`): ±5.5 → ±1.0,
   tried with VapourSynth on Linux. The check's tolerance goes from 6 to 4.5, and its tests now include a wrong range and a wrong matrix.
+- [x] **5.E2g A picture of an odd size on NVIDIA** (2027-01-01) — VP9 of 853x481 was ±3.8 on NVIDIA in two reports, ±1.3 on AMD, called right.
+  Not a harmless crop (at most ±2.5 in a simulation): NVEncC asks the card for 481 rows and looks for the colours right after them, while FFmpeg
+  always asks for an even number; the colours then sit two rows too low. The simulation gives about as much more as the card did; that it is
+  this, only the card can say. An odd size now goes through FFmpeg with these encoders (±0.5), as on the processor; the
+  check's tolerance goes from 4.5 to 3. **The odd size through FFmpeg: for the next report.**
 - [ ] **5.E2e Left open by 5.E2d** — VC-1 in .wmv: FFprobe says 48 for a film of 24, so every frame is encoded twice (right to the
   eye, twice the work): measure the rate from the packets' times. Why VCEEncC loses the times is not known (its source keeps
   them as far as AMF's decoder; the driver there was old): with a new driver try again, the card's own reader is faster. RGB sources (4:4:4 screen recordings)
-  go to YUV with FFmpeg's default matrix: check what the encoder is told. VP9 of 853x481 on NVIDIA is ±3.8, against ±1.3 on AMD:
-  within the tolerance, not explained.
+  go to YUV with FFmpeg's default matrix: check what the encoder is told.
 - [ ] **5.E2b Left open by 5.E2** — (1) MKV with a variable rate and a "default duration" is taken for constant (FFprobe gives the same
   `r_frame_rate` and `avg_frame_rate`): with NVEncC / QSVEncC / VCEEncC a trim counts frames, so it would cut in the wrong place;
   read some packets' times instead. (2) A video that begins after its sound (recordings) with those encoders' own reader: see on a
