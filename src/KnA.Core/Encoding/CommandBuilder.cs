@@ -371,6 +371,9 @@ public static class CommandBuilder
         else
         {
             var pre = neural ? [] : FilterBuilder.VideoPre(oriented, s.VideoFilters, hdr);
+            // HDR goes its own way (HdrPlanner); an SDR source's colours are put back before anything works on them.
+            var sdrSource = scriptVideo && !neural && hdr.Action == HdrAction.None && ctx.Source.PrimaryVideo is { ColorSpace: not "gbr" } ? ctx.Source.PrimaryVideo : null;
+            if (sdrSource is not null && VideoColours.Restore(video, sdrSource) is { } restore) pre.Insert(0, restore);
             var burn = ctx.Burn;
             if (burnTrack is not null && burn is null)
             {
@@ -446,7 +449,7 @@ public static class CommandBuilder
             {
                 // The full range (phones, screen recordings) is told to the encoder by hand: some FFmpeg versions would squeeze it here
                 // on their way to y4m, some would not. An upscaled picture is made in the limited one.
-                if (VideoColours.FullRange(video) && hdr.Action != HdrAction.ToneMap) post.Add(neural || placebo ? "scale=out_range=tv" : "scale=out_range=pc");
+                if (VideoColours.FullRange(video.ColorRange is null && sdrSource is not null ? sdrSource : video) && hdr.Action != HdrAction.ToneMap) post.Add(neural || placebo ? "scale=out_range=tv" : "scale=out_range=pc");
                 if (!(preview is null && !p.IsImages && hdr.Action == HdrAction.ToneMap && !tenBit)) post.Add(tenBit ? "format=yuv420p10le" : "format=yuv420p");
                 body[^3] = BuildGraph();   // the format above must be in the graph
                 body.AddRange(["-c:v", "rawvideo", "-pix_fmt", tenBit ? "yuv420p10le" : "yuv420p", "-strict", "-1"]);

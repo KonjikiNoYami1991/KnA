@@ -34,7 +34,7 @@
 
 **Right colours and length with NVEncC, QSVEncC and VCEEncC**
 - A video's own colours (full range, BT.601 in HD as many phones write, BT.709 in SD) are told to the encoder; before, they were
-  guessed from the size and could come out slightly wrong.
+  guessed from the size and could come out slightly wrong. The same with the processor and VapourSynth, which lost them.
 - A variable frame rate on AMD and Windows' VC-1 on NVIDIA keep their length, and the length of every video made by these encoders
   is checked against the source: if it is wrong KnA encodes it again another way, or says so.
 
@@ -786,7 +786,8 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
 
 **Colori e durata giusti con NVEncC, QSVEncC e VCEEncC**
 - I colori propri del video (gamma completa, BT.601 in HD come scrivono molti telefoni, BT.709 in SD) vengono detti all'encoder;
-  prima erano indovinati dalle dimensioni e potevano uscire leggermente sbagliati.
+  prima erano indovinati dalle dimensioni e potevano uscire leggermente sbagliati. Lo stesso con il processore e VapourSynth, che li
+  perdeva.
 - I fotogrammi al secondo variabili su AMD e il VC-1 di Windows su NVIDIA mantengono la durata, e la durata di ogni video fatto da
   questi encoder è confrontata con la sorgente: se è sbagliata KnA ricodifica per un'altra via, oppure lo dice.
 

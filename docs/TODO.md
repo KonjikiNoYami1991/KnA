@@ -245,6 +245,10 @@ nicer"). 5.C4 stays apart: it is about where the test runs, these are about what
   (4) `VideoLength`: in every job of these encoders the video's length is measured against the source's; wrong, FFmpeg reads
   instead; still wrong, the job says so. The phone and AV1 clips now declare full range and BT.601. **Tried with a simulated
   encoder that fails the same way; the cards are for the next report.**
+- [x] **5.E2f The processor's path lost the colours too** (2027-01-01, seen on GitHub's Windows runner: AV1 at ±5.3, called right) — real:
+  a script hands its pictures over without colours and only HDR got them back, so with VapourSynth, the processor's usual reader, a
+  full-range or BT.601 HD video came out with other colours. They are put back first thing (`VideoColours.Restore`): ±5.5 → ±1.0,
+  tried with VapourSynth on Linux. The check's tolerance goes from 6 to 4.5, and its tests now include a wrong range and a wrong matrix.
 - [ ] **5.E2e Left open by 5.E2d** — VC-1 in .wmv: FFprobe says 48 for a film of 24, so every frame is encoded twice (right to the
   eye, twice the work): measure the rate from the packets' times. Why VCEEncC loses the times is not known (its source keeps
   them as far as AMF's decoder; the driver there was old): with a new driver try again, the card's own reader is faster. RGB sources (4:4:4 screen recordings)

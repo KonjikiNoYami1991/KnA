@@ -69,6 +69,32 @@ public class RigayaArgsTests
     }
 
     [Theory]
+    [InlineData("bt470bg", "pc", "setparams=colorspace=bt470bg:range=pc")]
+    [InlineData("bt709", null, "setparams=colorspace=bt709")]
+    [InlineData(null, null, null)]
+    [InlineData("gbr", "pc", null)]
+    public void A_script_gets_back_the_colours_of_the_file_it_reads(string? matrix, string? range, string? filter)
+    {
+        var source = Media(new VideoStream { Kind = "video", CodecName = "h264", Width = 1280, Height = 720, FrameRate = 25, ColorSpace = matrix, ColorRange = range });
+        var script = new MediaInfo { Path = "/w/job.vpy", Duration = source.Duration, Video = [new VideoStream { Kind = "video", CodecName = "rawvideo", Width = 1280, Height = 720, FrameRate = 25 }] };
+        var job = Nvencc with { Backend = EncoderBackend.Software, Encoder = new EncoderOverrides() };
+        var tracks = new List<TrackPlan> { new() { File = script.Path, Stream = 0, Kind = "video" } };
+        foreach (bool y4m in new[] { false, true })
+        {
+            var ctx = Ctx(source, job, new JobEdit { Tracks = tracks }) with
+            {
+                Media = new Dictionary<string, MediaInfo> { [source.Path] = source, [script.Path] = script },
+                Chunk = y4m ? new ChunkRequest(0, 20) { Y4m = true } : null,
+            };
+            var a = CommandBuilder.Compile(ctx).Plan.Arguments.ToList();
+            var graph = a[a.IndexOf("-filter_complex") + 1];
+            if (filter is null) Assert.DoesNotContain("setparams", graph);
+            else Assert.Contains("]" + filter, graph);
+            Assert.Equal(y4m && matrix != "gbr" && range == "pc", graph.Contains("scale=out_range=pc", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
     [InlineData(EncoderBackend.Amf, "h264", true, true)]
     [InlineData(EncoderBackend.Amf, "h264", false, false)]
     [InlineData(EncoderBackend.Nvenc, "h264", true, false)]

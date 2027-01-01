@@ -328,6 +328,8 @@ public class HardwareCheckSourceTests(ITestOutputHelper output)
             ("upside down", false, ["-vf", "hflip,vflip"]),
             ("squeezed", false, ["-vf", "scale=960:720,setsar=1"]),
             ("red and blue swapped", false, ["-vf", "swapuv"]),
+            ("taken for full range", false, ["-vf", "setparams=range=pc"]),
+            ("taken for BT.601", false, ["-vf", "setparams=colorspace=bt470bg"]),
             ("black", false, ["-vf", "eq=brightness=-1"]),
             ("half a second late", false, ["-vf", "tpad=start_duration=0.5:start_mode=clone", "-t", "3"]),
             ("too fast", false, ["-vf", "setpts=PTS*0.8"]),

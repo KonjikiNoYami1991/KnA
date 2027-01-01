@@ -25,6 +25,22 @@ public static class VideoColours
 
     public static bool FullRange(VideoStream v) => v.ColorRange == "pc";
 
+    /// <summary>
+    /// The colours of an SDR <paramref name="source"/> put back on the pictures of a script that reads it: y4m and VapourSynth
+    /// hand them over without, and a full-range or BT.601 video in HD would come out with others. What the script itself declares
+    /// stands; null = nothing to say (https://ffmpeg.org/ffmpeg-filters.html#setparams).
+    /// </summary>
+    public static string? Restore(VideoStream script, VideoStream source)
+    {
+        if (source.ColorSpace == "gbr") return null;   // RGB: the script chose how to make YUV of it
+        var set = new List<string>();
+        if (script.ColorSpace is null && source.ColorSpace is { } m && Matrices.Contains(m)) set.Add("colorspace=" + m);
+        if (script.ColorPrimaries is null && source.ColorPrimaries is { } p && Primaries.Contains(p)) set.Add("color_primaries=" + p);
+        if (script.ColorTransfer is null && source.ColorTransfer is { } t && Transfers.Contains(t)) set.Add("color_trc=" + t);
+        if (script.ColorRange is null && source.ColorRange is "pc" or "tv") set.Add("range=" + source.ColorRange);
+        return set.Count > 0 ? "setparams=" + string.Join(':', set) : null;
+    }
+
     /// <summary>--colorprim, --transfer, --colormatrix, --colorrange.</summary>
     public static IReadOnlyList<string> RigayaArgs(VideoStream v, bool fullRange)
     {
