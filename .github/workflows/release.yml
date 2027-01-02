@@ -148,6 +148,12 @@ jobs:
       - name: libplacebo filters
         if: env.WANTED == 'true'
         run: bash build/check-libplacebo.sh out/ffmpeg
+      - name: DVD image
+        if: env.WANTED == 'true'
+        run: |
+          gunzip -c build/dvd-sample.iso.gz > dvd.iso
+          n=$(out/ffprobe -v error -f dvdvideo -title 1 -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 dvd.iso | head -1)
+          echo "DVD image: $n frames"; [ "$n" -ge 48 ]
       - uses: actions/upload-artifact@v7
         if: env.WANTED == 'true'
         with:
@@ -430,9 +436,11 @@ jobs:
             mkdir -p "$(dirname "$k")" && cp -R out/$v "$k"
             rm -rf "$k/tools"   # the flat fdkaac copy of the plain package: the bundle has tools/fdkaac
             cp -R bundle/tools "$k/tools"
-            if [ -d bundle/ai ]; then cp -R bundle/ai "$k/ai"; fi
+            # into the folder "dotnet publish" made for the upscaler's script: "cp -R bundle/ai $k/ai" would nest it (ai/ai/models)
+            if [ -d bundle/ai ]; then mkdir -p "$k/ai" && cp -R bundle/ai/. "$k/ai/"; fi
             mkdir -p "$k/data" && if [ -d bundle/data/tools ]; then cp -R bundle/data/tools "$k/data/tools"; fi
             note "$k"
+            bash build/check-package.sh "$k"
             # test packages: a double click runs the hardware check and leaves its report next to it
             if [ -n "${{ inputs.test_package }}" ] && [ "$v" = desktop ] && [ "$RUNNER_OS" = Windows ]; then cp build/check-hardware.cmd "$k/"; fi
             echo "== $k" && du -sh "$k"
@@ -459,8 +467,10 @@ jobs:
           # in Resources, with links where KnA looks: in MacOS codesign takes every folder with a dot in its name (Python's
           # lib/thread3.0.7) for a bundle and cannot sign the app
           cp -R bundle/tools "$app/Contents/Resources/tools"; ln -s ../Resources/tools "$app/Contents/MacOS/tools"
-          rm -rf "$app/Contents/MacOS/ai"
-          if [ -d bundle/ai ]; then cp -R bundle/ai "$app/Contents/Resources/ai"; ln -s ../Resources/ai "$app/Contents/MacOS/ai"; fi
+          mv "$app/Contents/MacOS/ai" "$app/Contents/Resources/ai"   # the upscaler's script, then its models
+          if [ -d bundle/ai ]; then cp -R bundle/ai/. "$app/Contents/Resources/ai/"; fi
+          ln -s ../Resources/ai "$app/Contents/MacOS/ai"
+          bash build/check-package.sh "$app/Contents/MacOS"
           rm -f "$app/Contents/MacOS/kna.png"   # Linux only (notifications, menu entries); not a program, so not in MacOS
           cp branding/kna.icns "$app/Contents/Resources/kna.icns"
           cat > "$app/Contents/Info.plist" <<EOF

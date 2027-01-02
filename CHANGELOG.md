@@ -40,6 +40,8 @@
   is checked against the source: if it is wrong KnA encodes it again another way, or says so.
 - **AV1 films on a graphics card that does not decode AV1** (M1 and M2 Macs, older NVIDIA cards) stopped at once: the processor
   reads them now, and the card where the hardware test saw it do so.
+- **Packages**: the AI upscaler works in the Mac app (its script was missing) and uses the models inside the Windows and Linux packages
+  instead of downloading them again; the Mac app opens DVD images (ISO).
 - **Videos with an odd width or height** (853x481, from the web): no longer decoded by the graphics card, which gets them wrong (on NVIDIA
   the picture came out visibly different). Where the format needs even sizes the last column or row is repeated at the edge, and KnA says
   so: before, the whole picture was resized for one pixel. 4:2:2 formats (ProRes, DNxHR) only need an even width, 4:4:4 ones keep the size.
@@ -803,6 +805,8 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
   questi encoder è confrontata con la sorgente: se è sbagliata KnA ricodifica per un'altra via, oppure lo dice.
 - **I film in AV1 con una scheda grafica che non decodifica l'AV1** (Mac M1 e M2, vecchie NVIDIA) si fermavano subito: ora li legge
   il processore, e la scheda dove il test dell'hardware l'ha vista riuscirci.
+- **Pacchetti**: l'upscaler AI funziona nell'app per Mac (mancava il suo script) e usa i modelli già dentro i pacchetti Windows e Linux
+  invece di riscaricarli; l'app per Mac apre le immagini DVD (ISO).
 - **Video con larghezza o altezza dispari** (853x481, dal web): non li decodifica più la scheda grafica, che li sbaglia (su NVIDIA
   l'immagine usciva visibilmente diversa). Dove il formato vuole misure pari si ripete l'ultima colonna o riga sul bordo, e KnA lo dice:
   prima tutta l'immagine veniva ridimensionata per un pixel. Ai formati 4:2:2 (ProRes, DNxHR) basta la larghezza pari, quelli 4:4:4

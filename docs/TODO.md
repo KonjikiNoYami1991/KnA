@@ -218,6 +218,9 @@ results and for people who want to know whether KnA is for them on their devices
   First run: every AV1 film stopped on a Mac whose chip does not decode AV1 (FFmpeg has no way back to the CPU for that format
   once a card is asked). Now the hardware test tries it on every card (`FfmpegCapabilities.Av1Decoding`) and dav1d reads it
   otherwise. Not checked: rigaya's own reader (`--avhw`) with AV1 on a card without it.
+  2027-01-02 audit of the real packages: the Mac one had no `ai/kna_upscale.py`, Windows and Linux had the models in `ai/ai/models`,
+  the Mac FFmpeg could not open DVD images. Fixed, and `build/check-package.sh` stops a package with any of these; the Mac
+  FFmpeg reads a small DVD image (`build/dvd-sample.iso.gz`, made with dvdauthor) after it is built.
   The server flow is not in the check itself (from 5.C3b): the desktop packages have no server; the server packages could
   start a second copy of themselves.
 

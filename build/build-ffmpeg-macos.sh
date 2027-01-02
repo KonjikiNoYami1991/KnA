@@ -150,7 +150,7 @@ fetch vvenc https://github.com/fraunhoferhhi/vvenc/archive/refs/tags/v1.14.0.tar
 cm "$S/vvenc" -DVVENC_INSTALL_FULLFEATURE_APP=OFF -DVVENC_LIBRARY_ONLY=ON -DVVENC_ENABLE_LINK_TIME_OPT=OFF
 
 # ---------------------------------------------------------------- filters, pictures, discs
-log "zimg, vmaf, webp, openjpeg, xvid, libbluray"
+log "zimg, vmaf, webp, openjpeg, xvid, libbluray, libdvdread, libdvdnav"
 fetch zimg https://github.com/sekrit-twc/zimg/archive/refs/tags/release-3.0.6.tar.gz be89390f13a5c9b2388ce0f44a5e89364a20c1c57ce46d382b1fcc3967057577
 (cd "$S/zimg" && ./autogen.sh >/dev/null 2>&1) && ac "$S/zimg"
 fetch vmaf https://github.com/Netflix/vmaf/archive/refs/tags/v3.2.1.tar.gz 5df7386911bc15fd1ca783132528748d219768ae4fc5f8e0b61184f041648092
@@ -166,6 +166,12 @@ fetch xvid https://downloads.xvid.com/downloads/xvidcore-1.3.7.tar.bz2 aeeaae952
 rm -f "$PREFIX"/lib/libxvidcore.so* "$PREFIX"/lib/libxvidcore*.dylib   # link the static one
 fetch bluray https://download.videolan.org/videolan/libbluray/1.5.0/libbluray-1.5.0.tar.xz f676408e91a5d321abf8b8d4dfdae36205c297dab5c54c3ec519639025f474a2
 ms "$S/bluray" -Dbdj_jar=disabled -Dfontconfig=disabled -Dfreetype=disabled -Dlibxml2=disabled -Denable_tools=false
+# DVD images and folders (FFmpeg's dvdvideo demuxer needs both). libdvdcss is not linked: libdvdread looks for the user's own
+# copy when it opens a protected disc (its meson.build: "loaded dynamically if it is not found or requested")
+fetch dvdread https://download.videolan.org/pub/videolan/libdvdread/7.1.1/libdvdread-7.1.1.tar.xz a0d47876548bec806774bbf8dbf20bb19ba139464383156b32eb8e59915b90a9
+ms "$S/dvdread" -Dlibdvdcss=disabled
+fetch dvdnav https://download.videolan.org/pub/videolan/libdvdnav/7.0.0/libdvdnav-7.0.0.tar.xz a2a18f5ad36d133c74bf9106b6445806fa253b09141a46392550394b647b221e
+ms "$S/dvdnav"
 rm -f "$PREFIX"/lib/*.dylib "$PREFIX"/lib/*.so "$PREFIX"/lib/*.so.*   # static libraries only
 
 # ---------------------------------------------------------------- libplacebo (Vulkan through MoltenVK)
@@ -230,6 +236,7 @@ ff=(--prefix="$PREFIX" --pkg-config-flags=--static --enable-gpl --enable-version
     --enable-libmp3lame --enable-libopus --enable-libvorbis --enable-libsoxr
     --enable-libx264 --enable-libx265 --enable-libdav1d --enable-libsvtav1 --enable-libaom --enable-librav1e --enable-libvpx
     --enable-libvvenc --enable-libzimg --enable-libvmaf --enable-libwebp --enable-libopenjpeg --enable-libxvid --enable-libbluray
+    --enable-libdvdread --enable-libdvdnav
     --enable-vulkan --enable-libplacebo
     # MoltenVK has no Vulkan Video: neither these encoders nor "-hwaccel auto" may ever pick it
     '--disable-encoder=*_vulkan' '--disable-hwaccel=*_vulkan'
@@ -244,7 +251,7 @@ cp "$S/ffmpeg/COPYING.GPLv3" "$OUT/LICENSE-ffmpeg.txt"
 printf '%s\n' "FFmpeg $FF_VERSION (https://ffmpeg.org, GPL v3) built for KnA by build/build-ffmpeg-macos.sh, static, with:" \
   "x264 r3222, x265 4.4 (8/10/12-bit), dav1d 1.5.5, SVT-AV1 4.3.0, aom 3.15.3, rav1e 0.8.1, libvpx 1.17.0, vvenc 1.14.0," \
   "LAME 4.1, Opus 1.6.1, libogg 1.3.6, libvorbis 1.3.7, soxr 0.1.3, libass 0.17.5, FreeType 2.15.0, FriBidi 1.0.18," \
-  "HarfBuzz 15.2.0, zimg 3.0.6, libvmaf 3.2.1, libwebp 1.6.0, OpenJPEG 2.5.4, Xvid 1.3.7, libbluray 1.5.0," \
+  "HarfBuzz 15.2.0, zimg 3.0.6, libvmaf 3.2.1, libwebp 1.6.0, OpenJPEG 2.5.4, Xvid 1.3.7, libbluray 1.5.0, libdvdread 7.1.1, libdvdnav 7.0.0 (GPL v2+)," \
   "libplacebo 7.387.0 (LGPL v2.1+), shaderc 2026.5 (Apache 2.0), Little CMS 2.20 (MIT), MoltenVK 1.4.2 (Khronos' build, Apache 2.0)." \
   "One change to the sources of FFmpeg and libplacebo: VK_EXT_host_image_copy is not used (the script says why)." \
   "KnA runs it as a separate program." > "$OUT/SOURCE.txt"
@@ -253,6 +260,6 @@ if [ "$OS" = Darwin ]; then
   if otool -L "$OUT/ffmpeg" "$OUT/ffprobe" | tail -n +2 | grep -v -E '^\S|/System/Library/|/usr/lib/'; then echo "Non-system library linked" >&2; exit 1; fi
 fi
 "$OUT/ffmpeg" -hide_banner -version | head -1
-for need in libass libsoxr libvorbis libx265 libzimg libvmaf libplacebo; do
+for need in libass libsoxr libvorbis libx265 libzimg libvmaf libplacebo libbluray libdvdnav; do
   "$OUT/ffmpeg" -hide_banner -buildconf | grep -q -- "--enable-$need" || { echo "FFmpeg built without $need" >&2; exit 1; }
 done
