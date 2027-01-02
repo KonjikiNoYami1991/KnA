@@ -4,6 +4,23 @@
 
 ### English
 
+**⚠️ Breaking changes** (coming from 3.2.1 or older)
+- **Update by hand this once.** The packages have new names, which the updater inside the older versions does not know. Download the
+  right package, or use the install command: settings and presets stay. Linux servers update with `kna-update` as usual.
+- **Mac: macOS 15 or later** (it was 14). On macOS 14 stay on 3.2.1.
+- **Packages no longer made**: the server for Mac (use Docker) and for Windows on Arm, and the small packages without the tools. There is
+  one complete package per system.
+- **The web server asks for an account.** `KNA_PASSWORD` becomes the password of the administrator `admin`. A server that had no password
+  asks to create the administrator at the first visit, and until then refuses scripts and everybody else: open the page right after updating.
+  `KNA_AUTH=off` keeps it without accounts.
+- **Docker**: the sample `docker-compose.yml` uses the ready-made image instead of building it, and runs as user 1000 instead of root
+  (`PUID` / `PGID`). Your own older compose file keeps working as it is.
+- **The same preset can give a different result**: black bars are now cropped by themselves (Filters → Crop switches it off), picture
+  subtitles that do not fit the container become text with OCR instead of being left out, and with a graphics card the encoder is NVEncC,
+  QSVEncC or VCEEncC when present, no longer FFmpeg's.
+
+At the first start on a Mac, macOS stops the app: System Settings → Privacy & Security → Open Anyway.
+
 **Audio converter, first part** (desktop and web)
 - **Drop an album, a folder or a whole discography**: each album becomes one job (multi-disc `CD1` / `Disc 2` folders
   kept together, tracks in natural order), its tracks converted side by side (one per core) with **a bar per track**.
@@ -771,6 +788,23 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
   (deploy/install-windows-server.ps1).
 
 ### Italiano
+
+**⚠️ Breaking changes: che cosa cambia rispetto alla 3.2.1 e precedenti**
+- **Aggiorna a mano, solo questa volta.** I pacchetti hanno nomi nuovi, che l'aggiornamento interno delle vecchie versioni non conosce.
+  Scarica il pacchetto giusto o usa il comando di installazione: impostazioni e preset restano. I server Linux si aggiornano con `kna-update`, come sempre.
+- **Mac: serve macOS 15 o successivo** (prima 14). Con macOS 14 resta alla 3.2.1.
+- **Pacchetti che non ci sono più**: il server per Mac (usa Docker) e per Windows su Arm, e i pacchetti piccoli senza i programmi. C'è un
+  solo pacchetto completo per sistema.
+- **Il server web chiede un account.** `KNA_PASSWORD` diventa la password dell'amministratore `admin`. Un server che non aveva password
+  chiede di creare l'amministratore alla prima visita, e fino ad allora rifiuta gli script e chiunque altro: apri la pagina subito dopo
+  l'aggiornamento. Con `KNA_AUTH=off` resta senza account.
+- **Docker**: il `docker-compose.yml` di esempio usa l'immagine già pronta invece di costruirla, e gira come utente 1000 invece che come
+  root (`PUID` / `PGID`). Un tuo compose più vecchio continua a funzionare così com'è.
+- **Lo stesso preset può dare un risultato diverso**: le bande nere ora vengono tagliate da sole (si spegne in Filtri → Ritaglio), i
+  sottotitoli a immagini che il contenitore non può tenere diventano testo con l'OCR invece di essere lasciati fuori, e con una scheda
+  grafica l'encoder è NVEncC, QSVEncC o VCEEncC quando c'è, non più quello di FFmpeg.
+
+Al primo avvio su Mac, macOS ferma l'app: Impostazioni di Sistema → Privacy e sicurezza → Apri comunque.
 
 **Convertitore audio, prima parte** (desktop e web)
 - **Trascina un album, una cartella o un'intera discografia**: ogni album diventa un job (le cartelle `CD1` / `Disc 2`

@@ -21,6 +21,10 @@ feature needs them.
 Before tagging a release, check that a feature added since the last one does not depend on something the packages
 lack. Releases are made only when the user asks (tag `v*` → draft release, published by hand).
 
+**Breaking changes are always pointed out in the release notes** (asked by the user, 2027-01-02): a section of their own, before what is
+new, in both languages; anything that stops working, disappears, needs a manual step or gives a different result after the update.
+Notes: `docs/releases/<tag>.md` when the version's changelog is over GitHub's 125,000 characters, else its section of `CHANGELOG.md`.
+
 ## Working style
 
 - The user writes in Italian; answers in Italian. Code, comments and commit messages in English.
