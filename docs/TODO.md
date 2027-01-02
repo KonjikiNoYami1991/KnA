@@ -582,7 +582,8 @@ shifted RPU is seen). Not covered: real films (drop them), TVs and players, tele
 - The result sent back in pieces (2.R1) with a real HEVC HDR10+ / Dolby Vision film: the metadata injected on the client.
 - The quality check with VMAF: whether the packaged FFmpeg builds (BtbN gpl, Homebrew) have the libvmaf filter, and the
   JSON log read (`pooled_metrics.vmaf.mean`, per-frame `metrics.vmaf`) on a real run.
-- KNLMeansCL (OpenCL) and placebo.Deband (Vulkan) in the portable VapourSynth with a GPU driver present.
+- KNLMeansCL (OpenCL) and placebo.Deband (Vulkan) in the portable VapourSynth with a GPU driver present: both work on a real
+  Apple Silicon Mac (2027-01-02, 10 bit too); Windows and Linux left for placebo.Deband with 10 bit.
 - HDR with real HDR10 / HDR10+ / Dolby Vision samples (through a catalogue chain, a trim, a crop, chunked encoding,
   hevc_nvenc and NVEncC): RPU / JSON extraction, the editor's frame ranges, `inject-rpu` / `inject` and the remux;
   NVEncC's `--dolby-vision-rpu <file>` together with `--trim` (KnA gives the uncut RPU to the encoder's own reader,

@@ -9,7 +9,7 @@ public enum CheckCan { Yes, No, Failed, NotTried }
 
 public sealed record CheckCell(CheckCan Can, string Text);
 
-/// <summary>A card by its own name, or the processor; <see cref="Encoder"/> is what KnA drives it with.</summary>
+/// <summary>A card by its own name, or the processor; <see cref="Encoder"/> is what KnA drives it with, empty when the name already says it.</summary>
 public sealed record CheckComponent(string Name, string Encoder);
 
 public sealed record CheckComparisonRow(string Title, IReadOnlyList<CheckCell> Cells);
@@ -27,8 +27,13 @@ public sealed record CheckComparison(IReadOnlyList<CheckComponent> Components, I
         var backends = results.Where(r => r.Backend is not null && r.Topic is CheckTopic.Convert or CheckTopic.Hardware && r.Backend is not null)
             .Select(r => r.Backend!.Value).Distinct().OrderBy(b => b == EncoderBackend.Software).ToList();
         if (backends.Count == 0) return null;
-        var components = backends.Select(b => new CheckComponent(results.FirstOrDefault(r => r.Backend == b && r.Device is not null)?.Device ?? b.Display(),
-            b == EncoderBackend.Software ? L.T("Processor") : b.Display())).ToList();
+        var components = backends.Select(b =>
+        {
+            var name = results.FirstOrDefault(r => r.Backend == b && r.Device is not null)?.Device ?? b.Display();
+            var encoder = b == EncoderBackend.Software ? L.T("Processor") : b.Display();
+            // "Apple M1 (VideoToolbox)", "Apple M1 (processor)": nothing to add
+            return new CheckComponent(name, name.Contains(encoder.Split(' ')[^1], StringComparison.OrdinalIgnoreCase) ? "" : encoder);
+        }).ToList();
         CheckComparisonRow Row(string title, Func<EncoderBackend, CheckCell> cell) => new(title, backends.Select(cell).ToList());
 
         List<CheckResult> Of(EncoderBackend b, CheckTopic topic) => results.Where(r => r.Backend == b && r.Topic == topic).ToList();
@@ -132,7 +137,7 @@ public sealed record CheckComparison(IReadOnlyList<CheckComponent> Components, I
 
     /// <summary>As text, for the report.</summary>
     public string Describe() => L.T("Component by component") + "\n" + string.Concat(Components.Select((c, i) =>
-        $"  {c.Name} ({c.Encoder})\n" + string.Concat(Rows.Select(r => $"      {Mark(r.Cells[i].Can)} {r.Title}: {r.Cells[i].Text}\n")))) + string.Concat(Notes.Select(n => $"  → {n}\n"));
+        $"  {c.Name}{(c.Encoder.Length > 0 ? $" ({c.Encoder})" : "")}\n" + string.Concat(Rows.Select(r => $"      {Mark(r.Cells[i].Can)} {r.Title}: {r.Cells[i].Text}\n")))) + string.Concat(Notes.Select(n => $"  → {n}\n"));
 
     public static string Mark(CheckCan can) => can switch { CheckCan.Yes => "✓", CheckCan.No => "✕", CheckCan.Failed => "!", _ => "?" };
 }

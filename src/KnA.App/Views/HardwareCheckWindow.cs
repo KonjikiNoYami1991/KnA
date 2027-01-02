@@ -230,7 +230,11 @@ public sealed class HardwareCheckWindow : Window
             grid.Children.Add(x);
         }
         for (int i = 0; i < c.Components.Count; i++)
-            Cell(new StackPanel { Children = { Bold(c.Components[i].Name), Ui.Muted(c.Components[i].Encoder) } }, 0, i + 1);
+        {
+            var head = new StackPanel { Children = { Bold(c.Components[i].Name) } };
+            if (c.Components[i].Encoder.Length > 0) head.Children.Add(Ui.Muted(c.Components[i].Encoder));
+            Cell(head, 0, i + 1);
+        }
         for (int r = 0; r < c.Rows.Count; r++)
         {
             Cell(Plain(c.Rows[r].Title), r + 1, 0);

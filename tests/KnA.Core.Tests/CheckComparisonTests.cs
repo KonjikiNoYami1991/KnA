@@ -60,6 +60,16 @@ public class CheckComparisonTests
         Assert.Equal(["among the best here; a two-hour film in about 2 h", "among the best here; a two-hour film in about 2 h"], c.Rows.Single(r => r.Title == row).Cells.Take(2).Select(x => x.Text));
     }
 
+    /// <summary>"Apple M1 (VideoToolbox) (Apple VideoToolbox)" was in a real report.</summary>
+    [Fact]
+    public void A_name_that_says_the_encoder_is_not_followed_by_it()
+    {
+        var c = CheckComparison.From([R(CheckTopic.Convert, EncoderBackend.VideoToolbox, codec: VideoCodec.HEVC) with { Device = "Apple M1 (VideoToolbox)" },
+            R(CheckTopic.Convert, EncoderBackend.Software, codec: VideoCodec.HEVC) with { Device = "Apple M1 (processor)" }, R(CheckTopic.Convert, EncoderBackend.Nvenc, codec: VideoCodec.HEVC)])!;
+        Assert.Equal(["", EncoderBackend.Nvenc.Display(), ""], c.Components.Select(x => x.Encoder));
+        Assert.Contains("  Apple M1 (VideoToolbox)\n", c.Describe());
+    }
+
     /// <summary>The card, not the system's version; and nothing of the screens, whose names and serial numbers are in there too.</summary>
     [Fact]
     public void The_graphics_card_of_a_mac_is_read_from_its_system_report()

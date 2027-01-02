@@ -28,7 +28,7 @@ function hero(s) {
 // The cards and the processor side by side: what works with one and not with the other.
 const canMark = { Yes: "✓", No: "✕", Failed: "!", NotTried: "?" };
 const comparison = c => !c ? "" : `<div class="chk-card">${symbol("Hardware")}<div><b>${esc(t("Component by component"))}</b>
-  <div class="chk-scroll"><table class="chk-parts"><thead><tr><td></td>${c.components.map(x => `<th scope="col">${esc(x.name)}<small>${esc(x.encoder)}</small></th>`).join("")}</tr></thead><tbody>${
+  <div class="chk-scroll"><table class="chk-parts"><thead><tr><td></td>${c.components.map(x => `<th scope="col">${esc(x.name)}${x.encoder ? `<small>${esc(x.encoder)}</small>` : ""}</th>`).join("")}</tr></thead><tbody>${
     c.rows.map(r => `<tr><th scope="row">${esc(r.title)}</th>${r.cells.map(x => `<td class="${esc(x.can.toLowerCase())}"><i>${canMark[x.can] ?? ""}</i> ${esc(x.text)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${
     c.notes.length ? `<ul>${c.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
   <p class="muted small">${esc(t("no: it is not made for it. Test failed: it should do it, and something went wrong. Not tried: this test did not get to it."))}</p></div></div>`;
