@@ -1,6 +1,6 @@
 <p align="center"><img src="src/KnA.App/Assets/kna-256.png" width="128" alt="KnA"></p>
 
-# KnA - Konjiki no Autoencoder 3.2
+# KnA - Konjiki no Autoencoder 3.3
 
 **English** · [Italiano](README.it.md)
 
@@ -52,7 +52,7 @@ curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy
 <details>
 <summary><b>Server with Docker</b></summary>
 
-On a Linux host with Docker; a wizard asks for folders, password and network. **Needs KnA 3.3, not released yet**: until then it says so and changes nothing ([details](#docker-headless-server)):
+On a Linux host with Docker; a wizard asks for folders, password and network. **Needs KnA 3.3 or later**: with an older release it says so and changes nothing ([details](#docker-headless-server)):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-docker.sh | sudo bash
@@ -85,7 +85,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/ma
 <details>
 <summary><b>Server on Windows</b></summary>
 
-In an **administrator** PowerShell; a guided procedure installs the service. **Needs KnA 3.3, not released yet**: until then it says so and changes nothing ([details](#windows-server-service)):
+In an **administrator** PowerShell; a guided procedure installs the service. **Needs KnA 3.3 or later**: with an older release it says so and changes nothing ([details](#windows-server-service)):
 
 ```powershell
 irm https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-windows-server.ps1 | iex
@@ -108,15 +108,16 @@ curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-app.ps1))) -Uninstall
 ```
 
-### Coming in 3.3 — not released yet
-
-These are on the `master` branch only: the current release packages don't have them yet.
+### New in 3.3
 
 - **Quick mode**: drop the file, pick where it goes — grouped as *Messages* (WhatsApp, Telegram, Signal, Discord, email),
   *Social networks* (Instagram, Facebook, TikTok, X, Threads, Bluesky, LinkedIn, Snapchat, Pinterest), *Video and
   streaming* (YouTube, Twitch), *Home and archive* (TV, archive) — optionally the account and a maximum size, Start.
   KnA picks the GPU, the codec, the resolution and the size; a file too long for the app's size or length limit gets a
   lower resolution or is **cut into parts** that each fit. The full editor is behind the **Pro** switch.
+- **Music**: albums, folders and whole discographies converted with their tags and covers, CUE sheets and SACD images split into
+  tracks, ReplayGain, tags fixed with MusicBrainz, Subsonic libraries, files read through your own foobar2000.
+- **Does KnA suit your device?** One button tries it and answers in plain words; it also makes three quality profiles for your computer.
 - **Quality check** (Pro): VMAF (or SSIM) of a few encoded seconds against the picture before the encoder, to compare
   presets, quality levels, sizes and filters with a number.
 - **User accounts** on the web server (administrators and users, each with their own queue, presets and settings,
@@ -125,6 +126,7 @@ These are on the `master` branch only: the current release packages don't have t
   used in place, **streaming** for servers with little space.
 - **File manager** in the spirit of Explorer / Dolphin, web and desktop.
 - **Filter presets** with every level explained, a **before / after** frame for each filter, the recommended order.
+- **Complete packages**: one download per system with everything inside, on the Mac too (no Homebrew).
 - **Golden Darkness theme**: black, gold and crimson, next to light and dark.
 
 ### New in 3.2
@@ -177,11 +179,11 @@ All changes: [CHANGELOG.md](CHANGELOG.md).
 
 Both use **`KnA.Core`**, which handles probing, command building, the queue, previews, presets, updates and logs.
 The UI is in **Italian** when the system (or the browser) is Italian, in **English** otherwise; it can be forced in *Settings → General*.
-Themes: same as the system, light, dark, or **Golden Darkness** (black, gold and crimson, colours only) *(3.3, not released yet)*.
+Themes: same as the system, light, dark, or **Golden Darkness** (black, gold and crimson, colours only) *(from 3.3)*.
 
 ## Features
 
-### Quick mode and the "Pro" switch *(3.3, not released yet)*
+### Quick mode and the "Pro" switch *(from 3.3)*
 For "compress this for WhatsApp, done": the side panel shows **where the file goes**, grouped by category —
 *Messages* (WhatsApp, Telegram, Signal, Discord, email: Gmail / Outlook), *Social networks* (Instagram, Facebook,
 TikTok, X, Threads, Bluesky, LinkedIn, Snapchat, Pinterest), *Video and streaming* (YouTube, Twitch), *Home and
@@ -277,7 +279,7 @@ validated field by field and checked against the hardware detection; nothing cha
 ### Web edition: files, uploads, downloads, watch folders
 - The **whole file system** of the machine it runs on (every drive on Windows, `/` elsewhere) or only the `KNA_MEDIA_ROOTS` roots,
   plus **read-only** roots (`KNA_READONLY_ROOTS`). Without a password KnA warns in the log.
-- **File manager** *(3.3, not released yet)* in the spirit of Windows Explorer / Dolphin (web and desktop, the desktop app's on this computer or
+- **File manager** *(from 3.3)* in the spirit of Windows Explorer / Dolphin (web and desktop, the desktop app's on this computer or
   on the server): places (roots with free space, uploads, favorites, recent), address bar with back / forward / up,
   **details** (sortable columns) or **icons with video thumbnails**, multiple selection with Ctrl / Shift and the
   keyboard (F2, Del, Ctrl+C / X / V, Ctrl+Shift+N, Alt+arrows, F5…), context menu, rename, new folder, **copy / cut /
@@ -331,7 +333,7 @@ duplicates, unsupported files and huge folders are shown before anything happens
   (an AVI cannot hold HEVC, attachments need Matroska, and so on).
 
 ### Per-file editor
-Every file in the queue has an editor (✎) with these tabs; a ✂ button opens the trim alone. From 3.3 (not released yet) it is
+Every file in the queue has an editor (✎) with these tabs; a ✂ button opens the trim alone. From 3.3 it is
 part of the **Pro** side: quick mode hides it.
 
 1. **Preset**: import a preset or a profile into the file: its choices become visible values in the other tabs, which
@@ -344,7 +346,7 @@ part of the **Pro** side: quick mode hides it.
    imported with a delay stays in sync after the cut.
 3. **Video**: the video tracks (copy or encode, delay), profile, codec, encoder and its program (FFmpeg or NVEncC /
    QSVEncC / VCEEncC), resolution, HDR. *Rate control* holds the explicit quality value, bitrate or final size, the
-   encoder command, **Estimate the final size** (a few seconds encoded in several places) and **Check the quality** *(3.3, not released yet)*
+   encoder command, **Estimate the final size** (a few seconds encoded in several places) and **Check the quality** *(from 3.3)*
    (VMAF, or SSIM when the FFmpeg build has no libvmaf, against the picture before the encoder). Every **parameter of
    the encoder** is on its own pages, read from the encoder's help, nothing to type.
 4. **Audio** and **Subtitles**: one tab per track ("+" adds one, ✕ removes it, ← → reorder, a track can be duplicated
@@ -355,7 +357,7 @@ part of the **Pro** side: quick mode hides it.
    import).
 5. **Filters**: orientation (rotated phone videos are detected), deinterlace (automatic: telecine and interlacing are
    analysed), crop (black bars found by themselves), frame rate, the **filter catalogue** of VapourSynth / AviSynth+
-   (denoise, deband, sharpen, line darkening, upscaling…) and the GPU encoder's own filters. Each filter has **presets** *(3.3, not released yet)*
+   (denoise, deband, sharpen, line darkening, upscaling…) and the GPU encoder's own filters. Each filter has **presets** *(from 3.3)*
    (light / medium / strong and content types, the speed cost said), every parameter explained, a **before / after**
    frame, and the **recommended order** (a warning when a filter sits before one it should follow). A hand-written script
    or custom FFmpeg filters stay possible.
@@ -555,7 +557,7 @@ dotnet run --project src/KnA.Server -c Release -- --open
 
 Frameserver decoding happens in the script, so it does not use hardware decoding; the encoder can still be a GPU one.
 
-## Accounts (web server) *(3.3, not released yet)*
+## Accounts (web server) *(from 3.3)*
 
 Every person signs in with their own account. At the first start KnA asks to create the **administrator**; the
 administrator then creates, edits, disables and removes the other accounts in **Settings → Accounts**.
@@ -585,7 +587,7 @@ administrator then creates, edits, disables and removes the other accounts in **
   [docs/REVERSE-PROXY.md](docs/REVERSE-PROXY.md); with **single sign-on** (Authelia, Authentik, oauth2-proxy) KnA takes
   the user the proxy signed in, creates the account at the first visit and follows the admin group.
 
-## Desktop app on a KnA server *(3.3, not released yet)*
+## Desktop app on a KnA server *(from 3.3)*
 
 The desktop app can use a KnA server as its engine: a powerful PC or a homelab server runs kna-server, a laptop runs
 the desktop app. **Settings → KnA server**: "Search the local network" finds the servers by themselves (or type the
@@ -625,7 +627,7 @@ announce). Broadcasts don't cross subnets, VPNs or Docker bridge networks: type 
 
 ## Environment variables
 
-Variables marked *3.3* exist from 3.3, not released yet; in 3.2.x `KNA_PASSWORD` is the HTTP Basic password of the web UI.
+Variables marked *3.3* exist from 3.3; in 3.2.x `KNA_PASSWORD` is the HTTP Basic password of the web UI.
 
 | Variable | Use |
 |---|---|

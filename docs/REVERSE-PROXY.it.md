@@ -2,7 +2,7 @@
 
 [English](REVERSE-PROXY.md)
 
-> Da KnA 3.3, non ancora rilasciata: le release 3.2.x non hanno né gli account né queste impostazioni.
+> Da KnA 3.3: le release 3.2.x non hanno né gli account né queste impostazioni.
 
 Un reverse proxy (nginx, Caddy, Traefik, Nginx Proxy Manager…) mette il server web di KnA in HTTPS, su un nome di
 dominio (`kna.example.com`) o sotto un percorso di un altro sito (`example.com/kna`). A KnA servono due impostazioni,

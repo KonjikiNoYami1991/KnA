@@ -1,6 +1,6 @@
 # Changelog
 
-## v3.3.0 — unreleased
+## v3.3.0 — 2027-01-02
 
 ### English
 
@@ -128,7 +128,7 @@ quality measure with clips it makes itself, and writes one report (no names or f
   stopped or paused the queue) and then moved or deleted as the folder says; before, it waited for a Start and stayed there. A
   share that is not mounted yet when KnA starts loses nothing.
 - **Fixed**: a film of a watched folder cut into parts was moved or deleted after its first part, and the other parts failed. An
-  original now goes only when everything made from it is finished and the results are there, as long as it is
+  original now goes only when everything made from it is finished and the results are there, as long as they should be
   and with nothing lost on the way (Dolby Vision, HDR, a track that did not fit…); otherwise it stays, and the job says why.
 - **Fixed**: with a KnA server, a file in a shared folder or an album could be queued twice when the connection broke at the wrong
   moment and you pressed Retry.
@@ -761,8 +761,8 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
 - One complete package per system: 9 downloads instead of about 26 (KnA-Windows-x64.zip, KnA-macOS-AppleSilicon.zip,
   KnA-Linux-x64.tar.gz, KnA-Server-…); fdkaac for the component manager in a separate "components" pre-release. The
   in-app updater of 3.2.1 and older does not know the new names: download 3.3.0 once by hand.
-- **Every package complete** (CLAUDE.md): Tesseract built statically for Linux, FFmpeg and Tesseract from Homebrew made
-  relocatable inside `KnA.app` (macOS 15+, no Homebrew needed), the archive engine (7-Zip) and the OCR
+- **Every package complete** (CLAUDE.md): Tesseract built statically for Linux and macOS, FFmpeg built by KnA inside
+  `KnA.app` (macOS 15+, no Homebrew needed), the archive engine (7-Zip) and the OCR
   models everywhere, x64 tools in the Windows on Arm package. Only PyTorch (AI upscaler) and PaddleOCR stay outside:
   KnA offers them with one click where they are needed.
 - Docker: ready-made image `ghcr.io/konjikinoyami1991/kna` (amd64 + arm64), PUID/PGID/UMASK, GPU groups joined
@@ -1579,8 +1579,8 @@ l'immagine Docker è basata su Ubuntu 26.04 (Mesa 26, driver Intel più recenti)
 - Un pacchetto completo per sistema: 9 download invece di circa 26 (KnA-Windows-x64.zip, KnA-macOS-AppleSilicon.zip,
   KnA-Linux-x64.tar.gz, KnA-Server-…); fdkaac per il component manager in una pre-release "components" separata.
   L'aggiornamento interno della 3.2.1 e precedenti non conosce i nuovi nomi: scarica la 3.3.0 a mano una volta.
-- **Ogni pacchetto completo** (CLAUDE.md): Tesseract compilato statico per Linux, FFmpeg e Tesseract di Homebrew resi
-  rilocabili dentro `KnA.app` (macOS 15+, senza Homebrew), il motore archivi (7-Zip) e i modelli OCR
+- **Ogni pacchetto completo** (CLAUDE.md): Tesseract compilato statico per Linux e macOS, FFmpeg compilato da KnA
+  dentro `KnA.app` (macOS 15+, senza Homebrew), il motore archivi (7-Zip) e i modelli OCR
   ovunque, strumenti x64 nel pacchetto Windows su Arm. Restano fuori solo PyTorch (upscaler AI) e PaddleOCR: KnA li
   offre con un clic dove servono.
 - Docker: immagine pronta `ghcr.io/konjikinoyami1991/kna` (amd64 + arm64), PUID/PGID/UMASK, gruppi GPU aggiunti da soli;

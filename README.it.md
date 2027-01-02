@@ -1,6 +1,6 @@
 <p align="center"><img src="src/KnA.App/Assets/kna-256.png" width="128" alt="KnA"></p>
 
-# KnA - Konjiki no Autoencoder 3.2
+# KnA - Konjiki no Autoencoder 3.3
 
 [English](README.md) · **Italiano**
 
@@ -52,7 +52,7 @@ curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy
 <details>
 <summary><b>Server con Docker</b></summary>
 
-Su un host Linux con Docker; una procedura guidata chiede cartelle, password e rete. **Serve KnA 3.3, non ancora rilasciata**: fino ad allora lo dice e non cambia nulla ([dettagli](#docker-server-senza-interfaccia)):
+Su un host Linux con Docker; una procedura guidata chiede cartelle, password e rete. **Serve KnA 3.3 o successiva**: con una release più vecchia lo dice e non cambia nulla ([dettagli](#docker-server-senza-interfaccia)):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-docker.sh | sudo bash
@@ -85,7 +85,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/ma
 <details>
 <summary><b>Server su Windows</b></summary>
 
-In un PowerShell **da amministratore**; una procedura guidata installa il servizio. **Serve KnA 3.3, non ancora rilasciata**: fino ad allora lo dice e non cambia nulla ([dettagli](#server-windows-servizio)):
+In un PowerShell **da amministratore**; una procedura guidata installa il servizio. **Serve KnA 3.3 o successiva**: con una release più vecchia lo dice e non cambia nulla ([dettagli](#server-windows-servizio)):
 
 ```powershell
 irm https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-windows-server.ps1 | iex
@@ -108,9 +108,7 @@ curl -fsSL https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/KonjikiNoYami1991/KnA/master/deploy/install-app.ps1))) -Uninstall
 ```
 
-### In arrivo con la 3.3 — non ancora rilasciate
-
-Sono solo nel ramo `master`: i pacchetti della release attuale non le hanno ancora.
+### Novità della 3.3
 
 - **Modalità rapida**: trascini il file, scegli dove va — raggruppato in *Messaggi* (WhatsApp, Telegram, Signal, Discord,
   email), *Social network* (Instagram, Facebook, TikTok, X, Threads, Bluesky, LinkedIn, Snapchat, Pinterest), *Video e
@@ -118,6 +116,9 @@ Sono solo nel ramo `master`: i pacchetti della release attuale non le hanno anco
   KnA sceglie GPU, codec, risoluzione e dimensione; un file troppo lungo per il limite di dimensione o di durata
   dell'app esce a risoluzione più bassa o viene **diviso in parti** che ci stanno. L'editor completo è dietro
   l'interruttore **Pro**.
+- **Musica**: album, cartelle e intere discografie convertiti con tag e copertine, fogli CUE e immagini SACD divisi in tracce,
+  ReplayGain, tag sistemati con MusicBrainz, librerie Subsonic, file letti dal tuo foobar2000.
+- **KnA va bene per il tuo dispositivo?** Un pulsante lo prova e risponde con parole semplici; prepara anche tre profili di qualità per il tuo computer.
 - **Controllo qualità** (Pro): VMAF (o SSIM) di qualche secondo codificato rispetto all'immagine prima dell'encoder,
   per confrontare preset, livelli di qualità, dimensioni e filtri con un numero.
 - **Account utente** nel server web (amministratori e utenti, ognuno con coda, preset e impostazioni propri, cartelle
@@ -126,6 +127,7 @@ Sono solo nel ramo `master`: i pacchetti della release attuale non le hanno anco
   NAS usati sul posto, **streaming** per i server con poco spazio.
 - **File manager** sullo stile di Esplora risorse / Dolphin, web e desktop.
 - **Preset dei filtri** con ogni livello spiegato, un fotogramma **prima / dopo** per ogni filtro, l'ordine consigliato.
+- **Pacchetti completi**: un solo download per sistema con tutto dentro, anche su Mac (niente Homebrew).
 - **Tema Golden Darkness**: nero, oro e cremisi, accanto a chiaro e scuro.
 
 ### Novità della 3.2
@@ -178,11 +180,11 @@ Tutte le modifiche: [CHANGELOG.md](CHANGELOG.md).
 
 Entrambe usano **`KnA.Core`**, che si occupa di analisi dei file, costruzione dei comandi, coda, anteprime, preset, aggiornamenti e log.
 L'interfaccia è in **italiano** se il sistema (o il browser) è in italiano, altrimenti in **inglese**; si può forzare da *Impostazioni → Generale*.
-Temi: come il sistema, chiaro, scuro oppure **Golden Darkness** (nero, oro e cremisi, solo colori) *(3.3, non ancora rilasciato)*.
+Temi: come il sistema, chiaro, scuro oppure **Golden Darkness** (nero, oro e cremisi, solo colori) *(dalla 3.3)*.
 
 ## Funzioni
 
-### Modalità rapida e interruttore "Pro" *(3.3, non ancora rilasciata)*
+### Modalità rapida e interruttore "Pro" *(dalla 3.3)*
 Per "comprimi questo per WhatsApp, fatto": il pannello laterale mostra **dove va il file**, raggruppato per categoria —
 *Messaggi* (WhatsApp, Telegram, Signal, Discord, email: Gmail / Outlook), *Social network* (Instagram, Facebook,
 TikTok, X, Threads, Bluesky, LinkedIn, Snapchat, Pinterest), *Video e streaming* (YouTube, Twitch), *Casa e archivio*
@@ -276,7 +278,7 @@ validato campo per campo e confrontato con il rilevamento hardware; non cambia n
 ### Edizione web: file, upload, download, cartelle monitorate
 - **Tutto il file system** del sistema su cui gira (tutti i dischi su Windows, `/` altrove) oppure solo le radici di `KNA_MEDIA_ROOTS`,
   più radici in **sola lettura** (`KNA_READONLY_ROOTS`). Senza password KnA lo segnala nel log.
-- **File manager** *(3.3, non ancora rilasciato)* sullo stile di Esplora risorse / Dolphin (web e desktop, quello dell'app desktop su questo computer o
+- **File manager** *(dalla 3.3)* sullo stile di Esplora risorse / Dolphin (web e desktop, quello dell'app desktop su questo computer o
   sul server): posizioni (radici con spazio libero, caricamenti, preferiti, recenti), barra degli indirizzi con indietro /
   avanti / su, vista **dettagli** (colonne ordinabili) o **icone con miniature dei video**, selezione multipla con Ctrl /
   Maiusc e la tastiera (F2, Canc, Ctrl+C / X / V, Ctrl+Maiusc+N, Alt+frecce, F5…), menu contestuale, rinomina, nuova
@@ -330,7 +332,7 @@ duplicati, file non supportati e cartelle enormi vengono mostrati prima di proce
   (un AVI non può contenere HEVC, gli allegati richiedono Matroska, e così via).
 
 ### Editor per file
-Ogni file in coda ha un editor (✎) con queste schede; il pulsante ✂ apre solo il taglio. Dalla 3.3 (non ancora rilasciata)
+Ogni file in coda ha un editor (✎) con queste schede; il pulsante ✂ apre solo il taglio. Dalla 3.3
 fa parte del lato **Pro**: la modalità rapida lo nasconde.
 
 1. **Preset**: importa nel file un preset o un profilo: le sue scelte diventano valori visibili nelle altre schede,
@@ -345,7 +347,7 @@ fa parte del lato **Pro**: la modalità rapida lo nasconde.
 3. **Video**: le tracce video (copia o codifica, ritardo), profilo, codec, encoder e il suo programma (FFmpeg oppure
    NVEncC / QSVEncC / VCEEncC), risoluzione, HDR. *Controllo del bitrate* contiene il valore di qualità esplicito, il
    bitrate o la dimensione finale, il comando dell'encoder, **Stima la dimensione finale** (qualche secondo codificato
-   in più punti) e **Controlla la qualità** *(3.3, non ancora rilasciato)* (VMAF, oppure SSIM se la build di FFmpeg non ha libvmaf, rispetto
+   in più punti) e **Controlla la qualità** *(dalla 3.3)* (VMAF, oppure SSIM se la build di FFmpeg non ha libvmaf, rispetto
    all'immagine prima dell'encoder). Ogni **parametro dell'encoder** è nelle sue pagine, letto dall'help dell'encoder,
    senza scrivere nulla.
 4. **Audio** e **Sottotitoli**: una scheda per traccia ("+" ne aggiunge una, ✕ la toglie, ← → riordinano, una traccia si
@@ -357,7 +359,7 @@ fa parte del lato **Pro**: la modalità rapida lo nasconde.
 5. **Filtri**: orientamento (i video ruotati dei telefoni vengono riconosciuti), deinterlacciamento (automatico:
    telecinema e interlacciamento vengono analizzati), crop (bande nere trovate da sole), frame rate, il **catalogo dei
    filtri** di VapourSynth / AviSynth+ (denoise, deband, nitidezza, scurimento delle linee, upscaling…) e i filtri propri
-   dell'encoder GPU. Ogni filtro ha dei **preset** *(3.3, non ancora rilasciato)* (leggero / medio / forte e tipi di contenuto, con il costo in velocità),
+   dell'encoder GPU. Ogni filtro ha dei **preset** *(dalla 3.3)* (leggero / medio / forte e tipi di contenuto, con il costo in velocità),
    ogni parametro spiegato, un fotogramma **prima / dopo** e l'**ordine consigliato** (un avviso quando un filtro sta prima
    di uno che dovrebbe seguire). Uno script scritto a mano o filtri FFmpeg personalizzati restano possibili.
 6. **Uscita**: contenitore (solo quelli che possono contenere tutti i flussi finali), opzioni immagini o demux,
@@ -558,7 +560,7 @@ dotnet run --project src/KnA.Server -c Release -- --open
 
 Con un frameserver la decodifica avviene nello script, quindi senza decodifica hardware; l'encoder può comunque essere quello della GPU.
 
-## Account (server web) *(3.3, non ancora rilasciato)*
+## Account (server web) *(dalla 3.3)*
 
 Ognuno accede con il proprio account. Al primo avvio KnA chiede di creare l'**amministratore**, che poi crea,
 modifica, disattiva ed elimina gli altri account in **Impostazioni → Account**.
@@ -592,7 +594,7 @@ modifica, disattiva ed elimina gli altri account in **Impostazioni → Account**
   oauth2-proxy) KnA prende l'utente che il proxy ha fatto accedere, crea l'account alla prima visita e segue il gruppo
   degli amministratori.
 
-## App desktop su un server KnA *(3.3, non ancora rilasciata)*
+## App desktop su un server KnA *(dalla 3.3)*
 
 L'app desktop può usare un server KnA come motore: un PC potente o un server dell'homelab esegue kna-server, un
 portatile esegue l'app desktop. **Impostazioni → Server KnA**: "Cerca nella rete locale" trova i server da sola (oppure
@@ -634,7 +636,7 @@ annunciare). I broadcast non attraversano sottoreti, VPN o reti bridge di Docker
 
 ## Variabili d'ambiente
 
-Le variabili segnate *3.3* esistono dalla 3.3, non ancora rilasciata; nella 3.2.x `KNA_PASSWORD` è la password HTTP Basic dell'interfaccia web.
+Le variabili segnate *3.3* esistono dalla 3.3; nella 3.2.x `KNA_PASSWORD` è la password HTTP Basic dell'interfaccia web.
 
 | Variabile | Uso |
 |---|---|

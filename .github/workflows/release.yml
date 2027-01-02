@@ -689,16 +689,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: CHANGELOG.md
+          sparse-checkout: |
+            /CHANGELOG.md
+            /docs/releases/
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
-      # Release notes: this version's section of CHANGELOG.md (GitHub's generated list of changes is appended).
+      # Release notes: docs/releases/<tag>.md when there is one (a version with a long changelog gets a short text of its own),
+      # else this version's section of CHANGELOG.md. GitHub's generated list of changes is appended, and GitHub refuses a
+      # text over 125,000 characters: a longer one is replaced by a link.
       - name: Notes from the changelog
         run: |
           awk -v tag="$TAG" '$0 ~ "^## " tag "([^0-9.]|$)" {on=1; next} /^## / {if (on) exit} on' CHANGELOG.md > notes.md
+          if [ -f "docs/releases/$TAG.md" ]; then cp "docs/releases/$TAG.md" notes.md; fi
+          if [ "$(wc -c < notes.md)" -gt 100000 ]; then
+            echo "::warning::The notes are too long for a GitHub release: a link to the changelog instead"
+            echo "What is new: https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md" > notes.md
+          fi
           wc -l notes.md
       - name: Draft release
         env:

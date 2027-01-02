@@ -8,7 +8,7 @@ Silicon con Docker Desktop):
 
 ```
 ghcr.io/konjikinoyami1991/kna:latest      # l'ultima release
-ghcr.io/konjikinoyami1991/kna:3.2.1       # una versione fissa
+ghcr.io/konjikinoyami1991/kna:3.3.0       # una versione fissa
 ```
 
 Dentro: KnA, FFmpeg (build statica di BtbN), fdkaac, NVEncC / QSVEncC (amd64), i driver VA-API / Quick Sync / Vulkan
@@ -135,7 +135,7 @@ dentro un LXC funziona ma richiede il nesting e il passaggio dei dispositivi fat
 nginx, Caddy, Traefik o Nginx Proxy Manager davanti a KnA (su un dominio o sotto `/kna`): imposta
 `KNA_TRUSTED_PROXIES` sulla rete Docker del proxy (oppure `private`), vedi [REVERSE-PROXY.it.md](REVERSE-PROXY.it.md).
 
-## App desktop su questo server (3.3, non ancora rilasciata)
+## App desktop su questo server (dalla 3.3)
 
 L'app desktop trova kna-server nella rete locale con un broadcast UDP sulla porta 8585: i broadcast non arrivano a un
 container su una rete bridge, quindi con Docker scrivi l'indirizzo del server in Impostazioni → Server KnA (oppure usa
