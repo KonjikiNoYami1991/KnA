@@ -452,8 +452,9 @@ parts on the timeline, joined or one job each (`JobEdit.Segments`, `TrimTimeline
 keyframe near a given time (`ChunkedEncoder.KeyframesNearAsync`); the AI assistant with its servers, local or cloud (`LlmClient`,
 `AiSettings`, text and vision models), which today proposes settings, not cuts. The "Keyframes (Aegisub)" profile is
 another thing: it lists scene changes, not the file's keyframes. 12.K1 and 12.K2 need no model and come first.
-- [ ] **12.K1 Cut on keyframes: the engine** — read as: the video is copied, not encoded again, and every cut falls on a keyframe. Today a
-  copied video cut elsewhere loses its picture at the start: `TrimArgs` puts `-ss` after the input, FFmpeg drops the frames before
+- [ ] **12.K1 Cut on keyframes: the engine** — both ways, decided by the user (2027-01-02): with the video copied, not encoded again,
+  and with the video encoded, where the cuts can fall on the source's keyframes too instead of on the exact frame (the same rule moves the
+  times; the encode itself already cuts anywhere). Today a copied video cut elsewhere loses its picture at the start: `TrimArgs` puts `-ss` after the input, FFmpeg drops the frames before
   the next keyframe and keeps the sound (tried 2027-01-02 with FFmpeg 6.1.1, keyframes every 10 s, `-c copy -ss 13 -t 15`: 7 seconds of
   sound without picture), while KnA only says "the first frames may look broken". So: start moved back to the keyframe at or before it, end
   on to the next one, so that nothing asked for is lost; sound, subtitles and chapters cut at the same points; several parts
@@ -463,7 +464,8 @@ another thing: it lists scene changes, not the file's keyframes. 12.K1 and 12.K2
   TS, Dolby Vision, sources with a keyframe every many seconds.
 - [ ] **12.K2 Cut on keyframes: the timeline** — a "Keyframes only" switch in the trim tab and in the trim opened alone (✂): handles and
   typed times go to the keyframes, marks on the strip (only the part in view is read: a whole UHD remux is tens of GB),
-  previous / next keyframe buttons, the exact cut next to the time asked. Says that nothing is encoded again and how far the cut moved.
+  previous / next keyframe buttons, the exact cut next to the time asked. Next to it the choice "without encoding again" / "encode": copying
+  always cuts on keyframes, encoding cuts on the exact frame unless the switch is on. Says which of the two it is and how far the cut moved.
 - [ ] **12.A1 Cut by describing it: words and sound** — a text box in the trim tab: "drop the opening and the credits", "keep only the
   interview". The model gets what KnA already knows, with times: length, chapters, text subtitles (picture ones through the OCR), silences and
   black or still pictures (FFmpeg's `silencedetect`, `blackdetect`, `freezedetect`: ffmpeg.org/ffmpeg-filters.html), in pieces when it is
@@ -480,7 +482,6 @@ another thing: it lists scene changes, not the file's keyframes. 12.K1 and 12.K2
   documents it, WAV in, no SRT: docs.ollama.com/api/openai-compatibility; the other servers to be checked). Needs 12.A1.
 
 Open, for the user to decide (point 12):
-- "Keyframes only": just the cut without encoding again (as 12.K1 reads it), or also when the video is encoded?
 - A cut between two keyframes: keep a little more (proposed, nothing is lost) or go to the nearest one?
 - The model: any server already set up in Settings → AI, local or cloud (proposed), or local only? With a cloud one the subtitles, frames or
   sound of the video leave the computer: say it every time, or once?
