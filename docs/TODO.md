@@ -446,6 +446,47 @@ already had nearly everything, but behind the Music window. Desktop and web:
 - [ ] **11.M4 An editor for the album** — the music's equivalent of the video editor: which tracks, tags by hand, the cover, a name preview
   from the template, the FFmpeg command, listening to some seconds of the result next to the source.
 
+Point 12 — cutting made smarter (asked by the user, 2027-01-02): say in words what to cut and a language model finds it; and cutting on
+keyframes only, for those who use no AI model. After 3.3.0, not part of it. Desktop and web. Already there, to build on: several kept
+parts on the timeline, joined or one job each (`JobEdit.Segments`, `TrimTimeline`, the trim in `editor.js`, `RunSegmentsAsync`); the
+keyframe near a given time (`ChunkedEncoder.KeyframesNearAsync`); the AI assistant with its servers, local or cloud (`LlmClient`,
+`AiSettings`, text and vision models), which today proposes settings, not cuts. The "Keyframes (Aegisub)" profile is
+another thing: it lists scene changes, not the file's keyframes. 12.K1 and 12.K2 need no model and come first.
+- [ ] **12.K1 Cut on keyframes: the engine** — read as: the video is copied, not encoded again, and every cut falls on a keyframe. Today a
+  copied video cut elsewhere loses its picture at the start: `TrimArgs` puts `-ss` after the input, FFmpeg drops the frames before
+  the next keyframe and keeps the sound (tried 2027-01-02 with FFmpeg 6.1.1, keyframes every 10 s, `-c copy -ss 13 -t 15`: 7 seconds of
+  sound without picture), while KnA only says "the first frames may look broken". So: start moved back to the keyframe at or before it, end
+  on to the next one, so that nothing asked for is lost; sound, subtitles and chapters cut at the same points; several parts
+  joined; the real times and the difference said before Start. Two ways to compare: `-ss` before the input, which with stream copy
+  starts at the seek point before the time asked (ffmpeg.org/ffmpeg.html, `-ss`, `-copyinkf`), or, for MKV, mkvmerge's `--split parts:`, which
+  cuts at keyframes only and joins with `+` (mkvtoolnix.download/doc/mkvmerge.html). To try: open GOPs, B-frames, MP4 edit lists,
+  TS, Dolby Vision, sources with a keyframe every many seconds.
+- [ ] **12.K2 Cut on keyframes: the timeline** — a "Keyframes only" switch in the trim tab and in the trim opened alone (✂): handles and
+  typed times go to the keyframes, marks on the strip (only the part in view is read: a whole UHD remux is tens of GB),
+  previous / next keyframe buttons, the exact cut next to the time asked. Says that nothing is encoded again and how far the cut moved.
+- [ ] **12.A1 Cut by describing it: words and sound** — a text box in the trim tab: "drop the opening and the credits", "keep only the
+  interview". The model gets what KnA already knows, with times: length, chapters, text subtitles (picture ones through the OCR), silences and
+  black or still pictures (FFmpeg's `silencedetect`, `blackdetect`, `freezedetect`: ffmpeg.org/ffmpeg-filters.html), in pieces when it is
+  too long for the model. It answers in JSON with parts to drop or keep and why; KnA checks every time, turns them into kept
+  parts and moves each edge to the nearest silence or scene change. Shown on the timeline with the reason, to adjust; "not found" is
+  said, never guessed. With the keyframes switch on, the parts follow 12.K1. No model set up: the box says so and the rest of the trim works.
+- [ ] **12.A2 Cut by describing it: the picture** — for what is only seen ("the parts with the dog", "where the screen is shared"): frames with
+  their times to the vision model, few over the whole film first, then closer around what was found; how many frames and about how long,
+  said before starting; can be stopped. Needs 12.A1.
+- [ ] **12.A3 Cut by describing it: speech without subtitles** — the sound written down with its times, then as 12.A1. Two ways, checked on
+  2027-01-02: FFmpeg's `whisper` filter (SRT or JSON out; needs a build with `--enable-whisper` and a model file, `model` is mandatory:
+  ffmpeg.org/ffmpeg-filters.html; no FFmpeg of KnA has it: BtbN's builds keep it switched off, `scripts.d/50-whisper.sh`, and
+  `build/build-ffmpeg-macos.sh` does not enable it, so whisper.cpp's own program would have to be shipped; models from 75 MiB to 2.9 GiB, github.com/ggml-org/whisper.cpp), or the AI server's `/v1/audio/transcriptions` (Ollama
+  documents it, WAV in, no SRT: docs.ollama.com/api/openai-compatibility; the other servers to be checked). Needs 12.A1.
+
+Open, for the user to decide (point 12):
+- "Keyframes only": just the cut without encoding again (as 12.K1 reads it), or also when the video is encoded?
+- A cut between two keyframes: keep a little more (proposed, nothing is lost) or go to the nearest one?
+- The model: any server already set up in Settings → AI, local or cloud (proposed), or local only? With a cloud one the subtitles, frames or
+  sound of the video leave the computer: say it every time, or once?
+- The parts found: shown and confirmed before Start (proposed), or applied by themselves?
+- 12.A3: the speech model downloaded with one click from Settings → Components (proposed), or inside the packages, which grow by its size?
+
 ## 1. Web server: separate user accounts
 
 Done (see "Done" below): accounts, roles and permissions, security, migration from `KNA_PASSWORD`; each user's own
