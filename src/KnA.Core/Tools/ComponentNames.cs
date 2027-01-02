@@ -12,9 +12,7 @@ public static partial class ComponentNames
     /// <param name="nvidiaSmi">The output of "nvidia-smi -q", the only one that knows which NVIDIA cards are really there.</param>
     public static string? Of(EncoderBackend b, string? vaapiNode, string? nvidiaSmi)
     {
-        if (b == EncoderBackend.Software) return Tidy(MachineFingerprint.Cpu()) is { Length: > 1 } cpu ? cpu : null;
-        // On a Mac with Apple's own processor the encoder is part of it.
-        if (b == EncoderBackend.VideoToolbox) return Tidy(MachineFingerprint.Cpu()) is { } chip && chip.StartsWith("Apple", StringComparison.Ordinal) ? chip : null;
+        if (b is EncoderBackend.Software or EncoderBackend.VideoToolbox) return Chip(b, Tidy(MachineFingerprint.Cpu()));
         if (b == EncoderBackend.Nvenc && nvidiaSmi is not null && ComponentHealth.ParseNvidia(nvidiaSmi) is { Count: > 0 } cards) return Join(cards.Select(c => c.Name));
         if (b == EncoderBackend.Vaapi) return Linux(Path.GetFileName(vaapiNode ?? VideoEncoders.DefaultVaapiDevice));
         GpuMaker? maker = b switch { EncoderBackend.Nvenc => GpuMaker.Nvidia, EncoderBackend.Qsv => GpuMaker.Intel, EncoderBackend.Amf => GpuMaker.Amd, _ => null };
@@ -23,6 +21,17 @@ public static partial class ComponentNames
         if (!OperatingSystem.IsLinux() || !Directory.Exists("/sys/class/drm")) return null;
         return Join(Directory.GetDirectories("/sys/class/drm", "renderD*").Select(Path.GetFileName)
             .Where(n => MachineFingerprint.MakerOf(Read(n!, "vendor") + ":") == maker).Select(n => Linux(n!)).OfType<string>());
+    }
+
+    /// <summary>
+    /// The processor, or the encoder that is part of it on a Mac with Apple's own: one name on the box for both, so each says
+    /// which half it is ("yes with Apple M1; no with Apple M1" told nothing).
+    /// </summary>
+    internal static string? Chip(EncoderBackend b, string cpu)
+    {
+        bool apple = cpu.StartsWith("Apple", StringComparison.Ordinal);
+        if (b == EncoderBackend.VideoToolbox) return apple ? $"{cpu} (VideoToolbox)" : null;
+        return cpu.Length <= 1 ? null : apple ? $"{cpu} ({Localization.L.T("Processor").ToLowerInvariant()})" : cpu;
     }
 
     /// <summary>The names in Windows' list ("name|driver|PCI id") of one maker's cards.</summary>

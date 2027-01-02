@@ -75,6 +75,34 @@ public class CheckComparisonTests
         Assert.Equal(("Big Card", 10, "do"), (back.Device, back.Bits, back.Advice));
     }
 
+    /// <summary>On Apple's processors the card and the processor have one name: every line must say which of the two it is.</summary>
+    [Fact]
+    public void The_two_halves_of_an_apple_chip_have_different_names()
+    {
+        Assert.Equal("Apple M1 (VideoToolbox)", ComponentNames.Chip(EncoderBackend.VideoToolbox, "Apple M1"));
+        Assert.Equal("Apple M1 (" + KnA.Core.Localization.L.T("Processor").ToLowerInvariant() + ")", ComponentNames.Chip(EncoderBackend.Software, "Apple M1"));
+        Assert.Equal("Maker Fast 9", ComponentNames.Chip(EncoderBackend.Software, "Maker Fast 9"));
+        Assert.Null(ComponentNames.Chip(EncoderBackend.VideoToolbox, "Maker i0"));   // a Mac with an Intel processor: its card has a name of its own
+        Assert.Null(ComponentNames.Chip(EncoderBackend.Software, "?"));
+    }
+
+    /// <summary>
+    /// Waiting for asynchronous work on the window's thread never ends: the work needs that same thread to go on. Where the
+    /// code must wait, the work starts on another thread (Task.Run). Seen on a real Mac on 2027-01-02.
+    /// </summary>
+    [Fact]
+    public void Nothing_waits_for_asynchronous_work_it_keeps_from_going_on()
+    {
+        var src = Path.Combine(AppContext.BaseDirectory, "../../../../../src");
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(src, "KnA.Core"), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)))
+        {
+            var lines = File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+                if (lines[i].Contains(".GetAwaiter().GetResult()"))
+                    Assert.True(lines[Math.Max(0, i - 30)..(i + 1)].Any(l => l.Contains("Task.Run(")), $"{Path.GetFileName(file)}:{i + 1}: {lines[i].Trim()}");
+        }
+    }
+
     [Fact]
     public void Names_are_the_ones_on_the_box()
     {

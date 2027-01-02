@@ -95,12 +95,28 @@ public static partial class MachineFingerprint
                 return (Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", null) as string)?.Trim() ?? "?";
             if (OperatingSystem.IsLinux())
                 return File.ReadLines("/proc/cpuinfo").FirstOrDefault(l => l.StartsWith("model name", StringComparison.Ordinal))?.Split(':', 2)[1].Trim() ?? "?";
-            if (OperatingSystem.IsMacOS())
-                return Processing.ProcessRunner.RunAsync("/usr/sbin/sysctl", ["-n", "machdep.cpu.brand_string"], timeout: TimeSpan.FromSeconds(5)).GetAwaiter().GetResult().StdOut.Trim();
+            if (OperatingSystem.IsMacOS()) return Sysctl("machdep.cpu.brand_string") ?? "?";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.ComponentModel.Win32Exception) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
         return "?";
     }
+
+    /// <summary>
+    /// A text value of the system, asked directly (man 3 sysctl). Not through the "sysctl" program: the window's own thread asks
+    /// too, and waiting there for an asynchronous answer never ends (seen on a real Mac, at the end of the compatibility test).
+    /// </summary>
+    private static string? Sysctl(string name)
+    {
+        nint size = 0;
+        if (sysctlbyname(name, null, ref size, 0, 0) != 0 || size <= 0) return null;
+        var value = new byte[size];
+        if (sysctlbyname(name, value, ref size, 0, 0) != 0) return null;
+        return System.Text.Encoding.UTF8.GetString(value, 0, (int)size).TrimEnd('\0').Trim() is { Length: > 0 } text ? text : null;
+    }
+
+    [System.Runtime.InteropServices.DllImport("libSystem.dylib")]
+    private static extern int sysctlbyname([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)] string name,
+        byte[]? value, ref nint size, nint newValue, nint newSize);
 
     /// <summary>The GPUs and their drivers, as the system lists them (no external program is started).</summary>
     public static IEnumerable<string> Gpus()

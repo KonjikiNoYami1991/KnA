@@ -602,6 +602,8 @@ jobs:
           EOF
           swiftc windows.swift -o windows
           export KNA_DATA_DIR="$RUNNER_TEMP/kna-window"
+          # as after a compatibility test: the window's own thread then asks for the processor's name, which once hung it
+          mkdir -p "$KNA_DATA_DIR" && echo '{"profileSpeeds":{"parts":"another computer","speeds":[]}}' > "$KNA_DATA_DIR/settings.json"
           pkg/KnA.app/Contents/MacOS/KnA > window.log 2>&1 &
           pid=$!; w=
           for i in $(seq 1 60); do
