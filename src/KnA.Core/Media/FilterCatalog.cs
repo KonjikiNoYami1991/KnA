@@ -88,7 +88,11 @@ public static class FilterCatalog
             "clip = f3k_deband(clip, radius={radius}, thr=[{thr}, {thrc}, {thrc}], grain=[{grainy}, {grainc}])", "from vsdeband import f3k_deband", "vsdeband"),
         new("vs.placebo", FrameserverKind.VapourSynth, Deband, "placebo.Deband", "libplacebo's debanding on the GPU (Vulkan).", "vs-placebo",
             [I("iterations", "Iterations", 1, 1, 16), F("threshold", "Threshold", 4, 0, 50), F("radius", "Radius", 16, 1, 64), F("grain", "Grain", 6, 0, 50)],
-            "clip = core.placebo.Deband(clip, iterations={iterations}, threshold={threshold}, radius={radius}, grain={grain})", Plugin: "placebo"),
+            // the plugin takes 8, 16 or 32 bit: a 10-bit film goes through 16 and comes back as it was
+            "bits = clip.format.bits_per_sample\n" +
+            "if bits not in (8, 16, 32):\n    clip = core.resize.Point(clip, format=clip.format.replace(bits_per_sample=16).id)\n" +
+            "clip = core.placebo.Deband(clip, iterations={iterations}, threshold={threshold}, radius={radius}, grain={grain})\n" +
+            "if bits not in (8, 16, 32):\n    clip = core.resize.Point(clip, format=clip.format.replace(bits_per_sample=bits).id, dither_type=\"error_diffusion\")", Plugin: "placebo"),
         new("vs.cas", FrameserverKind.VapourSynth, Sharp, "CAS", "AMD Contrast Adaptive Sharpening: natural, few halos.", "cas",
             [F("sharpness", "Sharpness", 0.5, 0, 1)], "clip = core.cas.CAS(clip, sharpness={sharpness})", Plugin: "cas"),
         new("vs.lsfmod", FrameserverKind.VapourSynth, Sharp, "FineSharp", "Strong sharpening of fine detail with halo control (LSFmod's successor in vsjetpack).", "vsjetpack (vsrgtools)",

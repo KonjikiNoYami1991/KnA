@@ -155,7 +155,27 @@ public static class VapourSynthRuntime
                   || (root is { } r && Path.GetFullPath(fileName).StartsWith(r, StringComparison.Ordinal))
                   || args.Any(a => a is "--vpy" || a.EndsWith(".vpy", StringComparison.OrdinalIgnoreCase));
         if (vs) psi.Environment["XDG_CONFIG_HOME"] = home;
+        // A Mac has no Vulkan of its own: vs-placebo brings only the loader, which must be told where a driver is. Vulkan 1.3
+        // instead of MoltenVK's 1.4: with 1.4 libplacebo copies pictures in a way that ends the program (see MoltenVkVersion).
+        if (vs && root is { } own && Path.Combine(own, MoltenVkFolder, "MoltenVK_icd.json") is var driver && File.Exists(driver))
+        {
+            psi.Environment["VK_DRIVER_FILES"] = driver;
+            psi.Environment["MVK_CONFIG_API_VERSION_TO_ADVERTISE"] = "4206592";   // VK_API_VERSION_1_3
+        }
     }
+
+    /// <summary>
+    /// MoltenVK (Vulkan on top of Metal), Khronos' own build, the version build/build-ffmpeg-macos.sh links into FFmpeg. Its
+    /// 1.4 makes libplacebo use host image copies, which crash on Apple's virtual GPU (tried on GitHub's Macs with macOS 27:
+    /// placebo.Deband ends with a segmentation fault, and gives the same picture as MoltenVK 1.2.8 when 1.3 is announced).
+    /// </summary>
+    public const string MoltenVkVersion = "1.4.2";
+    public const string MoltenVkSha256 = "f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e";
+    public const string MoltenVkFolder = "vulkan";
+
+    /// <summary>Whether vs-placebo is in this Python: without it (Intel Macs) nothing asks for Vulkan.</summary>
+    internal static bool HasPlacebo(string root) => Directory.Exists(root)
+        && Directory.EnumerateDirectories(root, "vs_placebo*", SearchOption.AllDirectories).Any();
 
     /// <summary>
     /// Plugin namespaces and vsjetpack modules of the VapourSynth in use (read once in the background), null while

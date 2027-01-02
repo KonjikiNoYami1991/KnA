@@ -220,13 +220,26 @@ public sealed partial class HardwareCheck : IDisposable
     {
         _machine.AppendLine($"KnA {AppUpdater.CurrentVersion}  ·  {RuntimeInformation.OSDescription}  ·  {RuntimeInformation.OSArchitecture} (KnA: {RuntimeInformation.ProcessArchitecture})  ·  {Environment.ProcessorCount} threads");
         _machine.AppendLine($"CPU: {MachineFingerprint.Cpu()} ({CpuFeatures.Description})  ·  RAM: {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024.0 * 1024 * 1024):0} GB");
-        foreach (var g in MachineFingerprint.Gpus()) _machine.AppendLine("GPU: " + g);
+        foreach (var g in OperatingSystem.IsMacOS() ? await MacGpusAsync(ct) : MachineFingerprint.Gpus()) _machine.AppendLine("GPU: " + g);
         if (_queue.Tools is { } t)
         {
             var v = await ProcessRunner.RunAsync(t.Ffmpeg, ["-hide_banner", "-version"], timeout: TimeSpan.FromMinutes(1), ct: ct);
             _machine.AppendLine(v.StdOut.Split('\n')[0].Trim());
         }
         lock (_out) _out.WriteLine(Clean(_machine.ToString()));
+    }
+
+    /// <summary>macOS has no list to read: its own program tells the graphics cards (half a second, so only here).</summary>
+    private static async Task<IReadOnlyList<string>> MacGpusAsync(CancellationToken ct)
+    {
+        try
+        {
+            var r = await ProcessRunner.RunAsync("/usr/sbin/system_profiler", ["SPDisplaysDataType", "-json"], timeout: TimeSpan.FromSeconds(30), ct: ct);
+            if (r.ExitCode == 0 && ComponentNames.MacCards(r.StdOut) is { Count: > 0 } cards) return cards;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or TimeoutException) { }
+        // No card in the list (a virtual Mac): Apple's chips hold it, and it has their name.
+        return [MachineFingerprint.Cpu() is var cpu && cpu.StartsWith("Apple", StringComparison.Ordinal) ? cpu : "?"];
     }
 
     /// <summary>Every program of the package starts here (missing or broken ones are what a wrong package looks like).</summary>
@@ -878,12 +891,12 @@ public sealed partial class HardwareCheck : IDisposable
         var area = L.T("Other GPU filters");
         Add(new CheckResult(area, "FFmpeg libplacebo (Vulkan)", caps.HasLibplacebo ? CheckState.Ok : CheckState.Warning, caps.HasLibplacebo ? "" : L.T("needs a GPU with Vulkan"), 0));
         if (_queue.Tools?.VsPipe is null) return;
-        foreach (var (id, plugin) in new[] { ("vs.knlm", "knlm"), ("vs.placebo", "placebo") })
-            await StepAsync(area, FilterCatalog.Get(id)!.Name, async () =>
+        foreach (var (id, plugin, ten) in new[] { ("vs.knlm", "knlm", false), ("vs.placebo", "placebo", false), ("vs.placebo", "placebo", true) })
+            await StepAsync(area, FilterCatalog.Get(id)!.Name + (ten ? " · 10 bit" : ""), async () =>
             {
                 if (!VapourSynthRuntime.Has(plugin)) return (CheckState.Skipped, L.T("not in this package"));
                 var job = _queue.Jobs.First(j => j.SourcePath == sdr && j.Media is not null);
-                var r = new FilterPreviewRequest { Seconds = 3, Frameserver = new FrameserverSettings { Kind = FrameserverKind.VapourSynth, Chain = [new FrameserverFilter(id)] } };
+                var r = new FilterPreviewRequest { Seconds = 3, Frameserver = new FrameserverSettings { Kind = FrameserverKind.VapourSynth, Chain = ten ? [new FrameserverFilter("vs.depth", new() { ["format"] = "YUV420P10" }), new FrameserverFilter(id)] : [new FrameserverFilter(id)] } };
                 try { await _queue.Preview.FilterFrameAsync(job.Id, r, true, ct); return (CheckState.Ok, "PNG"); }
                 // No OpenCL / Vulkan device (a virtual machine): nothing KnA could do.
                 catch (InvalidOperationException ex) { _lastLog = ex.Message; return (CheckState.Warning, ex.Message.Split('\n')[^1]); }

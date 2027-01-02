@@ -45,6 +45,13 @@ public class VapourSynthTests(FeatureFixture fx) : IClassFixture<FeatureFixture>
         var other = new System.Diagnostics.ProcessStartInfo();
         VapourSynthRuntime.Apply(other, "/usr/bin/ffmpeg", ["-i", "a.mkv"], home, root);
         Assert.NotEqual(home, other.Environment.TryGetValue("XDG_CONFIG_HOME", out var x) ? x : null);
+        // Where the package brings a Vulkan driver (a Mac), its loader is told; elsewhere the system's own is used.
+        Assert.False(psi.Environment.ContainsKey("MVK_CONFIG_API_VERSION_TO_ADVERTISE"));
+        var driver = Path.Combine(Directory.CreateDirectory(Path.Combine(root, VapourSynthRuntime.MoltenVkFolder)).FullName, "MoltenVK_icd.json");
+        File.WriteAllText(driver, "{}");
+        var mac = new System.Diagnostics.ProcessStartInfo();
+        VapourSynthRuntime.Apply(mac, Path.Combine(package, "vspipe"), ["a.vpy"], home, root);
+        Assert.Equal(driver, mac.Environment["VK_DRIVER_FILES"]);
     }
 
     /// <summary>Needs a VapourSynth (KNA_VSPIPE, e.g. a package's tools/vapoursynth): skipped otherwise.</summary>

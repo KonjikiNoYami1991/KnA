@@ -119,6 +119,9 @@ public static class MachineProfiles
 
     private static double? Fps(IReadOnlyList<ProfileSpeed> speeds, EncoderBackend b, string id) => speeds.LastOrDefault(s => s.Backend == b && s.Profile == id && s.Fps > 0)?.Fps;
 
+    /// <summary>How fast an encoder is with the steps its picture was measured with: the longer timing where there is one.</summary>
+    internal static double CarefulFps(ProfileQuality q, IReadOnlyList<ProfileSpeed> speeds) => Fps(speeds, q.Backend, Steps(Best, q.Backend, speeds)) ?? q.Fps;
+
     /// <summary>MKV, HEVC, every track kept: only the card, the quality level and the encoder's steps differ.</summary>
     public static JobSettings Settings(string id, EncoderBackend backend, bool tenBit, string? steps = null)
     {

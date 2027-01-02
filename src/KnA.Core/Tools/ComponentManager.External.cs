@@ -337,6 +337,7 @@ public sealed partial class ComponentManager
             if (o.ExitCode != 0) log?.Report(L.T("{0}: no build for this platform, skipped.", opt.Split("==")[0]));
         }
 
+        if (OperatingSystem.IsMacOS() && VapourSynthRuntime.HasPlacebo(target)) await InstallMoltenVkAsync(temp, target, progress, log, ct);
         PruneVapourSynth(target);
 
         var vspipe = FfmpegLocator.LocateVsPipe(dataDirectory) is { } found && VapourSynthRuntime.RootOf(found) == Path.GetFullPath(target).TrimEnd(Path.DirectorySeparatorChar)
@@ -356,6 +357,29 @@ public sealed partial class ComponentManager
         var v = await ProcessRunner.RunAsync(vspipe, ["--version"], workingDirectory: target, timeout: TimeSpan.FromSeconds(30), ct: ct);
         log?.Report((v.StdOut + v.StdErr).Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim() ?? "VapourSynth");
         SaveState("vapoursynth", VapourSynthRuntime.Release);
+    }
+
+    /// <summary>The Vulkan driver of placebo.Deband on a Mac: the library and the file that tells the Vulkan loader about it.</summary>
+    private static async Task InstallMoltenVkAsync(string temp, string target, IProgress<double>? progress, IProgress<string>? log, CancellationToken ct)
+    {
+        log?.Report(L.T("Installing {0}…", "MoltenVK " + VapourSynthRuntime.MoltenVkVersion));
+        var archive = Path.Combine(temp, "MoltenVK-macos.tar");
+        await GitHubReleases.DownloadAsync($"https://github.com/KhronosGroup/MoltenVK/releases/download/v{VapourSynthRuntime.MoltenVkVersion}/MoltenVK-macos.tar", archive, progress, ct);
+        await using (var fs = File.OpenRead(archive))
+            if (!Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(fs, ct)).Equals(VapourSynthRuntime.MoltenVkSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(L.T("The download of {0} is damaged.", "MoltenVK"));
+        var folder = Directory.CreateDirectory(Path.Combine(target, VapourSynthRuntime.MoltenVkFolder)).FullName;
+        var wanted = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib"] = "libMoltenVK.dylib",
+            ["MoltenVK/MoltenVK/dynamic/dylib/macOS/MoltenVK_icd.json"] = "MoltenVK_icd.json",
+            ["MoltenVK/LICENSE"] = "LICENSE-MoltenVK",
+        };
+        await using var tar = new System.Formats.Tar.TarReader(File.OpenRead(archive));
+        while (await tar.GetNextEntryAsync(cancellationToken: ct) is { } e)
+            if (wanted.Remove(e.Name.StartsWith("./", StringComparison.Ordinal) ? e.Name[2..] : e.Name, out var name))
+                await e.ExtractToFileAsync(Path.Combine(folder, name), true, ct);
+        if (wanted.Count > 0) throw new InvalidDataException(L.T("The archive did not contain {0}.", string.Join(", ", wanted.Values)));
     }
 
     /// <summary>What a frameserver never uses: Python's own test suite, Tk/IDLE, headers, and the packages' test folders.</summary>

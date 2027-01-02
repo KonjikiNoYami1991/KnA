@@ -44,6 +44,9 @@
   instead of downloading them again; the Mac app opens DVD images (ISO).
 - **On a Mac** the window no longer hangs at the end of the compatibility test, and the processor and its video encoder, which share
   one name, are told apart.
+- **placebo.Deband** (VapourSynth) works on a Mac, whose packages had no Vulkan driver for it, and takes 10-bit films on every system.
+- **Compatibility test**: the comparison of pictures says how long a film takes with the same careful settings, no longer beside the time of
+  the usual ones; on a Mac the report names the graphics card.
 - **Videos with an odd width or height** (853x481, from the web): no longer decoded by the graphics card, which gets them wrong (on NVIDIA
   the picture came out visibly different). Where the format needs even sizes the last column or row is repeated at the edge, and KnA says
   so: before, the whole picture was resized for one pixel. 4:2:2 formats (ProRes, DNxHR) only need an even width, 4:4:4 ones keep the size.
@@ -811,6 +814,9 @@ the Docker image is based on Ubuntu 26.04 (Mesa 26, newer Intel drivers).
   invece di riscaricarli; l'app per Mac apre le immagini DVD (ISO).
 - **Su Mac** la finestra non si blocca più alla fine del test di compatibilità, e il processore e il suo encoder video, che hanno
   lo stesso nome, si distinguono.
+- **placebo.Deband** (VapourSynth) funziona su Mac, dove al pacchetto mancava il driver Vulkan, e accetta i film a 10 bit su ogni sistema.
+- **Test di compatibilità**: il confronto fra le immagini dice quanto dura un film con le stesse impostazioni accurate, non più accanto al
+  tempo di quelle normali; su Mac il rapporto dice il nome della scheda grafica.
 - **Video con larghezza o altezza dispari** (853x481, dal web): non li decodifica più la scheda grafica, che li sbaglia (su NVIDIA
   l'immagine usciva visibilmente diversa). Dove il formato vuole misure pari si ripete l'ultima colonna o riga sul bordo, e KnA lo dice:
   prima tutta l'immagine veniva ridimensionata per un pixel. Ai formati 4:2:2 (ProRes, DNxHR) basta la larghezza pari, quelli 4:4:4

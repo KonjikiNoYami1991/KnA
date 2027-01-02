@@ -33,9 +33,9 @@ public class CheckComparisonTests
         // Not tried is not "no".
         Assert.Equal(CheckCan.NotTried, Cell(c, "Filters and subtitles", 1).Can);
         Assert.Equal(CheckCan.NotTried, Cell(c, "AV1", 2).Can);
-        Assert.Equal("6 min", Cell(c, "A two-hour film in Full HD", 0).Text);
-        Assert.Equal("12 min", Cell(c, "A two-hour film in 4K", 0).Text);
-        Assert.Equal("≈ 1 h 40 min", Cell(c, "A two-hour film in 4K", 1).Text);
+        Assert.Equal("6 min", Cell(c, "A two-hour film in Full HD, usual settings", 0).Text);
+        Assert.Equal("12 min", Cell(c, "A two-hour film in 4K, usual settings", 0).Text);
+        Assert.Equal("≈ 1 h 40 min", Cell(c, "A two-hour film in 4K, usual settings", 1).Text);
         Assert.Contains("AV1: yes with Big Card; no with Small Card.", c.Notes);
         Assert.Contains(c.Notes, n => n.StartsWith("H.264") && n.Contains("test failed with Small Card"));
         Assert.Contains("✕ AV1: no", c.Describe());
@@ -48,15 +48,28 @@ public class CheckComparisonTests
         CheckResult[] cards = [R(CheckTopic.Convert, EncoderBackend.Nvenc, codec: VideoCodec.HEVC, bits: 10), R(CheckTopic.Convert, EncoderBackend.Amf, codec: VideoCodec.HEVC, bits: 10),
             R(CheckTopic.Convert, EncoderBackend.Software, codec: VideoCodec.HEVC, bits: 10)];
         CheckResult Measured(EncoderBackend b, double better) => R(CheckTopic.Technical, b) with { Quality = EncoderQualityTests.Line(b, better) };
-        const string row = "Quality at the same file size (estimate)";
+        const string row = "With the settings of “Best quality”, at the same file size (estimate)";
         Assert.DoesNotContain(CheckComparison.From([.. cards, Measured(EncoderBackend.Nvenc, 0)])!.Rows, r => r.Title == row);
         var c = CheckComparison.From([.. cards, Measured(EncoderBackend.Nvenc, 3), Measured(EncoderBackend.Amf, 0)])!;
-        Assert.Equal("the best here", Cell(c, row, 0).Text);
+        // With its own time: the rows above are about other, quicker settings.
+        Assert.Equal("the best here; a two-hour film in about 2 h", Cell(c, row, 0).Text);
         // Three points are half a doubling there: 41 % more.
-        Assert.Equal("about 40 % bigger files for the same quality", Cell(c, row, 1).Text);
+        Assert.Equal("about 40 % bigger files for the same quality; a two-hour film in about 2 h", Cell(c, row, 1).Text);
         Assert.Equal(CheckCan.NotTried, Cell(c, row, 2).Can);
         c = CheckComparison.From([.. cards, Measured(EncoderBackend.Nvenc, 0.4), Measured(EncoderBackend.Amf, 0)])!;
-        Assert.Equal(["among the best here", "among the best here"], c.Rows.Single(r => r.Title == row).Cells.Take(2).Select(x => x.Text));
+        Assert.Equal(["among the best here; a two-hour film in about 2 h", "among the best here; a two-hour film in about 2 h"], c.Rows.Single(r => r.Title == row).Cells.Take(2).Select(x => x.Text));
+    }
+
+    /// <summary>The card, not the system's version; and nothing of the screens, whose names and serial numbers are in there too.</summary>
+    [Fact]
+    public void The_graphics_card_of_a_mac_is_read_from_its_system_report()
+    {
+        const string one = """{"SPDisplaysDataType":[{"_name":"Apple M1","spdisplays_ndrvs":[{"_name":"My screen","_spdisplays_display-serial-number":"123"}],"sppci_cores":"8","sppci_model":"Apple M1"}]}""";
+        Assert.Equal(["Apple M1 (8 cores)"], ComponentNames.MacCards(one));
+        Assert.Equal(["Intel UHD Graphics 630", "AMD Radeon Pro 5500M"],
+            ComponentNames.MacCards("""{"SPDisplaysDataType":[{"sppci_model":"Intel UHD Graphics 630"},{"sppci_model":"AMD Radeon Pro 5500M"}]}"""));
+        Assert.Empty(ComponentNames.MacCards("""{"SPDisplaysDataType":[]}"""));
+        Assert.Empty(ComponentNames.MacCards("no json"));
     }
 
     [Fact]

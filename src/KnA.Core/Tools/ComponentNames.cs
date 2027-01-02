@@ -34,6 +34,24 @@ public static partial class ComponentNames
         return cpu.Length <= 1 ? null : apple ? $"{cpu} ({Localization.L.T("Processor").ToLowerInvariant()})" : cpu;
     }
 
+    /// <summary>
+    /// The graphics cards in the answer of macOS' "system_profiler SPDisplaysDataType -json", with the number of cores where it is
+    /// told. The screens listed in there, with their names and serial numbers, are left out.
+    /// </summary>
+    internal static IReadOnlyList<string> MacCards(string json)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("SPDisplaysDataType", out var list) || list.ValueKind != System.Text.Json.JsonValueKind.Array) return [];
+            string? Text(System.Text.Json.JsonElement card, string key) =>
+                card.TryGetProperty(key, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String && v.GetString()!.Trim() is { Length: > 0 } s ? s : null;
+            return [.. list.EnumerateArray().Select(c => (Name: Text(c, "sppci_model") ?? Text(c, "_name"), Cores: Text(c, "sppci_cores")))
+                .Where(c => c.Name is not null).Select(c => c.Cores is null ? c.Name! : $"{c.Name} ({c.Cores} cores)")];
+        }
+        catch (System.Text.Json.JsonException) { return []; }
+    }
+
     /// <summary>The names in Windows' list ("name|driver|PCI id") of one maker's cards.</summary>
     internal static IEnumerable<string> FromLines(IEnumerable<string> gpus, GpuMaker maker) =>
         gpus.Where(g => MachineFingerprint.MakerOf(g) == maker).Select(g => Tidy(g.Split('|')[0]));

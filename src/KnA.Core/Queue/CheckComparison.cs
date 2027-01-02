@@ -76,27 +76,31 @@ public sealed record CheckComparison(IReadOnlyList<CheckComponent> Components, I
             Row(L.T("Filters and subtitles"), b => Silent(b) ? Failed(L.T("does not answer")) : Judge(Of(b, CheckTopic.Filters), Cell(CheckCan.NotTried))),
         ];
         return new CheckComparison(components,
-            [.. can, Row(L.T("A two-hour film in Full HD"), b => Speed(b, false)), Row(L.T("A two-hour film in 4K"), b => Speed(b, true)),
-                .. Pictures(results) is { } picture ? new[] { Row(L.T("Quality at the same file size (estimate)"), picture) } : []],
+            [.. can, Row(L.T("A two-hour film in Full HD, usual settings"), b => Speed(b, false)), Row(L.T("A two-hour film in 4K, usual settings"), b => Speed(b, true)),
+                .. Pictures(results) is { } picture ? new[] { Row(L.T("With the settings of “Best quality”, at the same file size (estimate)"), picture) } : []],
             [.. can.Select(r => Difference(r, components)).OfType<string>()]);
     }
 
     /// <summary>
     /// Each encoder's picture against the one that came out best, as file size: what a person can weigh against the time. Null
-    /// with fewer than two measured.
+    /// with fewer than two measured. The pictures were made with each encoder's most careful steps, so the time a film takes with
+    /// those is said in the same cell: beside the rows above, "36 min" and "the best here" would read as one promise.
     /// </summary>
     private static Func<EncoderBackend, CheckCell>? Pictures(IReadOnlyList<CheckResult> results)
     {
         var all = MachineProfiles.QualityFrom(results);
         if (all.Count < 2) return null;
+        var speeds = MachineProfiles.From(results);
+        CheckCell Said(ProfileQuality q, string picture) => new(CheckCan.Yes, MachineProfiles.CarefulFps(q, speeds) is > 0 and var fps
+            ? L.T("{0}; a two-hour film in about {1}", picture, CheckVerdict.About(fps)) : picture);
         var best = all.MaxBy(q => all.Where(o => o != q).Sum(o => EncoderQuality.Compare(q, o)?.Points ?? 0))!;
         bool alone = all.Where(o => o != best).All(o => EncoderQuality.Compare(best, o) is { Better: true });
         return b =>
         {
             if (all.LastOrDefault(q => q.Backend == b) is not { } own) return Cell(CheckCan.NotTried);
-            if (own == best) return new CheckCell(CheckCan.Yes, alone ? L.T("the best here") : L.T("among the best here"));
+            if (own == best) return Said(own, alone ? L.T("the best here") : L.T("among the best here"));
             if (EncoderQuality.Compare(best, own) is not { } gap) return Cell(CheckCan.NotTried);
-            return new CheckCell(CheckCan.Yes, !gap.Better ? L.T("among the best here")
+            return Said(own, !gap.Better ? L.T("among the best here")
                 : gap.Size is { } size ? L.T("about {0} % bigger files for the same quality", MachineProfiles.Percent(1 / size - 1)) : L.T("a little worse"));
         };
     }

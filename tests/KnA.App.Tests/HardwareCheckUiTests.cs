@@ -81,9 +81,9 @@ public class HardwareCheckUiTests
         Assert.Contains("Sample Integrated Graphics", texts);
         Assert.Contains(texts, t => t?.Contains("AV1: yes with Sample Big Card; no with Sample Integrated Graphics.") == true);
         Assert.Contains("Close other programs.", texts);
-        Assert.Contains("Quality at the same file size (estimate)", texts);
-        Assert.Contains("the best here", texts);
-        Assert.Contains("about 100 % bigger files for the same quality", texts);
+        Assert.Contains("With the settings of “Best quality”, at the same file size (estimate)", texts);
+        Assert.Contains(texts, x => x?.StartsWith("the best here; a two-hour film in about ") == true);
+        Assert.Contains(texts, x => x?.StartsWith("about 100 % bigger files for the same quality; a two-hour film in about ") == true);
         // The quality profiles, fitted to what was just timed, and the same results handed to the queue.
         Assert.Contains("Quality profiles for this computer", texts);
         Assert.Contains("This computer — Best quality", texts);

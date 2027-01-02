@@ -12,6 +12,10 @@ need ai/kna_upscale.py; need ai/requirements.txt
 models=$(grep -oE '[A-Za-z0-9_.-]+\.pth' "$(dirname "$0")/../src/KnA.Core/Ai/UpscaleModels.cs" | sort -u)
 [ -n "$models" ] || miss "no model found in UpscaleModels.cs"
 for m in $models; do need "ai/models/$m"; done
+# a Mac package with vs-placebo needs a Vulkan driver too (VapourSynthRuntime.Apply points the loader to it)
+if [ -n "$(find -L "$root/tools/vapoursynth" -type d -name 'vs_placebo.dylibs' 2>/dev/null | head -1)" ]; then
+  need tools/vapoursynth/vulkan/libMoltenVK.dylib; need tools/vapoursynth/vulkan/MoltenVK_icd.json
+fi
 # a folder copied into itself: ai/ai, tools/tools
 for d in ai tools; do [ ! -e "$root/$d/$d" ] || miss "$d/$d: copied one level too deep"; done
 

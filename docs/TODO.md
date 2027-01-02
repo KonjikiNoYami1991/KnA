@@ -221,6 +221,9 @@ results and for people who want to know whether KnA is for them on their devices
   2027-01-02 audit of the real packages: the Mac one had no `ai/kna_upscale.py`, Windows and Linux had the models in `ai/ai/models`,
   the Mac FFmpeg could not open DVD images. Fixed, and `build/check-package.sh` stops a package with any of these; the Mac
   FFmpeg reads a small DVD image (`build/dvd-sample.iso.gz`, made with dvdauthor) after it is built.
+  First report from a real Apple Silicon Mac (2027-01-02): nothing failed. Fixed from it: the window hung at the end of the test;
+  placebo.Deband had no Vulkan driver (MoltenVK now in `tools/vapoursynth/vulkan`, announced as Vulkan 1.3: as 1.4 it crashed on
+  GitHub's Macs) and refused 10-bit films everywhere; quality and time in the comparison came from different settings; the GPU's name.
   The server flow is not in the check itself (from 5.C3b): the desktop packages have no server; the server packages could
   start a second copy of themselves.
 
